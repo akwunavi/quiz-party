@@ -1,0 +1,155 @@
+/* ═══ «Книга»: промежуточные результаты (Б), итоговая таблица (Б), «вспоминаем игру» (А) — 28.11.2026, HANDOFF §3fj ═══
+   Разметка — ny/book/BookResults.tsx, раскладка — ny/book/resultsPlan.ts. Корень `.host-screen.bkr-screen` БЕЗ `grid-bg` (иначе правило 15-й части делает
+   всем прямым детям position: relative) и БЕЗ старых классов `.sb-screen/.fin-screen` — прежние правила таблиц сюда не доходят.
+   Единицы — `--u` («пиксель мокапа» 1920×1080), поля — от сдвига книги `--bk-ox/--bk-oy`. Безопасная область: x 250…1670, y 134…944; сгиб ±60 вокруг центра.
+   Подложки-плитки команды НЕТ: имя — текст (EB Garamond, чернила), значок TeamMark маленький, по центру высоты. Цвета — только переменные --bk-*. */
+.theme-ny_book .host-screen.bkr-screen {
+  --k: 1; --nums: lining-nums tabular-nums;
+  justify-content: flex-start; align-items: center; gap: calc(14 * var(--u));
+  padding: calc(var(--bk-oy) + 134 * var(--u)) calc(var(--bk-ox) + 250 * var(--u)) calc(var(--bk-oy) + 136 * var(--u));
+  font-family: var(--bk-serif); color: var(--bk-ink); }
+.theme-ny_book .bkr-screen:is([data-teams="1"], [data-teams="2"], [data-teams="3"], [data-teams="4"]) { --k: 1.16; }
+.theme-ny_book .bkr-screen[data-size="m"] { --k: .82; }
+.theme-ny_book .bkr-screen[data-size="s"] { --k: .64; }
+.theme-ny_book .bkr-screen .host-actions { z-index: 20; }
+.theme-ny_book .bkr-screen > * { flex: none; }
+
+/* заголовок */
+.theme-ny_book .bkr-kicker { font: 700 calc(22 * var(--u)) / 1 var(--bk-serif); letter-spacing: .42em; color: var(--bk-red); white-space: nowrap; }
+.theme-ny_book .bkr-kicker:not(.with-sprigs)::before, .theme-ny_book .bkr-kicker:not(.with-sprigs)::after { content: '✦'; margin: 0 .8em; color: var(--bk-gold); letter-spacing: 0; }
+.theme-ny_book .bkr-h1 { margin: 0; font: 700 calc(60 * var(--u)) / 1.02 var(--bk-display); font-feature-settings: 'lnum' 1; letter-spacing: .04em; color: var(--bk-ink-2); white-space: nowrap; }
+.theme-ny_book .bkr-screen[data-size="s"] .bkr-h1 { font-size: calc(48 * var(--u)); }
+
+/* имя команды: значок + текст; текст вписывает useFitText в .bkr-nmbox (рамка с определённой высотой) */
+.theme-ny_book .bkr-who { --md: calc(var(--wh) * .5); display: flex; align-items: center; justify-content: center; min-width: 0; height: var(--wh); max-width: 100%; gap: calc(var(--md) * .3); }
+.theme-ny_book .bkr-nmbox { display: flex; align-items: center; justify-content: center; flex: 0 1 auto; min-width: 0; height: 100%; }
+.theme-ny_book .bkr-nm { display: block; white-space: normal; min-width: 0; max-width: 100%; font: 600 calc(var(--wh) * .5) / 1.08 var(--bk-name); letter-spacing: 0; color: var(--bk-ink);
+  text-align: center; text-shadow: 0 1px 0 rgba(255, 250, 235, .7); overflow-wrap: normal; word-break: normal; hyphens: none; -webkit-hyphens: none; }
+.theme-ny_book .bkr-who .bkr-mark { --tm-d: var(--md); flex: none; }
+.theme-ny_book .bkr-who .bkr-mark.tm { box-shadow: 0 0 0 calc(var(--md) * .045) rgba(42, 26, 10, .85), 0 calc(var(--md) * .04) calc(var(--md) * .1) rgba(30, 14, 4, .4); }
+
+/* строка «в потоке» (список, 2–3 места, лента): тексты стоят на ОДНОЙ базовой линии (align-items: baseline), значок — абсолютный слой слева, не в потоке */
+.theme-ny_book .bkr-line { display: flex; align-items: baseline; width: 100%; min-width: 0; white-space: nowrap; }
+.theme-ny_book .bkr-line > .bkr-who { flex: 1 1 0; justify-content: flex-start; position: relative; padding-left: calc(var(--md) * 1.3); gap: 0; align-self: baseline; }
+.theme-ny_book .bkr-line > .bkr-who .bkr-mark { position: absolute; left: 0; top: 50%; margin-top: calc(var(--md) / -2); }
+.theme-ny_book .bkr-line > .bkr-who .bkr-nmbox { flex: 1 1 0; justify-content: flex-start; }
+.theme-ny_book .bkr-line > .bkr-who .bkr-nm { text-align: left; }
+.theme-ny_book .bkr-line > .fin-medal { align-self: center; }
+
+/* медаль */
+.theme-ny_book .bkr-screen .fin-medal { display: block; flex: none; width: auto; height: var(--mh); margin: 0; vertical-align: baseline; filter: drop-shadow(0 calc(3 * var(--u)) calc(3 * var(--u)) rgba(60, 30, 10, .38)); }
+
+/* печать с очками (Σ): тёмный контур, двойное кольцо, свет сверху; серебро/бронза по месту */
+.theme-ny_book .bkr-seal { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; border-radius: 999px;
+  font: 700 var(--sf) / 1 var(--bk-num); font-variant-numeric: var(--nums); color: #3a1208; text-shadow: 0 1px 0 rgba(255, 244, 200, .7);
+  height: var(--sh); min-width: var(--sw); padding: 0 .5em; white-space: nowrap;
+  background: linear-gradient(165deg, #fbeab0 0%, #e2b84f 42%, #b98a2a 100%);
+  box-shadow: 0 0 0 calc(3 * var(--u)) #5a3a10, inset 0 0 0 calc(4 * var(--u)) rgba(255, 246, 210, .6), inset 0 0 0 calc(6 * var(--u)) rgba(90, 58, 16, .5), 0 calc(7 * var(--u)) calc(10 * var(--u)) rgba(60, 35, 12, .38); }
+.theme-ny_book .bkr-seal.s2 { color: #1d2630; background: linear-gradient(165deg, #f7f9fb 0%, #c7cfd8 45%, #8d99a6 100%);
+  box-shadow: 0 0 0 calc(3 * var(--u)) #4a5560, inset 0 0 0 calc(4 * var(--u)) rgba(255, 255, 255, .65), inset 0 0 0 calc(6 * var(--u)) rgba(60, 72, 84, .45), 0 calc(7 * var(--u)) calc(10 * var(--u)) rgba(40, 40, 50, .3); }
+.theme-ny_book .bkr-seal.s3 { color: #2c1305; background: linear-gradient(165deg, #f6cfa6 0%, #cf9158 45%, #9a5a2a 100%);
+  box-shadow: 0 0 0 calc(3 * var(--u)) #5a3010, inset 0 0 0 calc(4 * var(--u)) rgba(255, 232, 206, .55), inset 0 0 0 calc(6 * var(--u)) rgba(100, 52, 18, .5), 0 calc(7 * var(--u)) calc(10 * var(--u)) rgba(60, 30, 10, .35); }
+
+/* метка прироста за последний сыгранный раунд: +зелёная / −красная / 0 серая */
+.theme-ny_book .bkr-chip { display: inline-block; flex: none; box-sizing: border-box; min-width: 3.2em; padding: .26em .6em .2em; border-radius: 999px; text-align: center; white-space: nowrap;
+  font: 700 var(--cf, .62em) / 1 var(--bk-num); font-variant-numeric: var(--nums); }
+.theme-ny_book .bkr-chip.up { color: var(--bk-ok); background: rgba(47, 107, 63, .14); box-shadow: inset 0 0 0 1px rgba(47, 107, 63, .28); }
+.theme-ny_book .bkr-chip.dn { color: var(--bk-red-2); background: rgba(179, 38, 58, .12); box-shadow: inset 0 0 0 1px rgba(179, 38, 58, .26); }
+.theme-ny_book .bkr-chip.zero { color: rgba(107, 78, 51, .75); background: rgba(107, 78, 51, .08); box-shadow: inset 0 0 0 1px rgba(107, 78, 51, .2); }
+.theme-ny_book .bkr-chip.none { visibility: hidden; }
+
+/* ── ПРОМЕЖУТОЧНЫЕ: пьедестал ── */
+.theme-ny_book .bkr-podium { display: flex; justify-content: center; align-items: flex-start; gap: calc(70 * var(--u) * var(--k)); width: 100%; margin-top: calc(26 * var(--u) * var(--k)); }
+.theme-ny_book .bkr-pod { --wh: calc(100 * var(--u) * var(--k)); --mh: calc(84 * var(--u) * var(--k)); --sh: calc(80 * var(--u) * var(--k)); --sw: calc(190 * var(--u) * var(--k)); --sf: calc(48 * var(--u) * var(--k)); --cf: calc(26 * var(--u) * var(--k));
+  display: flex; flex-direction: column; align-items: center; gap: calc(10 * var(--u) * var(--k)); width: calc(420 * var(--u) * var(--k)); padding-top: calc(40 * var(--u) * var(--k)); }
+.theme-ny_book .bkr-pod.is-lead { --wh: calc(116 * var(--u) * var(--k)); --mh: calc(108 * var(--u) * var(--k)); --sh: calc(96 * var(--u) * var(--k)); --sw: calc(230 * var(--u) * var(--k)); --sf: calc(58 * var(--u) * var(--k)); --cf: calc(28 * var(--u) * var(--k));
+  width: calc(470 * var(--u) * var(--k)); padding-top: 0; }
+.theme-ny_book .bkr-pod .bkr-who { width: 100%; }
+.theme-ny_book .bkr-pod-sum { display: flex; align-items: baseline; justify-content: center; gap: calc(16 * var(--u) * var(--k)); }
+.theme-ny_book .bkr-pod-sum .bkr-seal { align-self: center; }
+.theme-ny_book .bkr-pod-sum .bkr-chip { font-size: var(--cf); }
+.theme-ny_book .bkr-interim .bkr-pod-sum { align-items: center; }
+
+/* ── список «остальных» (общий: табло и финал) ── */
+.theme-ny_book .bkr-rest { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--u)); }
+.theme-ny_book .bkr-rest-label { flex: none; margin-top: calc(10 * var(--u)); font: 700 calc(18 * var(--u)) / 1 var(--bk-serif); letter-spacing: .3em; color: var(--bk-muted); }
+.theme-ny_book .bkr-rest-label::before, .theme-ny_book .bkr-rest-label::after { content: '✦'; margin: 0 .9em; color: var(--bk-gold); letter-spacing: 0; }
+.theme-ny_book .bkr-listbox { flex: 1 1 0; min-height: 0; width: 100%; container-type: size; }
+.theme-ny_book .bkr-list { --rh: min(calc(58 * var(--u)), calc(100cqh / var(--rows))); width: 100%; display: grid; grid-auto-flow: column; justify-content: center;
+  grid-template-rows: repeat(var(--rows), var(--rh)); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); column-gap: calc(120 * var(--u)); align-content: start;
+  border-top: calc(3 * var(--u)) double rgba(138, 106, 36, .75); }
+.theme-ny_book .bkr-row { --wh: var(--rh); --sf: calc(var(--rh) * .56); font-size: calc(var(--rh) * .56); height: var(--rh); display: flex; align-items: center; min-width: 0;
+  border-bottom: calc(1.5 * var(--u)) solid rgba(138, 106, 36, .4); }
+.theme-ny_book .bkr-row .bkr-line { padding-inline: .3em; }
+.theme-ny_book .bkr-place { flex: none; width: 1.7em; padding-right: .5em; text-align: right; font: 700 1em / 1 var(--bk-num); font-variant-numeric: var(--nums); color: var(--bk-muted); }
+.theme-ny_book .bkr-score { flex: none; min-width: 3.6em; padding-left: .4em; text-align: right; font: 700 1.08em / 1 var(--bk-num); font-variant-numeric: var(--nums); color: var(--bk-red); }
+.theme-ny_book .bkr-row .bkr-chip { margin-left: .6em; font-size: .62em; }
+
+/* ── ФИНАЛ: победитель на кожаной ленте (lobby-ribbon.webp, 9-slice: свёрнутые концы 175 из 1300, высота 256) ── */
+.theme-ny_book .bkr-final .bkr-ribbons { display: flex; flex-direction: column; align-items: center; gap: calc(2 * var(--u)); width: 100%; margin-top: calc(4 * var(--u)); }
+.theme-ny_book .bkr-final { --rh: calc(214 * var(--u)); --mh: calc(96 * var(--u)); --mrh: calc(112 * var(--u)); }
+.theme-ny_book .bkr-final[data-size="m"] { --rh: calc(184 * var(--u)); --mh: calc(80 * var(--u)); --mrh: calc(92 * var(--u)); }
+.theme-ny_book .bkr-final[data-size="s"] { --rh: calc(150 * var(--u)); --mh: calc(64 * var(--u)); --mrh: calc(70 * var(--u)); }
+.theme-ny_book .bkr-final[data-ribbons="2"] { --rh: calc(150 * var(--u)); }
+.theme-ny_book .bkr-final[data-ribbons="2"][data-size="s"] { --rh: calc(128 * var(--u)); }
+.theme-ny_book .bkr-ribbon { --rs: calc(var(--rh) / 256); box-sizing: border-box; width: min(100%, calc(1260 * var(--u))); height: var(--rh);
+  border: solid transparent; border-width: 0 calc(175 * var(--rs)); border-image: url('/quiz-party/ny-book/lobby-ribbon.webp') 0 175 0 175 fill / 0 calc(175 * var(--rs)) 0 stretch;
+  filter: drop-shadow(0 calc(8 * var(--u)) calc(8 * var(--u)) rgba(40, 14, 8, .38)); }
+.theme-ny_book .bkr-ribbon-in { --wh: calc(var(--rh) * .5); --md: calc(var(--rh) * .38); display: flex; align-items: baseline; box-sizing: border-box; height: 62%; margin-top: calc(var(--rh) * .07); padding-inline: calc(var(--rh) * .06); gap: calc(var(--rh) * .08); white-space: nowrap; }
+.theme-ny_book .bkr-ribbon-in .fin-medal { --mh: calc(var(--rh) * .58); align-self: center; }
+.theme-ny_book .bkr-ribbon-in .bkr-who { flex: 1 1 0; justify-content: flex-start; position: relative; padding-left: calc(var(--md) * 1.25); gap: 0; align-self: baseline; height: 100%; }
+.theme-ny_book .bkr-ribbon-in .bkr-who .bkr-mark { position: absolute; left: 0; top: 50%; margin-top: calc(var(--md) / -2); }
+.theme-ny_book .bkr-ribbon-in .bkr-nmbox { flex: 1 1 0; justify-content: flex-start; }
+.theme-ny_book .bkr-gold .bkr-nm { text-align: left; font-weight: 600; line-height: 1.12; color: transparent; text-shadow: none; padding-bottom: .04em;
+  background: linear-gradient(180deg, #fff1bd 0%, #f6cf68 40%, #dba932 70%, #b8841f 100%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 1px 0 rgba(60, 8, 12, .9)) drop-shadow(0 calc(3 * var(--u)) calc(3 * var(--u)) rgba(20, 2, 6, .55)); }
+.theme-ny_book .bkr-gold-sum { flex: none; min-width: 3.4em; text-align: right; font: 700 calc(var(--rh) * .4) / 1 var(--bk-num); font-variant-numeric: var(--nums); color: transparent;
+  background: linear-gradient(180deg, #ffe9a0, #e2b84f 45%, #b98a2a); -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: .02em var(--bk-gold-3); paint-order: stroke fill;
+  filter: drop-shadow(0 .04em 0 var(--bk-red-3)); }
+.theme-ny_book .bkr-medals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(120 * var(--u)); row-gap: calc(6 * var(--u)); width: 100%; margin-top: calc(10 * var(--u)); }
+.theme-ny_book .bkr-mrow { --wh: var(--mrh); --md: calc(var(--mrh) * .42); --sh: calc(var(--mrh) * .66); --sw: calc(var(--mrh) * 1.4); --sf: calc(var(--mrh) * .4); --mh: calc(var(--mrh) * .86);
+  height: var(--mrh); display: flex; align-items: center; border-bottom: calc(1.5 * var(--u)) solid rgba(138, 106, 36, .4); }
+.theme-ny_book .bkr-mrow .bkr-line { gap: calc(var(--mrh) * .16); padding-inline: calc(var(--mrh) * .1); }
+.theme-ny_book .bkr-mrow .bkr-line > .bkr-who { padding-left: calc(var(--md) * 1.3); }
+.theme-ny_book .bkr-final .bkr-rest { margin-top: calc(6 * var(--u)); }
+.theme-ny_book .bkr-final .bkr-list { border-top: calc(3 * var(--u)) double rgba(138, 106, 36, .75); }
+
+/* появление: объявление от последнего места к первому (как у прежнего табло) — карточка опускается сверху на своё место */
+.theme-ny_book .bkr-screen .is-veiled { visibility: hidden; }
+.theme-ny_book .host-screen.bkr-screen :is(.bkr-row, .bkr-pod, .bkr-ribbon, .bkr-mrow).is-in { animation: bk-row-drop .85s cubic-bezier(.2, .8, .25, 1) both; }
+@media (prefers-reduced-motion: reduce) { .theme-ny_book .host-screen.bkr-screen :is(.bkr-row, .bkr-pod, .bkr-ribbon, .bkr-mrow).is-in { animation: none; visibility: visible; } }
+
+/* ── «ВСПОМИНАЕМ ИГРУ» (слайд-портрет) ── */
+.theme-ny_book .host-screen.bkr-recap { gap: calc(8 * var(--u)); padding-top: calc(var(--bk-oy) + 150 * var(--u)); }
+.theme-ny_book .bkr-recap .bkr-kicker { font-size: calc(28 * var(--u)); display: flex; align-items: center; justify-content: center; gap: calc(24 * var(--u)); }
+.theme-ny_book .bkr-recap .bkr-kicker::before, .theme-ny_book .bkr-recap .bkr-kicker::after { content: '✦'; color: var(--bk-gold); letter-spacing: 0; font-size: .8em; }
+.theme-ny_book .bkr-sprig { flex: none; width: calc(136 * var(--u)); height: calc(68 * var(--u)); background: url('/quiz-party/ny-book/_tmp/sprig-berries.webp') center / contain no-repeat; transform: scaleX(-1); }
+.theme-ny_book .bkr-sprig.r { transform: none; }
+.theme-ny_book .bkr-orn { display: flex; align-items: center; gap: calc(14 * var(--u)); width: calc(600 * var(--u)); height: calc(22 * var(--u)); }
+.theme-ny_book .bkr-orn i { flex: 1; height: calc(2 * var(--u)); background: linear-gradient(90deg, transparent, var(--bk-gold)); }
+.theme-ny_book .bkr-orn i:last-child { transform: scaleX(-1); }
+.theme-ny_book .bkr-orn b { color: var(--bk-gold-3); font-size: calc(22 * var(--u)); line-height: 1; }
+.theme-ny_book .bkr-rname-box { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(236 * var(--u)); margin-top: calc(6 * var(--u)); }
+.theme-ny_book .bkr-rname { margin: 0; max-width: 100%; text-align: center; font-family: var(--bk-display); font-weight: 700; line-height: 1.04; letter-spacing: .01em; text-transform: uppercase;
+  overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance;
+  color: transparent; background: linear-gradient(180deg, #ffe9a0 0%, #f2c14e 35%, #d9a22b 62%, #b9801b 100%); -webkit-background-clip: text; background-clip: text;
+  -webkit-text-stroke: .014em var(--bk-gold-3); paint-order: stroke fill;
+  filter: drop-shadow(0 -.025em 0 rgba(255, 255, 255, .95)) drop-shadow(0 .05em 0 var(--bk-red-3)); }
+.theme-ny_book .bkr-best { font: 700 calc(36 * var(--u)) / 1 var(--bk-display); letter-spacing: .3em; color: var(--bk-ink-2); white-space: nowrap; padding-left: .3em; }
+.theme-ny_book .bkr-team-box { display: flex; align-items: center; justify-content: center; width: min(100%, calc(1100 * var(--u))); height: calc(170 * var(--u)); margin-top: calc(10 * var(--u)); }
+.theme-ny_book .bkr-team-box .bkr-who { --wh: calc(170 * var(--u)); width: 100%; }
+.theme-ny_book .bkr-nm-none { font: 600 calc(80 * var(--u)) / 1 var(--bk-name); color: var(--bk-muted); }
+.theme-ny_book .bkr-pts { display: flex; align-items: baseline; justify-content: center; gap: calc(22 * var(--u)); height: calc(100 * var(--u)); }
+.theme-ny_book .bkr-pts-n { font: 700 calc(96 * var(--u)) / 1 var(--bk-num); font-variant-numeric: var(--nums); color: transparent;
+  background: linear-gradient(180deg, #ffe9a0, #e2b84f 45%, #b98a2a); -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: .02em var(--bk-gold-3); paint-order: stroke fill; filter: drop-shadow(0 .04em 0 var(--bk-red-3)); }
+.theme-ny_book .bkr-pts-w { font: 700 calc(24 * var(--u)) / 1 var(--bk-serif); letter-spacing: .24em; color: var(--bk-red); }
+.theme-ny_book .bkr-dots { position: relative; display: flex; align-items: center; justify-content: center; gap: calc(74 * var(--u)); height: calc(40 * var(--u)); margin-top: calc(8 * var(--u)); padding-inline: calc(8 * var(--u)); }
+.theme-ny_book .bkr-dots::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: calc(2 * var(--u)); margin-top: calc(-1 * var(--u));
+  background: linear-gradient(90deg, transparent, rgba(138, 106, 36, .7) 6%, rgba(138, 106, 36, .7) 94%, transparent); }
+.theme-ny_book .bkr-dot { position: relative; flex: none; width: calc(16 * var(--u)); height: calc(16 * var(--u)); border-radius: 50%; background: var(--bk-gold); box-shadow: 0 0 0 calc(2 * var(--u)) var(--bk-gold-3); }
+.theme-ny_book .bkr-dot:not(.done):not(.on) { background: rgba(138, 106, 36, .28); box-shadow: 0 0 0 calc(2 * var(--u)) rgba(138, 106, 36, .4); }
+.theme-ny_book .bkr-dot.on { display: flex; align-items: center; justify-content: center; width: calc(40 * var(--u)); height: calc(40 * var(--u)); color: #fff3d6; font: 700 calc(22 * var(--u)) / 1 var(--bk-serif);
+  background: radial-gradient(circle at 35% 30%, #c4384a, var(--bk-red) 60%, var(--bk-red-3)); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-gold), 0 0 0 calc(5 * var(--u)) rgba(42, 26, 10, .7), 0 calc(4 * var(--u)) calc(6 * var(--u)) rgba(60, 30, 10, .4); }
+.theme-ny_book .host-screen.bkr-screen > .bkr-corner { position: absolute !important; z-index: 0; /* !important: 14-theme-potter.css задаёт всем детям .host-screen position: relative с весом ≈ 0,11,0 */ top: calc(var(--bk-oy) + 58 * var(--u)); width: calc(288 * var(--u)); height: calc(238 * var(--u)); background: center / contain no-repeat; pointer-events: none; }
+.theme-ny_book .host-screen.bkr-screen > .bkr-corner.l { left: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/quiz-party/ny-book/_tmp/corner-l.webp'); }
+.theme-ny_book .host-screen.bkr-screen > .bkr-corner.r { right: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/quiz-party/ny-book/_tmp/corner-r.webp'); }

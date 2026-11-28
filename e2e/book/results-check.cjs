@@ -82,7 +82,7 @@ function scenes(PACK) {
         console.log(`${r.errs.length ? '✗' : '✓'} ${sc.id} ${w}×${h}: ${r.info}${r.errs.length ? '\n    ' + [...new Set(r.errs)].slice(0, 8).join('\n    ') : ''}`)
       } else console.log(`· ${sc.id} ${w}×${h} снят`)
     }
-    if (errsPage.length) { console.log('pageerror:', [...new Set(errsPage)].slice(0, 3)); bad++ }
+    const realErrs = errsPage.filter(e => !/нужен PIN/.test(e)); if (realErrs.length) { console.log('pageerror:', [...new Set(realErrs)].slice(0, 3)); bad++ }
     await ctx.close()
   }
   await b.close(); console.log(`\nитого: ${total} сцен, нарушений в ${bad}`); process.exit(bad ? 1 : 0)

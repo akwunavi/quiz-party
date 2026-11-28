@@ -36,11 +36,10 @@ export function pointsWord(n: number): string {
 export type ResultsSize = 'l' | 'm' | 's'
 export const resultsSize = (n: number): ResultsSize => n <= 5 ? 'l' : n <= 10 ? 'm' : 's'
 
-export interface ListPlan { cols: 1 | 2; perCol: number }
-/** Список «остальных»: до 4 строк — одна колонка по центру, больше — две колонки, нумерация идёт сверху вниз по левой, затем по правой. */
+export interface ListPlan { cols: 2; perCol: number }
+/** Список «остальных»: всегда две колонки (сгиб книги между ними свободен), нумерация идёт сверху вниз по левой, затем по правой; одна строка — только слева. */
 export function listPlan(count: number): ListPlan {
-  const cols = count > 4 ? 2 : 1
-  return { cols, perCol: Math.max(1, Math.ceil(count / cols)) }
+  return { cols: 2, perCol: Math.max(1, Math.ceil(count / 2)) }
 }
 
 export interface InterimPlan {
