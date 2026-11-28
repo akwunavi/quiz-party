@@ -92,6 +92,7 @@ import { Timer } from '../components/Timer'
 import { noteClass } from '../lib/questionLayout'
 import { AnswerScreen } from '../components/screens/AnswerScreen'
 import { AnswerPlate } from '../components/screens/AnswerPlate'
+import { RebusPics } from '../components/screens/RebusAnswer'
 import { stagedAnswerBody, CH_STAGE2_MS, CH_STAGGER_MS, CH_HIGHLIGHT_MS } from '../components/screens/AnswerBody'
 import { answerUsesSharedScreen, answerTileCount, isStagedAnswer, screenLayout } from '../lib/layoutRects'
 import { QuestionScreen, AnswerAudio, displayAnswer } from '../components/screens/QuestionScreen'
@@ -798,17 +799,6 @@ export function stopAllMedia() {
 }
 
 /** Стабильное перемешивание: порядок фиксирован для конкретного вопроса. */
-/** Ребус: подсвечиваем 3 последние буквы первого слова и 3 первые второго. */
-function rebusCaption(word: string | undefined, isFirst: boolean) {
-  const w = (word ?? '').trim()
-  if (!w) return null
-  const cut = isFirst ? Math.max(0, w.length - 3) : 3
-  const plain = isFirst ? w.slice(0, cut) : w.slice(cut)
-  const hot = isFirst ? w.slice(cut) : w.slice(0, cut)
-  return isFirst
-    ? <>{plain}<b className="rebus-hot">{hot}</b></>
-    : <><b className="rebus-hot">{hot}</b>{plain}</>
-}
 
 /* ── Сколько длится показ верного ответа ──────────────────────────────────
    Раньше автопроверка стояла на СВОЁМ таймере в 4200 мс, никак не связанном
@@ -1953,16 +1943,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
                 // у ребуса свой разбор: две картинки с подсветкой слогов
                 <>
                   <AnswerPlate book={isBook} answer={displayAnswer(q)} between={answerFx} />
-                  <div className="rebus-answer">
-                    {questionImgs.slice(0, 2).map((m, i) => (
-                      <figure key={i} className="q-img">
-                        <img src={mediaUrl(m)} alt="" />
-                        <figcaption>
-                          {rebusCaption(i === 0 ? q.service.word1 : q.service.word2, i === 0)}
-                        </figcaption>
-                      </figure>
-                    ))}
-                  </div>
+                  <RebusPics paths={questionImgs} words={[q.service.word1, q.service.word2]} />
                 </>
               ) : isStagedAnswer(q) ? (
                 <>

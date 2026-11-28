@@ -1521,3 +1521,24 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 .theme-ny_book.mel-overlay :is(.jp-modal, .mel-modal) .answer-reveal::before, .theme-ny_book.mel-overlay :is(.jp-modal, .mel-modal) .answer-reveal::after { content: none; }
 .theme-ny_book.mel-overlay :is(.jp-modal, .mel-modal) .answer-reveal > .answer-label { color: var(--bk-red); font: 700 calc(20 * var(--u)) var(--bk-serif); letter-spacing: .24em; }
 .theme-ny_book.mel-overlay :is(.jp-modal, .mel-modal) .answer-reveal > .answer-main { color: var(--bk-ink-2); font-family: var(--bk-serif); font-weight: 700; text-shadow: none; text-wrap: balance; }
+
+/* ═══ Ребус на экране ответа (28.11.2026, «6 букв»): картинки на месте, подписи слов читаются ═══
+   1) У `.answer-block` «Книги» нет собственной высоты (подложку сняли), а у `.rebus-answer` стоит `flex: 1 1 0` из 23-answers —
+      строка получала высоту 0, обе картинки схлопывались (694×0). Блоку с ребусом даём такую же определённую высоту, как у блока с `.answer-media`
+      (правило выше): картинки считают высоту от неё и вписываются (`object-fit: contain`), не вылезая под сугроб.
+   2) Подпись слова: без тёмной плашки `.q-img figcaption` (19) и неона `.rebus-hot` (08). Книжный набор (Cormorant 700), приглушённые буквы —
+      тёмно-коричневые, подсвеченные — золотая заливка + тёмно-красные буквы. Плашки в плашке нет: подпись — просто строка под картинкой,
+      подсветка — только у самих букв; все буквы одного шрифта и кегля на одной базовой линии. */
+.theme-ny_book .answers-main.revealed .answer-block:has(> .rebus-answer) { flex: 1 1 auto; height: calc(690 * var(--u)); max-height: calc(690 * var(--u)); margin-block: auto; justify-content: flex-start; }
+.theme-ny_book .answers-main.revealed .answer-block > .rebus-answer { flex: 1 1 0; min-height: calc(200 * var(--u)); width: 100%; gap: calc(24 * var(--u)); align-content: stretch; }
+.theme-ny_book .host-screen .rebus-answer .q-img { container-type: inline-size; row-gap: calc(12 * var(--u)); }
+.theme-ny_book .host-screen :is(.rebus-answer, .lay-rebus) figcaption {
+  position: static; background: none; box-shadow: none; border: 0; border-radius: 0; padding: 0; text-shadow: none; align-self: start; justify-self: center;
+  font: 700 min(calc(38 * var(--u)), calc(100cqw / (var(--n, 8) * .66))) / 1.1 var(--bk-display); letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; text-align: center;
+  color: var(--bk-muted); }
+.theme-ny_book .host-screen :is(.rebus-answer, .lay-rebus) figcaption .rebus-hot {
+  color: var(--bk-red-3); text-shadow: none; font-weight: 700; padding: 0 .08em; border-radius: .12em;
+  background: linear-gradient(180deg, var(--bk-gold-2), #e6c46d); box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--bk-gold-3); }
+/* ручная рамка картинки ребуса: картинка + подпись слова в той же рамке (кегль — от рамки) */
+.theme-ny_book .lay-area > .lay-img.lay-rebus { container-type: size; }
+.theme-ny_book .lay-area > .lay-img.lay-rebus figcaption { font-size: min(calc(38 * var(--u)), calc(100cqw / (var(--n, 8) * .66)), 14cqh); }

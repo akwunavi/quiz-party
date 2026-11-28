@@ -187,7 +187,7 @@ function ClassicQuestionScreen({
   const hasMediaCls = !!imgs.length && !q.media.hidden
   const hasChoicesCls = (!!choices && !lettered) || (q.answer.mode === 'match' && (q.answer.right_labels ?? []).some(Boolean))
   // ручная компоновка (редактор → предпросмотр/проектор): только «Книга», только текст + картинки без вариантов/пар; битая или устаревшая → null → авто
-  const manual = round.mechanic !== 'rebus' && layoutUnsupportedReason(pack.theme, round.mechanic, q) === null
+  const manual = layoutUnsupportedReason(pack.theme, round.mechanic, q) === null
     ? screenLayout(q.service, 'question', imgs, pack.theme, tileCount(q, imgs.length)) : null
   const bkPlain = !manual && isBook && hasText && !hasMediaCls && !hasChoicesCls
   const bkSplit = !manual && isBook && split && imgs.length === 1 && q.answer.mode !== 'match'

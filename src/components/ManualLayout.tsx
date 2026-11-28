@@ -73,7 +73,7 @@ export function ManualLayout({ theme, text, urls, rects, seed, tiles, timer, bad
 }
 
 /** Ручная раскладка ЭКРАНА ОТВЕТА: подложка «Правильный ответ» (text), картинки ответа, пояснение (note). Ответы команд и шары остаются штатными. */
-export function ManualAnswer({ theme, answer, note, urls, rects, noteNode, plate, tiles, recallText, recallCls, teamsNode, teamsWidth }: {
+export function ManualAnswer({ theme, answer, note, urls, rects, noteNode, plate, tiles, recallText, recallCls, teamsNode, teamsWidth, captions }: {
   theme: string | undefined; answer: string; note: string | null; urls: string[]; rects: Rects; noteNode?: (text: string) => React.ReactNode
   /** «3 попытки»: вместо «ПРАВИЛЬНЫЙ ОТВЕТ» + слова в рамке `text` лежат буквенные ячейки ответа (RevealCells) */
   plate?: React.ReactNode
@@ -83,6 +83,8 @@ export function ManualAnswer({ theme, answer, note, urls, rects, noteNode, plate
   recallText?: string; recallCls?: string
   /** колонка «ОТВЕТЫ КОМАНД» целиком — в рамке `teams` (масштабируется под рамку; teamsWidth — её естественная ширина) */
   teamsNode?: React.ReactNode; teamsWidth?: string
+  /** ребус: подпись слова под своей картинкой, внутри той же рамки (n — длина слова, для кегля по ширине) */
+  captions?: { node: ReactNode; n: number }[]
 }) {
   const area = sceneAreaCss(theme)
   const fit = useFitText<HTMLDivElement>([answer, rects.text?.w, rects.text?.h], { range: () => { const vh = window.innerHeight; const h = rects.text ? rects.text.h * vh : 0; return { min: Math.max(14, vh * 0.02), max: Math.max(20, Math.min(h * 0.55, vh * 0.1)) } } })
@@ -110,7 +112,9 @@ export function ManualAnswer({ theme, answer, note, urls, rects, noteNode, plate
         <div className="lay-anote" data-lay="note" style={pctStyle(rects.note)}>{noteNode ? noteNode(note) : <div className="answer-note">{note}</div>}</div>
       )}
       {urls.map((u, i) => rects.images[i] && (
-        <div key={i} className="lay-img" data-lay="img" data-lay-i={i} style={pctStyle(rects.images[i])}><img src={u} alt="" draggable={false} /></div>
+        <div key={i} className={`lay-img${captions?.[i] ? ' lay-rebus' : ''}`} data-lay="img" data-lay-i={i} style={pctStyle(rects.images[i])}><img src={u} alt="" draggable={false} />
+          {captions?.[i] && <figcaption className="lay-rcap" style={{ '--n': captions[i].n } as CSSProperties}>{captions[i].node}</figcaption>}
+        </div>
       ))}
       {rects.tiles && tiles}
       {rects.teams && teamsNode && <LayScaled rect={rects.teams} cls="lay-teams" width={teamsWidth}>{teamsNode}</LayScaled>}
