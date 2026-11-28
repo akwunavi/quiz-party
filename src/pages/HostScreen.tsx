@@ -43,6 +43,7 @@ import { useImageSizes } from '../forest/stage1/gameHooks'
 import { NyLobby } from '../ny/NyLobby'
 import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
 import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
+import { BookFinal, BookInterim, BookRecap } from '../ny/book/BookResults'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
@@ -2200,6 +2201,13 @@ function ScoreboardScreen({ pack, gameState }: {
       </>
     )
   }
+  // «Книга» (28.11.2026): пьедестал + список, без колонок раундов и без плитки-подложки; места/суммы/прирост — те же данные
+  if (pack.theme === 'ny_book') {
+    const scoredNow = !pack.rounds[gameState.round_number]?.off_scoreboard
+    return <BookInterim rows={rows} revealed={revealed} total={r => totals.get(r.team.id) ?? 0}
+      delta={r => scoredNow ? (perRound.get(r.team.id) ?? [])[gameState.round_number] ?? 0 : null}
+      actions={<AfterRoundNav pack={pack} gameState={gameState} />} />
+  }
   return (
     <div className="host-screen grid-bg sb-screen">
       <div className="mono-tag">ПОЛОЖЕНИЕ КОМАНД</div>
@@ -2573,6 +2581,9 @@ function Finale({ pack, gameId, gameState }: {
     </div>
   )
 
+  const newGameBtn = <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
+  const bookFinal = <BookFinal rows={rows} revealed={revealedFin} total={r => totals.get(r.team.id) ?? 0} actions={newGameBtn} />
+
   // ── СЦЕНАРИЙ «БАР»: 3 место → 2 → 1 → таблица, каждый шаг по команде ведущего
   if (bar) {
     // Идём по МЕСТАМ (3 → 2 → 1), а не по позициям в списке: при ничьей
@@ -2585,6 +2596,7 @@ function Finale({ pack, gameId, gameState }: {
     // 1/2/3 место, см. AwardMedal).
     const places = [...new Set(rows.map(r => r.place))]
       .filter(p => p <= 3).sort((a, b) => b - a)
+    if (step >= places.length && book) return bookFinal
     if (step >= places.length) return (
       <div className={`host-screen grid-bg fin-screen${finCls}`}>
         {fireworks}
@@ -2621,6 +2633,8 @@ function Finale({ pack, gameId, gameState }: {
   // ── СЦЕНАРИЙ «ШОУ» ──
   if (step < winnerStep) {
     const w = roundWinners[step]
+    if (book) return <BookRecap title={w.round.title_lines.join(' ').replace(/\s+/g, ' ').trim()} team={w.team} score={w.team ? w.score : 0}
+      step={step} labels={roundWinners.map(x => String(displayRoundNumber(pack, x.idx)))} onClick={() => void setFinaleStep(step + 1)} />
     return (
       <div className="host-screen grid-bg fin-screen" onClick={() => void setFinaleStep(step + 1)}>
         <div className="mono-tag">ВСПОМИНАЕМ ИГРУ</div>
@@ -2670,6 +2684,7 @@ function Finale({ pack, gameId, gameState }: {
     )
   }
 
+  if (book) return bookFinal
   return (
     <div className={`host-screen grid-bg fin-screen${finCls}`}>
       {fireworks}
