@@ -137,6 +137,9 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
           correct_order: 'БАВГЕД', display: [] } }),
       q(rid, 4, 'Расставьте по порядку', { note: 'Пояснение к порядку: так развивается новогодний вечер в большинстве домов.',
         answer: { mode: 'order', choices: ['Ёлка', 'Гирлянда', 'Шар', 'Звезда', 'Мишура'].map((t, i) => ({ key: 'АБВГД'[i], text: t })), correct_order: 'ВАДБГ', display: [] } }),
+      // ручная раскладка ответа: 4 пункта порядка в своих рамках (tiles)
+      q(rid, 5, 'Расставьте по порядку (ручная раскладка)', { service: { layout: { answer: { v: 2, imgs: [], images: [], tiles: [0, 1, 2, 3].map(i => ({ x: .06 + (i % 2) * .46, y: .52 + Math.floor(i / 2) * .16, w: .44, h: .13 })) } } },
+        answer: { mode: 'order', choices: ['Весна', 'Лето', 'Осень', 'Зима'].map((t, i) => ({ key: 'АБВГ'[i], text: t })), correct_order: 'ГАБВ', display: [] } }),
     ], { stakesValues: [0, 2] }),
     // R3 — ребус
     round(id, 2, 'rebus', 'Ребусы из старой открытки', ['Две картинки — одно слово', 'Правило 3+3: три попытки, три подсказки'], rid => [

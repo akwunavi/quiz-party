@@ -428,7 +428,7 @@ export const SCENES = [
     ]
   })(),
   // impl-order-20261128: экран ответа «Порядок» (R1: q1 — 4 пункта, q3 — 6 длинных, q4 — 5 + пояснение), «Сопоставление» (R1 q0) и варианты (R0 q7)
-  ...[['80-order-4', 1, 1], ['81-order-6-long', 1, 3], ['82-order-5-note', 1, 4], ['83-match-ans', 1, 0], ['84-choice-ans', 0, 7]].map(([id, r, qi]) => ({
+  ...[['80-order-4', 1, 1], ['81-order-6-long', 1, 3], ['82-order-5-note', 1, 4], ['83-match-ans', 1, 0], ['84-choice-ans', 0, 7], ['85-order-manual', 1, 5]].map(([id, r, qi]) => ({
     id, title: `экран ответа: ${id}`, ready: '.answers-layout.revealed', settle: 1500, runFor: 9000,
     async setup(api) { await api.reset(); await api.teams(8); await api.session({ pack_id: PACK_ONLINE, phase: 'show_answers', round_number: r, question_index: qi, timer_started_at: null, reveal: true }) },
   })),
