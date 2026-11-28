@@ -160,23 +160,42 @@ export function MatchAnswer({ q, tileRects }: { q: Question; tileRects?: Rect[] 
 }
 
 
-/** Порядок на экране ответа: правильная последовательность строк (в ручной раскладке — каждая строка в своей рамке). */
-export function OrderAnswer({ q, tileRects }: { q: Question; tileRects?: Rect[] }) {
+/** Порядок на экране ответа: правильная последовательность строк (в ручной раскладке — каждая строка в своей рамке).
+ *  В «Книге» (`book`) строки — те же плитки-свитки `.choice-plate` внутри `.choices-grid` / `.lay-tile`, что и варианты А/Б/В/Г (общий CSS 41-ny-book, ничего не копируется);
+ *  номер места — золотая цифра справа внутри свитка. Остальные темы рисуют прежние `.oi`. */
+export function OrderAnswer({ q, tileRects, book }: { q: Question; tileRects?: Rect[]; book?: boolean }) {
   if (q.answer.mode !== 'order') return null
   const spec = q.answer
   const manual = tileRects && tileRects.length === spec.correct_order.length ? tileRects : null
+  const rows = spec.correct_order.split('').map((k, i) => ({ k, i, text: spec.choices.find(x => x.key === k)?.text ?? '' }))
+  if (book) {
+    const plate = (r: { k: string; i: number; text: string }, fit: boolean) => (
+      <div key={r.i} className={`choice-plate order-plate${fit ? ' lay-plate' : ''}`} style={{ '--oi': r.i } as React.CSSProperties}>
+        <span className="key">{r.k}</span>
+        {fit ? <span className="lay-tile-t"><FitTileText text={r.text} /></span> : <span className="oi-text">{r.text}</span>}
+        <i className="oi-pos">{r.i + 1}</i>
+      </div>
+    )
+    if (manual) return (
+      <>{rows.map(r => (
+        <div key={r.i} className="lay-tile" data-lay="tile" data-lay-i={r.i} style={pctStyle(manual[r.i])}>{plate(r, true)}</div>
+      ))}</>
+    )
+    return (
+      <div className={`order-scrolls choices-grid${choicesLenClass(rows.map(r => r.text))}`} style={{ width: '100%', marginTop: 0, paddingTop: 0 }}>
+        {rows.map(r => plate(r, false))}
+      </div>
+    )
+  }
   return (
     <div className={manual ? 'order-answer lay-contents' : 'order-answer'}>
-      {spec.correct_order.split('').map((k, i) => {
-        const c = spec.choices.find(x => x.key === k)
-        return (
-          <div key={i} className={manual ? 'oi lay-tile' : 'oi'} {...(manual ? { 'data-lay': 'tile', 'data-lay-i': i, style: pctStyle(manual[i]) } : {})}>
-            <b>{k}</b>
-            <span className="oi-pos">{i + 1}</span>
-            <span className="oi-text">{c?.text ?? ''}</span>
-          </div>
-        )
-      })}
+      {rows.map(({ k, i, text }) => (
+        <div key={i} className={manual ? 'oi lay-tile' : 'oi'} {...(manual ? { 'data-lay': 'tile', 'data-lay-i': i, style: pctStyle(manual[i]) } : {})}>
+          <b>{k}</b>
+          <span className="oi-pos">{i + 1}</span>
+          <span className="oi-text">{text}</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -185,7 +204,7 @@ export function OrderAnswer({ q, tileRects }: { q: Question; tileRects?: Rect[] 
 export function stagedAnswerBody(q: Question, o: { theme?: ThemeKey; tileRects?: Rect[]; final?: boolean }): React.ReactNode {
   const a = q.answer
   if (a.mode === 'match') return <MatchAnswer q={q} tileRects={o.tileRects} />
-  if (a.mode === 'order') return <OrderAnswer q={q} tileRects={o.tileRects} />
+  if (a.mode === 'order') return <OrderAnswer q={q} tileRects={o.tileRects} book={o.theme === 'ny_book'} />
   if (a.mode !== 'choice') return null
   const pics = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
   return <StagedChoices q={q} choices={a.choices} imgs={pics.length === a.choices.length ? pics : undefined} theme={o.theme} tileRects={o.tileRects} final={o.final} />

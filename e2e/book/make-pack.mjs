@@ -69,10 +69,16 @@ export const CROSSWORD_GRID = {
   ],
 }
 
+// 10.76 (стенд модалок на свитке): ключи '<треков в теме>:<тема>-<трек>' — разные длины «ответа» (исполнитель): короткий, 85 знаков, пустой
+const MEL_CORRECT = {
+  '4:1-2': 'Coldplay',
+  '4:2-0': 'Фрэнк Синатра и оркестр Каунта Бэйси — Let It Snow! Let It Snow! Let It Snow! (концертная запись 1965 года)',
+  '4:2-1': '',
+}
 function melodyThemes(names, perTheme, ext) {
   return names.map((name, t) => ({
     name,
-    tracks: Array.from({ length: perTheme }, (_, k) => ({ audio: m(`mel-${t}-${k}.${ext}`), correct: `${name}: трек ${k + 1} — исполнитель «Длинное название группы»` })),
+    tracks: Array.from({ length: perTheme }, (_, k) => ({ audio: m(`mel-${t}-${k}.${ext}`), correct: MEL_CORRECT[`${perTheme}:${t}-${k}`] ?? `${name}: трек ${k + 1} — исполнитель «Длинное название группы»` })),
   }))
 }
 
@@ -131,11 +137,22 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
         ], correct_order: 'БВГА', display: ['Католическое Рождество', 'Новый год', 'Православное Рождество', 'Старый Новый год'] },
       }),
       q(rid, 2, 'Короткий вопрос со ставкой', { answer: free('мандарин') }),
+      // impl-order: порядок из 6 длинных пунктов и из 5 с пояснением (экран ответа)
+      q(rid, 3, 'Расставьте события зимней ночи по порядку', {
+        answer: { mode: 'order', choices: ['Дети ложатся спать и вешают у камина носки для подарков', 'Дед Мороз выезжает из Великого Устюга на тройке', 'Часы на главной башне бьют двенадцать раз подряд', 'Все дружно загадывают желания под бой курантов', 'Утром под ёлкой находят подарки', 'Семья собирается за праздничным столом'].map((t, i) => ({ key: 'АБВГДЕ'[i], text: t })),
+          correct_order: 'БАВГЕД', display: [] } }),
+      q(rid, 4, 'Расставьте по порядку', { note: 'Пояснение к порядку: так развивается новогодний вечер в большинстве домов.',
+        answer: { mode: 'order', choices: ['Ёлка', 'Гирлянда', 'Шар', 'Звезда', 'Мишура'].map((t, i) => ({ key: 'АБВГД'[i], text: t })), correct_order: 'ВАДБГ', display: [] } }),
+      // ручная раскладка ответа: 4 пункта порядка в своих рамках (tiles)
+      q(rid, 5, 'Расставьте по порядку (ручная раскладка)', { service: { layout: { answer: { v: 2, imgs: [], images: [], tiles: [0, 1, 2, 3].map(i => ({ x: .06 + (i % 2) * .46, y: .52 + Math.floor(i / 2) * .16, w: .44, h: .13 })) } } },
+        answer: { mode: 'order', choices: ['Весна', 'Лето', 'Осень', 'Зима'].map((t, i) => ({ key: 'АБВГ'[i], text: t })), correct_order: 'ГАБВ', display: [] } }),
     ], { stakesValues: [0, 2] }),
     // R3 — ребус
     round(id, 2, 'rebus', 'Ребусы из старой открытки', ['Две картинки — одно слово', 'Правило 3+3: три попытки, три подсказки'], rid => [
       q(rid, 0, '', { media: { question: [m('rebus-a.jpg'), m('rebus-b.jpg')] }, answer: free('снежинка') }),
       q(rid, 1, '', { media: { question: [m('rebus-b.jpg'), m('rebus-a.jpg')] }, answer: free('хлопушка') }),
+      // 28.11.2026 (диагностика «6 букв»): настоящее правило 3+3 — ОПАЛ + ТУСОВКА → ПАЛТУС; квадрат и 16:9 (как на проде)
+      q(rid, 2, '', { media: { question: [m('p1x1.jpg'), m('p16x9.jpg')] }, answer: free('палтус'), service: { word1: 'опал', word2: 'тусовка' } }),
     ]),
     // R4 — кроссворд с сеткой
     round(id, 3, 'crossword', process.env.QP_CW_BIG ? 'Кино-сериальный кроссворд' : 'Зимний кроссворд', ['Каждый вопрос — одно слово сетки', 'Буквы на пересечениях помогают соседям'], rid =>
@@ -208,7 +225,7 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
       q(rid, 4, '', { media: { question: [0, 1, 2, 3].map(i => m(`sa-${i}.jpg`)) }, answer: { mode: 'crossword_word', word: 'ДЕД МОРОЗ И СНЕГУРОЧКА' }, note: 'Главные герои новогодней ночи приходят к детям с мешком подарков, а потом встречают гостей у ёлки и водят хоровод вместе со всеми, кто пришёл на праздник. '.repeat(2), service: { openLetters: [0] } })], { p1Sec: process.env.QP_RV_P ? 4 : 30, p2Sec: process.env.QP_RV_P ? 4 : 20, p3Sec: process.env.QP_RV_P ? 4 : 10, ...(process.env.QP_RV_MUSIC ? { bg_music: m('mel-0-0.mp3') } : {}) }),
     round(id, 14, 'anagram', 'Скрэмбл', ['Соберите фразу из перемешанных букв', 'Режим гонки: балл получает первая команда'], rid => [
       q(rid, 0, 'Новогодняя героиня', process.env.QP_AN_PHRASE ? (() => { const ph = process.env.QP_AN_PHRASE; const n = [...ph].filter(c => /[A-Za-zА-Яа-яЁё]/.test(c)).length; const ord = Array.from({ length: n }, (_, i) => (i * 7 + 3) % n); const ok = new Set(ord).size === n; return { answer: { mode: 'anagram', phrase: ph, order: ok ? ord : Array.from({ length: n }, (_, i) => (i + 1) % n) } } })() : { answer: { mode: 'anagram', phrase: 'Снегурочка', order: [3, 7, 1, 9, 0, 5, 2, 8, 4, 6] } }),
-      q(rid, 1, 'Главный волшебник зимы', { answer: { mode: 'anagram', phrase: 'Дед Мороз', order: [4, 7, 1, 5, 0, 3, 6, 2] } })], { mode: process.env.QP_AN_RACE ? 'race' : 'standard', hintIntervalSec: 10 }, { timer: 45, reveal: 'after_question' }),
+      q(rid, 1, 'Главный волшебник зимы', { answer: { mode: 'anagram', phrase: 'Дед Мороз', order: [4, 7, 1, 5, 0, 3, 6, 2] }, note: process.env.QP_AN_NOTE400 ? NOTE_400 : 'Новогодний дед из славянских сказок: ходит по лесу, стучит посохом и замораживает всех на пути.' })], { mode: process.env.QP_AN_RACE ? 'race' : 'standard', hintIntervalSec: Number(process.env.QP_AN_HINT) || 10 }, { timer: 45, reveal: 'after_question' }),
     // 10.70: заголовки заставки раунда для проверки (R15–R19): длинное слово, три слова, очень короткое, очень длинная фраза, две строки
     ...(all ? [
       round(id, 15, 'standard', 'ТЕМА: НОВОГОДНЕРОЖДЕСТВЕНСКАЯ', ['Правило раз', 'Правило два'], rid => [q(rid, 0, 'Вопрос?', {}),

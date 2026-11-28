@@ -32,7 +32,7 @@ export function useLayoutEdit({ pack, round, q, canEdit, whyReadOnly, onSaved }:
   const baselines = useRef<PerScreen<Rects | null>>({ question: null, answer: null })
 
   const qImgs = (q?.media.question ?? []).filter(isPic)
-  const imgsOf = (s: LayoutScreen) => (s === 'answer' && round.mechanic !== 'four_pics' ? (q ? answerLayoutImgs(q.media, isStagedAnswer(q)) : []) : qImgs)
+  const imgsOf = (s: LayoutScreen) => (s === 'answer' && round.mechanic !== 'four_pics' ? (q ? answerLayoutImgs(q.media, isStagedAnswer(q), round.mechanic) : []) : qImgs)
   const nTilesOf = (s: LayoutScreen) => (!q || round.mechanic === 'four_pics' ? 0 : s === 'question' ? tileCount(q, qImgs.length) : answerTileCount(q))
   const hasTimer = round.mechanic !== 'four_pics' && round.mechanic !== 'jeopardy'
   const curService = service ?? q?.service

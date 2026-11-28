@@ -43,7 +43,9 @@ import { useImageSizes } from '../forest/stage1/gameHooks'
 import { NyLobby } from '../ny/NyLobby'
 import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
 import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
+import { BookFinal, BookInterim, BookRecap } from '../ny/book/BookResults'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
+import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
 import { BookNote } from '../ny/book/BookNote'
@@ -92,6 +94,7 @@ import { Timer } from '../components/Timer'
 import { noteClass } from '../lib/questionLayout'
 import { AnswerScreen } from '../components/screens/AnswerScreen'
 import { AnswerPlate } from '../components/screens/AnswerPlate'
+import { RebusPics } from '../components/screens/RebusAnswer'
 import { stagedAnswerBody, CH_STAGE2_MS, CH_STAGGER_MS, CH_HIGHLIGHT_MS } from '../components/screens/AnswerBody'
 import { answerUsesSharedScreen, answerTileCount, isStagedAnswer, screenLayout } from '../lib/layoutRects'
 import { QuestionScreen, AnswerAudio, displayAnswer } from '../components/screens/QuestionScreen'
@@ -798,17 +801,6 @@ export function stopAllMedia() {
 }
 
 /** Стабильное перемешивание: порядок фиксирован для конкретного вопроса. */
-/** Ребус: подсвечиваем 3 последние буквы первого слова и 3 первые второго. */
-function rebusCaption(word: string | undefined, isFirst: boolean) {
-  const w = (word ?? '').trim()
-  if (!w) return null
-  const cut = isFirst ? Math.max(0, w.length - 3) : 3
-  const plain = isFirst ? w.slice(0, cut) : w.slice(cut)
-  const hot = isFirst ? w.slice(cut) : w.slice(0, cut)
-  return isFirst
-    ? <>{plain}<b className="rebus-hot">{hot}</b></>
-    : <><b className="rebus-hot">{hot}</b>{plain}</>
-}
 
 /* ── Сколько длится показ верного ответа ──────────────────────────────────
    Раньше автопроверка стояла на СВОЁМ таймере в 4200 мс, никак не связанном
@@ -914,6 +906,7 @@ function GroupsModal({ groups, onClose, book }: { groups: string[][]; onClose: (
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  if (book) return <BookGroupsModal groups={groups} onClose={onClose} />
   const players = groups.reduce((n, g) => n + g.length, 0)
   return (
     <div className="groups-overlay" onClick={onClose}>
@@ -926,8 +919,7 @@ function GroupsModal({ groups, onClose, book }: { groups: string[][]; onClose: (
         <div className="lg-list">
           {groups.map((g, i) => (
             <div key={i} className="lg-team">
-              {book ? <div className="lg-name bk-lg"><BookTeamCard name={`Команда ${i + 1}`} ch={54} color={teamColor(i)} /></div>
-              : <div className="lg-name" style={{ color: teamColor(i) }}>Команда {i + 1}</div>}
+              <div className="lg-name" style={{ color: teamColor(i) }}>Команда {i + 1}</div>
               <div className="lg-players">{g.join(' · ')}</div>
             </div>
           ))}
@@ -1953,16 +1945,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
                 // у ребуса свой разбор: две картинки с подсветкой слогов
                 <>
                   <AnswerPlate book={isBook} answer={displayAnswer(q)} between={answerFx} />
-                  <div className="rebus-answer">
-                    {questionImgs.slice(0, 2).map((m, i) => (
-                      <figure key={i} className="q-img">
-                        <img src={mediaUrl(m)} alt="" />
-                        <figcaption>
-                          {rebusCaption(i === 0 ? q.service.word1 : q.service.word2, i === 0)}
-                        </figcaption>
-                      </figure>
-                    ))}
-                  </div>
+                  <RebusPics paths={questionImgs} words={[q.service.word1, q.service.word2]} />
                 </>
               ) : isStagedAnswer(q) ? (
                 <>
@@ -2198,6 +2181,13 @@ function ScoreboardScreen({ pack, gameState }: {
         </div>
       </>
     )
+  }
+  // «Книга» (28.11.2026): пьедестал + список, без колонок раундов и без плитки-подложки; места/суммы/прирост — те же данные
+  if (pack.theme === 'ny_book') {
+    const scoredNow = !pack.rounds[gameState.round_number]?.off_scoreboard
+    return <BookInterim rows={rows} revealed={revealed} total={r => totals.get(r.team.id) ?? 0}
+      delta={r => scoredNow ? (perRound.get(r.team.id) ?? [])[gameState.round_number] ?? 0 : null}
+      actions={<AfterRoundNav pack={pack} gameState={gameState} />} />
   }
   return (
     <div className="host-screen grid-bg sb-screen">
@@ -2572,6 +2562,9 @@ function Finale({ pack, gameId, gameState }: {
     </div>
   )
 
+  const newGameBtn = <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
+  const bookFinal = <BookFinal rows={rows} revealed={revealedFin} total={r => totals.get(r.team.id) ?? 0} actions={newGameBtn} />
+
   // ── СЦЕНАРИЙ «БАР»: 3 место → 2 → 1 → таблица, каждый шаг по команде ведущего
   if (bar) {
     // Идём по МЕСТАМ (3 → 2 → 1), а не по позициям в списке: при ничьей
@@ -2584,6 +2577,7 @@ function Finale({ pack, gameId, gameState }: {
     // 1/2/3 место, см. AwardMedal).
     const places = [...new Set(rows.map(r => r.place))]
       .filter(p => p <= 3).sort((a, b) => b - a)
+    if (step >= places.length && book) return bookFinal
     if (step >= places.length) return (
       <div className={`host-screen grid-bg fin-screen${finCls}`}>
         {fireworks}
@@ -2620,6 +2614,8 @@ function Finale({ pack, gameId, gameState }: {
   // ── СЦЕНАРИЙ «ШОУ» ──
   if (step < winnerStep) {
     const w = roundWinners[step]
+    if (book) return <BookRecap title={w.round.title_lines.join(' ').replace(/\s+/g, ' ').trim()} team={w.team} score={w.team ? w.score : 0}
+      step={step} labels={roundWinners.map(x => String(displayRoundNumber(pack, x.idx)))} onClick={() => void setFinaleStep(step + 1)} />
     return (
       <div className="host-screen grid-bg fin-screen" onClick={() => void setFinaleStep(step + 1)}>
         <div className="mono-tag">ВСПОМИНАЕМ ИГРУ</div>
@@ -2669,6 +2665,7 @@ function Finale({ pack, gameId, gameState }: {
     )
   }
 
+  if (book) return bookFinal
   return (
     <div className={`host-screen grid-bg fin-screen${finCls}`}>
       {fireworks}
