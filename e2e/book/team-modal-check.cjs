@@ -41,7 +41,15 @@ const inter = (a, b) => { const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h =
           return { box: R(t), pl: R(pl), card: R(card), plSW: pl ? pl.scrollWidth - pl.clientWidth : 0, broken, nameFs: nm ? parseFloat(getComputedStyle(nm).fontSize) : 0, plFs: pl ? parseFloat(getComputedStyle(pl).fontSize) : 0, over: card ? nm.scrollWidth - nm.clientWidth : 0 }
         })
         const cs = getComputedStyle(sc)
-        return { sc: R(sc), scr: R(scr), over: scr?.dataset.over, scrollH: scr?.scrollHeight, clientH: scr?.clientHeight, head: R(document.querySelector('.bk-gm-head')), close: R(document.querySelector('.bk-gm-close')), title: R(document.querySelector('.bk-gm-title')), sumR: R(document.querySelector('.bk-gm-sum')), grid: R(document.querySelector('.bk-gm-grid')), teams,
+        // 10.76 (слияние): внешний предок не должен резать карточки (.bk-sm-in с overflow:hidden), шапка — на всю ширину области, крестик — у правого края
+        const pcs = getComputedStyle(sc), area = { l: sc.getBoundingClientRect().left + parseFloat(pcs.paddingLeft), r: sc.getBoundingClientRect().right - parseFloat(pcs.paddingRight) }
+        const clip = []
+        document.querySelectorAll('.bk-gm-team').forEach((t, i) => { const q = t.getBoundingClientRect()
+          for (let a = t.parentElement; a && a !== sc.parentElement; a = a.parentElement) { const o = getComputedStyle(a); if (a === scr) continue
+            if ((o.overflowY !== 'visible' || o.overflowX !== 'visible') && a !== document.body) { const ar = a.getBoundingClientRect(); if (q.top < ar.top - 1 || q.bottom > ar.bottom + 1 || q.left < ar.left - 1 || q.right > ar.right + 1) clip.push(`карточка ${i + 1} обрезана предком .${a.className.split(' ')[0]}`) } } })
+        const hd = document.querySelector('.bk-gm-head').getBoundingClientRect(), cl = document.querySelector('.bk-gm-close').getBoundingClientRect()
+        const geo = { areaW: area.r - area.l, headW: hd.width, headL: hd.left - area.l, closeGap: area.r - cl.right, sm: !!document.querySelector('.bk-sm-in') }
+        return { clip, geo, sc: R(sc), scr: R(scr), over: scr?.dataset.over, scrollH: scr?.scrollHeight, clientH: scr?.clientHeight, head: R(document.querySelector('.bk-gm-head')), close: R(document.querySelector('.bk-gm-close')), title: R(document.querySelector('.bk-gm-title')), sumR: R(document.querySelector('.bk-gm-sum')), grid: R(document.querySelector('.bk-gm-grid')), teams,
           vw: innerWidth, vh: innerHeight, anim: cs.animationName, ov: R(document.querySelector('.bk-scroll-overlay')), bg: getComputedStyle(document.querySelector('.bk-scroll-overlay')).backgroundColor, sum: document.querySelector('.bk-gm-sum')?.textContent }
       })
       const errs = []; const info = new Set(); const S = r.sc
@@ -53,6 +61,11 @@ const inter = (a, b) => { const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h =
       for (const [zn, z] of zones) for (const [pn, pr] of parts) if (pr && inter(z, pr) > 150) errs.push(`${pn} заходит на ${zn} (${inter(z, pr)} px²)`)
       if (r.close && (r.close.r > r.scr.r + 1 || r.close.l < S.l)) errs.push('крестик вне полезной области')
       if (r.title && r.close && inter(r.title, r.close)) errs.push('заголовок под крестиком')
+      if (r.clip) errs.push(...r.clip.slice(0, 3))
+      if (r.geo) { const g = r.geo
+        if (Math.abs(g.headW - g.areaW) > 2 || Math.abs(g.headL) > 2) errs.push(`шапка не на всю область: ${g.headW.toFixed(0)} из ${g.areaW.toFixed(0)}`)
+        if (g.closeGap > 3 || g.closeGap < -1) errs.push(`крестик не у правого края области (зазор ${g.closeGap.toFixed(1)}px)`)
+        if (g.sm) errs.push('для grp не должно быть .bk-sm-in') }
       const visible = t => !(r.over === '1')   // при прокрутке часть карточек ниже видимой области — это нормально
       r.teams.forEach((t, i) => {
         if (t.box.l < S.l || t.box.r > S.r) errs.push(`карточка ${i + 1} вне свитка по ширине`)

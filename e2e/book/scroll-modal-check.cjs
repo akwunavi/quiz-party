@@ -54,7 +54,7 @@ const MEASURE = `(() => {
   out.gapSpread = gaps.length > 1 ? Math.round((gmax / Math.max(gmin, .01)) * 100) / 100 : 1
   // 4. базовые линии
   const probe = e => { const s = document.createElement('span'); s.style.cssText = 'display:inline-block;width:0;height:0'; e.insertBefore(s, e.firstChild); const y = s.getBoundingClientRect().bottom; s.remove(); return y }
-  out.baseline = []
+  out.baseline = []; out.winnerStacked = !!inn.querySelector('.bk-sm-winner[data-n="l"], .bk-sm-winner[data-n="xl"]')   // имя >30 знаков — осознанно столбцом над подписью
   const pairs = [['.bk-sm-winner .nm', '.bk-sm-winner .lab'], ['.jp-modal-theme', '.jp-modal-head .mono-tag']]
   for (const [a, b] of pairs) { const ea = inn.querySelector(a), eb = inn.querySelector(b); if (ea && eb && vis(ea) && vis(eb)) { const d = Math.abs(probe(ea) - probe(eb)); out.baseline.push({ pair: a + '/' + b, diff: Math.round(d * 100) / 100 }) } }
   // 5. кнопки: видимы и в области (уже в inside); число
@@ -79,19 +79,25 @@ async function main() {
       const page = await ctx.newPage()
       await page.goto(`${ORIGIN}/quiz-party/#/?room=stand`)
       await page.waitForSelector(sc.ready || '.mel-modal', { timeout: 20000 }).catch(() => {})
+      const first = await page.evaluate(() => { const e = document.querySelector('.bk-sm-in'); return e ? (e.dataset.fit || '') + (document.fonts.status === 'loaded' ? '' : '?') : '' })   // ступень в первом кадре показа (анимация разворота ещё идёт)
       await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(2300)
+      if (argv.includes('--debug')) console.log('DEBUG', sc.id, w, JSON.stringify(await page.evaluate(() => { const e = document.querySelector('.bk-sm-in'); const k0 = e.style.getPropertyValue('--k'); const out = { room: e.clientHeight, k0 }
+        for (const k of [1, .94, .88, .82, .76, .7, .64]) { e.style.setProperty('--k', k); let sum = 0, n = 0, t = 1e9, b = -1e9; for (const c of e.children) { if (c.offsetHeight) { sum += c.offsetHeight; n++ } const r = c.getBoundingClientRect(); if (r.height) { t = Math.min(t, r.top); b = Math.max(b, r.bottom) } } out[k] = [sum + (n - 1) * parseFloat(getComputedStyle(e).rowGap), Math.round(b - t)] }
+        e.style.setProperty('--k', k0); return out })))
       const m = await page.evaluate(MEASURE)
       const probs = []
       if (m.err) probs.push(m.err)
       else {
+        m.firstK = first; // первый кадр обязан быть НЕ крупнее установившейся ступени (иначе на первом показе текст вылез бы); мельче — допустимо: холодный шрифт/useFitText плиток команд дорисовываются после первого замера
+        if (first && parseFloat(first) > parseFloat(m.k) + 1e-6) probs.push(`ступень в первом кадре ${first} крупнее установившейся ${m.k}`)
         if (!m.inside) probs.push(...m.problems)
         if (m.center > 8) probs.push(`центр ${m.center}% > 8`)
         if (m.gapSpread > 1.10) probs.push(`зазоры ${m.gaps} (разброс ×${m.gapSpread})`)
-        for (const b of m.baseline) if (b.diff > 1) probs.push(`baseline ${b.pair} ${b.diff}px`)
+        for (const b of m.baseline) if (b.diff > 1 && !m.winnerStacked) probs.push(`baseline ${b.pair} ${b.diff}px`)
       }
       if (probs.length) fails++
       rows.push({ id: sc.id, vp: `${w}x${h}`, ...m, ok: !probs.length, probs })
-      console.log(`${probs.length ? '✗' : '✓'} ${sc.id}-${w}x${h} k=${m.k} fill=${m.fill}% center=${m.center}% gaps=${JSON.stringify(m.gaps)} minFont=${m.minFont} ${probs.join(' ; ')}`)
+      console.log(`${probs.length ? '✗' : '✓'} ${sc.id}-${w}x${h} k=${m.k}(first ${m.firstK}) fill=${m.fill}% center=${m.center}% gaps=${JSON.stringify(m.gaps)} minFont=${m.minFont} ${probs.join(' ; ')}`)
       await ctx.close()
     }
   }
