@@ -484,6 +484,11 @@ export const SCENES = [
       ...Array.from({ length: 15 }, (_, r) => sc(`7${String(r).padStart(2, '0')}-rules-r${r}`.replace(/^7(\d)(\d)/, (m, a, b) => `7${a}${b}`), `правила: раунд ${r}`, async api => { await api.teams(6); await api.session({ pack_id: PK(r), phase: 'round_intro', round_number: r, question_index: 0, timer_started_at: null, reveal: false }) }, { ready: '.round-intro, .host-screen', settle: 4500 })),
     ]
   })(),
+  // impl-order-20261128: экран ответа «Порядок» (R1: q1 — 4 пункта, q3 — 6 длинных, q4 — 5 + пояснение), «Сопоставление» (R1 q0) и варианты (R0 q7)
+  ...[['80-order-4', 1, 1], ['81-order-6-long', 1, 3], ['82-order-5-note', 1, 4], ['83-match-ans', 1, 0], ['84-choice-ans', 0, 7], ['85-order-manual', 1, 5]].map(([id, r, qi]) => ({
+    id, title: `экран ответа: ${id}`, ready: '.answers-layout.revealed', settle: 1500, runFor: 9000,
+    async setup(api) { await api.reset(); await api.teams(8); await api.session({ pack_id: PACK_ONLINE, phase: 'show_answers', round_number: r, question_index: qi, timer_started_at: null, reveal: true }) },
+  })),
 ]
 
 export { qref, qrefP }

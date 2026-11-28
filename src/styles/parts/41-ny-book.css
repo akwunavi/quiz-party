@@ -1653,3 +1653,8 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 /* ручная рамка картинки ребуса: картинка + подпись слова в той же рамке (кегль — от рамки) */
 .theme-ny_book .lay-area > .lay-img.lay-rebus { container-type: size; row-gap: .5em; }
 .theme-ny_book .lay-area > .lay-img.lay-rebus figcaption { font-size: min(calc(38 * var(--u)), calc(100cqw / (var(--n, 8) * .66)), 12cqh); padding-bottom: .1em; }
+/* ═══ «Порядок» на экране ответа (impl-order 20261128): строки — ТЕ ЖЕ свитки .choice-plate, что варианты (весь вид — общие правила выше); тут только номер места и появление по очереди ═══ */
+.theme-ny_book .order-plate .oi-text { flex: 1 1 auto; min-width: 0; }
+.theme-ny_book .order-plate .oi-pos { flex: none; font-style: normal; font-family: var(--bk-serif); font-weight: 700; font-size: .8em; line-height: 1; opacity: 1; color: var(--bk-gold-3, #8a5a12); margin-left: auto; padding-left: .5em; }
+.theme-ny_book .order-plate { animation: matchPop .5s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(.1s + .6s * var(--oi, 0)); }
+@media (prefers-reduced-motion: reduce) { .theme-ny_book .order-plate { animation: none; } }

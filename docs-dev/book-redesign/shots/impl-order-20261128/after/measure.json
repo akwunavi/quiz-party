@@ -1,0 +1,7000 @@
+[
+ {
+  "name": "80-order-4-1280x720",
+  "title": "экран ответа: 80-order-4",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "80-order-4",
+  "viewport": "1280x720",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 947,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 914,
+      "y": 37,
+      "w": 199,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 189,
+      "y": 340,
+      "w": 415,
+      "h": 191,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 189,
+      "y": 340,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 392,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 444,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 496,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 297,
+      "w": 461,
+      "h": 248,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 674,
+      "y": 138,
+      "w": 427,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 54,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 259,
+      "h": 40,
+      "visible": true
+     },
+     {
+      "x": 674,
+      "y": 144,
+      "w": 427,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 41,
+     "top": 32
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "22.6667px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1280,
+    "h": 720
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(0.666667)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 25,
+    "y": 19,
+    "w": 1229,
+    "h": 696
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 43,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pageR": {
+    "x": 640,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 43,
+    "y": 33,
+    "w": 1195,
+    "h": 660
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 22.7,
+    "max": 22.7
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 14,
+    "max": 14
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 947,
+    "h": 513
+   },
+   "onPages": 485955,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.667,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 914,
+    "y": 37,
+    "w": 199.2,
+    "h": 40
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "80-order-4-1366x768",
+  "title": "экран ответа: 80-order-4",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "80-order-4",
+  "viewport": "1366x768",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 1010,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 984,
+      "y": 40,
+      "w": 204,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 202,
+      "y": 362,
+      "w": 443,
+      "h": 203,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 202,
+      "y": 362,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 418,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 473,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 529,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 317,
+      "w": 491,
+      "h": 265,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 719,
+      "y": 147,
+      "w": 455,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 58,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 264,
+      "h": 43,
+      "visible": true
+     },
+     {
+      "x": 719,
+      "y": 153,
+      "w": 455,
+      "h": 17,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 44,
+     "top": 35
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "24.1778px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14.9333px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0.333333px, 0px) scale(0.711111)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 27,
+    "y": 20,
+    "w": 1311,
+    "h": 742
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 46,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pageR": {
+    "x": 683,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 46,
+    "y": 36,
+    "w": 1274,
+    "h": 704
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 24.2,
+    "max": 24.2
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 14.9,
+    "max": 14.9
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1010,
+    "h": 548
+   },
+   "onPages": 552910,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.711,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 984,
+    "y": 40,
+    "w": 203.6,
+    "h": 42.7
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "80-order-4-1899x905",
+  "title": "экран ответа: 80-order-4",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "80-order-4",
+  "viewport": "1899x905",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 1190,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1307,
+      "y": 47,
+      "w": 238,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 383,
+      "y": 427,
+      "w": 522,
+      "h": 240,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 383,
+      "y": 427,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 493,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 558,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 623,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 373,
+      "w": 579,
+      "h": 312,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 992,
+      "y": 174,
+      "w": 536,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 68,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 308,
+      "h": 50,
+      "visible": true
+     },
+     {
+      "x": 992,
+      "y": 180,
+      "w": 536,
+      "h": 20,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 197,
+     "top": 41
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "28.4907px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "17.5972px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1899,
+    "h": 905
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(145.056px, 5.68434e-14px) scale(0.837963)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 177,
+    "y": 23,
+    "w": 1545,
+    "h": 875
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 199,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pageR": {
+    "x": 950,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 199,
+    "y": 42,
+    "w": 1502,
+    "h": 830
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 28.5,
+    "max": 28.5
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 17.6,
+    "max": 17.6
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 19.3,
+    "max": 19.3
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1190,
+    "h": 645
+   },
+   "onPages": 767766,
+   "share": 44.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.838,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1307,
+    "y": 47,
+    "w": 237.8,
+    "h": 50.3
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "80-order-4-1920x1080",
+  "title": "экран ответа: 80-order-4",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "80-order-4",
+  "viewport": "1920x1080",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 1420,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1384,
+      "y": 56,
+      "w": 286,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 284,
+      "y": 510,
+      "w": 626,
+      "h": 286,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 284,
+      "y": 510,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 588,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 666,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 744,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 445,
+      "w": 694,
+      "h": 373,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1014,
+      "y": 207,
+      "w": 640,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 82,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 369,
+      "h": 60,
+      "visible": true
+     },
+     {
+      "x": 1014,
+      "y": 215,
+      "w": 640,
+      "h": 24,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 62,
+     "top": 49
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "34px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "21px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(1)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 38,
+    "y": 28,
+    "w": 1844,
+    "h": 1044
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 64,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pageR": {
+    "x": 960,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 64,
+    "y": 50,
+    "w": 1792,
+    "h": 990
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 34,
+    "max": 34
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 21,
+    "max": 21
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 23,
+    "max": 23
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1420,
+    "h": 770
+   },
+   "onPages": 1093400,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 1,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1384,
+    "y": 56,
+    "w": 285.6,
+    "h": 60
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "81-order-6-long-1280x720",
+  "title": "экран ответа: 81-order-6-long",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "81-order-6-long",
+  "viewport": "1280x720",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 947,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 914,
+      "y": 37,
+      "w": 199,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 189,
+      "y": 288,
+      "w": 415,
+      "h": 295,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 6,
+    "items": [
+     {
+      "x": 189,
+      "y": 288,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 340,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 392,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 444,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 496,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 548,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 245,
+      "w": 461,
+      "h": 352,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 674,
+      "y": 138,
+      "w": 427,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 54,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 259,
+      "h": 40,
+      "visible": true
+     },
+     {
+      "x": 674,
+      "y": 144,
+      "w": 427,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 41,
+     "top": 32
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "22.6667px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1280,
+    "h": 720
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(0.666667)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 25,
+    "y": 19,
+    "w": 1229,
+    "h": 696
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 43,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pageR": {
+    "x": 640,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 43,
+    "y": 33,
+    "w": 1195,
+    "h": 660
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 22.7,
+    "max": 22.7
+   },
+   ".choice-plate": {
+    "n": 6,
+    "min": 14,
+    "max": 14
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 947,
+    "h": 513
+   },
+   "onPages": 485955,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.667,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 914,
+    "y": 37,
+    "w": 199.2,
+    "h": 40
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "81-order-6-long-1366x768",
+  "title": "экран ответа: 81-order-6-long",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "81-order-6-long",
+  "viewport": "1366x768",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 1010,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 984,
+      "y": 40,
+      "w": 204,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 202,
+      "y": 307,
+      "w": 443,
+      "h": 314,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 6,
+    "items": [
+     {
+      "x": 202,
+      "y": 307,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 362,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 418,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 473,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 529,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 584,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 261,
+      "w": 491,
+      "h": 375,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 719,
+      "y": 147,
+      "w": 455,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 58,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 264,
+      "h": 43,
+      "visible": true
+     },
+     {
+      "x": 719,
+      "y": 153,
+      "w": 455,
+      "h": 17,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 44,
+     "top": 35
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "24.1778px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14.9333px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0.333333px, 0px) scale(0.711111)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 27,
+    "y": 20,
+    "w": 1311,
+    "h": 742
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 46,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pageR": {
+    "x": 683,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 46,
+    "y": 36,
+    "w": 1274,
+    "h": 704
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 24.2,
+    "max": 24.2
+   },
+   ".choice-plate": {
+    "n": 6,
+    "min": 14.9,
+    "max": 14.9
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1010,
+    "h": 548
+   },
+   "onPages": 552910,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.711,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 984,
+    "y": 40,
+    "w": 203.6,
+    "h": 42.7
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "81-order-6-long-1899x905",
+  "title": "экран ответа: 81-order-6-long",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "81-order-6-long",
+  "viewport": "1899x905",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 1190,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1307,
+      "y": 47,
+      "w": 238,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 383,
+      "y": 362,
+      "w": 522,
+      "h": 370,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 6,
+    "items": [
+     {
+      "x": 383,
+      "y": 362,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 427,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 493,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 558,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 623,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 689,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 308,
+      "w": 579,
+      "h": 443,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 992,
+      "y": 174,
+      "w": 536,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 68,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 308,
+      "h": 50,
+      "visible": true
+     },
+     {
+      "x": 992,
+      "y": 180,
+      "w": 536,
+      "h": 20,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 197,
+     "top": 41
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "28.4907px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "17.5972px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1899,
+    "h": 905
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(145.056px, 5.68434e-14px) scale(0.837963)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 177,
+    "y": 23,
+    "w": 1545,
+    "h": 875
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 199,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pageR": {
+    "x": 950,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 199,
+    "y": 42,
+    "w": 1502,
+    "h": 830
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 28.5,
+    "max": 28.5
+   },
+   ".choice-plate": {
+    "n": 6,
+    "min": 17.6,
+    "max": 17.6
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 19.3,
+    "max": 19.3
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1190,
+    "h": 645
+   },
+   "onPages": 767766,
+   "share": 44.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.838,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1307,
+    "y": 47,
+    "w": 237.8,
+    "h": 50.3
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "81-order-6-long-1920x1080",
+  "title": "экран ответа: 81-order-6-long",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "81-order-6-long",
+  "viewport": "1920x1080",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 1420,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1384,
+      "y": 56,
+      "w": 286,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 284,
+      "y": 432,
+      "w": 626,
+      "h": 442,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 6,
+    "items": [
+     {
+      "x": 284,
+      "y": 432,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 510,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 588,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 666,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 744,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 822,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 367,
+      "w": 694,
+      "h": 529,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1014,
+      "y": 207,
+      "w": 640,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 82,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 369,
+      "h": 60,
+      "visible": true
+     },
+     {
+      "x": 1014,
+      "y": 215,
+      "w": 640,
+      "h": 24,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 62,
+     "top": 49
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "34px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "21px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(1)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 38,
+    "y": 28,
+    "w": 1844,
+    "h": 1044
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 64,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pageR": {
+    "x": 960,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 64,
+    "y": 50,
+    "w": 1792,
+    "h": 990
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 34,
+    "max": 34
+   },
+   ".choice-plate": {
+    "n": 6,
+    "min": 21,
+    "max": 21
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 23,
+    "max": 23
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1420,
+    "h": 770
+   },
+   "onPages": 1093400,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 1,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1384,
+    "y": 56,
+    "w": 285.6,
+    "h": 60
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "82-order-5-note-1280x720",
+  "title": "экран ответа: 82-order-5-note",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "82-order-5-note",
+  "viewport": "1280x720",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 947,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 914,
+      "y": 37,
+      "w": 199,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 189,
+      "y": 293,
+      "w": 415,
+      "h": 195,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 5,
+    "items": [
+     {
+      "x": 189,
+      "y": 293,
+      "w": 415,
+      "h": 29,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 334,
+      "w": 415,
+      "h": 29,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 375,
+      "w": 415,
+      "h": 29,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 417,
+      "w": 415,
+      "h": 29,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 458,
+      "w": 415,
+      "h": 29,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 250,
+      "w": 461,
+      "h": 316,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 674,
+      "y": 138,
+      "w": 427,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 27,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 259,
+      "h": 40,
+      "visible": true
+     },
+     {
+      "x": 674,
+      "y": 144,
+      "w": 427,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 41,
+     "top": 32
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "22.6667px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1280,
+    "h": 720
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(0.666667)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 25,
+    "y": 19,
+    "w": 1229,
+    "h": 696
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 43,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pageR": {
+    "x": 640,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 43,
+    "y": 33,
+    "w": 1195,
+    "h": 660
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 22.7,
+    "max": 22.7
+   },
+   ".answer-note": {
+    "n": 1,
+    "min": 18,
+    "max": 18
+   },
+   ".choice-plate": {
+    "n": 5,
+    "min": 14,
+    "max": 14
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 947,
+    "h": 513
+   },
+   "onPages": 485955,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.667,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 914,
+    "y": 37,
+    "w": 199.2,
+    "h": 40
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "82-order-5-note-1366x768",
+  "title": "экран ответа: 82-order-5-note",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "82-order-5-note",
+  "viewport": "1366x768",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 1010,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 984,
+      "y": 40,
+      "w": 204,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 202,
+      "y": 312,
+      "w": 443,
+      "h": 208,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 5,
+    "items": [
+     {
+      "x": 202,
+      "y": 312,
+      "w": 443,
+      "h": 31,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 356,
+      "w": 443,
+      "h": 31,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 400,
+      "w": 443,
+      "h": 31,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 444,
+      "w": 443,
+      "h": 31,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 488,
+      "w": 443,
+      "h": 31,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 266,
+      "w": 491,
+      "h": 336,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 719,
+      "y": 147,
+      "w": 455,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 29,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 264,
+      "h": 43,
+      "visible": true
+     },
+     {
+      "x": 719,
+      "y": 153,
+      "w": 455,
+      "h": 17,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 44,
+     "top": 35
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "24.1778px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14.9333px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0.333333px, 0px) scale(0.711111)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 27,
+    "y": 20,
+    "w": 1311,
+    "h": 742
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 46,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pageR": {
+    "x": 683,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 46,
+    "y": 36,
+    "w": 1274,
+    "h": 704
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 24.2,
+    "max": 24.2
+   },
+   ".answer-note": {
+    "n": 1,
+    "min": 19.2,
+    "max": 19.2
+   },
+   ".choice-plate": {
+    "n": 5,
+    "min": 14.9,
+    "max": 14.9
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1010,
+    "h": 548
+   },
+   "onPages": 552910,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.711,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 984,
+    "y": 40,
+    "w": 203.6,
+    "h": 42.7
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "82-order-5-note-1899x905",
+  "title": "экран ответа: 82-order-5-note",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "82-order-5-note",
+  "viewport": "1899x905",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 1190,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1307,
+      "y": 47,
+      "w": 238,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 383,
+      "y": 368,
+      "w": 522,
+      "h": 245,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 5,
+    "items": [
+     {
+      "x": 383,
+      "y": 368,
+      "w": 522,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 420,
+      "w": 522,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 472,
+      "w": 522,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 524,
+      "w": 522,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 575,
+      "w": 522,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 314,
+      "w": 579,
+      "h": 397,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 992,
+      "y": 174,
+      "w": 536,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 34,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 308,
+      "h": 50,
+      "visible": true
+     },
+     {
+      "x": 992,
+      "y": 180,
+      "w": 536,
+      "h": 20,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 197,
+     "top": 41
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "28.4907px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "17.5972px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1899,
+    "h": 905
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(145.056px, 5.68434e-14px) scale(0.837963)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 177,
+    "y": 23,
+    "w": 1545,
+    "h": 875
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 199,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pageR": {
+    "x": 950,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 199,
+    "y": 42,
+    "w": 1502,
+    "h": 830
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 28.5,
+    "max": 28.5
+   },
+   ".answer-note": {
+    "n": 1,
+    "min": 22.6,
+    "max": 22.6
+   },
+   ".choice-plate": {
+    "n": 5,
+    "min": 17.6,
+    "max": 17.6
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 19.3,
+    "max": 19.3
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1190,
+    "h": 645
+   },
+   "onPages": 767766,
+   "share": 44.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.838,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1307,
+    "y": 47,
+    "w": 237.8,
+    "h": 50.3
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "82-order-5-note-1920x1080",
+  "title": "экран ответа: 82-order-5-note",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "82-order-5-note",
+  "viewport": "1920x1080",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 1420,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1384,
+      "y": 56,
+      "w": 286,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 284,
+      "y": 439,
+      "w": 626,
+      "h": 292,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 5,
+    "items": [
+     {
+      "x": 284,
+      "y": 439,
+      "w": 626,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 501,
+      "w": 626,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 563,
+      "w": 626,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 625,
+      "w": 626,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 687,
+      "w": 626,
+      "h": 44,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 374,
+      "w": 694,
+      "h": 474,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1014,
+      "y": 207,
+      "w": 640,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 41,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 369,
+      "h": 60,
+      "visible": true
+     },
+     {
+      "x": 1014,
+      "y": 215,
+      "w": 640,
+      "h": 24,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 62,
+     "top": 49
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "34px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "21px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(1)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 38,
+    "y": 28,
+    "w": 1844,
+    "h": 1044
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 64,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pageR": {
+    "x": 960,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 64,
+    "y": 50,
+    "w": 1792,
+    "h": 990
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 34,
+    "max": 34
+   },
+   ".answer-note": {
+    "n": 1,
+    "min": 27,
+    "max": 27
+   },
+   ".choice-plate": {
+    "n": 5,
+    "min": 21,
+    "max": 21
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 23,
+    "max": 23
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1420,
+    "h": 770
+   },
+   "onPages": 1093400,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 1,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1384,
+    "y": 56,
+    "w": 285.6,
+    "h": 60
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "83-match-ans-1280x720",
+  "title": "экран ответа: 83-match-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "83-match-ans",
+  "viewport": "1280x720",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 947,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 914,
+      "y": 37,
+      "w": 199,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 360,
+      "w": 461,
+      "h": 58,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 674,
+      "y": 138,
+      "w": 427,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 259,
+      "h": 40,
+      "visible": true
+     },
+     {
+      "x": 674,
+      "y": 144,
+      "w": 427,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 41,
+     "top": 32
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {},
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1280,
+    "h": 720
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(0.666667)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 25,
+    "y": 19,
+    "w": 1229,
+    "h": 696
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 43,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pageR": {
+    "x": 640,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 43,
+    "y": 33,
+    "w": 1195,
+    "h": 660
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 947,
+    "h": 513
+   },
+   "onPages": 485955,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.667,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 914,
+    "y": 37,
+    "w": 199.2,
+    "h": 40
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Cormorant Garamond 700",
+   "Cormorant Garamond 700",
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "83-match-ans-1366x768",
+  "title": "экран ответа: 83-match-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "83-match-ans",
+  "viewport": "1366x768",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 1010,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 984,
+      "y": 40,
+      "w": 204,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 384,
+      "w": 491,
+      "h": 61,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 719,
+      "y": 147,
+      "w": 455,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 264,
+      "h": 43,
+      "visible": true
+     },
+     {
+      "x": 719,
+      "y": 153,
+      "w": 455,
+      "h": 17,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 44,
+     "top": 35
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {},
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0.333333px, 0px) scale(0.711111)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 27,
+    "y": 20,
+    "w": 1311,
+    "h": 742
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 46,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pageR": {
+    "x": 683,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 46,
+    "y": 36,
+    "w": 1274,
+    "h": 704
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1010,
+    "h": 548
+   },
+   "onPages": 552910,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.711,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 984,
+    "y": 40,
+    "w": 203.6,
+    "h": 42.7
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Cormorant Garamond 700",
+   "Cormorant Garamond 700",
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "83-match-ans-1899x905",
+  "title": "экран ответа: 83-match-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "83-match-ans",
+  "viewport": "1899x905",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 1190,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1307,
+      "y": 47,
+      "w": 238,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 453,
+      "w": 579,
+      "h": 73,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 992,
+      "y": 174,
+      "w": 536,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 308,
+      "h": 50,
+      "visible": true
+     },
+     {
+      "x": 992,
+      "y": 180,
+      "w": 536,
+      "h": 20,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 197,
+     "top": 41
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {},
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1899,
+    "h": 905
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(145.056px, 5.68434e-14px) scale(0.837963)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 177,
+    "y": 23,
+    "w": 1545,
+    "h": 875
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 199,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pageR": {
+    "x": 950,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 199,
+    "y": 42,
+    "w": 1502,
+    "h": 830
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".qnum": {
+    "n": 1,
+    "min": 19.3,
+    "max": 19.3
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1190,
+    "h": 645
+   },
+   "onPages": 767766,
+   "share": 44.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.838,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1307,
+    "y": 47,
+    "w": 237.8,
+    "h": 50.3
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Cormorant Garamond 700",
+   "Cormorant Garamond 700",
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "83-match-ans-1920x1080",
+  "title": "экран ответа: 83-match-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "83-match-ans",
+  "viewport": "1920x1080",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 1420,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1384,
+      "y": 56,
+      "w": 286,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 540,
+      "w": 694,
+      "h": 87,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1014,
+      "y": 207,
+      "w": 640,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 369,
+      "h": 60,
+      "visible": true
+     },
+     {
+      "x": 1014,
+      "y": 215,
+      "w": 640,
+      "h": 24,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 62,
+     "top": 49
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {},
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(1)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 38,
+    "y": 28,
+    "w": 1844,
+    "h": 1044
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 64,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pageR": {
+    "x": 960,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 64,
+    "y": 50,
+    "w": 1792,
+    "h": 990
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".qnum": {
+    "n": 1,
+    "min": 23,
+    "max": 23
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1420,
+    "h": 770
+   },
+   "onPages": 1093400,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 1,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1384,
+    "y": 56,
+    "w": 285.6,
+    "h": 60
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Cormorant Garamond 700",
+   "Cormorant Garamond 700",
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "84-choice-ans-1280x720",
+  "title": "экран ответа: 84-choice-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "84-choice-ans",
+  "viewport": "1280x720",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 947,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 903,
+      "y": 37,
+      "w": 210,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 189,
+      "y": 350,
+      "w": 415,
+      "h": 191,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 189,
+      "y": 350,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 402,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 454,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     },
+     {
+      "x": 189,
+      "y": 506,
+      "w": 415,
+      "h": 35,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 307,
+      "w": 461,
+      "h": 248,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 674,
+      "y": 138,
+      "w": 427,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 74,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 259,
+      "h": 40,
+      "visible": true
+     },
+     {
+      "x": 674,
+      "y": 144,
+      "w": 427,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 41,
+     "top": 32
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "20.6667px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1280,
+    "h": 720
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(0.666667)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 25,
+    "y": 19,
+    "w": 1229,
+    "h": 696
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 43,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pageR": {
+    "x": 640,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 43,
+    "y": 33,
+    "w": 1195,
+    "h": 660
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 20.7,
+    "max": 20.7
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 14,
+    "max": 14
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 947,
+    "h": 513
+   },
+   "onPages": 485955,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.667,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 903,
+    "y": 37,
+    "w": 210,
+    "h": 40
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "84-choice-ans-1366x768",
+  "title": "экран ответа: 84-choice-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "84-choice-ans",
+  "viewport": "1366x768",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 1010,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 973,
+      "y": 40,
+      "w": 214,
+      "h": 43,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 202,
+      "y": 373,
+      "w": 443,
+      "h": 203,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 202,
+      "y": 373,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 428,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 484,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     },
+     {
+      "x": 202,
+      "y": 539,
+      "w": 443,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 327,
+      "w": 491,
+      "h": 265,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 719,
+      "y": 147,
+      "w": 455,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 79,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 178,
+      "y": 40,
+      "w": 264,
+      "h": 43,
+      "visible": true
+     },
+     {
+      "x": 719,
+      "y": 153,
+      "w": 455,
+      "h": 17,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 178,
+      "y": 147,
+      "w": 491,
+      "h": 535,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 44,
+     "top": 35
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "22.0444px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "14.9333px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0.333333px, 0px) scale(0.711111)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 27,
+    "y": 20,
+    "w": 1311,
+    "h": 742
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 46,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pageR": {
+    "x": 683,
+    "y": 36,
+    "w": 637,
+    "h": 704
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 46,
+    "y": 36,
+    "w": 1274,
+    "h": 704
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 22,
+    "max": 22
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 14.9,
+    "max": 14.9
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1010,
+    "h": 548
+   },
+   "onPages": 552910,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.711,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 973,
+    "y": 40,
+    "w": 214.4,
+    "h": 42.7
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "84-choice-ans-1899x905",
+  "title": "экран ответа: 84-choice-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "84-choice-ans",
+  "viewport": "1899x905",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 1190,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1294,
+      "y": 47,
+      "w": 250,
+      "h": 50,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 383,
+      "y": 440,
+      "w": 522,
+      "h": 240,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 383,
+      "y": 440,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 505,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 570,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     },
+     {
+      "x": 383,
+      "y": 636,
+      "w": 522,
+      "h": 44,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 386,
+      "w": 579,
+      "h": 312,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 992,
+      "y": 174,
+      "w": 536,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 94,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 355,
+      "y": 47,
+      "w": 308,
+      "h": 50,
+      "visible": true
+     },
+     {
+      "x": 992,
+      "y": 180,
+      "w": 536,
+      "h": 20,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 355,
+      "y": 174,
+      "w": 579,
+      "h": 631,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 197,
+     "top": 41
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "25.9769px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "17.5972px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1899,
+    "h": 905
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(145.056px, 5.68434e-14px) scale(0.837963)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 177,
+    "y": 23,
+    "w": 1545,
+    "h": 875
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 199,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pageR": {
+    "x": 950,
+    "y": 42,
+    "w": 751,
+    "h": 830
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 199,
+    "y": 42,
+    "w": 1502,
+    "h": 830
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 26,
+    "max": 26
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 17.6,
+    "max": 17.6
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 19.3,
+    "max": 19.3
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1190,
+    "h": 645
+   },
+   "onPages": 767766,
+   "share": 44.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.838,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1294,
+    "y": 47,
+    "w": 250.4,
+    "h": 50.3
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "84-choice-ans-1920x1080",
+  "title": "экран ответа: 84-choice-ans",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "84-choice-ans",
+  "viewport": "1920x1080",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 1420,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1369,
+      "y": 56,
+      "w": 301,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".choices-grid": {
+    "count": 1,
+    "items": [
+     {
+      "x": 284,
+      "y": 525,
+      "w": 626,
+      "h": 286,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 284,
+      "y": 525,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 603,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 681,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     },
+     {
+      "x": 284,
+      "y": 759,
+      "w": 626,
+      "h": 52,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 460,
+      "w": 694,
+      "h": 373,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1014,
+      "y": 207,
+      "w": 640,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 112,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 369,
+      "h": 60,
+      "visible": true
+     },
+     {
+      "x": 1014,
+      "y": 215,
+      "w": 640,
+      "h": 24,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 62,
+     "top": 49
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "31px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "21px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(1)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 38,
+    "y": 28,
+    "w": 1844,
+    "h": 1044
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 64,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pageR": {
+    "x": 960,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 64,
+    "y": 50,
+    "w": 1792,
+    "h": 990
+   }
+  },
+  "anim": {
+   ".answer-block": "none",
+   ".choice-plate": "none",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 31,
+    "max": 31
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 21,
+    "max": 21
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 23,
+    "max": 23
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1420,
+    "h": 770
+   },
+   "onPages": 1093400,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 1,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1369,
+    "y": 56,
+    "w": 300.6,
+    "h": 60
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "85-order-manual-1280x720",
+  "title": "экран ответа: 85-order-manual",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "85-order-manual",
+  "viewport": "1280x720",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 947,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 914,
+      "y": 37,
+      "w": 199,
+      "h": 40,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 77,
+      "y": 374,
+      "w": 563,
+      "h": 94,
+      "visible": true
+     },
+     {
+      "x": 666,
+      "y": 374,
+      "w": 563,
+      "h": 94,
+      "visible": true
+     },
+     {
+      "x": 77,
+      "y": 490,
+      "w": 563,
+      "h": 94,
+      "visible": true
+     },
+     {
+      "x": 666,
+      "y": 490,
+      "w": 563,
+      "h": 94,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 674,
+      "y": 138,
+      "w": 427,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 54,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 167,
+      "y": 37,
+      "w": 259,
+      "h": 40,
+      "visible": true
+     },
+     {
+      "x": 674,
+      "y": 144,
+      "w": 427,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 167,
+      "y": 138,
+      "w": 461,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 41,
+     "top": 32
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "22.6667px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "28.0781px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1280,
+    "h": 720
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(0.666667)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 25,
+    "y": 19,
+    "w": 1229,
+    "h": 696
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 43,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pageR": {
+    "x": 640,
+    "y": 33,
+    "w": 597,
+    "h": 660
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 43,
+    "y": 33,
+    "w": 1195,
+    "h": 660
+   }
+  },
+  "anim": {
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 22.7,
+    "max": 22.7
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 28.1,
+    "max": 28.1
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 16.5,
+    "max": 16.5
+   }
+  },
+  "area": {
+   "content": {
+    "w": 947,
+    "h": 513
+   },
+   "onPages": 485955,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.667,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 914,
+    "y": 37,
+    "w": 199.2,
+    "h": 40
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "85-order-manual-1920x1080",
+  "title": "экран ответа: 85-order-manual",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "85-order-manual",
+  "viewport": "1920x1080",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": "dense",
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 1420,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1384,
+      "y": 56,
+      "w": 286,
+      "h": 60,
+      "visible": true
+     }
+    ]
+   },
+   ".choice-plate": {
+    "count": 4,
+    "items": [
+     {
+      "x": 115,
+      "y": 562,
+      "w": 845,
+      "h": 140,
+      "visible": true
+     },
+     {
+      "x": 998,
+      "y": 562,
+      "w": 845,
+      "h": 140,
+      "visible": true
+     },
+     {
+      "x": 115,
+      "y": 734,
+      "w": 845,
+      "h": 140,
+      "visible": true
+     },
+     {
+      "x": 998,
+      "y": 734,
+      "w": 845,
+      "h": 140,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1014,
+      "y": 207,
+      "w": 640,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   },
+   ".q-recall": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 82,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "visible": false
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 250,
+      "y": 56,
+      "w": 369,
+      "h": 60,
+      "visible": true
+     },
+     {
+      "x": 1014,
+      "y": 215,
+      "w": 640,
+      "h": 24,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 250,
+      "y": 207,
+      "w": 694,
+      "h": 753,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [
+   {
+    "node": ".link-badge[0]",
+    "of": "pages",
+    "by": {
+     "left": 62,
+     "top": 49
+    }
+   }
+  ],
+  "overflow": [],
+  "fonts": {
+   ".q-recall": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "34px",
+    "loaded": true
+   },
+   ".choice-plate": {
+    "family": "\"PT Serif\", Georgia, \"Times New Roman\", serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "42.1172px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "u": "min(calc(100vw / 1920), calc(100vh / 1080))",
+   "stageTransform": "translate(0px, 0px) scale(1)",
+   "stageCrop": "--cx0=0px --cx1=0px --cy0=0px --cy1=0px",
+   "cover": {
+    "x": 38,
+    "y": 28,
+    "w": 1844,
+    "h": 1044
+   },
+   "coverClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "pageL": {
+    "x": 64,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pageR": {
+    "x": 960,
+    "y": 50,
+    "w": 896,
+    "h": 990
+   },
+   "pagesClipped": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "visiblePages": {
+    "x": 64,
+    "y": 50,
+    "w": 1792,
+    "h": 990
+   }
+  },
+  "anim": {
+   ".choice-plate": "matchPop 0.5s",
+   ".bk-lamp": "bk-twinkle 1.8s",
+   ".bk-spark": "bk-spark 3.6s"
+  },
+  "text": {
+   ".q-recall": {
+    "n": 1,
+    "min": 34,
+    "max": 34
+   },
+   ".choice-plate": {
+    "n": 4,
+    "min": 42.1,
+    "max": 42.1
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 23,
+    "max": 23
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1420,
+    "h": 770
+   },
+   "onPages": 1093400,
+   "share": 52.7,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 1,
+   "qtext": null,
+   "imgs": [],
+   "timer": null,
+   "qnum": {
+    "x": 1384,
+    "y": 56,
+    "w": 285.6,
+    "h": 60
+   },
+   "emptyBelowPct": 123.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "PT Serif 400",
+   "PT Serif 400",
+   "PT Serif 700",
+   "PT Serif 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ }
+]
