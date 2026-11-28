@@ -4,7 +4,7 @@
 // сопоставление и порядок — answer.mode 'match' (left/right/right_labels/correct_pairs, картинки
 // вопроса по порядку left) и 'order' (choices/correct_order); кроссворд — CrosswordGrid из
 // настоящего генератора (тот же, что в редакторе).
-import { anagramQuestion, anagramShuffle, anagramTemplate, anagramHintOrder, hashStr } from '../../lib/anagram'
+import { anagramQuestion, anagramWordLens, anagramShuffle, anagramTemplate, anagramHintOrder, hashStr } from '../../lib/anagram'
 import { TEAMS } from '../../labs/magic2/data'
 import { IMG } from '../content'
 import moon from '../media/moon.jpg'
@@ -17,7 +17,7 @@ function mkScr(phrase: string, clue: string, guessed: number[]) {
   const hintOrder = anagramHintOrder(tpl.letters, seed)
   return {
     title: 'Скрэмбл', num: 6, qn: 2, qcount: 3, timer: 30, hintEvery: 10, clue, guessed, phrase,
-    ...anagramQuestion(phrase, anagramShuffle(tpl.letters, seed)),
+    ...anagramQuestion(phrase, anagramShuffle(tpl.letters, seed, anagramWordLens(phrase))),
     hintOrder, hints: hintOrder.slice(0, 2), // к 10 с до конца открыты две
   }
 }

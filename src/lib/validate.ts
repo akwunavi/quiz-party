@@ -2,7 +2,7 @@
 import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
 import { rebusRuleHolds } from './answerCheck'
-import { anagramTemplate, anagramOrderValid } from './anagram'
+import { anagramTemplate, anagramOrderValid, anagramWordLens } from './anagram'
 
 export interface Problem {
   roundIdx: number
@@ -187,8 +187,8 @@ function validateAnagram(round: LoadedRound, ri: number, pack: LoadedPack, out: 
       push(`Скрэмбл: ${letters.length} букв — на проекторе плитки станут мелкими, лучше до 40`)
     if (q.answer.order.length !== letters.length)
       push('Скрэмбл: перемешивание не совпадает с фразой — нажми «Перемешать заново»')
-    else if (!anagramOrderValid(q.answer.order, letters))
-      push('Скрэмбл: перемешивание невалидно (совпадает с фразой или первая буква на месте) — нажми «Перемешать заново»')
+    else if (!anagramOrderValid(q.answer.order, letters, anagramWordLens(q.answer.phrase)))
+      push('Скрэмбл: перемешивание невалидно (буквы должны перемешиваться внутри каждого слова, слово не должно остаться как есть) — нажми «Перемешать заново»')
   })
 }
 

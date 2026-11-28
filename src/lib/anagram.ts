@@ -92,28 +92,56 @@ function isPermutation(order: unknown, n: number): order is number[] {
   return true
 }
 
+/** Сколько букв в каждом слове фразы (слова без букв пропущены). Перемешивание
+ *  идёт ВНУТРИ слова: плитка слова N никогда не попадает на место другого слова. */
+export function anagramWordLens(phrase: string): number[] {
+  return anagramTemplate(phrase).words
+    .map(w => w.filter(c => c.kind === 'letter').length)
+    .filter(n => n > 0)
+}
+
 /** Перемешивание годится для игры: это перестановка нужной длины, строка
  *  плиток отличается от исходной и первая буква фразы не стоит первой.
  *  Сравнение — ПО СИМВОЛАМ, не по индексам: у «ААБ» обмен двух А не
- *  меняет ничего. */
-export function anagramOrderValid(order: number[], letters: string[]): boolean {
+ *  меняет ничего. Если переданы `wordLens` — перестановка обязана быть
+ *  внутри слов, и каждое слово из 2+ разных букв должно отличаться от
+ *  исходного (старые «общие» перемешивания тут невалидны — редактор
+ *  предложит «Перемешать заново»; в играх они по-прежнему играются). */
+export function anagramOrderValid(order: number[], letters: string[], wordLens?: number[]): boolean {
   const n = letters.length
   if (n < 2 || !isPermutation(order, n)) return false
   const tiles = anagramTiles(letters, order)
-  if (tiles.join('') === letters.join('')) return false
-  return tiles[0] !== letters[0]
+  if (!wordLens || wordLens.reduce((a, b) => a + b, 0) !== n) {
+    if (tiles.join('') === letters.join('')) return false
+    return tiles[0] !== letters[0]
+  }
+  let s = 0
+  for (const len of wordLens) {
+    for (let p = s; p < s + len; p++) if (order[p] < s || order[p] >= s + len) return false
+    const want = letters.slice(s, s + len)
+    if (new Set(want).size > 1 && tiles.slice(s, s + len).join('') === want.join('')) return false
+    s += len
+  }
+  const w0 = letters.slice(0, wordLens[0])
+  return new Set(w0).size < 2 || tiles[0] !== letters[0]
 }
 
-/** Фишер–Йетс на mulberry32, до 200 попыток, пока не валидно. Если
- *  валидное недостижимо (одна буква, все одинаковые) — последняя попытка;
- *  решает редактор/валидатор. */
-export function anagramShuffle(letters: string[], seed: number): number[] {
+/** Фишер–Йетс на mulberry32, до 200 попыток, пока не валидно. С `wordLens`
+ *  каждое слово перемешивается отдельно. Если валидное недостижимо (одна
+ *  буква, все одинаковые) — последняя попытка; решает редактор/валидатор. */
+export function anagramShuffle(letters: string[], seed: number, wordLens?: number[]): number[] {
   const n = letters.length
   const rand = rng(seed)
+  const lens = wordLens && wordLens.reduce((a, b) => a + b, 0) === n ? wordLens : [n]
   let order = Array.from({ length: n }, (_, i) => i)
   for (let attempt = 0; attempt < 200; attempt++) {
-    order = shuffleInPlace(Array.from({ length: n }, (_, i) => i), rand)
-    if (anagramOrderValid(order, letters)) return order
+    order = []
+    let s = 0
+    for (const len of lens) {
+      order.push(...shuffleInPlace(Array.from({ length: len }, (_, i) => s + i), rand))
+      s += len
+    }
+    if (anagramOrderValid(order, letters, wordLens)) return order
   }
   return order
 }
