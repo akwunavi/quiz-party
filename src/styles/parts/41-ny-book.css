@@ -1537,7 +1537,7 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 .theme-ny_book .bk-an-c.set { background: linear-gradient(180deg, #fff6da, #f2d58c); color: var(--bk-red);
   border: calc(max(2, var(--cw, 80) * .035) * var(--u)) solid var(--bk-gold-3);
   box-shadow: inset 0 0 0 calc(2 * var(--u)) #fff3c8, 0 calc(4 * var(--u)) 0 var(--bk-shade), 0 0 calc(14 * var(--u)) rgba(242, 213, 140, .85); }
-.theme-ny_book .bk-an-c.fixed { width: calc(var(--cw, 80) * .5 * var(--u)); background: none; border: 0; box-shadow: none; color: var(--bk-muted); }
+.theme-ny_book .bk-an-c.fixed { width: calc(var(--cw, 80) * .5 * var(--u)); background: none; border: 0; box-shadow: none; color: var(--bk-ink-2); }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes bk-an-set { 0% { transform: scale(.82); } 55% { transform: scale(1.1); } 100% { transform: scale(1); } }
   .theme-ny_book .bk-an-c.set { animation: bk-an-set .5s cubic-bezier(.2, .9, .3, 1.2) both; }
