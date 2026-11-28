@@ -55,7 +55,7 @@ function scenes(PACK) {
   mk('final', 'final-big', 4, 'big', undefined, FIN, 8000)
   // «вспоминаем игру»: шаг ретро (question_index = номер слайда), reveal=false → сценарий «шоу»
   for (const q of [0, 3, 6]) mk('recap', `recap-${q}`, 4, 'plain', undefined, { phase: 'finale', round_number: 7, question_index: q }, 2500)
-  mk('recap', 'recap-long', 4, 'plain', ['Самая длинная команда вечера из третьего «Б»', 'Ёлка', 'Му', 'Санки'], { phase: 'finale', round_number: 7, question_index: 2 }, 2500)
+  mk('recap', 'recap-long', 4, 'plain', ['Ёлка', 'Самая длинная команда вечера из третьего «Б»', 'Му', 'Санки'], { phase: 'finale', round_number: 7, question_index: 2 }, 2500)
   mk('recap', 'recap-none', 0, 'plain', undefined, { phase: 'finale', round_number: 7, question_index: 1 }, 2500)
   return S
 }

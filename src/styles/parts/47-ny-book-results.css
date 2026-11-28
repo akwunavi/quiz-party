@@ -77,7 +77,7 @@
 .theme-ny_book .bkr-rest-label { flex: none; margin-top: calc(10 * var(--u)); font: 700 calc(18 * var(--u)) / 1 var(--bk-serif); letter-spacing: .3em; color: var(--bk-muted); }
 .theme-ny_book .bkr-rest-label::before, .theme-ny_book .bkr-rest-label::after { content: '✦'; margin: 0 .9em; color: var(--bk-gold); letter-spacing: 0; }
 .theme-ny_book .bkr-listbox { flex: 1 1 0; min-height: 0; width: 100%; container-type: size; }
-.theme-ny_book .bkr-list { --rh: min(calc(58 * var(--u)), calc(100cqh / var(--rows))); width: 100%; display: grid; grid-auto-flow: column; justify-content: center;
+.theme-ny_book .bkr-list { --rh: min(calc(58 * var(--u)), calc((100cqh - 4 * var(--u)) / var(--rows))); width: 100%; display: grid; grid-auto-flow: column; justify-content: center;
   grid-template-rows: repeat(var(--rows), var(--rh)); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); column-gap: calc(120 * var(--u)); align-content: start;
   border-top: calc(3 * var(--u)) double rgba(138, 106, 36, .75); }
 .theme-ny_book .bkr-row { --wh: var(--rh); --sf: calc(var(--rh) * .56); font-size: calc(var(--rh) * .56); height: var(--rh); display: flex; align-items: center; min-width: 0;
