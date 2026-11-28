@@ -1556,6 +1556,9 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
    мелодия/«Своя игра» (.bk-mel-timer), блиц (нет таймера-венка), ручную раскладку (.lay-timer — размер задаёт ведущий). */
 .theme-ny_book .host-screen:not(.race-screen):not(.bz-screen):not(.info-screen) > .host-topbar:has(> .qnum) { right: calc(var(--bk-ox) + var(--bk-tm-right, 136) * var(--u)); top: calc(var(--bk-oy) + var(--bk-tm-top, 44) * var(--u)); align-items: flex-start; }
 .theme-ny_book .host-screen > .host-topbar > .bk-timer-slot { --bk-timer-d: calc(var(--bk-tm-d, 260) * var(--u)); }
+/* ручная раскладка БЕЗ сохранённой рамки таймера (v:1/v:2, QuestionScreen: .bk-man-nt): ведущий расставил рамки под прежний таймер 150u (x 1520–1670, верх 56u) —
+   рисуем его как раньше, иначе таймер 260u (x до 1784, низ ≈ 304u) ложится на картинку/текст в правом верхнем углу рабочей области. С рамкой timer — размер задаёт ведущий (.lay-timer). */
+.theme-ny_book .host-screen.bk-man-nt { --bk-tm-d: 150; --bk-tm-right: 250; --bk-tm-top: 56; }
 /* контент под увеличенным таймером: низ банта таймера = 44 + 255 ≈ 300u. Экранам, где картинка стоит В ПРАВОМ ВЕРХНЕМ углу (одна картинка рядом с текстом, ребус,
    «3 попытки»), верх контента — 300u (раньше 172–208). Экраны, где вверху по центру заголовок/текст (сетка картинок, варианты, обычный текст), и так не задеваются. */
 .theme-ny_book .host-screen:has(> .host-topbar > .bk-timer-slot):is(.bk-ad-split, .rv-screen, .bk-ad-grid.no-qtext, .has-media:not(.bk-ad)) { padding-top: calc(var(--bk-oy) + var(--bk-tm-bottom, 300) * var(--u)); }
