@@ -35,13 +35,15 @@
 .theme-ny_book .bkr-line > .bkr-who .bkr-nmbox { flex: 1 1 0; justify-content: flex-start; }
 .theme-ny_book .bkr-line > .bkr-who .bkr-nm { text-align: left; }
 .theme-ny_book .bkr-line > .fin-medal { align-self: center; }
+.theme-ny_book .bkr-line[data-two] { align-items: center; }
+.theme-ny_book .bkr-line[data-two] > .bkr-who { align-self: center; }
 
 /* медаль */
 .theme-ny_book .bkr-screen .fin-medal { display: block; flex: none; width: auto; height: var(--mh); margin: 0; vertical-align: baseline; filter: drop-shadow(0 calc(3 * var(--u)) calc(3 * var(--u)) rgba(60, 30, 10, .38)); }
 
 /* печать с очками (Σ): тёмный контур, двойное кольцо, свет сверху; серебро/бронза по месту */
-.theme-ny_book .bkr-seal { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; border-radius: 999px;
-  font: 700 var(--sf) / 1 var(--bk-num); font-variant-numeric: var(--nums); color: #3a1208; text-shadow: 0 1px 0 rgba(255, 244, 200, .7);
+.theme-ny_book .bkr-seal { display: inline-block; text-align: center; box-sizing: border-box; flex: none; border-radius: 999px;
+  font: 700 var(--sf) / var(--sh) var(--bk-num); font-variant-numeric: var(--nums); color: #3a1208; text-shadow: 0 1px 0 rgba(255, 244, 200, .7);
   height: var(--sh); min-width: var(--sw); padding: 0 .5em; white-space: nowrap;
   background: linear-gradient(165deg, #fbeab0 0%, #e2b84f 42%, #b98a2a 100%);
   box-shadow: 0 0 0 calc(3 * var(--u)) #5a3a10, inset 0 0 0 calc(4 * var(--u)) rgba(255, 246, 210, .6), inset 0 0 0 calc(6 * var(--u)) rgba(90, 58, 16, .5), 0 calc(7 * var(--u)) calc(10 * var(--u)) rgba(60, 35, 12, .38); }

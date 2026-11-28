@@ -19,7 +19,7 @@ exports.measure = async function measure(page, sc, vp) {
       // имя в две строки: базовая линия строки неоднозначна (первая/последняя) — строго проверяем только однострочные, у двухстрочных допуск 5 px
       const nmEl = line.querySelector('.bkr-nm'); const lh = nmEl ? parseFloat(getComputedStyle(nmEl).lineHeight) : 0
       const two = nmEl && nmEl.getBoundingClientRect().height > lh * 1.5
-      if (two) { const sp2 = Math.max(...ys) - Math.min(...ys); if (sp2 > 5) errs.push(`строка «${line.textContent.trim().slice(0, 30)}» (2 строки имени): расхождение ${sp2.toFixed(2)} px`); return }
+      if (two) { const lb = line.getBoundingClientRect(), nb2 = nmEl.getBoundingClientRect(); const nc = (nb2.top + nb2.bottom) / 2; line.querySelectorAll(':scope > .bkr-score, :scope > .bkr-seal, :scope > .bkr-chip:not(.none), :scope > .bkr-place').forEach(c => { const q = c.getBoundingClientRect(); if (Math.abs((q.top + q.bottom) / 2 - nc) > 3) errs.push(`строка «${line.textContent.trim().slice(0, 30)}» (2 строки имени): число не по центру (Δ ${((q.top + q.bottom) / 2 - nc).toFixed(1)} px)`) }); return }
       lines++; const sp = Math.max(...ys) - Math.min(...ys); maxSpread = Math.max(maxSpread, sp)
       if (sp > 1.01) errs.push(`строка «${line.textContent.trim().slice(0, 30)}»: базовые линии расходятся на ${sp.toFixed(2)} px`)
     })

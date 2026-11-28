@@ -1,7 +1,7 @@
 // ═══ «Книга»: промежуточные результаты (Б), итоговая таблица (Б), «вспоминаем игру» (А) — 28.11.2026, HANDOFF §3fj ═══
 // Без подложки-плитки команды: имя — просто красивый текст (EB Garamond, чернила темы; у победителя финала — золотое тиснение на кожаной ленте),
 // значок TeamMark — маленький слева от имени, по центру по высоте. Игровую логику не трогаем: места, суммы и прирост приходят готовыми.
-import type { CSSProperties, ReactNode, MutableRefObject } from 'react'
+import { useLayoutEffect, type CSSProperties, type ReactNode, type MutableRefObject } from 'react'
 import { useFitText } from '../../hooks/useFitText'
 import { TeamMark } from '../../components/TeamMark'
 import { FinMedal } from '../../components/FinMedal'
@@ -16,6 +16,15 @@ function Who({ name, icon, color, hi = 0.56, lo = 0.26, className = '' }: {
     const h = ref.current?.parentElement?.clientHeight ?? 0
     return { min: Math.max(9, h * lo), max: Math.max(12, h * hi) }
   } })
+  // имя в две строки: числа строки встают по центру, а не по первой базовой линии (data-two на .bkr-line, CSS)
+  useLayoutEffect(() => {
+    const el = ref.current, line = el?.closest('.bkr-line')
+    if (!el || !line) return
+    const upd = () => line.toggleAttribute('data-two', el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.5)
+    upd()
+    const ro = new ResizeObserver(upd); ro.observe(el)
+    return () => ro.disconnect()
+  }, [name]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <span className={`bkr-who${className ? ' ' + className : ''}`}>
       {icon && <TeamMark className="bkr-mark" icon={icon} color={color} />}
