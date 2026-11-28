@@ -26,7 +26,7 @@ import { mediaScaleVar, mediaUrl } from '../../lib/media'
 import {
   anagramQuestion, anagramHintOrder, anagramHintsOpen, anagramHintTile, anagramMaxHints,
   anagramWinner, anagramStartIso, anagramElapsedMs, formatRaceTime, isAnagramCorrect, hashStr,
-  anagramFlightPlan, anagramTeamRows, anagramBookPlan, anagramWordSpecs, anagramWordScramble, anagramBookCellPlan,
+  anagramFlightPlan, anagramTeamRows, anagramBookPlan, anagramWordSpecs, anagramPoolScramble, anagramBookCellPlan,
 } from '../../lib/anagram'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { AnagramSettings, Answer, GameState, Question, Team } from '../../types/quiz'
@@ -449,7 +449,7 @@ function BookResultLine({ race, winnerTeam, rightTeams, time }: {
 }
 
 /** «Книга»: перепутанные буквы ПРЯМО В КЛЕТКАХ слов, отдельной кучи плиток нет (решение ведущего 28.11.2026). Что за буква и когда
- *  открывается подсказкой — прежние функции (useAnagramHints), здесь только вид: anagramWordScramble раскладывает буквы каждого
+ *  открывается подсказкой — прежние функции (useAnagramHints), здесь только вид: anagramPoolScramble раскладывает общую кучу букв по клеткам, не привязывая к словам; было — по каждому
  *  слова в клетки, подсказка встаёт на место золотом и закрепляется, показ ответа — правильные буквы во всех клетках. Игровая
  *  логика (проверка, подсказки, гонка, очки) не тронута; ничего не пишется в сеть. */
 function AnagramBoardBook({
@@ -461,12 +461,12 @@ function AnagramBoardBook({
   const shown = useQuestionShown(preview ? null : gameState.game_id)
   const teams = preview ? preview.teams : liveTeams
   const answers = preview ? preview.answers : liveAnswers
-  const { s, phrase, template, hinted } = useAnagramHints(q, round, gameState)
+  const { s, phrase, template, order, hinted } = useAnagramHints(q, round, gameState)
   const startedAt = gameState.timer_started_at
   const reveal = gameState.reveal
   const paperMode = pack.settings?.play_mode === 'paper'
   const race = (s.mode ?? 'standard') === 'race' && !paperMode
-  const words = useMemo(() => anagramWordScramble(template, hinted, hashStr(q.id), reveal), [template, hinted, q.id, reveal])
+  const words = useMemo(() => anagramPoolScramble(template, order, hinted, reveal), [template, order, hinted, reveal])
   const plan = useMemo(() => anagramBookCellPlan(anagramWordSpecs(template.words)), [template])
 
   const media = q.media.question ?? []

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  anagramTemplate, anagramWordScramble, anagramBookCellPlan, anagramWordSpecs, anagramHintOrder,
+  anagramTemplate, anagramWordScramble, anagramPoolScramble, anagramShuffle, anagramTiles, anagramBookCellPlan, anagramWordSpecs, anagramHintOrder,
   anagramHintsOpen, anagramMaxHints, hashStr, type AnagramScrambledCell,
 } from '../anagram'
 
@@ -112,5 +112,25 @@ describe('anagramBookCellPlan (размер клетки без кучи пли�
   })
   it('больше, чем при куче плиток: плитки больше не отнимают высоту', () => {
     expect(plan('Новый год у ёлки с подарками').cw).toBeGreaterThanOrEqual(40)
+  })
+})
+
+describe('anagramPoolScramble (общая куча, слова не важны)', () => {
+  const t = anagramTemplate('Нос Лето Да Подарок')
+  const order = anagramShuffle(t.letters, 99)
+  const flat = (w: ReturnType<typeof anagramPoolScramble>) =>
+    w.flat().filter(c => c.kind === 'letter').map(c => (c as { ch: string }).ch)
+  it('без подсказок — ровно плитки order, через границы слов', () => {
+    expect(flat(anagramPoolScramble(t, order, []))).toEqual(anagramTiles(t.letters, order))
+  })
+  it('подсказка ставит свою букву на место, набор букв фразы тот же', () => {
+    const out = anagramPoolScramble(t, order, [3, 7])
+    const cells = out.flat().filter(c => c.kind === 'letter') as { idx: number; ch: string; set: boolean }[]
+    expect(cells[3]).toMatchObject({ ch: t.letters[3], set: true })
+    expect(cells[7]).toMatchObject({ ch: t.letters[7], set: true })
+    expect(flat(out).slice().sort()).toEqual(t.letters.slice().sort())
+  })
+  it('показ ответа — все на местах', () => {
+    expect(flat(anagramPoolScramble(t, order, [], true))).toEqual(t.letters)
   })
 })
