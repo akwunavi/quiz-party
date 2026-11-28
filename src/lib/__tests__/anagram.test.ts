@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import {
-  anagramWordLens,
   anagramTemplate, anagramShuffle, anagramOrderValid, anagramTiles, anagramHintOrder,
   anagramMaxHints, anagramHintsOpen, anagramHintTile, emptyBoard, placeTile, clearCell,
   clearBoard, applyHints, boardText, boardComplete, isAnagramCorrect, anagramWinner,
@@ -387,27 +386,5 @@ describe('anagramBookPlan: размер плиток «Книги» по чис�
   })
   it('знаки препинания — полклетки, слово с дефисом считается', () => {
     expect(anagramWordSpecs(anagramTemplate('кто-то').words)).toEqual([{ cells: 6, units: 5.5 }])
-  })
-})
-
-describe('перемешивание внутри слов (10.77)', () => {
-  const phrase = 'Мастер и Маргарита'
-  const letters = anagramTemplate(phrase).letters
-  const lens = anagramWordLens(phrase)
-  it('длины слов', () => expect(lens).toEqual([6, 1, 9]))
-  it('каждая плитка остаётся в своём слове, слова меняются', () => {
-    for (let seed = 1; seed < 60; seed++) {
-      const order = anagramShuffle(letters, seed, lens)
-      expect(anagramOrderValid(order, letters, lens)).toBe(true)
-      let s = 0
-      for (const len of lens) {
-        for (let p = s; p < s + len; p++) expect(order[p] >= s && order[p] < s + len).toBe(true)
-        s += len
-      }
-    }
-  })
-  it('старое общее перемешивание по словам невалидно', () => {
-    const cross = letters.map((_, i) => (i + 7) % letters.length)
-    expect(anagramOrderValid(cross, letters, lens)).toBe(false)
   })
 })

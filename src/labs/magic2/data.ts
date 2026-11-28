@@ -4,7 +4,7 @@
 // «Скрэмбл» — настоящими функциями (lib/anagram.ts), составы рандомайзера —
 // как TeamRandomizer в админке (перемешать, раздать по кругу i % n).
 import { generateCrossword } from '../../lib/crossword'
-import { anagramQuestion, anagramWordLens, anagramShuffle, anagramTemplate, anagramHintOrder, hashStr } from '../../lib/anagram'
+import { anagramQuestion, anagramShuffle, anagramTemplate, anagramHintOrder, hashStr } from '../../lib/anagram'
 import type { CrosswordGrid } from '../../types/quiz'
 
 export type Team = { id: string; name: string; hue: number; alive: boolean; score: number[] }
@@ -165,7 +165,7 @@ export const SCR_PHRASE = 'Мастер и Маргарита'
 const scrLetters = anagramTemplate(SCR_PHRASE).letters
 export const SCRAMBLE = {
   clue: 'Роман, который автор правил до последних дней жизни',
-  ...anagramQuestion(SCR_PHRASE, anagramShuffle(scrLetters, hashStr(SCR_PHRASE), anagramWordLens(SCR_PHRASE))),
+  ...anagramQuestion(SCR_PHRASE, anagramShuffle(scrLetters, hashStr(SCR_PHRASE))),
   hints: anagramHintOrder(scrLetters, hashStr(SCR_PHRASE)).slice(0, 4),
   winners: ['t2', 't6', 't4'],
 }

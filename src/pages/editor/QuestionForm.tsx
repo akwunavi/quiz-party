@@ -8,7 +8,7 @@ import { rebusExpected } from '../../lib/answerCheck'
 import { mediaUrl, normalizeMediaLink } from '../../lib/media'
 import { questionFields, resizeMatch, MATCH_MIN_PAIRS, MATCH_MAX_PAIRS } from '../../lib/questionFields'
 import { revealGroups } from '../../lib/reveal'
-import { anagramTemplate, anagramWordLens, anagramShuffle, anagramOrderValid, anagramTiles, hashStr } from '../../lib/anagram'
+import { anagramTemplate, anagramShuffle, anagramOrderValid, anagramTiles, hashStr } from '../../lib/anagram'
 import { useHint, Hint } from '../../components/Hint'
 import type { AnswerSpec, ChoiceOption, MechanicKey, Question } from '../../types/quiz'
 import { AiQuestionReview } from './AiReview'
@@ -307,21 +307,20 @@ function AnagramAnswerEditor({ spec, onChange }: {
   const letters = template.letters
   const orderOk = spec.order.length === letters.length
   const tiles = orderOk ? anagramTiles(letters, spec.order) : []
-  const lens = anagramWordLens(spec.phrase)
-  const valid = anagramOrderValid(spec.order, letters, lens)
+  const valid = anagramOrderValid(spec.order, letters)
 
   const setPhrase = (phrase: string) => {
     const next = anagramTemplate(phrase).letters
     // набор букв поменялся — перемешиваем заново (сид от фразы: одна и та же
     // фраза даёт одно и то же перемешивание, пока его не тронули руками)
     const order = next.join('') === letters.join('') && orderOk
-      ? spec.order : anagramShuffle(next, hashStr(phrase), anagramWordLens(phrase))
+      ? spec.order : anagramShuffle(next, hashStr(phrase))
     setSel(null)
     onChange({ ...spec, phrase, order })
   }
   const reshuffle = () => {
     setSel(null)
-    onChange({ ...spec, order: anagramShuffle(letters, (Date.now() ^ hashStr(spec.phrase)) >>> 0, lens) })
+    onChange({ ...spec, order: anagramShuffle(letters, (Date.now() ^ hashStr(spec.phrase)) >>> 0) })
   }
   const tapTile = (p: number) => {
     if (sel === null) { setSel(p); return }
@@ -688,7 +687,7 @@ function questionErrors(q: Question): string[] {
     case 'anagram': {
       const letters = anagramTemplate(a.phrase).letters
       if (letters.length < 3) errs.push('фраза-ответ (минимум 3 буквы)')
-      else if (!anagramOrderValid(a.order, letters, anagramWordLens(a.phrase))) errs.push('перемешивание (нажми «Перемешать заново»)')
+      else if (!anagramOrderValid(a.order, letters)) errs.push('перемешивание (нажми «Перемешать заново»)')
       break
     }
   }

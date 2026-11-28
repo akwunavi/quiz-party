@@ -8,7 +8,7 @@ import type {
   MelodyTheme, OrderAnswer, Question, AnagramAnswer, RoundBase,
 } from '../../../types/quiz'
 import { generateCrossword } from '../../../lib/crossword'
-import { anagramWordLens, anagramShuffle, anagramTemplate, hashStr } from '../../../lib/anagram'
+import { anagramShuffle, anagramTemplate, hashStr } from '../../../lib/anagram'
 import { metaLine } from '../../../lib/roundMeta'
 import { teamColor } from '../../../lib/teamColors'
 import type { PhotoKind } from './Photo'
@@ -255,7 +255,7 @@ const AN_PHRASE = 'Голубой огонёк'
 const anLetters = anagramTemplate(AN_PHRASE).letters
 export const SCRAMBLE = {
   clue: 'Новогодняя телепередача, впервые вышедшая в эфир в 1962 году',
-  answer: { mode: 'anagram', phrase: AN_PHRASE, order: anagramShuffle(anLetters, hashStr(AN_PHRASE), anagramWordLens(AN_PHRASE)) } as AnagramAnswer,
+  answer: { mode: 'anagram', phrase: AN_PHRASE, order: anagramShuffle(anLetters, hashStr(AN_PHRASE)) } as AnagramAnswer,
   timer: 60,
   hintIntervalSec: 10,
   index: 2, count: 6, round: 6,
