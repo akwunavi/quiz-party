@@ -1,0 +1,154 @@
+{
+ "theme": "ny_book",
+ "qBoxes": 3,
+ "qImgBoxes": 2,
+ "aBoxes": 4,
+ "aImgBoxes": 2,
+ "aCaps": [
+  {
+   "inFrame": true,
+   "imgAboveCap": true,
+   "fs": "30.5438px"
+  },
+  {
+   "inFrame": true,
+   "imgAboveCap": true,
+   "fs": "17.1806px"
+  }
+ ],
+ "saved": {
+  "q": 2,
+  "a": 2,
+  "qImgs": 2,
+  "aImgs": 2
+ },
+ "q-1920": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 650,
+    "h": 650,
+    "inside": true
+   },
+   {
+    "w": 650,
+    "h": 371,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1920": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 253,
+    "h": 253,
+    "inside": true
+   },
+   {
+    "w": 238,
+    "h": 139,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "q-1366": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 462,
+    "h": 462,
+    "inside": true
+   },
+   {
+    "w": 462,
+    "h": 264,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1366": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 178,
+    "h": 178,
+    "inside": true
+   },
+   {
+    "w": 165,
+    "h": 97,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "q-1280": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 433,
+    "h": 433,
+    "inside": true
+   },
+   {
+    "w": 433,
+    "h": 247,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1280": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 166,
+    "h": 166,
+    "inside": true
+   },
+   {
+    "w": 154,
+    "h": 90,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "q-1899": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 545,
+    "h": 545,
+    "inside": true
+   },
+   {
+    "w": 544,
+    "h": 311,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1899": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 211,
+    "h": 211,
+    "inside": true
+   },
+   {
+    "w": 197,
+    "h": 115,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "errs": []
+}

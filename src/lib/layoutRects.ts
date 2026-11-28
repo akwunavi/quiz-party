@@ -158,7 +158,8 @@ export function fallbackRects(imgs: string[], hasText: boolean, fold = true): Re
   return { v: 1, imgs: [...imgs], text, images }
 }
 
-const QUESTION_SCREEN_MECHANICS = new Set(['standard', 'test_stop', 'stakes_unique', 'stakes_free', 'thematic_x2', 'crossword'])
+// rebus (28.11.2026): ребус «3+3» идёт тем же экраном «картинки + текст», у ответа — две картинки вопроса с подписями слов
+const QUESTION_SCREEN_MECHANICS = new Set(['standard', 'test_stop', 'rebus', 'stakes_unique', 'stakes_free', 'thematic_x2', 'crossword'])
 /** Механики, у которых ручная раскладка ВОПРОСА включается ещё и «3 попытками» (RevealBoard: картинки + блок текста; буквенные ячейки остаются в своей зоне). */
 const QUESTION_LAYOUT_EXTRA = new Set(['four_pics'])
 /** Можно ли настраивать компоновку вопроса: причина отказа текстом или null. Только «Книга»; только обычный экран «текст + картинки» (без вариантов/пар/ребуса/скрытого медиа). */

@@ -9,7 +9,9 @@ export function answerScreenImages(media: { question?: string[]; answer?: string
   return { answerImgs, questionImgs, revealImgs }
 }
 
-/** Картинки, которые участвуют в раскладке ЭКРАНА ОТВЕТА. Для вариантов/порядка/пар — никаких (картинки-варианты и пары рисуются внутри плиток по ступеням показа). */
-export function answerLayoutImgs(media: { question?: string[]; answer?: string[] } | undefined, staged: boolean): string[] {
+/** Картинки, которые участвуют в раскладке ЭКРАНА ОТВЕТА. Для вариантов/порядка/пар — никаких (картинки-варианты и пары рисуются внутри плиток по ступеням показа).
+ *  Ребус: на ответе всегда ДВЕ картинки ВОПРОСА (с подписями слов), своих картинок ответа у ребуса нет. */
+export function answerLayoutImgs(media: { question?: string[]; answer?: string[] } | undefined, staged: boolean, mechanic?: string): string[] {
+  if (mechanic === 'rebus') return answerScreenImages(media).questionImgs.slice(0, 2)
   return staged ? [] : answerScreenImages(media).revealImgs
 }

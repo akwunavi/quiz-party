@@ -752,3 +752,9 @@
 .lay-flow { width: 100%; }
 .lay-area .lay-tile.mi, .lay-area .lay-tile.oi { display: flex; align-items: center; gap: .4em; font-size: clamp(10px, 34cqh, 40px); line-height: 1.1; }
 .lay-area .lay-tile.mi img { max-height: 90%; width: auto; }
+
+/* ребус в ручной раскладке ответа (28.11.2026): подпись слова — внутри рамки своей картинки, под ней; картинка вписывается в остаток рамки */
+.lay-area > .lay-img.lay-rebus { grid-template-rows: minmax(0, 1fr) auto; row-gap: .4em; container-type: size; }
+.lay-area > .lay-img.lay-rebus > img { min-height: 0; align-self: center; }
+.lay-rcap { position: static; z-index: 1; margin: 0; padding: 0; white-space: nowrap; text-align: center; text-transform: uppercase; color: var(--fg, #222);
+  font-size: min(clamp(18px, 2vw, 34px), calc(100cqw / (var(--n, 8) * .66)), 14cqh); line-height: 1.1; }
