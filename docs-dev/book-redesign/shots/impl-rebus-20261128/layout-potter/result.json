@@ -1,0 +1,154 @@
+{
+ "theme": "potter",
+ "qBoxes": 3,
+ "qImgBoxes": 2,
+ "aBoxes": 4,
+ "aImgBoxes": 2,
+ "aCaps": [
+  {
+   "inFrame": true,
+   "imgAboveCap": true,
+   "fs": "32px"
+  },
+  {
+   "inFrame": true,
+   "imgAboveCap": true,
+   "fs": "32px"
+  }
+ ],
+ "saved": {
+  "q": 2,
+  "a": 2,
+  "qImgs": 2,
+  "aImgs": 2
+ },
+ "q-1920": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 620,
+    "h": 620,
+    "inside": true
+   },
+   {
+    "w": 1102,
+    "h": 620,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1920": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 300,
+    "h": 300,
+    "inside": true
+   },
+   {
+    "w": 533,
+    "h": 300,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "q-1366": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 441,
+    "h": 441,
+    "inside": true
+   },
+   {
+    "w": 784,
+    "h": 441,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1366": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 208,
+    "h": 208,
+    "inside": true
+   },
+   {
+    "w": 369,
+    "h": 208,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "q-1280": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 413,
+    "h": 413,
+    "inside": true
+   },
+   {
+    "w": 735,
+    "h": 413,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1280": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 194,
+    "h": 194,
+    "inside": true
+   },
+   {
+    "w": 346,
+    "h": 194,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "q-1899": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 613,
+    "h": 613,
+    "inside": true
+   },
+   {
+    "w": 1090,
+    "h": 613,
+    "inside": true
+   }
+  ],
+  "caps": 0
+ },
+ "a-1899": {
+  "manual": true,
+  "imgs": [
+   {
+    "w": 244,
+    "h": 244,
+    "inside": true
+   },
+   {
+    "w": 434,
+    "h": 244,
+    "inside": true
+   }
+  ],
+  "caps": 2
+ },
+ "errs": []
+}

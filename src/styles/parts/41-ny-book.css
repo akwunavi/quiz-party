@@ -1540,5 +1540,5 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
   color: var(--bk-red-3); text-shadow: none; font-weight: 700; padding: 0 .08em; border-radius: .12em;
   background: linear-gradient(180deg, var(--bk-gold-2), #e6c46d); box-shadow: 0 0 0 calc(1.5 * var(--u)) var(--bk-gold-3); }
 /* ручная рамка картинки ребуса: картинка + подпись слова в той же рамке (кегль — от рамки) */
-.theme-ny_book .lay-area > .lay-img.lay-rebus { container-type: size; }
-.theme-ny_book .lay-area > .lay-img.lay-rebus figcaption { font-size: min(calc(38 * var(--u)), calc(100cqw / (var(--n, 8) * .66)), 14cqh); }
+.theme-ny_book .lay-area > .lay-img.lay-rebus { container-type: size; row-gap: .5em; }
+.theme-ny_book .lay-area > .lay-img.lay-rebus figcaption { font-size: min(calc(38 * var(--u)), calc(100cqw / (var(--n, 8) * .66)), 12cqh); padding-bottom: .1em; }

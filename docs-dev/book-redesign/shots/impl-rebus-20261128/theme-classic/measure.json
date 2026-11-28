@@ -1,0 +1,682 @@
+[
+ {
+  "name": "08h-a-rebus-1366x768",
+  "title": "ребус: экран ответа (свиток + подписи слогов + картинки)",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "08h-a-rebus",
+  "viewport": "1366x768",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": null,
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 44,
+      "y": 20,
+      "w": 1278,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1158,
+      "y": 20,
+      "w": 165,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".q-img": {
+    "count": 2,
+    "items": [
+     {
+      "x": 44,
+      "y": 342,
+      "w": 459,
+      "h": 261,
+      "visible": true
+     },
+     {
+      "x": 522,
+      "y": 342,
+      "w": 459,
+      "h": 261,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 44,
+      "y": 240,
+      "w": 937,
+      "h": 363,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 419,
+      "y": 272,
+      "w": 186,
+      "h": 58,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1008,
+      "y": 240,
+      "w": 301,
+      "h": 363,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answer": {
+    "count": 4,
+    "items": [
+     {
+      "x": 1008,
+      "y": 268,
+      "w": 301,
+      "h": 58,
+      "visible": true
+     },
+     {
+      "x": 1008,
+      "y": 338,
+      "w": 301,
+      "h": 62,
+      "visible": true
+     },
+     {
+      "x": 1008,
+      "y": 412,
+      "w": 301,
+      "h": 58,
+      "visible": true
+     },
+     {
+      "x": 1008,
+      "y": 482,
+      "w": 301,
+      "h": 58,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1037,
+      "y": 642,
+      "w": 301,
+      "h": 102,
+      "visible": true
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 28,
+      "y": 731,
+      "w": 208,
+      "h": 13,
+      "visible": true
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 44,
+      "y": 37,
+      "w": 198,
+      "h": 16,
+      "visible": true
+     },
+     {
+      "x": 1008,
+      "y": 240,
+      "w": 301,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 44,
+      "y": 240,
+      "w": 937,
+      "h": 363,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [],
+  "overflow": [
+   {
+    "node": ".host-screen[0]",
+    "scrollH": 911,
+    "clientH": 768,
+    "scrollW": 1664,
+    "clientW": 1366,
+    "overflow": "hidden/hidden"
+   }
+  ],
+  "fonts": {
+   ".answer-main": {
+    "family": "Rajdhani, sans-serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "54.64px",
+    "loaded": true
+   },
+   ".team-answer": {
+    "family": "Inter, sans-serif",
+    "weight": "400",
+    "style": "normal",
+    "size": "19.124px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "u": null,
+   "stageTransform": null,
+   "stageCrop": null,
+   "cover": null,
+   "coverClipped": null,
+   "pageL": null,
+   "pageR": null,
+   "pagesClipped": null,
+   "visiblePages": null
+  },
+  "anim": {
+   ".answer-block": "ansIn 0.55s"
+  },
+  "text": {
+   ".answer-main": {
+    "n": 1,
+    "min": 54.6,
+    "max": 54.6
+   },
+   ".team-answer .text": {
+    "n": 4,
+    "min": 19.1,
+    "max": 19.1
+   },
+   ".team-answer .name": {
+    "n": 4,
+    "min": 16.4,
+    "max": 16.4
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 15,
+    "max": 15
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1278,
+    "h": 504
+   },
+   "onPages": 644112,
+   "share": 61.4,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 0.711,
+   "qtext": null,
+   "imgs": [
+    {
+     "rect": {
+      "x": 166,
+      "y": 342,
+      "w": 214.1,
+      "h": 214.1
+     },
+     "natural": [
+      1000,
+      1000
+     ],
+     "ratioErr": 0,
+     "contain": true,
+     "alpha": false
+    },
+    {
+     "rect": {
+      "x": 562,
+      "y": 342,
+      "w": 377.5,
+      "h": 214.1
+     },
+     "natural": [
+      1600,
+      900
+     ],
+     "ratioErr": 0.8,
+     "contain": true,
+     "alpha": false
+    }
+   ],
+   "timer": null,
+   "qnum": {
+    "x": 1158,
+    "y": 20,
+    "w": 164.5,
+    "h": 37
+   },
+   "emptyBelowPct": 21.2,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "Orbitron 500",
+   "Orbitron 700",
+   "Rajdhani 600",
+   "Rajdhani 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ },
+ {
+  "name": "08h-a-rebus-1920x1080",
+  "title": "ребус: экран ответа (свиток + подписи слогов + картинки)",
+  "ok": true,
+  "why": "",
+  "errors": [],
+  "media": [],
+  "scene": "08h-a-rebus",
+  "viewport": "1920x1080",
+  "reduced": false,
+  "phaseClasses": "host-screen grid-bg",
+  "density": null,
+  "nodes": {
+   ".host-topbar": {
+    "count": 1,
+    "items": [
+     {
+      "x": 44,
+      "y": 20,
+      "w": 1832,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".qnum": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1712,
+      "y": 20,
+      "w": 165,
+      "h": 37,
+      "visible": true
+     }
+    ]
+   },
+   ".q-img": {
+    "count": 2,
+    "items": [
+     {
+      "x": 44,
+      "y": 384,
+      "w": 709,
+      "h": 502,
+      "visible": true
+     },
+     {
+      "x": 777,
+      "y": 384,
+      "w": 709,
+      "h": 502,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-block": {
+    "count": 1,
+    "items": [
+     {
+      "x": 44,
+      "y": 245,
+      "w": 1442,
+      "h": 642,
+      "visible": true
+     }
+    ]
+   },
+   ".answer-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 636,
+      "y": 287,
+      "w": 258,
+      "h": 81,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answers": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1520,
+      "y": 245,
+      "w": 340,
+      "h": 642,
+      "visible": true
+     }
+    ]
+   },
+   ".team-answer": {
+    "count": 4,
+    "items": [
+     {
+      "x": 1520,
+      "y": 273,
+      "w": 340,
+      "h": 58,
+      "visible": true
+     },
+     {
+      "x": 1520,
+      "y": 343,
+      "w": 340,
+      "h": 68,
+      "visible": true
+     },
+     {
+      "x": 1520,
+      "y": 423,
+      "w": 340,
+      "h": 58,
+      "visible": true
+     },
+     {
+      "x": 1520,
+      "y": 493,
+      "w": 340,
+      "h": 58,
+      "visible": true
+     }
+    ]
+   },
+   ".host-actions": {
+    "count": 1,
+    "items": [
+     {
+      "x": 1472,
+      "y": 954,
+      "w": 420,
+      "h": 102,
+      "visible": true
+     }
+    ]
+   },
+   ".pack-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 28,
+      "y": 1043,
+      "w": 208,
+      "h": 13,
+      "visible": true
+     }
+    ]
+   },
+   ".link-badge": {
+    "count": 1,
+    "items": [
+     {
+      "x": 2,
+      "y": 1,
+      "w": 56,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".mono-tag": {
+    "count": 2,
+    "items": [
+     {
+      "x": 44,
+      "y": 37,
+      "w": 198,
+      "h": 16,
+      "visible": true
+     },
+     {
+      "x": 1520,
+      "y": 245,
+      "w": 340,
+      "h": 16,
+      "visible": true
+     }
+    ]
+   },
+   ".answers-main": {
+    "count": 1,
+    "items": [
+     {
+      "x": 44,
+      "y": 245,
+      "w": 1442,
+      "h": 642,
+      "visible": true
+     }
+    ]
+   }
+  },
+  "overlaps": [],
+  "outside": [],
+  "overflow": [
+   {
+    "node": ".host-screen[0]",
+    "scrollH": 1272,
+    "clientH": 1080,
+    "scrollW": 2361,
+    "clientW": 1920,
+    "overflow": "hidden/hidden"
+   }
+  ],
+  "fonts": {
+   ".answer-main": {
+    "family": "Rajdhani, sans-serif",
+    "weight": "700",
+    "style": "normal",
+    "size": "76px",
+    "loaded": true
+   },
+   ".team-answer": {
+    "family": "Inter, sans-serif",
+    "weight": "400",
+    "style": "normal",
+    "size": "24px",
+    "loaded": true
+   }
+  },
+  "fontMatch": null,
+  "book": {
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "u": null,
+   "stageTransform": null,
+   "stageCrop": null,
+   "cover": null,
+   "coverClipped": null,
+   "pageL": null,
+   "pageR": null,
+   "pagesClipped": null,
+   "visiblePages": null
+  },
+  "anim": {
+   ".answer-block": "ansIn 0.55s"
+  },
+  "text": {
+   ".answer-main": {
+    "n": 1,
+    "min": 76,
+    "max": 76
+   },
+   ".team-answer .text": {
+    "n": 4,
+    "min": 22,
+    "max": 22
+   },
+   ".team-answer .name": {
+    "n": 4,
+    "min": 19,
+    "max": 19
+   },
+   ".qnum": {
+    "n": 1,
+    "min": 15,
+    "max": 15
+   }
+  },
+  "area": {
+   "content": {
+    "w": 1832,
+    "h": 816
+   },
+   "onPages": 1494912,
+   "share": 72.1,
+   "offPages": 0
+  },
+  "geo": {
+   "u": 1,
+   "qtext": null,
+   "imgs": [
+    {
+     "rect": {
+      "x": 174,
+      "y": 384,
+      "w": 448.5,
+      "h": 448.5
+     },
+     "natural": [
+      1000,
+      1000
+     ],
+     "ratioErr": 0,
+     "contain": true,
+     "alpha": false
+    },
+    {
+     "rect": {
+      "x": 777,
+      "y": 432,
+      "w": 709,
+      "h": 400.6
+     },
+     "natural": [
+      1600,
+      900
+     ],
+     "ratioErr": 0.4,
+     "contain": true,
+     "alpha": false
+    }
+   ],
+   "timer": null,
+   "qnum": {
+    "x": 1712,
+    "y": 20,
+    "w": 164.5,
+    "h": 37
+   },
+   "emptyBelowPct": 14.6,
+   "caps": [],
+   "layout": {
+    "media": null,
+    "mediaScore": null,
+    "comp": null,
+    "compScore": null
+   },
+   "caption": [],
+   "diag": null,
+   "diagAttr": null
+  },
+  "vinylSpin": null,
+  "playing": [],
+  "fontFaces": [
+   "Inter 400",
+   "Inter 400",
+   "Orbitron 500",
+   "Orbitron 700",
+   "Rajdhani 600",
+   "Rajdhani 700",
+   "Russo One 400",
+   "Russo One 400",
+   "Share Tech Mono 400"
+  ],
+  "externalHosts": []
+ }
+]

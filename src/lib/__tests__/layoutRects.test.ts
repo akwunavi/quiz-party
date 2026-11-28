@@ -342,3 +342,29 @@ describe('10.71 ревью: картинки и запасная расклад�
     }
   })
 })
+
+describe('ребус «3+3» в ручной раскладке (28.11.2026)', () => {
+  const free: { answer: { mode: string }; media: { hidden?: boolean; question?: string[] } } = { answer: { mode: 'free_text' }, media: { question: ['a.jpg', 'b.jpg'] } }
+  it('вопрос и ответ ребуса раскладываются вручную во всех темах кроме Леса', () => {
+    for (const th of ['ny_book', 'classic', 'potter', 'new_year']) {
+      expect(layoutUnsupportedReason(th, 'rebus', free)).toBeNull()
+      expect(answerLayoutUnsupportedReason(th, 'rebus', free)).toBeNull()
+    }
+    expect(layoutUnsupportedReason('enchanted_forest', 'rebus', free)).toMatch(/лес/)
+  })
+  it('у ребуса на ответе всегда две картинки ВОПРОСА (своих картинок ответа нет), у обычного — картинка ответа', () => {
+    const media = { question: ['a.jpg', 'b.jpg', 'c.jpg'], answer: ['ans.jpg'] }
+    expect(answerLayoutImgs(media, false, 'rebus')).toEqual(['a.jpg', 'b.jpg'])
+    expect(answerLayoutImgs(media, false, 'standard')).toEqual(['ans.jpg'])
+  })
+  it('раскрытый ответ ребуса ведёт общий AnswerScreen; скрытое медиа — прежний экран', () => {
+    expect(answerUsesSharedScreen('ny_book', 'rebus', free, true)).toBe(true)
+    expect(answerUsesSharedScreen('ny_book', 'rebus', free, false)).toBe(false)
+    expect(answerUsesSharedScreen('ny_book', 'rebus', { ...free, media: { hidden: true } }, true)).toBe(false)
+  })
+  it('раскладка v:2 с двумя рамками картинок читается и привязана к картинкам', () => {
+    const r = { x: 0.1, y: 0.2, w: 0.2, h: 0.3 }
+    expect(validateRects({ v: 2, imgs: ['a.jpg', 'b.jpg'], images: [r, r] }, ['a.jpg', 'b.jpg'], 'ny_book')!.images).toHaveLength(2)
+    expect(validateRects({ v: 2, imgs: ['a.jpg', 'b.jpg'], images: [r, r] }, ['b.jpg', 'a.jpg'], 'ny_book')).toBeNull()
+  })
+})
