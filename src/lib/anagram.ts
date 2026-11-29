@@ -627,6 +627,34 @@ export function anagramWordScramble(template: AnagramTemplate, hinted: readonly 
   })
 }
 
+/** То же, но буквы в клетках — ОБЩАЯ куча фразы, а не слово само по себе: на каждом месте стоит буква с плитки `order` (то же перемешивание, что в редакторе, на телефоне и в проверке), слова при этом не различаются. Так экран не обещает «буквы слова — в слове». Подсказка встаёт на своё место обменом с клеткой, где нужная буква лежала (по всей фразе); без подсказок это ровно `anagramTiles(letters, order)`. `reveal` — все на местах. */
+export function anagramPoolScramble(template: AnagramTemplate, order: readonly number[], hinted: readonly number[],
+  reveal = false): AnagramScrambledCell[][] {
+  const want = template.letters
+  const n = want.length
+  const valid = isPermutation(order as number[], n)
+  const disp = valid ? order.map(i => want[i]) : want.slice()
+  const done = new Set<number>()
+  for (const h of hinted) {
+    if (h < 0 || h >= n) continue
+    done.add(h)
+    if (disp[h] === want[h]) continue
+    let j = -1
+    for (let x = 0; x < n; x++) {
+      if (x === h || done.has(x) || disp[x] !== want[h]) continue
+      if (j < 0) j = x
+      if (disp[h] !== want[x]) { j = x; break }
+    }
+    if (j >= 0) { const t = disp[h]; disp[h] = disp[j]; disp[j] = t }
+  }
+  const hintSet = new Set(hinted)
+  return template.words.map(cells => cells.map((c): AnagramScrambledCell => {
+    if (c.kind === 'fixed') return { kind: 'fixed', ch: c.ch }
+    const set = reveal || hintSet.has(c.idx)
+    return { kind: 'letter', idx: c.idx, ch: set ? want[c.idx] : disp[c.idx], set }
+  }))
+}
+
 const BK_C_GAP = 8, BK_C_WORD_GAP = 44, BK_C_ROW_GAP = 24
 
 /** Ряды слов при ширине клетки cw: слова переносятся целиком; null — слово шире зоны. */
