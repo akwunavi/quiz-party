@@ -33,7 +33,7 @@ import { TEAM_EMOJI_GROUPS } from '../lib/teamEmoji'
 import { BottomSheet } from '../components/BottomSheet'
 import { Hint, useHint } from '../components/Hint'
 import { ChoiceOption } from '../components/ChoiceOption'
-import { choicesHaveText, orderPosition } from '../lib/choiceOptions'
+import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 
@@ -949,7 +949,7 @@ function Picker({ spec, value, locked, onChange }: {
 
   if (spec.mode === 'choice' && choicesHaveText(spec.choices)) {
     return (
-      <div className="pl-opts">
+      <div className="pl-opts" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
         {spec.choices.map(c => (
           <ChoiceOption key={c.key} badge={c.key} text={c.text} selected={value === c.key}
             disabled={locked} onClick={() => onChange(c.key)} />
@@ -973,7 +973,7 @@ function Picker({ spec, value, locked, onChange }: {
     return (
       <div>
         <div className="pl-slot">{seq.length ? seq.join(' → ') : 'Тапай по порядку'}</div>
-        <div className="pl-opts">
+        <div className="pl-opts" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
           {spec.choices.map(c => {
             const pos = orderPosition(value, c.key)
             return (

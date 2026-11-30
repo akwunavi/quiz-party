@@ -21,3 +21,17 @@ describe('orderPosition', () => {
     expect(orderPosition('', 'А')).toBe(0)
   })
 })
+
+import { choiceLayout } from '../choiceOptions'
+describe('choiceLayout', () => {
+  const mk = (...t: string[]) => t.map((text, i) => ({ key: 'АБВГ'[i], text }))
+  it('короткие — две колонки, крупный кегль', () => expect(choiceLayout(mk('Марс', 'Венера', 'Нептун', 'Земля'))).toEqual({ cols: 2, size: 'm' }))
+  it('средние — одна колонка', () => expect(choiceLayout(mk('Монако — страна', 'Ангара — река текущая из Байкала'))).toEqual({ cols: 1, size: 's' }))
+  it('самый длинный (102) — мельче всего', () => expect(choiceLayout(mk('Да', 'x'.repeat(102)))).toEqual({ cols: 1, size: 'xxs' }))
+  it('границы кегля', () => {
+    expect(choiceLayout(mk('x'.repeat(30))).size).toBe('m')
+    expect(choiceLayout(mk('x'.repeat(31))).size).toBe('s')
+    expect(choiceLayout(mk('x'.repeat(61))).size).toBe('xs')
+    expect(choiceLayout(mk('x'.repeat(91))).size).toBe('xxs')
+  })
+})
