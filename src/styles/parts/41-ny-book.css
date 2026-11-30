@@ -1351,9 +1351,9 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 .theme-ny_book.mel-overlay .jp-answer > .name { min-width: 0; }
 .theme-ny_book.mel-overlay .jp-answer > .name .bk-tc { width: 100%; }
 
-/* награждение / «вспоминаем игру» / победитель: имя команды — утверждённая карточка, а не плоская строка (10.69) */
-.theme-ny_book .bk-award-card { width: calc(860 * var(--u)); max-width: 92%; margin-inline: auto; background: none !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; }
-.theme-ny_book .bk-award-card .bk-tc { width: 100%; }
+/* награждение / «вспоминаем игру» / победитель: имя команды — красивый текст чернилами + малый значок, без плитки (решение ведущего 30.11.2026, 10.79) */
+.theme-ny_book .bk-aw { color: var(--nb-ink); font-family: var(--bk-serif); font-weight: 700; text-shadow: none; text-align: center; overflow-wrap: normal; }
+.theme-ny_book .bk-aw .bk-aw-mark { --tm-d: .62em; display: inline-flex; vertical-align: middle; margin-right: .3em; }
 
 
 /* ═══ Промежуточные результаты (табло, .sb-screen): та же книжная типографика, что у итогового экрана (.bk-fin) — вместо старых цифр/заголовка «киберпанка» (10.69) ═══ */
