@@ -32,6 +32,8 @@ import { TEAM_PALETTE } from '../lib/teamColors'
 import { TEAM_EMOJI_GROUPS } from '../lib/teamEmoji'
 import { BottomSheet } from '../components/BottomSheet'
 import { Hint, useHint } from '../components/Hint'
+import { ChoiceOption } from '../components/ChoiceOption'
+import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 
@@ -945,6 +947,16 @@ function Picker({ spec, value, locked, onChange }: {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
 
+  if (spec.mode === 'choice' && choicesHaveText(spec.choices)) {
+    return (
+      <div className="pl-opts" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
+        {spec.choices.map(c => (
+          <ChoiceOption key={c.key} badge={c.key} text={c.text} selected={value === c.key}
+            disabled={locked} onClick={() => onChange(c.key)} />
+        ))}
+      </div>
+    )
+  }
   if (spec.mode === 'choice') {
     return (
       <div className="pl-choices">
@@ -953,6 +965,23 @@ function Picker({ spec, value, locked, onChange }: {
             className={value === c.key ? 'sel' : ''}
             onClick={() => onChange(c.key)}>{c.key}</button>
         ))}
+      </div>
+    )
+  }
+  if (spec.mode === 'order' && choicesHaveText(spec.choices)) {
+    const seq = value.split('')
+    return (
+      <div>
+        <div className="pl-slot">{seq.length ? seq.join(' → ') : 'Тапай по порядку'}</div>
+        <div className="pl-opts" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
+          {spec.choices.map(c => {
+            const pos = orderPosition(value, c.key)
+            return (
+              <ChoiceOption key={c.key} badge={pos ? String(pos) : c.key} text={c.text} done={pos > 0}
+                disabled={locked || pos > 0} onClick={() => onChange(value + c.key)} />
+            )
+          })}
+        </div>
       </div>
     )
   }

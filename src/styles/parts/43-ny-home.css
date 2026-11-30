@@ -241,3 +241,7 @@
 .theme-ny_home .fin-screen .fin-table td:last-child { font-size: 1.28em; }
 .theme-ny_home .fin-screen .fin-table-wrap tr { height: auto; }
 .theme-ny_home .fin-screen .fin-table .sb-name { font-size: 1.2em; }
+
+/* варианты ответа «буква + текст» (components/ChoiceOption) */
+.theme-ny_home .pl-opt { background: linear-gradient(180deg, rgba(40, 80, 160, .55), rgba(14, 36, 86, .7)); border: 2px solid var(--nh-gold2); border-radius: 4px; color: var(--nh-ink); font-weight: 700; }
+.theme-ny_home .pl-opt.sel { background: linear-gradient(180deg, #d8453a, #9e2026); border-color: var(--nh-gold); }

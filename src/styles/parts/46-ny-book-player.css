@@ -124,3 +124,9 @@
 .theme-ny_book .pl-bz-skip { min-height: 48px; color: var(--bk-muted); border: 1px dashed var(--bk-muted); border-radius: 3px; font-family: var(--bk-serif); }
 .theme-ny_book .pl-bz-verdict { border-radius: 3px; }
 .theme-ny_book .pl-review-row .num { color: var(--bk-muted); font-family: var(--bk-num); }
+
+/* варианты ответа «буква + текст» (components/ChoiceOption) — как кнопки вариантов «Книги», текст — книжной гарнитурой */
+.theme-ny_book .pl-opt { background: #fffaf0; border: 2px solid #b9a77f; border-radius: 3px; color: var(--nb-ink); box-shadow: 0 3px 0 var(--nb-shade);
+  font-family: var(--bk-serif); font-size: calc(var(--opt-fs, 16px) + 1px); }
+.theme-ny_book .pl-opt-key { font-family: var(--bk-display); font-weight: 700; font-variant-numeric: lining-nums; font-size: 16px; border-width: 2px; }
+.theme-ny_book .pl-opt.sel { background: var(--nb-red); border-color: #7a1424; color: #fbf3e2; }
