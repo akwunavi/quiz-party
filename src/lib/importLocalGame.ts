@@ -11,11 +11,11 @@
 // и подтверждает. Автомерджа нет — если в облаке параллельно что-то
 // записалось, разбирается ведущий глазами, не код.
 //
-// ВАЖНО про id команд. `room.upsertTeam` в облаке конфликтует по `name`
-// (см. supabaseTransport.ts, `onConflict: 'name'`), НЕ по `id` — вернувшийся
-// облачный id почти наверняка отличается от локального. Поэтому команды
-// заливаются ПЕРВЫМИ, строится карта локальный id → облачный id, и только
-// потом ею перекладываются `team_id` в ответах и результатах блица.
+// ВАЖНО про id команд (10.80). Команды заливаются с ЛОКАЛЬНЫМ id — повторная
+// заливка того же файла идемпотентна (та же строка), а две команды с одним
+// названием не склеиваются. Карта локальный id → облачный id оставлена на
+// случай, если облако вернёт другой id; ею перекладываются `team_id` в
+// ответах и результатах блица.
 import type { Answer, GameState, Team } from '../types/quiz'
 import type { BlitzState } from './blitzState'
 import type { AnswerUpsert } from './transport/types'
@@ -101,17 +101,13 @@ export async function summarizeLocalImport(data: LocalExport): Promise<ImportSum
     room.listTeams(gameId),
     room.listAnswers(gameId),
   ])
-  const existingNames = new Set(existingTeams.map(t => t.name))
-  const teamsOverwritten = data.teams.filter(t => existingNames.has(t.name)).length
+  // 10.80: команды совпадают по id (заливка идёт с локальным id), не по имени
+  const existingIds = new Set(existingTeams.map(t => t.id))
+  const teamsOverwritten = data.teams.filter(t => existingIds.has(t.id)).length
 
-  const nameToCloudId = new Map(existingTeams.map(t => [t.name, t.id]))
-  const localIdToName = new Map(data.teams.map(t => [t.id, t.name]))
   const existingAnswerKeys = new Set(existingAnswers.map((a: Answer) => `${a.team_id}|${a.question_ref}`))
-  const answersOverwritten = data.answers.filter(a => {
-    const name = localIdToName.get(a.team_id)
-    const cloudId = name != null ? nameToCloudId.get(name) : undefined
-    return cloudId != null && existingAnswerKeys.has(`${cloudId}|${a.question_ref}`)
-  }).length
+  const answersOverwritten = data.answers.filter(a =>
+    existingAnswerKeys.has(`${a.team_id}|${a.question_ref}`)).length
 
   return {
     teamsCount: data.teams.length,
@@ -146,7 +142,7 @@ export async function importLocalGame(data: LocalExport): Promise<void> {
   const teamIdMap = new Map<string, string>()
   for (const t of data.teams) {
     const cloud = await room.upsertTeam({
-      name: t.name, color: t.color, icon: t.icon ?? null,
+      id: t.id, name: t.name, color: t.color, icon: t.icon ?? null,
       game_id: gameId, last_seen_at: t.last_seen_at ?? null,
     })
     teamIdMap.set(t.id, cloud.id)

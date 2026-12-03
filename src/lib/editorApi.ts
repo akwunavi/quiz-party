@@ -287,12 +287,11 @@ export async function fetchPackGameData(
     supabase.from('answers').select('*').in('game_id', ids),
     supabase.from('question_shown').select('game_id, question_ref, shown_at').in('game_id', ids),
   ])
-  // teams НЕ тянем по game_id: у teams есть unique(name), upsertTeam идёт
-  // onConflict:'name' — значит одна и та же строка команды переиспользуется
-  // между играми, и её game_id перезаписывается последней игрой. Выборка
-  // по game_id для СТАРЫХ отыгрышей вернёт пусто → «?» вместо имени команды
-  // в CSV. Тянем по id из уникальных team_id, реально встретившихся в
-  // ответах — они не переписываются.
+  // teams НЕ тянем по game_id: в строках, созданных ДО 10.80 (когда
+  // upsertTeam шёл по имени), одна строка команды переиспользовалась между
+  // играми и её game_id перезаписывался последней игрой — выборка по game_id
+  // для старых отыгрышей вернёт пусто → «?» вместо имени в CSV. Тянем по id
+  // из уникальных team_id, реально встретившихся в ответах.
   const teamIds = [...new Set((answers ?? []).map(a => a.team_id as string))]
   const { data: teams } = teamIds.length
     ? await supabase.from('teams').select('*').in('id', teamIds)

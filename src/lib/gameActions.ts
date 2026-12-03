@@ -213,8 +213,10 @@ export async function finishGame(packId: string | null, bar = false, from?: NavF
   }
 }
 
-export async function registerTeam(name: string, color: string, game_id: string, icon: string | null = null) {
-  return room.upsertTeam({ name, color, icon, game_id, last_seen_at: serverIso() })
+export async function registerTeam(
+  name: string, color: string, game_id: string, icon: string | null = null, id?: string,
+) {
+  return room.upsertTeam({ ...(id ? { id } : {}), name, color, icon, game_id, last_seen_at: serverIso() })
 }
 
 /** Heartbeat игрока — раз в полинг обновляем last_seen_at. */

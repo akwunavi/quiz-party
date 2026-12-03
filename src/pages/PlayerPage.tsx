@@ -78,9 +78,14 @@ export function PlayerPage() {
     if (!team || !gameState) return
     let alive = true
     void (async () => {
-      const { data } = await supabase.from('teams')
+      const { data, error } = await supabase.from('teams')
         .select('id, game_id').eq('id', team.id).maybeSingle()
       if (!alive) return
+      // 10.80: «связи нет» ≠ «команды нет». На ошибке запроса (обрыв, 5xx,
+      // таймаут) ничего не забываем — иначе плохой интернет в баре стирал
+      // команду, очередь ответов и сохранённые ответы. Проверка повторится
+      // на следующей смене команды/игры или при перезагрузке страницы.
+      if (error) return
       if (!data) {
         // команду удалили вместе с игрой — забываем её и просим зайти заново
         forgetPlayerData()
@@ -1355,6 +1360,10 @@ function Register({ onDone, gameId }: { onDone: (t: Team) => void; gameId: strin
   // в чём дело, тем же языком подсказок, что у остальной админки/редактора
   // (components/Hint.tsx) — вместо тишины.
   const hint = useHint(10000)
+  // 10.80: id команды — один на форму: повторное нажатие/повтор после обрыва
+  // сети обновляет ту же команду, а не плодит вторую; одинаковое имя у двух
+  // телефонов — две разные команды
+  const teamIdRef = useRef<string>(crypto.randomUUID())
   return (
     <div className="pl-register">
       <h1>Регистрация команды</h1>
@@ -1372,7 +1381,7 @@ function Register({ onDone, gameId }: { onDone: (t: Team) => void; gameId: strin
       <button disabled={!name.trim() || busy} onClick={async () => {
         setBusy(true)
         try {
-          const t = await registerTeam(name.trim(), color, gameId, icon || null)
+          const t = await registerTeam(name.trim(), color, gameId, icon || null, teamIdRef.current)
           hint.clear()
           onDone(t as Team)
         } catch (err) {

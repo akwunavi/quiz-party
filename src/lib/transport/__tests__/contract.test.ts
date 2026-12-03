@@ -45,7 +45,7 @@ function makeFakeSupabase() {
 
   function builder(table: string) {
     const filters: Array<(row: Row) => boolean> = []
-    let op: 'select' | 'update' | 'upsert' | 'delete' = 'select'
+    let op: 'select' | 'update' | 'upsert' | 'insert' | 'delete' = 'select'
     let payload: Row[] = []
     let single = false
     let maybeSingle = false
@@ -75,6 +75,7 @@ function makeFakeSupabase() {
         op = 'upsert'; payload = Array.isArray(p) ? p : [p]; onConflict = opts?.onConflict
         return api
       },
+      insert(p: Row | Row[]) { op = 'insert'; payload = Array.isArray(p) ? p : [p]; return api },
       delete() { op = 'delete'; return api },
       then(resolve: (v: unknown) => void, reject?: (e: unknown) => void) {
         try {
@@ -122,6 +123,15 @@ function makeFakeSupabase() {
                 const created = { id: `id-${idCounter++}`, ...beforeWrite(table, undefined, row) }
                 rows.push(created); last = created
               }
+            }
+            if (single) return resolve({ data: last, error: null })
+            return resolve({ data: null, error: null })
+          }
+          if (op === 'insert') {
+            let last: Row | undefined
+            for (const row of payload) {
+              last = { id: `id-${idCounter++}`, ...beforeWrite(table, undefined, row) }
+              rows.push(last)
             }
             if (single) return resolve({ data: last, error: null })
             return resolve({ data: null, error: null })
@@ -186,15 +196,26 @@ describe('supabaseTransport: контракт', () => {
     expect(session?.reveal).toBe(true)
   })
 
-  it('upsertTeam: onConflict "name" — повторная регистрация обновляет строку, не плодит вторую', async () => {
+  it('upsertTeam: повтор с ТЕМ ЖЕ id обновляет строку, не плодит вторую (10.80)', async () => {
     const first = await supabaseTransport.upsertTeam({
-      name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: null,
+      id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: null,
     })
     const second = await supabaseTransport.upsertTeam({
-      name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: '2026-01-01',
+      id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: '2026-01-01',
     })
     expect(second.id).toBe(first.id)
     expect((await supabaseTransport.listTeams('g1'))).toHaveLength(1)
+  })
+
+  it('upsertTeam: две команды с ОДНИМ названием — две разные команды (10.80)', async () => {
+    const a = await supabaseTransport.upsertTeam({ id: 'dev-a', name: 'Красные', color: '#f00', game_id: 'g1' })
+    const b = await supabaseTransport.upsertTeam({ id: 'dev-b', name: 'Красные', color: '#00f', game_id: 'g1' })
+    expect(b.id).not.toBe(a.id)
+    expect((await supabaseTransport.listTeams('g1'))).toHaveLength(2)
+    // и без id — тоже новая команда, а не склейка по имени
+    const c = await supabaseTransport.upsertTeam({ name: 'Красные', color: '#0f0', game_id: 'g1' })
+    expect(c.id).not.toBe(a.id)
+    expect((await supabaseTransport.listTeams('g1'))).toHaveLength(3)
   })
 
   it('upsertAnswers: onConflict "team_id,question_ref" — без game_id, как в реальном индексе '

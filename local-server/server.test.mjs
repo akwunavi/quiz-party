@@ -84,15 +84,20 @@ describe('локальный сервер: холодный старт', () => {
 describe('локальный сервер: игровые данные (armed)', () => {
   beforeEach(async () => { await api('arm', { method: 'POST' }) })
 
-  it('upsert команды по name не плодит дублей', async () => {
-    const first = await api('teams', { method: 'POST', body: JSON.stringify({ name: 'Красные', color: '#f00' }) })
+  it('upsert команды по id не плодит дублей; одинаковое имя без id — две команды (10.80)', async () => {
+    const first = await api('teams', { method: 'POST', body: JSON.stringify({ id: 'dev-1', name: 'Красные', color: '#f00' }) })
     expect(first.status).toBe(200)
+    expect(first.body.id).toBe('dev-1')
     const second = await api('teams', {
-      method: 'POST', body: JSON.stringify({ name: 'Красные', color: '#f00', last_seen_at: '2026-01-01' }),
+      method: 'POST', body: JSON.stringify({ id: 'dev-1', name: 'Красные', color: '#f00', last_seen_at: '2026-01-01' }),
     })
     expect(second.body.id).toBe(first.body.id)
-    const list = await api('teams')
-    expect(list.body).toHaveLength(1)
+    expect((await api('teams')).body).toHaveLength(1)
+    const other = await api('teams', { method: 'POST', body: JSON.stringify({ id: 'dev-2', name: 'Красные', color: '#00f' }) })
+    expect(other.body.id).toBe('dev-2')
+    const noId = await api('teams', { method: 'POST', body: JSON.stringify({ name: 'Красные', color: '#0f0' }) })
+    expect(noId.body.id).not.toBe('dev-1')
+    expect((await api('teams')).body).toHaveLength(3)
   })
 
   it('upsert ответа по team_id+question_ref не плодит дублей, ДРУГОЙ game_id заменяет строку', async () => {
