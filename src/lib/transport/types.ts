@@ -46,6 +46,10 @@ export type CasResult =
   | { ok: false; current: GameState | null }
 
 export type TeamUpsert = {
+  /** Идентичность команды (10.80): задаёт клиент один раз при регистрации,
+   *  повтор с тем же id обновляет ту же строку; БЕЗ id — всегда новая команда.
+   *  По имени команды больше не склеиваются (две «Красные» — две команды). */
+  id?: string
   name: string
   color: string
   icon?: string | null

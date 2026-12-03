@@ -52,7 +52,7 @@ function makeFakeServer() {
       return new Response(JSON.stringify(teams), { status: 200 })
     }
     if (u.pathname === '/api/teams' && method === 'POST') {
-      const existing = teams.find(t => t.name === body.name)
+      const existing = body.id ? teams.find(t => t.id === body.id) : undefined
       const team = existing ? Object.assign(existing, body) : { id: `id-${idCounter++}`, ...body }
       if (!existing) teams.push(team)
       bump()
@@ -125,9 +125,9 @@ describe('localTransport: контракт', () => {
     expect(session?.phase).toBe('show_answers')
   })
 
-  it('upsertTeam: повторная регистрация тем же именем не плодит вторую команду', async () => {
-    const first = await localTransport.upsertTeam({ name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: null })
-    const second = await localTransport.upsertTeam({ name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: '2026-01-01' })
+  it('upsertTeam: повтор с тем же id не плодит вторую команду (10.80)', async () => {
+    const first = await localTransport.upsertTeam({ id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: null })
+    const second = await localTransport.upsertTeam({ id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: '2026-01-01' })
     expect(second.id).toBe(first.id)
     expect(await localTransport.listTeams('g1')).toHaveLength(1)
   })

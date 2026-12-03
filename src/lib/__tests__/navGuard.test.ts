@@ -47,6 +47,12 @@ describe('переходы «откуда жали» (9.78)', () => {
     expect(session.phase).toBe('question')
   })
 
+  it('вкладка от ПРОШЛОЙ игры (те же раунд/вопрос, другой game_id) ничего не пишет (10.80)', async () => {
+    const stale = base({ game_id: 'old-game' })
+    await expect(gotoQuestion(9, navFrom(stale))).rejects.toBeInstanceOf(StaleNavError)
+    expect(session.question_index).toBe(8)
+  })
+
   it('игра уже на «Отвечайте» — запоздалое автопролистывание вопроса ничего не пишет', async () => {
     session = base({ phase: 'answer_time' })
     await expect(gotoQuestion(8, { phase: 'question', round_number: 2, question_index: 7 }))

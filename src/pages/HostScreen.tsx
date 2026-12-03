@@ -2601,7 +2601,7 @@ function Finale({ pack, gameId, gameState }: {
           {winners.length > 0
             ? winners.map(r => (
                 book
-                  ? <div key={r.team.id} className="fin-award-name bk-award-card"><BookTeamCard name={r.team.name} icon={r.team.icon} color={r.team.color} ch={104} /></div>
+                  ? <div key={r.team.id} className="fin-award-name bk-aw">{r.team.icon && <TeamMark className="bk-aw-mark" icon={r.team.icon} color={r.team.color} />}{r.team.name}</div>
                   : <div key={r.team.id} className="fin-award-name"
                     style={{ color: r.team.color }}>{r.team.name}</div>
               ))
@@ -2625,7 +2625,7 @@ function Finale({ pack, gameId, gameState }: {
           </div>
           <div className="fin-slide-label">лучший результат</div>
           {book && w.team
-            ? <div className="fin-slide-team bk-award-card"><BookTeamCard name={w.team.name} icon={w.team.icon} color={w.team.color} ch={104} /></div>
+            ? <div className="fin-slide-team bk-aw">{w.team.icon && <TeamMark className="bk-aw-mark" icon={w.team.icon} color={w.team.color} />}{w.team.name}</div>
             : <div className="fin-slide-team" style={{ color: w.team?.color }}>
               {w.team?.name ?? '—'}
             </div>}
@@ -2653,7 +2653,7 @@ function Finale({ pack, gameId, gameState }: {
           {champs.length > 0
             ? champs.map(r => (
                 book
-                  ? <div key={r.team.id} className="fin-award-name bk-award-card"><BookTeamCard name={r.team.name} icon={r.team.icon} color={r.team.color} ch={104} /></div>
+                  ? <div key={r.team.id} className="fin-award-name bk-aw">{r.team.icon && <TeamMark className="bk-aw-mark" icon={r.team.icon} color={r.team.color} />}{r.team.name}</div>
                   : <div key={r.team.id} className="fin-award-name"
                     style={{ color: r.team.color }}>{r.team.name}</div>
               ))

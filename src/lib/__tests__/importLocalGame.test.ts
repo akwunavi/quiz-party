@@ -86,9 +86,9 @@ describe('summarizeLocalImport', () => {
   })
 
   it('находит пересечение по имени команды и team_id+question_ref', async () => {
-    roomMock.listTeams.mockResolvedValue([team({ id: 'cloud-1', name: 'Орлы' })])
+    roomMock.listTeams.mockResolvedValue([team({ id: 'local-1', name: 'Орлы' })])
     roomMock.listAnswers.mockResolvedValue([
-      { id: 'a1', team_id: 'cloud-1', game_id: 'local-game-1', question_ref: 'q-1', round_number: 0,
+      { id: 'a1', team_id: 'local-1', game_id: 'local-game-1', question_ref: 'q-1', round_number: 0,
         answer_text: 'старое', stake: null, is_correct: null, updated_at: 'x', created_at: 'x' } as Answer,
     ])
     const s = await summarizeLocalImport(exportFixture)
@@ -111,7 +111,7 @@ describe('importLocalGame', () => {
 
     expect(roomMock.upsertTeam).toHaveBeenCalledTimes(2)
     expect(roomMock.upsertTeam).toHaveBeenNthCalledWith(1, {
-      name: 'Орлы', color: '#f00', icon: '🦅', game_id: 'local-game-1', last_seen_at: null,
+      id: 'local-1', name: 'Орлы', color: '#f00', icon: '🦅', game_id: 'local-game-1', last_seen_at: null,
     })
 
     expect(roomMock.upsertAnswers).toHaveBeenCalledTimes(1)

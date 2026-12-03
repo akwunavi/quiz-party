@@ -26,21 +26,25 @@ import type { SessionPatch } from './transport/types'
 /** Где была игра, когда ведущий нажал кнопку. Поля, которых нет, не
  *  сравниваются. */
 export interface NavFrom {
+  /** 10.80: вкладка от ПРОШЛОЙ игры (раунд/вопрос могут совпасть по номерам)
+   *  не должна проходить проверку. */
+  game_id?: string | null
   phase: string
   round_number?: number
   question_index?: number
 }
 
-export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index'>,
+export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'>,
   from: NavFrom): boolean {
   return s.phase === from.phase
+    && (from.game_id == null || s.game_id === from.game_id)
     && (from.round_number == null || s.round_number === from.round_number)
     && (from.question_index == null || s.question_index === from.question_index)
 }
 
 /** Снимок экрана → «откуда жмём». */
-export function navFrom(gs: Pick<GameState, 'phase' | 'round_number' | 'question_index'>): NavFrom {
-  return { phase: gs.phase, round_number: gs.round_number, question_index: gs.question_index }
+export function navFrom(gs: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'>): NavFrom {
+  return { game_id: gs.game_id, phase: gs.phase, round_number: gs.round_number, question_index: gs.question_index }
 }
 
 /** Свежее состояние уже совпадает с целью перехода. Время старта таймера

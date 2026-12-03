@@ -15,6 +15,9 @@ import { lettersFromAnswers } from '../components/CrosswordView'
 import { PlayerCrossword } from '../components/PlayerCrossword'
 import { pickWordAt } from '../lib/crosswordFit'
 import { supabase } from '../lib/supabase'
+import { isLocalMode } from '../lib/transport/mode'
+import { room } from '../lib/transport'
+import { uuid } from '../lib/uuid'
 import type { AnswerSpec, Team, CrosswordGrid, Answer, JeopardyTheme, RaceSettings } from '../types/quiz'
 import { revealPointsFor } from '../lib/scoring'
 import { revealFormState, revealSentPhase } from '../lib/reveal'
@@ -77,28 +80,43 @@ export function PlayerPage() {
   useEffect(() => {
     if (!team || !gameState) return
     let alive = true
-    void (async () => {
-      const { data } = await supabase.from('teams')
-        .select('id, game_id').eq('id', team.id).maybeSingle()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // 10.80 (ревью): «связи нет» ≠ «команды нет». На ошибке запроса ничего не
+    // забываем и ПОВТОРЯЕМ проверку с нарастающей паузой, пока не придёт
+    // определённый ответ — иначе телефон со старой командой молча доживал бы
+    // игру, а его ответы никто не видел.
+    const check = async (attempt: number) => {
+      let row: { id: string; game_id: string | null } | null = null
+      try {
+        if (isLocalMode()) {
+          // бар без облака: команды лежат на локальном сервере, а не в облаке
+          row = (await room.listTeams(gameState.game_id)).find(t => t.id === team.id) ?? null
+        } else {
+          const { data, error } = await supabase.from('teams')
+            .select('id, game_id').eq('id', team.id).maybeSingle()
+          if (error) throw error
+          row = data
+        }
+      } catch {
+        if (alive) timer = setTimeout(() => { void check(attempt + 1) }, Math.min(30000, 2000 * 2 ** attempt))
+        return
+      }
       if (!alive) return
-      if (!data) {
+      if (!row) {
         // команду удалили вместе с игрой — забываем её и просим зайти заново
         forgetPlayerData()
         setTeam(null)
         return
       }
-      if (data.game_id !== gameState.game_id) {
-        // Идёт ДРУГАЯ игра. Раньше телефон молча перепривязывал старую
-        // команду к новому game_id — поэтому после новой игры на экране
-        // всплывала команда с прошлого раза, вместе с её ответами, и
-        // помогал только сброс кеша браузера.
-        // Теперь сохранённая команда действительна только для своей игры:
-        // забываем её и просим зарегистрироваться заново.
+      if (row.game_id !== gameState.game_id) {
+        // Идёт ДРУГАЯ игра: сохранённая команда действительна только для своей
+        // игры — забываем её и просим зарегистрироваться заново.
         forgetPlayerData()
         setTeam(null)
       }
-    })()
-    return () => { alive = false }
+    }
+    void check(0)
+    return () => { alive = false; if (timer) clearTimeout(timer) }
   }, [team?.id, gameState?.game_id])
 
   useEffect(() => {
@@ -1355,6 +1373,10 @@ function Register({ onDone, gameId }: { onDone: (t: Team) => void; gameId: strin
   // в чём дело, тем же языком подсказок, что у остальной админки/редактора
   // (components/Hint.tsx) — вместо тишины.
   const hint = useHint(10000)
+  // 10.80: id команды — один на форму: повторное нажатие/повтор после обрыва
+  // сети обновляет ту же команду, а не плодит вторую; одинаковое имя у двух
+  // телефонов — две разные команды
+  const [teamId] = useState(() => uuid())
   return (
     <div className="pl-register">
       <h1>Регистрация команды</h1>
@@ -1372,7 +1394,7 @@ function Register({ onDone, gameId }: { onDone: (t: Team) => void; gameId: strin
       <button disabled={!name.trim() || busy} onClick={async () => {
         setBusy(true)
         try {
-          const t = await registerTeam(name.trim(), color, gameId, icon || null)
+          const t = await registerTeam(name.trim(), color, gameId, icon || null, teamId)
           hint.clear()
           onDone(t as Team)
         } catch (err) {

@@ -110,8 +110,12 @@ export const supabaseTransport: RoomTransport = {
   },
 
   async upsertTeam(row: TeamUpsert) {
-    const { data, error } = await withNetResilience(signal =>
-      supabase.from('teams').upsert(row as never, { onConflict: 'name' })
+    // 10.80: идентичность — id (миграция 0020 снимает unique(name)); без id —
+    // всегда новая строка, по имени команды не склеиваем.
+    const { data, error } = await withNetResilience(signal => row.id
+      ? supabase.from('teams').upsert(row as never, { onConflict: 'id' })
+        .abortSignal(signal).select().single()
+      : supabase.from('teams').insert(row as never)
         .abortSignal(signal).select().single())
     if (error) throw error
     return data as Team

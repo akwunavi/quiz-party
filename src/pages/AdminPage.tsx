@@ -55,6 +55,7 @@ import {
 import { jeopardyTile, jpOpenTile, jpLocate } from '../lib/jeopardyRef'
 import { jeopardyOpened, openJeopardyTile, closeJeopardyTile, showJeopardyAnswer, replayJeopardyTile } from '../lib/jeopardyActions'
 import { room } from '../lib/transport'
+import { uuid } from '../lib/uuid'
 import { listPacks } from '../lib/packLoader'
 import { usePackOffline } from '../hooks/usePackOffline'
 import { OfflineDownloadPanel } from '../components/OfflineDownload'
@@ -1098,6 +1099,7 @@ function AnswerTimeBoard({ round, gameState, answers, teams, showTally }: {
 function TeamsPanel({ gameId, teams }: { gameId: string; teams: Team[] }) {
 
   const [name, setName] = useState('')
+  const addIdRef = useRef(uuid())
   const [busy, setBusy] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const hint = useHint()
@@ -1114,7 +1116,10 @@ function TeamsPanel({ gameId, teams }: { gameId: string; teams: Team[] }) {
     hint.clear()
     setBusy(true)
     try {
-      await registerTeam(n, nextFreeColor(teams.map(t => t.color)), gameId)
+      // id попытки: если ответ потерялся и ведущий жмёт снова — это та же
+      // команда, а не вторая «Ёжики» (с 10.80 имя больше не уникально в базе)
+      await registerTeam(n, nextFreeColor(teams.map(t => t.color)), gameId, null, addIdRef.current)
+      addIdRef.current = uuid()
       setName('')
     } finally { setBusy(false) }
   }

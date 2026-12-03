@@ -420,7 +420,9 @@ function createApiHandler(store, pin) {
           if (!row?.name) { sendError(res, 400, 'нужно имя команды'); return }
           let team
           store.mutate('teams.upsert', row, () => {
-            const existing = st.teams.find(t => t.name === row.name)
+            // 10.80: по id (его задаёт телефон при регистрации), не по имени —
+            // две команды с одним названием остаются разными командами
+            const existing = row.id ? st.teams.find(t => t.id === row.id) : null
             if (existing) {
               Object.assign(existing, row)
               team = existing
