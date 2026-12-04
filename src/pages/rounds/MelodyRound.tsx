@@ -11,7 +11,7 @@
 import { getRoomId } from '../../lib/room'
 import { createAudio, preloadAudio, preloadAudioAll } from '../../lib/audioSource'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
-import { unlockAudio, playShared, stopShared } from '../../lib/sharedAudio'
+import { unlockAudio, playShared, stopShared, type SharedPlayback } from '../../lib/sharedAudio'
 import { usePlaybackActive } from '../../lib/playbackActive'
 import { BookMelodyCovers } from '../../ny/book/BookMelody'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
@@ -45,6 +45,7 @@ import { useEntrance } from '../../forest/stage1/common'
 import { MelodyScene, MelPanel, melBuild, MEL_STAGE, type MelView, type MelPanelData, type MelTeamV } from '../../forest/stage2/Melody'
 import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
+import { MELODY_LISTEN_LEAD_MS, MELODY_LISTEN_SEC, playListenCue } from '../../lib/melodyCue'
 import { serverNow } from '../../lib/serverClock'
 
 /** Завершение раунда мелодии: дальше по пакету или в финал. */
@@ -275,7 +276,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (preview || !expired || document.hidden) return
     if (m.stage === 'spinning') {
       void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'spinning' }, cur => ({ ...cur, stage: 'listen', deadline: inSec(2) }),
+        { key: m.key, stage: 'spinning' }, cur => ({ ...cur, stage: 'listen', deadline: inSec(MELODY_LISTEN_SEC) }),
       ))
     } else if (m.stage === 'bidding') {
       void updateMelody(gameState, guardMelody(
@@ -338,26 +339,27 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     // через 400 мс после старта — если файл короче номинальной длины,
     // браузер успевал прыгнуть в конец и остановиться, и «1 секунда»
     // проходила в тишине (HANDOFF §3cf).
-    const h = playShared(url, { startAt: requested, keepTail: MELODY_MAX_BID_SEC })
-    const unbindVinyl = vinyl.bind(h)
+    // 10.83: сначала «старт» в три счёта (тики + «го»), и только потом сама
+    // секунда трека — зал успевает замолчать. Отсчёт идёт от начала стадии,
+    // а не от перезапуска эффекта, чтобы повторный запуск не растягивал паузу.
+    const stageStart = deadline ? deadline - MELODY_LISTEN_SEC * 1000 : serverNow()
+    const leadLeft = Math.min(MELODY_LISTEN_LEAD_MS, Math.max(0, MELODY_LISTEN_LEAD_MS - (serverNow() - stageStart)))
+    const cancelCue = leadLeft > 0 ? playListenCue(leadLeft) : () => {}
+    let h: SharedPlayback | null = null
+    let unbindVinyl = () => {}
+    let offPlaying = () => {}
     let stop: number | undefined
+    let guard: number | undefined
     let advanced = false
     let started = false
     // Исправленная точка копится ЗДЕСЬ и уходит в ту же запись, что и
     // переход стадии (HANDOFF §3bu, F9) — отрывок по ставке стартует
     // с той же, уже проверенной точки.
     let correctedStart: number | undefined
-    void h.result.then(r => {
-      // итоговая точка (после подрезки по реальной длине файла) уходит в
-      // мешок, если она не совпала с тем, что там лежит (m.startSec), —
-      // и громкая точка 10.74, и подрезка 9.83 едут одним путём
-      const finalStart = r.ok && r.startAt != null ? r.startAt : requested
-      if (Math.abs(finalStart - (m.startSec ?? 0)) > 0.01) correctedStart = finalStart
-    })
     const advance = () => {
       if (advanced) return
       advanced = true
-      h.stop()
+      h?.stop()
       unbindVinyl()
       void updateMelody(gameState, guardMelody(
         { key: m.key, stage: 'listen' },
@@ -368,25 +370,40 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
         }),
       ))
     }
-    // секунда считается от РЕАЛЬНОГО начала звука; повторный `playing`
-    // (докачка посреди) отсчёт не перезапускает
-    const offPlaying = h.on('playing', () => {
-      if (started) return
-      started = true
-      stop = window.setTimeout(advance, 1000)
-    })
-    // страховка: если звук так и не пошёл (нет файла) — не зависаем.
-    // Метаданные ждём до 6 с (seekSafely), поэтому и потолок чуть больше
-    const guard = window.setTimeout(advance, 8000)
+    const begin = () => {
+      const hh = playShared(url, { startAt: requested, keepTail: MELODY_MAX_BID_SEC })
+      h = hh
+      unbindVinyl = vinyl.bind(hh)
+      void hh.result.then(r => {
+        // итоговая точка (после подрезки по реальной длине файла) уходит в
+        // мешок, если она не совпала с тем, что там лежит (m.startSec), —
+        // и громкая точка 10.74, и подрезка 9.83 едут одним путём
+        const finalStart = r.ok && r.startAt != null ? r.startAt : requested
+        if (Math.abs(finalStart - (m.startSec ?? 0)) > 0.01) correctedStart = finalStart
+      })
+      // секунда считается от РЕАЛЬНОГО начала звука; повторный `playing`
+      // (докачка посреди) отсчёт не перезапускает
+      offPlaying = hh.on('playing', () => {
+        if (started) return
+        started = true
+        stop = window.setTimeout(advance, 1000)
+      })
+      // страховка: если звук так и не пошёл (нет файла) — не зависаем.
+      // Метаданные ждём до 6 с (seekSafely), поэтому и потолок чуть больше
+      guard = window.setTimeout(advance, 8000)
+    }
+    const beginTimer = window.setTimeout(begin, leadLeft)
     return () => {
+      clearTimeout(beginTimer)
+      cancelCue()
       if (stop) clearTimeout(stop)
-      clearTimeout(guard)
+      if (guard) clearTimeout(guard)
       offPlaying()
       unbindVinyl()
       // защита на будущее: штатно звук останавливает advance() ДО записи
       // новой стадии, но если эффект размонтируется/перезапустится другим
       // путём, трек не должен утечь в следующую стадию (bidding).
-      h.stop()
+      h?.stop()
     }
   }, [preview, m.stage, m.key, vt.listen])
 

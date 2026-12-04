@@ -203,7 +203,7 @@ export function clearBoard(board: AnagramBoardState, hinted: Hinted): AnagramBoa
 /** Вставить открытые подсказки в доску игрока. Для каждой hint-буквы i:
  *  если в клетке уже плитка с нужным символом — оставить; иначе чужая
  *  плитка уходит в пул, а в клетку ставится свободная плитка с этим
- *  символом (предпочтительно «родная» anagramHintTile), а если свободной
+ *  символом (последняя свободная в куче — см. комментарий внутри), а если свободной
  *  нет — забирается из другой клетки (та освобождается). Идемпотентна. */
 export function applyHints(board: AnagramBoardState, letters: string[], order: number[],
   hintedIdxs: readonly number[]): AnagramBoardState {
@@ -220,12 +220,13 @@ export function applyHints(board: AnagramBoardState, letters: string[], order: n
     if (cur != null) cells[i] = null
     const onBoard = new Set(cells.filter((c): c is number => c != null))
     let pick = -1
-    const home = anagramHintTile(order, i)
-    if (home >= 0 && !onBoard.has(home)) pick = home
-    if (pick < 0) {
-      for (let p = 0; p < order.length; p++) {
-        if (!onBoard.has(p) && ch(p) === want) { pick = p; break }
-      }
+    // 10.83: среди свободных плиток с нужной буквой берём ПОСЛЕДНЮЮ в куче, а не
+    // «родную» из начала: игрок набирает слева направо, и у него из-под пальца
+    // уезжала плитка, которую он как раз собирался нажать (жалоба с живой игры).
+    // «Родная» плитка нужна только проектору (anagramHintTile), телефон от неё
+    // не зависит.
+    for (let p = order.length - 1; p >= 0; p--) {
+      if (!onBoard.has(p) && ch(p) === want) { pick = p; break }
     }
     if (pick < 0) {
       // Свободной нет — забрать из клетки, где эта плитка не нужна:

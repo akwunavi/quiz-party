@@ -21,6 +21,7 @@
 //   done          — трек закрыт, назад к доске
 import type { MelodyState } from '../types/quiz'
 import { serverNow } from './serverClock'
+import { MELODY_LISTEN_SEC } from './melodyCue'
 
 /** Дедлайн через N секунд в том же формате, что читают все экраны. */
 export const melodyDeadline = (sec: number, now = serverNow()) =>
@@ -80,7 +81,7 @@ export function melodySpin(m: MelodyState, key: string, freeCount: number,
   spinSec: number, trackSec: number, now = serverNow()): MelodyState {
   const startSec = melodyRandomStart(melodyPreviewCeiling(trackSec))
   const base = { ...m, key, order: undefined, turn: 0, chooser: undefined, startSec }
-  if (freeCount <= 1) return { ...base, stage: 'listen', deadline: melodyDeadline(3, now) }
+  if (freeCount <= 1) return { ...base, stage: 'listen', deadline: melodyDeadline(MELODY_LISTEN_SEC, now) }
   const sec = Math.min(spinSec, 8)
   return { ...base, stage: 'spinning', spinMs: sec * 1000, deadline: melodyDeadline(sec, now) }
 }
@@ -93,7 +94,7 @@ export function melodyPick(m: MelodyState, key: string, trackSec: number,
   now = serverNow()): MelodyState {
   const startSec = melodyRandomStart(melodyPreviewCeiling(trackSec))
   return {
-    ...m, key, startSec, stage: 'listen', deadline: melodyDeadline(3, now),
+    ...m, key, startSec, stage: 'listen', deadline: melodyDeadline(MELODY_LISTEN_SEC, now),
     order: undefined, turn: 0, chooser: undefined,
   }
 }
@@ -346,7 +347,7 @@ export function melodyStageMaxSec(m: MelodyState, s: {
   bidSec?: number; answerSec?: number; passAnswerSec?: number }): number | null {
   switch (m.stage) {
     case 'spinning': return (m.spinMs ?? 8000) / 1000
-    case 'listen': return 3
+    case 'listen': return MELODY_LISTEN_SEC
     case 'bidding': return s.bidSec ?? 10
     case 'answering': return s.answerSec ?? 30
     case 'passed': return s.passAnswerSec ?? 10

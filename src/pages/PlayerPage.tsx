@@ -434,6 +434,24 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hinted, storageKey])
+  // 10.83: плитка, которую только что забрала подсказка, не исчезает мгновенно
+  // из-под пальца, а ~1,5 с мигает золотым и не нажимается; клетка подсказки
+  // вспыхивает. Игрок видит, ЧТО произошло, а не «нажал — и буква уехала».
+  const seenHints = useRef<Set<number> | null>(null)
+  const [claimed, setClaimed] = useState<{ tiles: number[]; cells: number[] } | null>(null)
+  useEffect(() => {
+    if (!seenHints.current) { seenHints.current = new Set(hinted); return }   // вход посреди игры — без вспышки
+    const fresh = hinted.filter(i => !seenHints.current!.has(i))
+    if (!fresh.length) return
+    fresh.forEach(i => seenHints.current!.add(i))
+    const base = stRaw.key === storageKey ? stRaw : read()
+    const nextCells = applyHints({ cells: base.cells }, letters, order, hinted).cells
+    const tiles = fresh.map(i => nextCells[i]).filter((c): c is number => c != null)
+    setClaimed({ tiles, cells: fresh })
+    const t = setTimeout(() => setClaimed(null), 1500)
+    return () => clearTimeout(t)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hinted])
   const hint = useHint()
   // Вердикт — из строки в базе (как в totals), не из локального «отправлено».
   // Опрос ответов включается ТОЛЬКО после показа ответа — в игре телефону
@@ -511,7 +529,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
               <div className="pl-an-tiles">
                 {tiles.map((ch, p) => (
                   <button key={p} type="button"
-                    className={`pl-an-tile${onBoard.has(p) ? ' used' : ''}`}
+                    className={`pl-an-tile${claimed?.tiles.includes(p) ? ' claimed' : onBoard.has(p) ? ' used' : ''}`}
                     disabled={onBoard.has(p)}
                     onClick={() => tapTile(p)}>{ch}</button>
                 ))}
@@ -530,7 +548,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
                     const isHint = hintSet.has(c.idx) && p != null
                     const ch = gameState.reveal ? letters[c.idx] : p != null ? letters[order[p]] : ''
                     return <button key={ci} type="button"
-                      className={`pl-an-cell${isHint ? ' hint' : ''}${p != null && !isHint ? ' filled' : ''}`}
+                      className={`pl-an-cell${isHint ? ' hint' : ''}${claimed?.cells.includes(c.idx) ? ' hint-new' : ''}${p != null && !isHint ? ' filled' : ''}`}
                       onClick={() => tapCell(c.idx)}>{ch}</button>
                   })}
                 </span>

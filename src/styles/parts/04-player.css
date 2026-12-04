@@ -233,6 +233,14 @@
    (поймано скриншотом, замер в классике: visible/opacity .93) */
 .pl-an-tiles .pl-an-tile, .pl-an-word .pl-an-cell { transition: border-color .15s; }
 .pl-an-tiles .pl-an-tile.used { visibility: hidden; }
+/* 10.83: плитку забрала подсказка — мигает и не нажимается, потом исчезает (.used) */
+.pl-an-tiles .pl-an-tile.claimed { visibility: visible; pointer-events: none; border-color: var(--accent2); color: var(--accent2);
+  animation: pl-an-claim .5s ease-in-out 3; }
+.pl-an-word .pl-an-cell.hint-new { animation: pl-an-claim .5s ease-in-out 3; }
+@keyframes pl-an-claim { 50% { box-shadow: 0 0 0 4px var(--glow); transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) {
+  .pl-an-tiles .pl-an-tile.claimed, .pl-an-word .pl-an-cell.hint-new { animation: none; box-shadow: 0 0 0 3px var(--glow); }
+}
 .pl-an-word .pl-an-cell { background: rgba(255,255,255,.04); color: var(--fg); border: 1px solid var(--dim); }
 .pl-an-word .pl-an-cell.filled { border-color: var(--accent); color: var(--fg); }
 .pl-an-word .pl-an-cell.hint { border-color: var(--accent2); color: var(--accent2); }
