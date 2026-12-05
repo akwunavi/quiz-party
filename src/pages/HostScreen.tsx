@@ -20,7 +20,7 @@ import { mediaUrl, lenClass, primeMedia, releaseMedia, mediaScaleVar } from '../
 import { FitImg } from '../components/FitImg'
 import { collectUsedPaths } from '../lib/usedPaths'
 import { packStats } from '../lib/duration'
-import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, loadPack, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
@@ -43,8 +43,12 @@ import { useImageSizes } from '../forest/stage1/gameHooks'
 import { NyLobby } from '../ny/NyLobby'
 import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
 import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
-import { BookFinal, BookInterim, BookRecap } from '../ny/book/BookResults'
+import { BookInterim } from '../ny/book/BookResults'
+import { BookFinale } from '../ny/book/BookFinale'
+import { autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
+import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
+import { answerCardHeight } from '../ny/book/answersColumn'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
@@ -76,6 +80,9 @@ import { teamColor } from '../lib/teamColors'
 import { createAudio, stopAllAudio } from '../lib/audioSource'
 import { RulesAudio } from '../components/RulesAudio'
 import { voiceSrc, fallbackToStream, loadFailedFromMemory } from '../lib/voicePreload'
+import { playReversedQuestionAudio } from '../lib/reversePlay'
+import { prepareReversed } from '../lib/reverseAudio'
+import { updateMelody } from '../lib/melodyActions'
 import { watchStalls } from '../lib/audioStall'
 import { useVoicePreload } from '../hooks/useVoicePreload'
 import { IntroScreen } from '../components/IntroScreen'
@@ -98,6 +105,7 @@ import { RebusPics } from '../components/screens/RebusAnswer'
 import { stagedAnswerBody, CH_STAGE2_MS, CH_STAGGER_MS, CH_HIGHLIGHT_MS } from '../components/screens/AnswerBody'
 import { answerUsesSharedScreen, answerTileCount, isStagedAnswer, screenLayout } from '../lib/layoutRects'
 import { QuestionScreen, AnswerAudio, displayAnswer } from '../components/screens/QuestionScreen'
+import { answeredCount } from '../lib/answeredCount'
 import { serverNow } from '../lib/serverClock'
 import { TeamMark } from '../components/TeamMark'
 
@@ -1056,6 +1064,9 @@ function usePreloadNext(round: LoadedPack['rounds'][number] | undefined, index: 
       ...(next.media.answer ?? []),
       ...(next.media.voice ? [next.media.voice] : []),
     ]
+    // «Наоборот» (10.88): развёрнутую копию звука следующего вопроса готовим заранее — к его показу она уже в памяти
+    const rev = next.media.reverse ? (next.media.question ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m)) : undefined
+    if (rev) void prepareReversed(rev, voiceSrc(rev))
     const nodes: HTMLElement[] = []
     for (const p of paths) {
       // звук качает общий загрузчик озвучек целиком (useVoicePreload, 10.75) — второй
@@ -1449,6 +1460,25 @@ function BlitzScreen({ pack, round, gameState }: {
 // displayAnswer/QuestionVideo переехали в components/screens/QuestionScreen.tsx
 // (9.51) — см. импорт вверху файла. mediaUrl — в lib/media.ts.
 
+/** «Наоборот» (10.88): звук вопроса задом наперёд — развёрнутая копия, при неудаче тишина (оригинал НЕ играет);
+ *  итог пишется в melody.reverse, пульт показывает пометку. Таймер от подготовки звука не зависит. */
+function startReversedOwn(q: LoadedPack['rounds'][number]['questions'][number], ownAudio: string,
+  isCancelled: () => boolean, onAudio: (a: HTMLAudioElement) => void) {
+  void playReversedQuestionAudio({
+    path: ownAudio, src: voiceSrc(ownAudio), isCancelled, onAudio,
+    report: r => {
+      const next = r.state === 'ok' ? { qid: q.id, state: 'ok' as const } : { qid: q.id, state: 'failed' as const, reason: r.reason }
+      // «ок» пишем только поверх старой пометки об ошибке (лишних записей на каждый вопрос не плодим)
+      void updateMelody(null, cur => {
+        const have = cur.reverse
+        if (r.state === 'ok' && !(have && have.state === 'failed')) return null
+        return have && have.qid === next.qid && have.state === next.state && have.reason === (next as { reason?: string }).reason
+          ? null : { ...cur, reverse: next }
+      }).catch(() => {})
+    },
+  })
+}
+
 /** Озвучка → (по окончании) старт таймера → фоновая музыка (если у вопроса нет своего AV).
  *  Перенос логики старого RoundShell: музыка глушится при смене вопроса/уходе с фазы;
  *  скрытая вкладка (второй проектор) молчит. */
@@ -1511,7 +1541,9 @@ function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manua
     const runQuestion = () => {
       if (cancelled) return
       requested.current = true
-      if (ownAudio) {
+      if (ownAudio && q.media.reverse) {
+        startReversedOwn(q, ownAudio, () => cancelled, a => { audioRef.current = a })
+      } else if (ownAudio) {
         const a = createAudio(); a.src = voiceSrc(ownAudio)
         audioRef.current = a
         a.play().catch(() => {})        // не смогли — таймер всё равно идёт
@@ -1572,6 +1604,7 @@ function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manua
     const ownAudio = (q.media.question ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
     const playOwn = () => {
       if (cancelled || !ownAudio) return
+      if (q.media.reverse) { startReversedOwn(q, ownAudio, () => cancelled, a => { audioRef.current = a }); return }
       const a = createAudio(); a.src = voiceSrc(ownAudio)
       audioRef.current = a
       a.play().catch(() => {})
@@ -1672,6 +1705,7 @@ function AnswerTime({ pack, round, gameState }: {
   const teams = useTeams(gameState.game_id)
   const answers = useAnswers(gameState.game_id, gameState.round_number)
   const totalQ = round.questions.filter(q => !q.hidden).length
+  // считаем ТОЛЬКО ответы на вопросы раунда: служебные строки (q-adjust-stk*, q-paper-*) — не ответы (10.85)
 
   // Фоновая музыка на время раздумий. Раньше бралась ТОЛЬКО из настроек
   // раунда, поэтому при музыке, заданной на уровне пакета, экран молчал —
@@ -1702,7 +1736,7 @@ function AnswerTime({ pack, round, gameState }: {
       <ForestAnswerTime num={displayRoundNumber(pack, gameState.round_number)} paper={paper}
         startedAt={gameState.timer_started_at} seconds={seconds}
         teams={paper ? null : teams.map(t => {
-          const got = answers.filter(a => a.team_id === t.id && a.answer_text?.trim()).length
+          const got = answeredCount(round.questions, answers, t.id)
           return { id: t.id, name: t.name, color: teamTone(t.color), got, total: totalQ, done: got >= totalQ }
         })} />
       {atActions}
@@ -1732,7 +1766,7 @@ function AnswerTime({ pack, round, gameState }: {
       {!paper && (
         <div className="answer-time-teams">
           {teams.map(t => {
-            const got = answers.filter(a => a.team_id === t.id && a.answer_text?.trim()).length
+            const got = answeredCount(round.questions, answers, t.id)
             const done = got >= totalQ
             return (
               pack.theme === 'ny_book'
@@ -1995,7 +2029,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
             return (
               pack.theme === 'ny_book'
               ? <div key={a.id} className="team-answer bk-ta">
-                  <BookTeamCard name={team?.name ?? '—'} ch={rows.length > 12 ? 44 : rows.length > 8 ? 52 : 62} color={team?.color} icon={team?.icon} />
+                  <BookTeamCard name={team?.name ?? '—'} ch={answerCardHeight(rows.length)} color={team?.color} icon={team?.icon} />
                   <span className="text">{revealed ? (a.answer_text || '—') : '• • •'}
                     {a.stake != null && a.stake !== 0 && <span style={{ color: 'var(--accent)', fontSize: '.7em' }}> · {a.stake}</span>}</span>
                   {/* статус — новогодний шар: верно (галочка), неверно (красный крестик), нет ответа/ещё не проверено (нейтральный) */}
@@ -2425,14 +2459,15 @@ function Finale({ pack, gameId, gameState }: {
   // ── СЦЕНАРИЙ «ШОУ»: нарезка раундов по 15 сек → победитель (10 сек) → таблица
   const SLIDE = 3_000, WINNER = 10_000
   const winnerStep = roundWinners.length
+  const bookFin = pack.theme === 'ny_book'   // у «Книги» шаги ведёт план (lib/finalePlan.ts), старый таймер «шоу» её не трогает
   useEffect(() => {
     // не тикает, пока играет кинематографическая вставка — иначе шаги
     // ретро успевают проскочить за спиной у зрителя
-    if (bar || step > winnerStep || !cinematicDone) return
+    if (!legacyShowTickAllowed({ bookFin, bar, step, winnerStep, cinematicDone })) return
     const ms = step === winnerStep ? WINNER : SLIDE
     const t = setTimeout(() => void setFinaleStep(step + 1), ms)
     return () => clearTimeout(t)
-  }, [bar, step, winnerStep, cinematicDone])
+  }, [bookFin, bar, step, winnerStep, cinematicDone])
 
   // Полная таблица раскрывается от последнего места к первому, с
   // ускорением — та же интрига, что у промежуточного табло, только резче
@@ -2456,6 +2491,37 @@ function Finale({ pack, gameId, gameState }: {
     timer = setTimeout(tick, Math.max(320, 900 - 90 * n))
     return () => { cancelled = true; clearTimeout(timer) }
   }, [rows.length, step, bar])
+
+  // «Книга»: финал с раскрытием закрытых раундов (10.84, HANDOFF §3gm). План — чистая функция от подсчёта (суммы не пересчитываем);
+  // проигрыш шага перезапускается только при ИЗМЕНЕНИИ данных (отпечаток), а не на каждый опрос базы. Хуки — до ранних return.
+  const planRaw = bookFin ? finalePlanFromGame(pack, teams, answers) : null
+  const planSig = planRaw ? finalePlanSignature(planRaw) : ''
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const finPlan = useMemo(() => planRaw, [planSig])
+  const finStep = finPlan ? clampStep(finPlan, step) : 0
+  const finAuto = !!gameState.melody?.fin?.auto
+  const finHint = useHint()
+  const [finDone, setFinDone] = useState<{ step: number; sig: string; at: number } | null>(null)
+  const onFinDone = useCallback((s: number) => setFinDone({ step: s, sig: planSig, at: serverNow() }), [planSig])
+  const finGameId = gameState.game_id, finRound = gameState.round_number
+  // смена шага или данных плана — «отыграл» больше не считается: возврат «← Назад» на сыгранный шаг не должен тут же сработать автопереходом (ревью 10.84)
+  useEffect(() => { setFinDone(null) }, [finStep, planSig])
+  useEffect(() => {
+    // следующий шаг сам: гонка → завеса всегда, остальное — если включён флаг (15 с после конца шага, по часам БАЗЫ); тап ведущего перебивает
+    if (!finPlan || !finDone || finDone.step !== finStep || finDone.sig !== planSig || !cinematicDone) return
+    const pol = autoPolicy(finPlan, finStep, finAuto)
+    if (pol.kind !== 'auto') return
+    const since = Math.max(finDone.at, serverNow())
+    let timer: ReturnType<typeof setTimeout>, dead = false
+    const tick = () => {
+      const left = autoRemainingMs(since, pol.delayMs, serverNow())
+      if (left > 0) { timer = setTimeout(tick, Math.min(left, 1000)); return }
+      void finaleGotoRetry(finaleFrom({ game_id: finGameId, round_number: finRound, question_index: step }), finStep + 1, () => dead).catch(quietStale)
+    }
+    timer = setTimeout(tick, Math.min(pol.delayMs, 1000))
+    return () => { dead = true; clearTimeout(timer) }
+  }, [finPlan, planSig, finDone, finStep, step, finAuto, cinematicDone, finGameId, finRound])
+  const finArmed = useRef(0)   // второй тап «дальше» за 6 с во время гонки пропускает её
 
   // Все хуки выше уже отработали — гейт можно ставить здесь: и сценарий
   // «бар» (медали 3→2→1→таблица), и сценарий «шоу» (ретро по раундам →
@@ -2499,6 +2565,32 @@ function Finale({ pack, gameId, gameState }: {
         step="winner" onClick={next} />
     }
     return tableScreen
+  }
+
+  // ── «Книга»: раскрытие закрытых раундов вместо «бара/шоу» (план — lib/finalePlan.ts, кожа — ny/book/BookFinale.tsx) ──
+  if (bookFin && finPlan) {
+    const from: NavFrom = finaleFrom(gameState)   // сырой question_index, не подрезанный finStep (ревью 10.88)
+    const last = finPlan.steps.length - 1
+    const nextLabel = nextStepLabel(finPlan, finStep)
+    const racing = raceRunning(finPlan, finStep, finDone?.step === finStep && finDone.sig === planSig)
+    const buttons = (
+      <>
+        {finStep < last && <button className="ghost" onClick={() => {
+          if (confirm('Пропустить анимацию и сразу показать итоговую таблицу?')) void finaleGoto({ ...from, question_index: undefined }, last).catch(quietStale)
+        }}>⏭ Закончить сразу</button>}
+        {nextLabel && <button onClick={() => {
+          if (racing && Date.now() - finArmed.current > 6000) {
+            finArmed.current = Date.now()
+            finHint.show('Идёт гонка открытых раундов — она переключится сама. Нажми ещё раз, чтобы пропустить, или «Закончить сразу» — до таблицы.'); return
+          }
+          void finaleGoto(from, finStep + 1).catch(quietStale)
+        }}>{nextLabel}</button>}
+        {finStep >= last && <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>}
+        <Hint text={finHint.text} />
+      </>
+    )
+    return <BookFinale plan={finPlan} step={finStep} onDone={onFinDone} actions={buttons}
+      teams={teams.map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon }))} />
   }
 
   const colors = ['#ffd700', '#ff2fa0', '#00e5ff', '#b6ff3c', '#ff8c42']
@@ -2562,9 +2654,6 @@ function Finale({ pack, gameId, gameState }: {
     </div>
   )
 
-  const newGameBtn = <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
-  const bookFinal = <BookFinal rows={rows} revealed={revealedFin} total={r => totals.get(r.team.id) ?? 0} actions={newGameBtn} />
-
   // ── СЦЕНАРИЙ «БАР»: 3 место → 2 → 1 → таблица, каждый шаг по команде ведущего
   if (bar) {
     // Идём по МЕСТАМ (3 → 2 → 1), а не по позициям в списке: при ничьей
@@ -2577,7 +2666,6 @@ function Finale({ pack, gameId, gameState }: {
     // 1/2/3 место, см. AwardMedal).
     const places = [...new Set(rows.map(r => r.place))]
       .filter(p => p <= 3).sort((a, b) => b - a)
-    if (step >= places.length && book) return bookFinal
     if (step >= places.length) return (
       <div className={`host-screen grid-bg fin-screen${finCls}`}>
         {fireworks}
@@ -2614,8 +2702,6 @@ function Finale({ pack, gameId, gameState }: {
   // ── СЦЕНАРИЙ «ШОУ» ──
   if (step < winnerStep) {
     const w = roundWinners[step]
-    if (book) return <BookRecap title={w.round.title_lines.join(' ').replace(/\s+/g, ' ').trim()} team={w.team} score={w.team ? w.score : 0}
-      step={step} labels={roundWinners.map(x => String(displayRoundNumber(pack, x.idx)))} onClick={() => void setFinaleStep(step + 1)} />
     return (
       <div className="host-screen grid-bg fin-screen" onClick={() => void setFinaleStep(step + 1)}>
         <div className="mono-tag">ВСПОМИНАЕМ ИГРУ</div>
@@ -2665,7 +2751,6 @@ function Finale({ pack, gameId, gameState }: {
     )
   }
 
-  if (book) return bookFinal
   return (
     <div className={`host-screen grid-bg fin-screen${finCls}`}>
       {fireworks}

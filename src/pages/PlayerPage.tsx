@@ -7,7 +7,7 @@ import { rateQuestion, saveRoundComment } from '../lib/ratings'
 import { useBlitz } from '../lib/blitzApi'
 import { currentTeam, MAX_ATTEMPTS, SKIP_MARK, NEXT_DELAY_MS } from '../lib/blitzState'
 import { effectiveBet, raceOf } from '../lib/bulldog/bets'
-import { enqueueAnswer, dropPending } from '../lib/answerQueue'
+import { enqueueAnswer, dropPending, withStake, hasPending } from '../lib/answerQueue'
 import { jeopardyRef } from '../lib/jeopardyRef'
 import { ConnectionDot } from '../components/ConnectionDot'
 import { ThemeLayer } from '../components/ThemeLayer'
@@ -38,6 +38,10 @@ import { Hint, useHint } from '../components/Hint'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
+import { starMultFor, starPoints } from '../lib/melodyStars'
+import { melodyPoints } from '../lib/melody'
+import { MelStar } from '../components/MelStar'
+import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 
 // ═══ Экран игрока — механика перенесена из старого проекта ═══
@@ -434,6 +438,26 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hinted, storageKey])
+  // 10.83: плитка, которую только что забрала подсказка, не исчезает мгновенно
+  // из-под пальца, а ~1,5 с мигает золотым и не нажимается; клетка подсказки
+  // вспыхивает. Игрок видит, ЧТО произошло, а не «нажал — и буква уехала».
+  const seenHints = useRef<Set<number> | null>(null)
+  const [claimed, setClaimed] = useState<{ tiles: number[]; cells: number[] } | null>(null)
+  useEffect(() => {
+    if (!seenHints.current) { seenHints.current = new Set(hinted); return }   // вход посреди игры — без вспышки
+    const fresh = hinted.filter(i => !seenHints.current!.has(i))
+    if (!fresh.length) return
+    fresh.forEach(i => seenHints.current!.add(i))
+    const base = stRaw.key === storageKey ? stRaw : read()
+    const nextCells = applyHints({ cells: base.cells }, letters, order, hinted).cells
+    // мигают только плитки, которых до подсказки НЕ было на доске: поставленная игроком плитка в куче не появляется (ревью 10.84)
+    const before = new Set(base.cells.filter((c): c is number => c != null))
+    const tiles = fresh.map(i => nextCells[i]).filter((c): c is number => c != null && !before.has(c))
+    setClaimed({ tiles, cells: fresh })
+    const t = setTimeout(() => setClaimed(null), 1500)
+    return () => clearTimeout(t)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hinted])
   const hint = useHint()
   // Вердикт — из строки в базе (как в totals), не из локального «отправлено».
   // Опрос ответов включается ТОЛЬКО после показа ответа — в игре телефону
@@ -511,7 +535,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
               <div className="pl-an-tiles">
                 {tiles.map((ch, p) => (
                   <button key={p} type="button"
-                    className={`pl-an-tile${onBoard.has(p) ? ' used' : ''}`}
+                    className={`pl-an-tile${claimed?.tiles.includes(p) ? ' claimed' : onBoard.has(p) ? ' used' : ''}`}
                     disabled={onBoard.has(p)}
                     onClick={() => tapTile(p)}>{ch}</button>
                 ))}
@@ -530,7 +554,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
                     const isHint = hintSet.has(c.idx) && p != null
                     const ch = gameState.reveal ? letters[c.idx] : p != null ? letters[order[p]] : ''
                     return <button key={ci} type="button"
-                      className={`pl-an-cell${isHint ? ' hint' : ''}${p != null && !isHint ? ' filled' : ''}`}
+                      className={`pl-an-cell${isHint ? ' hint' : ''}${claimed?.cells.includes(c.idx) ? ' hint-new' : ''}${p != null && !isHint ? ' filled' : ''}`}
                       onClick={() => tapCell(c.idx)}>{ch}</button>
                   })}
                 </span>
@@ -579,6 +603,7 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
   })
 
   const stage = m.stage ?? 'idle'
+  const mult = starMultFor(m, gameState.round_number, gameState.game_id, m.key)   // «звёздная плитка» ×N (10.88)
   const myTurn = m.order?.[m.turn ?? 0] === team.id
   // моя команда уже играла этот трек и провалила ход
   const myIdx = m.order?.indexOf(team.id) ?? -1
@@ -616,6 +641,7 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
                   ))}
                 </div>
                 <div className="mel-points-hint">2–5 сек → 2 балла · 6–10 сек → 1 балл</div>
+                {mult > 1 && <div className="mel-star-note"><MelStar mult={mult} /> Звёздная плитка: все баллы ×{mult}</div>}
                 {bid && <div className="pl-sent">Ставка отправлена: {bid} сек · можно изменить</div>}
               </div>
             </div>
@@ -631,8 +657,8 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
             <div className="pl-card">
               <div className="pl-qlabel">ВАШ ХОД — НАЗОВИТЕ ТРЕК</div>
               <div className="mel-points-hint">
-                {m.turn === 0 ? `за верный ответ — ${(Number(bid) || 10) <= 5 ? 2 : 1} балла`
-                  : 'за верный ответ — 0.5 балла'}
+                {m.turn === 0 ? `за верный ответ — ${starPoints(melodyPoints(Number(bid) || 10, true), mult)} балла`
+                  : `за верный ответ — ${starPoints(0.5, mult)} балла`}{mult > 1 && ` · ★ ×${mult}`}
               </div>
               <div className="pl-card-body">
                 <div className="pl-input-col">
@@ -648,7 +674,7 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
           ) : alreadyFailed
             ? <Wait text="ВЫ НЕ УГАДАЛИ" sub="Ждём вторую команду" />
             : <Wait text="ЖДЁМ ДРУГУЮ КОМАНДУ"
-                sub="Слушайте трек. Если не угадают, ход достанется следующей по ставке — за 0.5 балла" />)}
+                sub={`Слушайте трек. Если не угадают, ход достанется следующей по ставке — за ${starPoints(0.5, mult)} балла`} />)}
         </>)}
       </div>
     </div>
@@ -788,15 +814,58 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   const maxEdits = (round.settings as { maxEdits?: number }).maxEdits ?? 2
   const locked = (i: number) => maxEdits >= 0 && (state.edits[i] ?? 0) >= maxEdits
 
-  const push = (qIdx: number, text: string, stake?: number | null) => {
-    const q = questions[qIdx]
-    void enqueueAnswer({
-      team_id: team.id, game_id: gameState.game_id,
-      question_ref: `q-${q.id}`, round_number: gameState.round_number,
-      answer_text: text, stake: stake ?? state.stakes[qIdx] ?? null,
+  // Ставки команды ПО ДАННЫМ СЕРВЕРА (10.85): ответ можно внести с другого
+  // телефона той же команды, и локальное состояние этого телефона о ставке
+  // ничего не знает. Опрос — только для раундов со ставками.
+  // только строки СВОЕЙ команды и не чаще раза в 4 с: опрос всех ответов раунда у каждого телефона нагружал сервер
+  const serverRows = useAnswers(isStakes ? gameState.game_id : null, gameState.round_number, 4000, team.id)
+  const serverStakes = useMemo(() => {
+    const m: Record<number, number> = {}
+    questions.forEach((q, i) => {
+      const a = serverRows.find(x => x.team_id === team.id && x.question_ref === `q-${q.id}`)
+      if (a?.stake != null) m[i] = Number(a.stake)
+    })
+    return m
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverRows, team.id, round.id])
+  // Ставка вопроса: серверные данные побеждают устаревшее локальное (ставку могли
+  // сменить с другого телефона команды); локальное — пока не подтверждено (очередь
+  // или только что поставлена и опрос ещё не принёс её), lib/stakesPenalty.ts:resolveStake
+  const stakeSetAt = useRef<Record<string, number>>({})
+  const serverRow = (i: number) =>
+    serverRows.find(x => x.team_id === team.id && x.question_ref === `q-${questions[i]?.id}`)
+  const stakeOf = (i: number): number | undefined => {
+    const at = serverRow(i)?.updated_at
+    return resolveStake({
+      local: state.stakes[i], server: serverStakes[i],
+      pending: hasPending(team.id, `q-${questions[i]?.id}`),
+      // держим локальное, пока сервер не покажет его или не обновит строку позже клика
+      localAt: stakeSetAt.current[`${gameState.round_number}:${i}`], serverAt: at ? new Date(at).getTime() : undefined,
     })
   }
+  const serverText = (i: number): string | undefined => serverRow(i)?.answer_text
+  // ответы, явно стёртые на этом телефоне: серверный текст (ещё не обновлённый опросом) не воскрешаем
+  const clearedAns = useRef<Record<string, number>>({})
+  const isCleared = (i: number) => {
+    const r = serverRow(i)
+    return clearedStillApplies(clearedAns.current[`${gameState.round_number}:${i}`],
+      r ? { text: r.answer_text, at: r.updated_at ? new Date(r.updated_at).getTime() : undefined } : undefined)
+  }
+
+  const push = (qIdx: number, text: string, stake?: number | null) => {
+    const q = questions[qIdx]
+    // Ключ stake шлём ТОЛЬКО когда ставка известна. Раньше уходило `stake: null`,
+    // и ответ, исправленный с другого телефона команды, затирал ставку (upsert
+    // обновляет все присланные колонки; без ключа колонка не трогается).
+    const st = stake ?? stakeOf(qIdx)
+    void enqueueAnswer(withStake({
+      team_id: team.id, game_id: gameState.game_id,
+      question_ref: `q-${q.id}`, round_number: gameState.round_number,
+      answer_text: text,
+    }, st))
+  }
   const setAnswer = (i: number, text: string) => {
+    delete clearedAns.current[`${gameState.round_number}:${i}`]
     const spec = questions[i].answer
     setState(s => {
       // логика вынесена в lib/edits.ts и покрыта тестами
@@ -811,6 +880,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   }
   // Стереть ответ можно ВСЕГДА, независимо от лимита правок (как в старом проекте)
   const clearAnswer = (i: number) => {
+    clearedAns.current[`${gameState.round_number}:${i}`] = serverNow()
     setState(s => {
       const answers = { ...s.answers }; delete answers[i]
       return { ...s, answers }
@@ -818,14 +888,21 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
+    stakeSetAt.current[`${gameState.round_number}:${i}`] = serverNow()
     setState(s => ({ ...s, stakes: { ...s.stakes, [i]: v } }))
     // Ставка уходит на сервер СРАЗУ, даже если ответа ещё нет. Раньше
     // отправка была только при уже введённом ответе: команда сначала
     // ставила ставку, потом отвечала — и ставка терялась, раунд давал 0.
-    push(i, state.answers[i] ?? '', v)
+    // ответ, введённый с ДРУГОГО телефона команды, здесь не известен — берём серверный,
+    // иначе ставка стёрла бы его пустой строкой (ставка без ответа = −ставка)
+    push(i, answerTextForStake(state.answers[i], serverText(i), isCleared(i)), v)
   }
-  const usedStakes = Object.entries(state.stakes)
-    .filter(([k]) => Number(k) !== openIdx).map(([, v]) => v)
+  const usedStakes = questions
+    .map((_, i) => (i === openIdx ? undefined : stakeOf(i)))
+    .filter((v): v is number => v != null)
+  const penaltyOn = round.mechanic === 'stakes_unique'
+    && (round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes === true
+  const penaltySummary = penaltyOn ? stakesPhoneSummary(round, team.id, serverRows) : null
 
   // буквы кроссворда из своих ответов
   const cwLetters = useMemo(() => {
@@ -870,6 +947,20 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
       )}
       <div className="pl-list">
         <div className="pl-notice">Ответы можно вносить и править весь раунд</div>
+        {penaltySummary && (
+          <div className="pl-stk-warn" role="note">
+            <b>Штраф за ставки.</b> На каждый вопрос нужно и поставить ставку, и ответить:
+            не поставленная ставка вычитается из баллов.
+            <div className="pl-stk-sum">
+              Сервер видит: ставки на {questions.length - penaltySummary.withoutStake.length} из {questions.length}
+              , ответы на {questions.length - penaltySummary.withoutAnswer.length} из {questions.length}
+              {penaltySummary.withoutStake.length > 0 &&
+                <> · без ставки: {penaltySummary.withoutStake.map(i => i + 1).join(', ')}</>}
+              {penaltySummary.withoutAnswer.length > 0 &&
+                <> · без ответа: {penaltySummary.withoutAnswer.map(i => i + 1).join(', ')}</>}
+            </div>
+          </div>
+        )}
         {questions.map((q, i) => {
           const isUnlocked = unlocked(i)
           const isLocked = locked(i)
@@ -894,7 +985,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
                 {collapsible && (
                   <span className="pl-preview">
                     {state.answers[i] && <b>{state.answers[i]}</b>}
-                    {state.stakes[i] != null && <span className="acc"> · ст.{state.stakes[i]}</span>}
+                    {stakeOf(i) != null && <span className="acc"> · ст.{stakeOf(i)}</span>}
                     <span className="chev">{isOpen ? '▲' : '▼'}</span>
                   </span>
                 )}
@@ -916,7 +1007,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
                     </div>
                     <div className="pl-stakes">
                       {stakeValues.map(v => (
-                        <button key={v} className={state.stakes[i] === v ? 'sel' : ''}
+                        <button key={v} className={stakeOf(i) === v ? 'sel' : ''}
                           disabled={usedStakes.includes(v)}
                           onClick={() => setStake(i, v)}>{v}</button>
                       ))}
@@ -1090,6 +1181,8 @@ function PlayerReview({ team, round, roundNumber, label, gameState }: {
   // скрытые вопросы тоже занимают свой шаг в question_index.
   const step = gameState.question_index
   const revealed = gameState.reveal
+  // штраф за ставки по СТРОКАМ СЕРВЕРА (10.85): только данные таблицы answers
+  const penalty = computeStakesPenalty(round, roundNumber, team.id, marks)
   const visible = round.questions
     .map((q, rawIndex) => ({ q, rawIndex }))
     .filter(x => !x.q.hidden)
@@ -1118,6 +1211,19 @@ function PlayerReview({ team, round, roundNumber, label, gameState }: {
             </div>
           )
         })}
+        {penalty && penalty.status !== 'off' && (penalty.amount > 0 || penalty.waived) && (
+          <div className="pl-card pl-stk-pen" style={{ borderLeftColor: 'var(--danger)' }}>
+            <div className="pl-review-row">
+              <span className="txt"><b>Штраф за ставки</b></span>
+              <span className="mark" style={{ color: 'var(--danger)' }}>
+                {penalty.waived ? 'отменён' : penalty.applied > 0 ? `−${penalty.applied}` : `будет −${penalty.amount}`}
+              </span>
+            </div>
+            <div className="pl-sent">
+              {penalty.lines.map(l => `Вопрос ${l.index + 1}: ${l.kind === 'unused' ? 'не поставлена ставка' : 'нет ответа'} −${l.value}`).join(' · ')}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

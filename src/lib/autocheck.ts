@@ -8,6 +8,14 @@ import { isAnagramCorrect } from './anagram'
 export function autocheck(spec: AnswerSpec, answerText: string): boolean | null {
   const text = answerText ?? ''
   if (!normalize(text)) return null
+  // Урезанный пакет телефона (player_pack_questions, миграция 0018) не содержит
+  // правильных ответов: correct/correct_choice/correct_order/correct_pairs = undefined.
+  // Проверять нечем — «не проверено», а не TypeError (10.85).
+  const s = spec as unknown as Record<string, unknown>
+  const need = spec.mode === 'free_text' ? 'correct' : spec.mode === 'choice' ? 'correct_choice'
+    : spec.mode === 'order' ? 'correct_order' : spec.mode === 'match' ? 'correct_pairs'
+    : spec.mode === 'crossword_word' ? 'word' : spec.mode === 'anagram' ? 'phrase' : null
+  if (need && s[need] == null) return null
   switch (spec.mode) {
     case 'free_text':
       return isFuzzyMatch(text, spec.correct)

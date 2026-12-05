@@ -17,6 +17,7 @@ import { returnUnplayedBlitz, takeBlitzFromBank, blitzBankCount, blitzPlayedCoun
 import { AiRoundReview } from './AiReview'
 import { estimateRoundMinutes } from '../../lib/duration'
 import { useHint, Hint } from '../../components/Hint'
+import { stakesSetProblem, stakeValuesOf, visibleQuestions, STAKES_PENALTY_RULE } from '../../lib/stakesPenalty'
 import { dogNames, DEFAULT_COURSE_SEC, COURSE_SEC_MIN, COURSE_SEC_MAX } from '../../lib/bulldog/config'
 
 // ═══ Экран раунда: настройки механики + вопросы ═══
@@ -225,6 +226,35 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
           </div>
         )}
 
+        {round.mechanic === 'stakes_unique' && (() => {
+          const on = !!(round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
+          const problem = on ? stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length) : null
+          const ruleThere = round.rules.includes(STAKES_PENALTY_RULE)
+          return (
+            <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Штраф за ставки</label>
+              <label className="ed-check" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                <input type="checkbox" disabled={locked} checked={on}
+                  onChange={e => void patch({ settings: { ...round.settings, penalizeMissingStakes: e.target.checked } as never })} />
+                штрафовать за непоставленную ставку
+              </label>
+              <div className="ed-hint">
+                Вопрос без ставки — минус значение неиспользованной ставки (по возрастанию, по порядку вопросов);
+                ставка без ответа считается неверным ответом. Минус начисляется с показа ответов раунда, до этого
+                ведущий видит только предпросмотр. Работает в онлайн-игре; на бумаге баллы вносятся вручную.
+                По умолчанию выключено — старые пакеты считаются как раньше.
+              </div>
+              {problem && <div className="ed-note" style={{ color: 'var(--danger, #f87171)' }}>
+                ⚠ {problem}: штраф за непоставленные ставки не начислится. Нужно столько значений в наборе, сколько вопросов,
+                без повторов.</div>}
+              {on && !ruleThere && !locked && (
+                <button type="button" onClick={() => void patch({ rules: [...round.rules, STAKES_PENALTY_RULE] })}>
+                  ＋ Добавить в правила раунда
+                </button>
+              )}
+            </div>
+          )
+        })()}
+
         {!isBlitz && !isFourPics && !isAnagram && <div className="ed-field"><label>Перед ответами</label>
           <label className="ed-check" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
             <input type="checkbox" disabled={locked}
@@ -375,6 +405,17 @@ function RulesEditor({ rules, onSave, disabled }: {
 }) {
   const [items, setItems] = useState(rules)
   const [dirty, setDirty] = useState(false)
+  // правила могли измениться снаружи (кнопка «＋ Добавить в правила раунда»): без
+  // правок — просто берём новые; с несохранёнными правками — дописываем только
+  // новые строки, ничего из набранного не теряя (раньше помогал key и сбрасывал всё)
+  const prevRules = useRef(rules)
+  const rulesKey = rules.join('\n')
+  useEffect(() => {
+    const prev = prevRules.current; prevRules.current = rules
+    if (!dirty) { setItems(rules); return }
+    const fresh = rules.filter(r => !prev.includes(r))       // появилось снаружи именно сейчас
+    if (fresh.length) setItems(cur => [...cur, ...fresh.filter(r => !cur.includes(r))])
+  }, [rulesKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
       {items.map((r, i) => (
@@ -709,7 +750,8 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
   pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
 }) {
   const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
-    spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number }
+    spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number
+    starCount?: number; starMult?: number }
   const [themes, setThemes] = useState(s.themes ?? [])
   const [dirty, setDirty] = useState(false)
   const upd = (fn: (t: typeof themes) => typeof themes) => { setThemes(fn); setDirty(true) }
@@ -766,9 +808,25 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
               disabled={locked}
               onCommit={v => setNum({ trackSec: v })}
               /></div>
+        <div className="ed-field"><label>★ Звёздных плиток (0 — нет)</label>
+          <NumField
+              value={s.starCount ?? 0}
+              min={0}
+              max={Math.max(0, themes.reduce((n, t) => n + t.tracks.length, 0))}
+              disabled={locked}
+              onCommit={v => setNum({ starCount: v })}
+              /></div>
+        <div className="ed-field"><label>★ Множитель звёздной плитки</label>
+          <select value={s.starMult === 3 ? 3 : 2} disabled={locked}
+            onChange={e => setNum({ starMult: Number(e.target.value) })}>
+            <option value={2}>×2</option><option value={3}>×3</option>
+          </select></div>
       </div>
       <div className="ed-hint">Баллы: ставка 2–5 сек — 2 балла, 6–10 сек — 1 балл,
-        вторая команда после передачи хода — 0.5. Треки загружай ПОЛНЫМИ (нужны и первая
+        вторая команда после передачи хода — 0.5. «Звёздные» плитки (они выбираются случайно при входе на
+        доску, зал видит звёзды заранее) умножают ВЕСЬ выигрыш плитки, в том числе половинку второй команды;
+        в раунде со звёздами ручного выбора плитки нет — решает рулетка, а число звёзд и множитель ведущий
+        может поменять с пульта до первого трека. Треки загружай ПОЛНЫМИ (нужны и первая
         секунда, и проигрывание целиком) — «длина треков» должна совпадать с тем, что
         реально залито в этой теме: от неё считается случайная секунда сюрприз-отрывка
         (0…длина−10, с запасом под максимальную ставку), и она же слышна и в подсказке,

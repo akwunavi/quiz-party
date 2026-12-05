@@ -1,4 +1,5 @@
 // ADM-03 (10.27): дедлайн стадии мелодии записан часами пульта, читается часами проектора.
+import { MELODY_LISTEN_SEC } from '../melodyCue'
 import { describe, it, expect } from 'vitest'
 import { melodyRebaseDeadline, melodyStageMaxSec } from '../melody'
 
@@ -26,7 +27,7 @@ describe('melodyRebaseDeadline — сдвиг часов между пульто
 describe('melodyStageMaxSec', () => {
   it('берёт длительность из записанного барабана и настроек раунда', () => {
     expect(melodyStageMaxSec({ stage: 'spinning', spinMs: 6000 }, {})).toBe(6)
-    expect(melodyStageMaxSec({ stage: 'listen' }, {})).toBe(3)
+    expect(melodyStageMaxSec({ stage: 'listen' }, {})).toBe(MELODY_LISTEN_SEC)
     expect(melodyStageMaxSec({ stage: 'bidding' }, { bidSec: 12 })).toBe(12)
     expect(melodyStageMaxSec({ stage: 'answering' }, {})).toBe(30)
     expect(melodyStageMaxSec({ stage: 'passed' }, { passAnswerSec: 8 })).toBe(8)

@@ -7,6 +7,7 @@ import { ScrollModal } from './ScrollModal'
 import { BookTeamCard } from './BookTeamCard'
 import { groupsLayout, teamsWord } from './groupsLayout'
 import { teamColor } from '../../lib/teamColors'
+import { nameText } from '../../lib/fitName'
 
 export function BookGroupsModal({ groups, onClose }: { groups: string[][]; onClose: () => void }) {
   const players = groups.reduce((n, g) => n + g.length, 0)
@@ -46,7 +47,7 @@ export function BookGroupsModal({ groups, onClose }: { groups: string[][]; onClo
             <div key={i} className="bk-gm-team">
               <BookTeamCard name={`Команда ${i + 1}`} ch={lay.ch} color={teamColor(i)} />
               {g.length
-                ? <p className="bk-gm-players">{g.map((p, j) => <span key={j} className="bk-gm-p">{p}</span>)}</p>
+                ? <p className="bk-gm-players">{g.map((p, j) => <span key={j} className="bk-gm-p">{nameText(p, true)}</span>)}</p>
                 : <p className="bk-gm-players is-empty">состав пока пуст</p>}
             </div>
           ))}

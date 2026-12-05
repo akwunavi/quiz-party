@@ -21,9 +21,13 @@ function correctAnswerText(q: LoadedPack['rounds'][number]['questions'][number])
   return Array.isArray(d) ? d.join(' · ') : String(d)
 }
 
-function describeSpecialRef(ref: string): string {
+function describeSpecialRef(ref: string, text?: string | null): string {
   if (ref === 'q-blitz') return 'Блиц — итог раунда'
   if (ref.startsWith('q-paper-')) return 'Бумажные баллы'
+  // штраф за ставки (10.85): маркер закрытия раунда и отмена штрафа — не коррекция очков
+  if (ref.startsWith('q-adjust-stkoff-')) return 'Штраф за ставки — решение ведущего (waive = не штрафовать, keep = вернуть)'
+  if (ref.startsWith('q-adjust-stk-'))
+    return text === 'open' ? 'Штраф за ставки — раунд снова принимает ответы (штрафа нет)' : 'Штраф за ставки — раунд закрыт (размер считается из ответов)'
   if (ref.startsWith('q-adjust-')) return 'Ручная коррекция'
   if (ref.startsWith('q-race-')) return 'Скачки — ставка'
   if (ref.startsWith('q-mel-') && ref.endsWith('-bid')) return 'Мелодия — заявка (сек.)'
@@ -85,7 +89,7 @@ export function exportAnswersCsv(
       : null
     rows.push([
       String(roundIndex + 1), roundLabel, teamName.get(a.team_id) ?? '—',
-      q?.text ?? describeSpecialRef(a.question_ref),
+      q?.text ?? describeSpecialRef(a.question_ref, a.answer_text),
       a.answer_text || '—', q?.correct ?? '',
       a.stake != null ? String(a.stake) : '',
       verdictText(a.is_correct),

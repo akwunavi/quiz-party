@@ -12,17 +12,17 @@ const BACKOFF_STEPS = [5000, 10000]
  *  не в момент, когда команда её отправила) — на редком опросе секунды
  *  команды сгорали впустую на ожидание, хотя ждать было нечего. BlitzScreen
  *  передаёт интервал короче. */
-export function useAnswers(gameId: string | null, roundNumber?: number, intervalMs = 2000) {
+export function useAnswers(gameId: string | null, roundNumber?: number, intervalMs = 2000, teamId?: string) {
   const [answers, setAnswers] = useState<Answer[]>([])
   useEffect(() => {
     if (!gameId) return
     const loop = createPollLoop(
-      () => room.listAnswers(gameId, roundNumber),
+      () => room.listAnswers(gameId, roundNumber, teamId),
       setAnswers,
       { intervalMs, backoffStepsMs: BACKOFF_STEPS },
     )
     void loop.poll()
     return () => loop.stop()
-  }, [gameId, roundNumber, intervalMs])
+  }, [gameId, roundNumber, intervalMs, teamId])
   return answers
 }

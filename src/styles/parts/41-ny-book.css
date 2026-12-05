@@ -1506,6 +1506,8 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 
 /* имя команды в плитке: перенос только по словам; слово длиннее строки на минимальном кегле — крайняя мера, ломаем (data-bk-fit="overflow" ставит useFitText) */
 .theme-ny_book .bk-tc-name[data-bk-fit="overflow"] { overflow-wrap: anywhere; }
+/* 10.87: мягкие переносы (U+00AD) в названии работают, только если useNameHyphen их вставил (длинное слово ужалось ниже предела читаемости): hyphens:none выше глушит и их */
+.theme-ny_book :is(.bk-tc-name, .bk-res-name)[data-bk-fit] { hyphens: manual; }
 /* «Отвечайте!»: у плитки со счётчиком «ответы N/M» значок статуса (…) закрывал счётчик — счётчик сам говорит всё */
 .theme-ny_book .bk-at .bk-tc-score ~ .bk-tc-mark { display: none; }
 /* ═══ Плашка «ПРАВИЛЬНЫЙ ОТВЕТ» (10.75): горизонтальный свиток с бантом вместо бежевой карточки с золотой кромкой ═══
@@ -1605,7 +1607,7 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 .theme-ny_book .bk-gm-team { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--gm-in, 6) * var(--u)); padding: calc(var(--gm-in, 6) * var(--u)) calc(7 * var(--u)) calc(var(--gm-pb, 10) * var(--u));
   background: linear-gradient(180deg, rgba(255, 248, 226, .62), rgba(244, 226, 183, .5)); border-radius: calc(5 * var(--u)); box-shadow: inset 0 0 0 calc(1.5 * var(--u)) rgba(168, 128, 52, .75); }
 .theme-ny_book .bk-gm-players { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: calc(1 * var(--u)) .9em; text-align: center; font: 500 calc(var(--gm-fs) * var(--gm-k, 1) * var(--u)) / 1.2 var(--bk-serif); color: var(--bk-ink); overflow-wrap: normal; word-break: normal; hyphens: none; }
-.theme-ny_book .bk-gm-p { min-width: 0; max-width: 100%; text-wrap: balance; overflow-wrap: anywhere; }   /* имя — одним куском; не влезает в ячейку — переносится по словам внутри себя */
+.theme-ny_book .bk-gm-p { min-width: 0; max-width: 100%; text-wrap: balance; overflow-wrap: anywhere; hyphens: manual; }   /* 10.87: слова от 10 букв переносятся по слогам (nameText, мягкие U+00AD), а не рвутся посреди */   /* имя — одним куском; не влезает в ячейку — переносится по словам внутри себя */
 .theme-ny_book .bk-gm-players.is-empty { display: block; }
 .theme-ny_book .bk-gm-players.is-empty { font-style: italic; color: var(--bk-muted); opacity: .8; }
 /* ═══ 10.76: пояснение на плашке результата «Скрэмбла»: геометрия плашки прежняя (её задают правила выше), кегль пояснения — ступенями по длине ═══ */

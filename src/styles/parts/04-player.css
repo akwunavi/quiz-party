@@ -22,6 +22,14 @@
 .pl-notice { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em;
   color: var(--muted); text-align: center; text-transform: uppercase; }
 .pl-notice.acc { color: var(--accent); font-size: 14px; padding: 10px 0; }
+/* Штраф за ставки (10.85): плашка-предупреждение над списком вопросов и строка
+   штрафа на разборе. Цвета — переменные темы. */
+.pl-stk-warn { border: 1px solid var(--danger); border-left-width: 3px; border-radius: 8px;
+  padding: 8px 12px; font-size: 13px; line-height: 1.35; color: var(--fg); }
+.pl-stk-warn b { color: var(--danger); }
+.pl-stk-sum { margin-top: 4px; font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em;
+  color: var(--muted); overflow-wrap: anywhere; }
+.pl-stk-pen .pl-sent { margin-top: 4px; overflow-wrap: anywhere; }
 .pl-card { background: rgba(255,255,255,.04); border: 1px solid var(--dim);
   border-left: 3px solid var(--dim); border-radius: 8px; padding: 10px 12px; }
 .pl-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -233,6 +241,14 @@
    (поймано скриншотом, замер в классике: visible/opacity .93) */
 .pl-an-tiles .pl-an-tile, .pl-an-word .pl-an-cell { transition: border-color .15s; }
 .pl-an-tiles .pl-an-tile.used { visibility: hidden; }
+/* 10.83: плитку забрала подсказка — мигает и не нажимается, потом исчезает (.used) */
+.pl-an-tiles .pl-an-tile.claimed { visibility: visible; pointer-events: none; border-color: var(--accent2); color: var(--accent2);
+  animation: pl-an-claim .5s ease-in-out 3; }
+.pl-an-word .pl-an-cell.hint-new { animation: pl-an-claim .5s ease-in-out 3; }
+@keyframes pl-an-claim { 50% { box-shadow: 0 0 0 4px var(--glow); transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) {
+  .pl-an-tiles .pl-an-tile.claimed, .pl-an-word .pl-an-cell.hint-new { animation: none; box-shadow: 0 0 0 3px var(--glow); }
+}
 .pl-an-word .pl-an-cell { background: rgba(255,255,255,.04); color: var(--fg); border: 1px solid var(--dim); }
 .pl-an-word .pl-an-cell.filled { border-color: var(--accent); color: var(--fg); }
 .pl-an-word .pl-an-cell.hint { border-color: var(--accent2); color: var(--accent2); }

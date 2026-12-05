@@ -49,6 +49,8 @@ export function makeApi(origin, pin) {
     // names — свои имена (сцены «имена команд»); override (review-стенд) подменяет число команд там, где оно применимо
     async teams(n, names) {
       if (api.teamsOverride != null && !names) n = api.teamsOverride
+      // namesOverride (10.87, e2e/book/names-check.cjs): свои имена по кругу для сцен, которые сами имён не задают — проверка длинных названий везде
+      if (!names && api.namesOverride) names = Array.from({ length: n }, (_, i) => api.namesOverride[i % api.namesOverride.length])
       const out = []
       for (let i = 0; i < n; i++) {
         out.push(await call('/api/teams', 'POST', {

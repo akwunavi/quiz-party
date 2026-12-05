@@ -17,7 +17,9 @@
 // таймер — см. HANDOFF.md.
 import { teamColor } from './teamColors'
 import type { LoadedPack, LoadedRound } from './packLoader'
-import type { Answer, GameState, MechanicKey, MelodyState, Team } from '../types/quiz'
+import type { Answer, GameState, MechanicKey, MelodySettings, MelodyState, Team } from '../types/quiz'
+import { melodyKeys } from './melody'
+import { clampStarCount, normStarMult } from './melodyStars'
 import { serverNow, serverIso } from './serverClock'
 
 export interface PreviewCtx {
@@ -155,7 +157,7 @@ export function previewGameState(
   pack: LoadedPack, round: LoadedRound, roundIdx: number, qIndex: number, stage?: string,
 ): GameState {
   const q = round.questions[qIndex]
-  const melody = previewMelody(round, q?.id, stage)
+  const melody = withPreviewStars(previewMelody(round, q?.id, stage), round, roundIdx)
   return {
     id: 1,
     game_id: '',
@@ -169,6 +171,16 @@ export function previewGameState(
     updated_at: serverIso(),
     melody,
   }
+}
+
+/** «Звёздные плитки» в предпросмотре (10.88): рулетки нет, поэтому звёздные — первые N плиток (детерминированно; в
+ *  стадиях предпросмотра открыт трек «0-0», значит он звёздный и ×N видно на экране). Ничего не пишется. */
+function withPreviewStars(m: MelodyState, round: LoadedRound, roundIdx: number): MelodyState {
+  if (round.mechanic !== 'melody') return m
+  const st = round.settings as MelodySettings
+  const all = melodyKeys(st.themes ?? [])
+  const keys = all.slice(0, clampStarCount(st.starCount, all.length))
+  return keys.length ? { ...m, stars: { round: roundIdx, game: '', mult: normStarMult(st.starMult), keys } } : m
 }
 
 function previewMelody(round: LoadedRound, qid: string | undefined, stage?: string): MelodyState {

@@ -11,16 +11,19 @@
 import { getRoomId } from '../../lib/room'
 import { createAudio, preloadAudio, preloadAudioAll } from '../../lib/audioSource'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
-import { unlockAudio, playShared, stopShared } from '../../lib/sharedAudio'
+import { unlockAudio, playShared, stopShared, type SharedPlayback } from '../../lib/sharedAudio'
 import { usePlaybackActive } from '../../lib/playbackActive'
 import { BookMelodyCovers } from '../../ny/book/BookMelody'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
+import { nameText } from '../../lib/fitName'
+import { bidCardHeight } from '../../ny/book/answersColumn'
 import { afterRoundStep } from '../../lib/flow'
 import { showScoreboard, startBreak, finishGame } from '../../lib/gameActions'
 import { BookTimer } from '../../ny/book/BookTimer'
 import { ScrollModal } from '../../ny/book/ScrollModal'
 import { MagicCircleTimer } from '../../components/MagicCircleTimer'
 import { TileCard } from '../../components/TileCard'
+import { MelStar } from '../../components/MelStar'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { room } from '../../lib/transport'
 import { mediaUrl } from '../../lib/media'
@@ -45,6 +48,9 @@ import { useEntrance } from '../../forest/stage1/common'
 import { MelodyScene, MelPanel, melBuild, MEL_STAGE, type MelView, type MelPanelData, type MelTeamV } from '../../forest/stage2/Melody'
 import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
+import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue, cueStageId, cueFirstSeenAt } from '../../lib/melodyCue'
+import { starsOn, starMultFor, starPoints, withStarsOnStart } from '../../lib/melodyStars'
+import { useEnsureMelodyStars } from '../../hooks/useEnsureMelodyStars'
 import { serverNow } from '../../lib/serverClock'
 
 /** Завершение раунда мелодии: дальше по пакету или в финал. */
@@ -133,6 +139,11 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   const teams = preview ? preview.teams : liveTeams
   const answers = preview ? preview.answers : liveAnswers
   const played = m.played ?? []
+  // «Звёздные плитки» (10.88): выбор — один раз при входе на доску; в раундах со звёздами ручного выбора нет
+  useEnsureMelodyStars(gameState, s, !preview)
+  const starsActive = starsOn(m, gameState.round_number, gameState.game_id, s.starCount)
+  const starOf = (key: string) => { const k = starMultFor(m, gameState.round_number, gameState.game_id, key); return k > 1 ? k : 0 }
+  const curMult = starMultFor(m, gameState.round_number, gameState.game_id, m.key)
   const bgMusic = (round.settings as { bg_music?: string }).bg_music ?? pack.settings?.bg_music
   const [now, setNow] = useState(serverNow())
   useEffect(() => { const t = setInterval(() => setNow(serverNow()), 200); return () => clearInterval(t) }, [])
@@ -275,7 +286,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (preview || !expired || document.hidden) return
     if (m.stage === 'spinning') {
       void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'spinning' }, cur => ({ ...cur, stage: 'listen', deadline: inSec(2) }),
+        { key: m.key, stage: 'spinning' }, cur => ({ ...cur, stage: 'listen', deadline: inSec(MELODY_LISTEN_SEC) }),
       ))
     } else if (m.stage === 'bidding') {
       void updateMelody(gameState, guardMelody(
@@ -317,6 +328,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   }, [preview, expired, m.stage, answers, vt.expired])
 
   const loudPick = useRef<{ key?: string; start: number | null } | null>(null)
+  const cueSeen = useRef<{ id: string; at: number } | null>(null)
   // ── 1 секунда трека на стадии listen — со случайной точки m.startSec ──
   useEffect(() => {
     if (document.hidden && !preview && m.stage === 'listen' && track?.audio) skipped.current.add('listen')
@@ -338,26 +350,35 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     // через 400 мс после старта — если файл короче номинальной длины,
     // браузер успевал прыгнуть в конец и остановиться, и «1 секунда»
     // проходила в тишине (HANDOFF §3cf).
-    const h = playShared(url, { startAt: requested, keepTail: MELODY_MAX_BID_SEC })
-    const unbindVinyl = vinyl.bind(h)
+    // 10.83: сначала «старт» в три счёта (тики + «го»), и только потом сама
+    // секунда трека — зал успевает замолчать. Отсчёт идёт от начала стадии,
+    // а не от перезапуска эффекта, чтобы повторный запуск не растягивал паузу.
+    // Ревью 10.84: отсчёт — от момента, когда ЭТОТ проектор впервые увидел ключ (опрос отстаёт от записи на 0,5–3 с), часы БД — только при
+    // перезагрузке посреди стадии (listenLeadLeft). Трек заранее просим у кеша: к «го» он обычно уже в памяти.
+    const seen = cueSeen.current
+    const lead = listenLeadLeft({
+      now: serverNow(), dbStageStart: deadline ? deadline - MELODY_LISTEN_SEC * 1000 : null,
+      firstSeenAt: cueFirstSeenAt(seen, cueStageId(m.key, m.deadline)),
+    })
+    cueSeen.current = { id: cueStageId(m.key, m.deadline), at: lead.seenAt }
+    const leadLeft = lead.leadLeft
+    preloadAudio(url)
+    const cancelCue = leadLeft > 0 ? playListenCue(leadLeft) : () => {}
+    let h: SharedPlayback | null = null
+    let unbindVinyl = () => {}
+    let offPlaying = () => {}
     let stop: number | undefined
+    let guard: number | undefined
     let advanced = false
     let started = false
     // Исправленная точка копится ЗДЕСЬ и уходит в ту же запись, что и
     // переход стадии (HANDOFF §3bu, F9) — отрывок по ставке стартует
     // с той же, уже проверенной точки.
     let correctedStart: number | undefined
-    void h.result.then(r => {
-      // итоговая точка (после подрезки по реальной длине файла) уходит в
-      // мешок, если она не совпала с тем, что там лежит (m.startSec), —
-      // и громкая точка 10.74, и подрезка 9.83 едут одним путём
-      const finalStart = r.ok && r.startAt != null ? r.startAt : requested
-      if (Math.abs(finalStart - (m.startSec ?? 0)) > 0.01) correctedStart = finalStart
-    })
     const advance = () => {
       if (advanced) return
       advanced = true
-      h.stop()
+      h?.stop()
       unbindVinyl()
       void updateMelody(gameState, guardMelody(
         { key: m.key, stage: 'listen' },
@@ -368,25 +389,40 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
         }),
       ))
     }
-    // секунда считается от РЕАЛЬНОГО начала звука; повторный `playing`
-    // (докачка посреди) отсчёт не перезапускает
-    const offPlaying = h.on('playing', () => {
-      if (started) return
-      started = true
-      stop = window.setTimeout(advance, 1000)
-    })
-    // страховка: если звук так и не пошёл (нет файла) — не зависаем.
-    // Метаданные ждём до 6 с (seekSafely), поэтому и потолок чуть больше
-    const guard = window.setTimeout(advance, 8000)
+    const begin = () => {
+      const hh = playShared(url, { startAt: requested, keepTail: MELODY_MAX_BID_SEC })
+      h = hh
+      unbindVinyl = vinyl.bind(hh)
+      void hh.result.then(r => {
+        // итоговая точка (после подрезки по реальной длине файла) уходит в
+        // мешок, если она не совпала с тем, что там лежит (m.startSec), —
+        // и громкая точка 10.74, и подрезка 9.83 едут одним путём
+        const finalStart = r.ok && r.startAt != null ? r.startAt : requested
+        if (Math.abs(finalStart - (m.startSec ?? 0)) > 0.01) correctedStart = finalStart
+      })
+      // секунда считается от РЕАЛЬНОГО начала звука; повторный `playing`
+      // (докачка посреди) отсчёт не перезапускает
+      offPlaying = hh.on('playing', () => {
+        if (started) return
+        started = true
+        stop = window.setTimeout(advance, 1000)
+      })
+      // страховка: если звук так и не пошёл (нет файла) — не зависаем.
+      // Метаданные ждём до 6 с (seekSafely), поэтому и потолок чуть больше
+      guard = window.setTimeout(advance, 8000)
+    }
+    const beginTimer = window.setTimeout(begin, leadLeft)
     return () => {
+      clearTimeout(beginTimer)
+      cancelCue()
       if (stop) clearTimeout(stop)
-      clearTimeout(guard)
+      if (guard) clearTimeout(guard)
       offPlaying()
       unbindVinyl()
       // защита на будущее: штатно звук останавливает advance() ДО записи
       // новой стадии, но если эффект размонтируется/перезапустится другим
       // путём, трек не должен утечь в следующую стадию (bidding).
-      h.stop()
+      h?.stop()
     }
   }, [preview, m.stage, m.key, vt.listen])
 
@@ -515,7 +551,9 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     setManualPick(false)
     preloadTrack(key)
     click(() => melodyClick(gameState, cur => (
-      melodyIdle(cur) && !(cur.played ?? []).includes(key) ? melodyPick(cur, key, s.trackSec ?? 30) : null
+      melodyIdle(cur) && !(cur.played ?? []).includes(key)
+        && !starsOn(cur, gameState.round_number, gameState.game_id, s.starCount)     // со звёздами выбирает только рулетка
+        ? melodyPick(cur, key, s.trackSec ?? 30) : null
     )))
   }
 
@@ -530,7 +568,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       const free = melodyFree(themes, cur.played ?? [])
       const target = free.includes(initialTarget) ? initialTarget : free[Math.floor(Math.random() * free.length)]
       if (!target) return null
-      return melodySpin(cur, target, free.length, s.spinSec ?? 5, s.trackSec ?? 30)
+      return withStarsOnStart(cur, melodySpin(cur, target, free.length, s.spinSec ?? 5, s.trackSec ?? 30), {
+        round: gameState.round_number, game: gameState.game_id, allKeys: free, count: s.starCount, mult: s.starMult })
     }))
   }
 
@@ -545,7 +584,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     await gradeMelody(gameState, ans, correct, bidSec)
   }
   return { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, loadState, manualPick, setManualPick,
-    freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade }
+    freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade, starsActive, starOf, curMult }
 }
 
 const EmptyMelody = () => (
@@ -558,14 +597,16 @@ const EmptyMelody = () => (
 function ClassicMelodyBoard(props: BoardProps) {
   const { pack, gameState, preview } = props
   const { s, themes, m, teams, played, deadline, left, total, ti, i, track, bids, manualPick, setManualPick,
-    freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade } = useMelodyBoard(props)
+    freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade,
+    starsActive, starOf, curMult } = useMelodyBoard(props)
   if (themes.length === 0) return <EmptyMelody />
 
   return (
     <div className="host-screen grid-bg mel-screen" onPointerDown={preview ? undefined : unlockAudio}>
       <MelodyGrid themes={themes} played={played} spinning={m.stage === 'spinning'}
         spinKey={m.key} spinDeadline={deadline} spinTotalMs={m.spinMs ?? Math.min(s.spinSec ?? 5, 8) * 1000}
-        onPick={preview ? undefined : (manualPick ? pickManually : undefined)} theme={pack.theme} />
+        onPick={preview ? undefined : (manualPick && !starsActive ? pickManually : undefined)} theme={pack.theme}
+        starOf={starOf} />
 
       {/* Кнопки этого блока запускают рулетку/спин — реальная запись в
           живую сессию. В предпросмотре не рендерятся вовсе (HANDOFF.md). */}
@@ -585,9 +626,9 @@ function ClassicMelodyBoard(props: BoardProps) {
                     {/* Второй путь: ведущий сам решает, какой трек следующий.
                         Иногда нужно подвести к теме или подстроиться под зал,
                         и ждать рулетку ради этого незачем. */}
-                    <button className="ghost" onClick={() => setManualPick(true)}>
+                    {!starsActive && <button className="ghost" onClick={() => setManualPick(true)}>
                       Выбрать вручную
-                    </button>
+                    </button>}
                   </>)
             : <>
                 <div className="mono-tag">ВСЕ ТРЕКИ ОТЫГРАНЫ</div>
@@ -627,11 +668,12 @@ function ClassicMelodyBoard(props: BoardProps) {
               <div className="mel-big">ЗА СКОЛЬКО СЕКУНД УГАДАЕТЕ?</div>
               <div className="mel-points-hint">2–5 сек → 2 балла · 6–10 сек → 1 балл ·
                 передача хода → 0.5 балла</div>
+              {curMult > 1 && <div className="mel-star-note"><MelStar mult={curMult} /> Звёздная плитка: все баллы ×{curMult}</div>}
               <div className="mel-bids">
                 {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => {
                   const b = bids.find(x => x.team_id === t.id)
                   return <div key={t.id} className={`mel-bid-row${b ? ' win' : ''}`}>
-                    {pack.theme === 'ny_book' ? <BookTeamCard name={t.name} icon={t.icon} color={t.color} ch={teams.length <= 4 ? 50 : 36} /> : <span style={{ color: t.color }}>{t.name}</span>}
+                    {pack.theme === 'ny_book' ? <BookTeamCard name={t.name} icon={t.icon} color={t.color} ch={bidCardHeight(teams.length)} /> : <span style={{ color: t.color }}>{t.name}</span>}
                     <b>{b ? 'ставка принята ✓' : '…'}</b><span /></div>
                 })}
               </div>
@@ -645,7 +687,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                   const b = bids.find(x => x.team_id === id)
                   return (
                     <div key={id} className={`mel-bid-row${pos === 0 ? ' win' : ''}`}>
-                      {pack.theme === 'ny_book' ? <BookTeamCard name={t?.name ?? '—'} icon={t?.icon} color={t?.color} ch={(m.order ?? []).length <= 4 ? 50 : 36} /> : <span style={{ color: t?.color }}>{t?.name}</span>}
+                      {pack.theme === 'ny_book' ? <BookTeamCard name={t?.name ?? '—'} icon={t?.icon} color={t?.color} ch={bidCardHeight((m.order ?? []).length)} /> : <span style={{ color: t?.color }}>{t?.name}</span>}
                       <b>{b?.answer_text} сек</b>
                       {pos === 0 ? <span className="mel-win-tag">ИГРАЕТ</span> : <span />}
                     </div>
@@ -677,7 +719,7 @@ function ClassicMelodyBoard(props: BoardProps) {
             {m.stage === 'snippet' && (<>
               {pack.theme === 'ny_book'
                 ? <>
-                    <div className="mel-big bk-sm-main">{currentTeam?.name}</div>
+                    <div className="mel-big bk-sm-main">{nameText(currentTeam?.name ?? '', true)}</div>
                     <div className="bk-sm-sub">♪ играет {bidSec} сек</div>
                   </>
                 : <div className="mel-big" style={{ color: currentTeam?.color }}>
@@ -707,7 +749,7 @@ function ClassicMelodyBoard(props: BoardProps) {
               {pack.theme === 'ny_book'
                 ? <div className="mel-big bk-sm-winner" data-n={lenStep(teams.find(t => t.id === m.wonTeam)?.name)}>
                     {m.wonTeam
-                      ? <><span className="nm">{teams.find(t => t.id === m.wonTeam)?.name ?? '—'}</span><span className="lab">забирает баллы</span></>
+                      ? <><span className="nm">{nameText(teams.find(t => t.id === m.wonTeam)?.name ?? '—', true)}</span><span className="lab">забирает баллы</span></>
                       : <span className="nm">Никто не угадал</span>}
                   </div>
                 : <div className="mel-big" style={{ color: teams.find(t => t.id === m.wonTeam)?.color }}>
@@ -724,14 +766,15 @@ function ClassicMelodyBoard(props: BoardProps) {
               {pack.theme === 'ny_book'
                 ? <>
                     {m.stage === 'passed' && <div className="bk-stamp is-pass">ХОД ПЕРЕДАН</div>}
-                    <div className="mel-big bk-sm-main">{currentTeam?.name ?? '—'}</div>
+                    <div className="mel-big bk-sm-main">{nameText(currentTeam?.name ?? '—', true)}</div>
                   </>
                 : <div className="mel-big" style={{ color: currentTeam?.color }}>
                     {m.stage === 'passed' ? 'ХОД ПЕРЕДАН · ' : ''}{currentTeam?.name ?? '—'}
                   </div>}
               <div className="mel-points-hint">
-                {m.stage === 'passed' ? 'за верный ответ — 0.5 балла'
-                  : `ставка ${bidSec} сек → за верный ответ ${bidSec <= 5 ? 2 : 1} балла`}
+                {m.stage === 'passed' ? `за верный ответ — ${starPoints(0.5, curMult)} балла`
+                  : `ставка ${bidSec} сек → за верный ответ ${starPoints(melodyPoints(bidSec, true), curMult)} балла`}
+                {curMult > 1 && ` · ★ ×${curMult}`}
               </div>
               <div className="mel-answer">
                 {ans?.answer_text ? <>Ответ: <b>{ans.answer_text}</b></>
@@ -833,7 +876,7 @@ function useMelodySpin(themes: MelodyTheme[], played: string[], spinning: boolea
  *  экранах), время — от дедлайна стадии, длительность — та, что записал
  *  melodySpin (`spinMs`), поэтому экран, открытый посреди вращения,
  *  подхватывает его с нужного места. */
-function MelodyGrid({ themes, played, spinning, spinKey, spinDeadline, spinTotalMs, onPick, theme }: {
+function MelodyGrid({ themes, played, spinning, spinKey, spinDeadline, spinTotalMs, onPick, theme, starOf }: {
   themes: MelodyTheme[]; played: string[]
   spinning: boolean; spinKey?: string
   /** конец стадии spinning (мс), 0 — неизвестен */
@@ -844,6 +887,8 @@ function MelodyGrid({ themes, played, spinning, spinKey, spinDeadline, spinTotal
   onPick?: (key: string) => void
   /** Только для маркера-огонька Magic (шаг 11) — остальным темам не нужен. */
   theme?: ThemeKey
+  /** «Звёздные плитки» (10.88): множитель плитки по ключу (0 — обычная) */
+  starOf?: (key: string) => number
 }) {
   const { highlighted, landed } = useMelodySpin(themes, played, spinning, spinKey, spinDeadline, spinTotalMs)
 
@@ -875,7 +920,7 @@ function MelodyGrid({ themes, played, spinning, spinKey, spinDeadline, spinTotal
         <span ref={markerRef} className={`mg-wisp mel-marker${nearEnd ? ' flare' : ''}`} aria-hidden />
       )}
       {/* «Книга»: три объёмные обложки (утверждённый ассет) — вместо цветных колонок; плитки и названия внутри (BookMelodyCovers) */}
-      {theme === 'ny_book' && <BookMelodyCovers themes={themes} played={played} highlighted={highlighted ?? null} onPick={onPick} spinning={spinning} landed={landed}
+      {theme === 'ny_book' && <BookMelodyCovers themes={themes} played={played} highlighted={highlighted ?? null} onPick={onPick} spinning={spinning} landed={landed} starOf={starOf}
         setRef={(key, el) => { if (el) tileRefs.current.set(key, el); else tileRefs.current.delete(key) }} />}
       {theme !== 'ny_book' && themes.map((t, ti) => (
         <div key={`h${ti}`} className="mel-theme" style={undefined}>{t.name || `Тема ${ti + 1}`}</div>
@@ -895,7 +940,7 @@ function MelodyGrid({ themes, played, spinning, spinKey, spinDeadline, spinTotal
         const flip = interactive && !hot
         return (
           <TileCard key={key} kind="melody" done={done} hot={hot} colorIndex={ti % 4}
-            interactive={interactive} flip={flip}
+            interactive={interactive} flip={flip} star={starOf?.(key) || undefined}
             label={done ? '' : i + 1}
             onClick={onPick ? () => onPick(key) : undefined}
             elRef={el => { if (el) tileRefs.current.set(key, el); else tileRefs.current.delete(key) }}
@@ -918,7 +963,7 @@ const WRONG_PASS = '✗ Неверно · ответ не раскрываем �
 function ForestMelodyBoard(props: BoardProps) {
   const { pack, round, gameState } = props
   const b = useMelodyBoard(props)
-  const { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, idle, currentTeam, bidSec, ans } = b
+  const { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, idle, currentTeam, bidSec, ans, starsActive, starOf, curMult } = b
   const layout = useMemo(() => melLayout(themes.map(t => t.tracks.length)), [themes])
   const spinTotalMs = m.spinMs ?? Math.min(s.spinSec ?? 5, 8) * 1000
   const { highlighted: hot, landed } = useMelodySpin(themes, played, m.stage === 'spinning', m.key, deadline, spinTotalMs)
@@ -986,7 +1031,7 @@ function ForestMelodyBoard(props: BoardProps) {
     bids: (m.order ?? []).map(id => { const bb = bids.find(x => x.team_id === id); return { team: tv(id) ?? { id, name: '—' }, sec: bb ? Number(bb.answer_text) || null : null } }),
     cur: wrongView ? tv(firstId) : currentTeam ? { id: currentTeam.id, name: currentTeam.name, color: currentTeam.color } : tv(m.order?.[m.turn ?? 0]),
     bidSec: wrongView ? firstBid : bidSec,
-    winPts: melodyPoints(wrongView ? firstBid : bidSec, true),
+    winPts: starPoints(melodyPoints(wrongView ? firstBid : bidSec, true), curMult),
     answer: wrongView ? (firstAns?.answer_text || null) : (ans?.answer_text || null),
     wrong: wrongView ? WRONG_PASS : ans?.is_correct === false ? (pass ? WRONG_PASS : '✗ Неверно · дальше — правильный ответ') : null,
     correctNow: !wrongView && ans?.is_correct === true && (m.stage === 'answering' || m.stage === 'passed'),
@@ -1006,7 +1051,7 @@ function ForestMelodyBoard(props: BoardProps) {
         sub={remain === 0 ? ' · все треки отыграны' : ` · осталось треков: ${remain}`}
         themes={themes.map(t => ({ name: t.name || '', tracks: t.tracks.length }))} layout={layout} stOf={stOf}
         pickNo={ki + 1} hot={view === 'spinning' ? hot ?? null : null} landed={landed} n={timer ? timer.n : null}
-        panel={<MelPanel view={view} d={d} />} onPick={!preview && idle && b.manualPick ? b.pickManually : undefined}>
+        panel={<MelPanel view={view} d={d} />} starOf={starOf} onPick={!preview && idle && b.manualPick && !starsActive ? b.pickManually : undefined}>
         {/* дослушать трек на разборе: тот же RevealTrack и в тех же условиях, что в модалке прежней доски; надпись не видна */}
         {!preview && m.stage === 'reveal' && track?.audio && <div hidden><RevealTrack src={mediaUrl(track.audio)} /></div>}
         <ForestMelodyActions b={b} pack={pack} gameState={gameState} />
@@ -1032,7 +1077,7 @@ function ForestMelodyActions({ b, pack, gameState }: { b: ReturnType<typeof useM
         ? (manualPick
             ? <><span className="ml2-load">выберите колокольчик на экране</span><button className="ghost" onClick={() => setManualPick(false)}>Отмена</button></>
             : <><button onClick={startSpin}>{played.length === 0 ? 'Стартуем!' : 'Рулетка'}</button>
-                <button className="ghost" onClick={() => setManualPick(true)}>Выбрать вручную</button></>)
+                {!b.starsActive && <button className="ghost" onClick={() => setManualPick(true)}>Выбрать вручную</button>}</>)
         : <button onClick={() => void finishMelodyRound(gameState, pack)}>Завершить раунд →</button>}
     </div>
   </>)

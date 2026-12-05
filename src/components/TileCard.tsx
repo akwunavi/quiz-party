@@ -16,6 +16,8 @@
  *  завязано ~40 правил в 7 файлах, переименование того не стоит; новый
  *  класс `qtile` — только общий скелет РЯДОМ.
  */
+import { MelStar } from './MelStar'
+
 export type TileCardProps = {
   kind: 'jeopardy' | 'melody'
   label: React.ReactNode
@@ -35,6 +37,8 @@ export type TileCardProps = {
    *  с дымкой/пульсом барабана — см. HANDOFF) */
   flip?: boolean
   onClick?: () => void
+  /** «Звёздная плитка» (10.88): множитель ×N — над плиткой звезда, вокруг золотой ореол. Только melody, на сыгранной не рисуется. */
+  star?: number
   style?: React.CSSProperties
   /** мелодии нужен РЕФ НА КОРЕНЬ (не на грань) — по нему считается позиция
    *  огонька-маркера относительно доски; грань у Magic меньше корня. */
@@ -42,7 +46,7 @@ export type TileCardProps = {
 }
 
 export function TileCard({
-  kind, label, backLabel, colorIndex, done, hot, interactive, flip, onClick, style, elRef,
+  kind, label, backLabel, colorIndex, done, hot, interactive, flip, onClick, style, elRef, star,
 }: TileCardProps) {
   const rootClass = kind === 'jeopardy' ? 'jp-tile' : 'mel-tile'
   const canFlip = !!flip && !done
@@ -52,14 +56,17 @@ export function TileCard({
     hot ? 'spin' : '',
     interactive ? 'pickable' : '',
     canFlip ? 'can-flip' : '',
+    star && !done ? 'has-star' : '',
   ].filter(Boolean).join(' ')
 
   const face = (
     <span className="qt-flip">
+      {star && !done ? <i className="mstar-halo" aria-hidden="true" /> : null}
       <span className={`qt-face qt-front${kind === 'melody' ? ' mel-face' : ''}`}>{label}</span>
       {canFlip && (
         <span className="qt-face qt-back" aria-hidden="true">{backLabel ?? label}</span>
       )}
+      {star && !done ? <MelStar mult={star} /> : null}
     </span>
   )
 

@@ -125,6 +125,16 @@ describe('localTransport: контракт', () => {
     expect(session?.phase).toBe('show_answers')
   })
 
+  it('listAnswers с teamId отдаёт только строки этой команды (10.85)', async () => {
+    await localTransport.upsertAnswers([
+      { team_id: 'tA', game_id: 'g9', question_ref: 'q-1', round_number: 0, answer_text: 'a', updated_at: 't1' },
+      { team_id: 'tB', game_id: 'g9', question_ref: 'q-1', round_number: 0, answer_text: 'b', updated_at: 't1' },
+    ])
+    const mine = await localTransport.listAnswers('g9', 0, 'tA')
+    expect(mine.map(a => a.team_id)).toEqual(['tA'])
+    expect(await localTransport.listAnswers('g9', 0)).toHaveLength(2)
+  })
+
   it('upsertTeam: повтор с тем же id не плодит вторую команду (10.80)', async () => {
     const first = await localTransport.upsertTeam({ id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: null })
     const second = await localTransport.upsertTeam({ id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: '2026-01-01' })

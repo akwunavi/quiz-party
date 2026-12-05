@@ -5,6 +5,7 @@ import type { LoadedPack } from './packLoader'
 import { finalQuestionOf, scoringQuestionsOf } from './thematic'
 import { autocheck } from './autocheck'
 import { anagramWinner, isAnagramCorrect } from './anagram'
+import { stakesPenaltyApplied } from './stakesPenalty'
 import type { AnagramSettings } from '../types/quiz'
 import {
   scoreStandard, scoreTestStop, scoreStakesUnique, scoreStakesFree,
@@ -99,6 +100,16 @@ function scoreBlitzRound(ri: number, teamId: string, answers: Answer[]): number 
 function manualAdjustment(ri: number, teamId: string, answers: Answer[]): number {
   const row = answers.find(a => a.team_id === teamId && a.question_ref === `q-adjust-${ri}`)
   return Number(row?.stake ?? 0)
+}
+
+// Штраф за непоставленную ставку (stakes_unique, 10.85, HANDOFF §3gn): размер
+// пересчитывается из строк ответов (lib/stakesPenalty.ts), а закрытие раунда —
+// маркер `q-adjust-stk-<раунд>`. ОДНА функция на обе таблицы: правя одну из
+// computeTotals/computeRoundScores, правь обе (сейчас обе вызывают её).
+function stakesPenaltyOf(
+  pack: LoadedPack, round: LoadedPack['rounds'][number], ri: number, teamId: string, answers: Answer[],
+): number {
+  return -stakesPenaltyApplied(round, ri, teamId, answers, pack.settings?.play_mode)
 }
 
 export function computeTotals(
@@ -211,6 +222,7 @@ export function computeTotals(
     pack.rounds.forEach((round, ri) => {
       if (round.off_scoreboard) return
       total += manualAdjustment(ri, t.id, answers)
+      total += stakesPenaltyOf(pack, round, ri, t.id, answers)
     })
     map.set(t.id, total)
   }
@@ -326,6 +338,8 @@ export function computeRoundScores(
     pack.rounds.forEach((round, ri) => {
       const adj = manualAdjustment(ri, t.id, answers)
       if (adj) per[ri] = (per[ri] ?? 0) + adj
+      const pen = stakesPenaltyOf(pack, round, ri, t.id, answers)
+      if (pen) per[ri] = (per[ri] ?? 0) + pen
     })
     map.set(t.id, per)
   }

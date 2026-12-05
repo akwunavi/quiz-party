@@ -1,3 +1,4 @@
+import { MELODY_LISTEN_SEC } from '../melodyCue'
 import { describe, it, expect } from 'vitest'
 import {
   melodySpin, melodyPick, melodyPlaySnippet, melodyAcceptAnswer, melodyClose, melodyPass, melodyRevealMiss, melodySpinPath, melodySpinAt, melodySpinSeed,
@@ -40,7 +41,7 @@ describe('мелодия: рулетка', () => {
   it('свободна одна плитка — крутить нечего, открываем сразу', () => {
     const n = melodySpin({}, '1-1', 1, 5, 30, T0)
     expect(n.stage).toBe('listen')
-    expect(n.deadline).toBe(melodyDeadline(3, T0))
+    expect(n.deadline).toBe(melodyDeadline(MELODY_LISTEN_SEC, T0))
   })
 
   it('барабан не крутится дольше восьми секунд', () => {
@@ -74,7 +75,7 @@ describe('мелодия: ручной выбор плитки (Р2)', () => {
     const n = melodyPick({ order: ['a'], turn: 1, chooser: 'x' }, '1-0', 30, T0)
     expect(n.stage).toBe('listen')
     expect(n.key).toBe('1-0')
-    expect(n.deadline).toBe(melodyDeadline(3, T0))
+    expect(n.deadline).toBe(melodyDeadline(MELODY_LISTEN_SEC, T0))
     expect(n.order).toBeUndefined()
     expect(n.turn).toBe(0)
     expect(n.chooser).toBeUndefined()

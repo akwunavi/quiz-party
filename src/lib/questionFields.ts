@@ -66,6 +66,18 @@ export function questionFields(mech: MechanicKey, mode?: AnswerSpec['mode']): Qu
   }
 }
 
+/** В медиа вопроса есть звуковой файл (то, что проектор играет как «аудио вопроса»). */
+export const hasQuestionAudio = (media: string[] | undefined): boolean =>
+  (media ?? []).some(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+
+/** «Наоборот» (10.88): галочка у вопроса — только там, где проектор играет звук вопроса через обычный экран вопроса
+ *  (QuestionAudio). «Угадай мелодию» исключена по решению ведущего (там ставки секундами), у «Своей игры», блица,
+ *  скачек, «120 секунд» и «3 попыток» звук вопроса играет другой код. */
+export function reverseAllowed(mech: MechanicKey, media: string[] | undefined): boolean {
+  const own: MechanicKey[] = ['melody', 'jeopardy', 'blitz', 'race', 'sprint', 'four_pics']
+  return !own.includes(mech) && hasQuestionAudio(media)
+}
+
 /** Сопоставление: сколько пар можно задать (9.76 — было ровно 4). */
 export const MATCH_MIN_PAIRS = 2
 export const MATCH_MAX_PAIRS = 6

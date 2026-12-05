@@ -4,7 +4,7 @@ import { Hint, useHint } from '../components/Hint'
 import { LinkBadge } from '../components/LinkBadge'
 import { RoomPicker } from './RoomPicker'
 import { VERSION } from '../version'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { useTeams } from '../hooks/useTeams'
 import { useAnswers } from '../hooks/useAnswers'
@@ -18,6 +18,8 @@ import {
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { afterRoundStep } from '../lib/flow'
+import { clampStep, finalePlanFromGame, finaleFrom, nextStepLabel, raceRunning } from '../lib/finalePlan'
+import { finaleGoto, setFinaleAuto } from '../lib/finaleActions'
 import { runAction } from '../lib/actionStatus'
 import { loadRatings, summarize, type RatingRow } from '../lib/ratings'
 import { useBlitz, saveBlitz, saveBlitzResults } from '../lib/blitzApi'
@@ -34,6 +36,10 @@ import {
 } from '../lib/devSeed'
 import { teamColor, nextFreeColor } from '../lib/teamColors'
 import { computeTotals, computeRoundScores } from '../lib/totals'
+import {
+  computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, teamAnswerCounts, markersToWrite, stakesRoundClosed, gameViewOf,
+} from '../lib/stakesPenalty'
+import { closeStakesRounds, setStakesWaive } from '../lib/stakesPenaltyActions'
 import { rankTeams } from '../lib/ranking'
 import { exportAnswersCsv } from '../lib/exportAnswers'
 import { autocheck } from '../lib/autocheck'
@@ -50,8 +56,11 @@ import { casEnabled } from '../lib/sessionBag'
 import {
   melodyIdle, melodyFree, melodyKeys, melodySpin, melodyPlaySnippetIfFresh,
   melodyRevealMiss, melodyToBoard, guardMelody, melodyBidSec, melodyEmergencyClose,
-  melodyAcceptAnswer, melodyPick,
+  melodyAcceptAnswer, melodyPick, melodyPoints,
 } from '../lib/melody'
+import { starsFor, starsOn, starMultFor, starPoints, setStars, redrawStars, starsLabel, starStakeOnMark, withStarsOnStart } from '../lib/melodyStars'
+import { useEnsureMelodyStars } from '../hooks/useEnsureMelodyStars'
+import { reverseFailText } from '../lib/wavReverse'
 import { jeopardyTile, jpOpenTile, jpLocate } from '../lib/jeopardyRef'
 import { jeopardyOpened, openJeopardyTile, closeJeopardyTile, showJeopardyAnswer, replayJeopardyTile } from '../lib/jeopardyActions'
 import { room } from '../lib/transport'
@@ -368,7 +377,13 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   const endRound = runAfterRound
 
   const grade = async (a: Answer, correct: boolean) => {
-    await runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))
+    // Ревью 10.88: «верно» на звёздной плитке из общего разбора — очки с множителем пишем в stake (иначе scoreMelody даст ×1)
+    const bidRow = answers.find(b => b.team_id === a.team_id && b.question_ref === `${a.question_ref}-bid`)
+    const star = correct && gameState ? starStakeOnMark({
+      ref: a.question_ref, stake: a.stake, bidSeconds: bidRow ? Number(bidRow.answer_text) || null : null,
+      melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id,
+    }) : null
+    await runAction('оценка ответа', () => room.patchAnswer(a.id, star != null ? { is_correct: correct, stake: star } : { is_correct: correct }))
   }
 
   const advance = () => {
@@ -524,6 +539,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             <AnsweredIndicator round={round} gameState={gameState} answers={answers} teams={teams} />
           )}
         </div>
+      )}
+
+      {stakesPenaltyActive(round, pack.settings?.play_mode) && phase !== 'round_intro' && (
+        <StakesPenaltyPanel pack={pack} round={round} gameState={gameState} teams={teams} answers={answers} />
       )}
 
       <div className="adm-footer">
@@ -707,6 +726,58 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
 
         <ServiceDrawer pack={pack} round={round} gameState={gameState} offline={offline} />
       </aside>
+    </div>
+  )
+}
+
+/** Штраф за непоставленные ставки (10.85, HANDOFF §3gn): по каждой команде —
+ *  сколько вычитается (или «будет −N», пока раунд не закрыт), разбивка по
+ *  вопросам и кнопка «НЕ ШТРАФОВАТЬ / ВЕРНУТЬ». Размер считает
+ *  lib/stakesPenalty.ts из строк answers — тот же, что в итогах. */
+function StakesPenaltyPanel({ pack, round, gameState, teams, answers }: {
+  pack: LoadedPack
+  round: LoadedPack['rounds'][number]
+  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
+  teams: Team[]; answers: Answer[]
+}) {
+  const hint = useHint(8000)
+  const ri = gameState.round_number
+  const playMode = pack.settings?.play_mode
+  const results = teams.map(t => ({ t, r: computeStakesPenalty(round, ri, t.id, answers, playMode) }))
+  const warnings = [...new Set(results.flatMap(x => x.r.warnings))]
+  const closed = stakesRoundClosed(round, ri, gameViewOf(pack, gameState)) || results.some(x => x.r.closed)
+  const toggle = async (teamId: string, waive: boolean) => {
+    try { await runAction('штраф за ставки', () => setStakesWaive(gameState.game_id, teamId, ri, waive)) }
+    catch (e) { hint.show(`Не сохранено: ${e instanceof Error ? e.message : 'нет связи'}. Нажми ещё раз.`) }
+  }
+  return (
+    <div className="adm-box stk-pen">
+      <div className="adm-dim">ШТРАФ ЗА СТАВКИ · {closed ? 'начислен' : 'предпросмотр: пока идёт приём ответов минуса нет'}</div>
+      {warnings.map(w => <div key={w} className="adm-warn">{w}</div>)}
+      <div className="adm-dim">Команды без ответов тоже штрафуются: тестовые, дубли и «призраки» удали до конца раунда или нажми «НЕ ШТРАФОВАТЬ».</div>
+      {results.map(({ t, r }) => (
+        <div key={t.id} className="stk-pen-row">
+          <span className="stk-pen-team" style={{ color: t.color }}>{t.name}</span>
+          <span className={`stk-pen-sum${r.applied > 0 ? ' on' : ''}`}>
+            {r.status === 'no_rows' && !r.closed && closed && results.some(x => x.r.closed) ? 'пришла после закрытия раунда — без штрафа'
+              : r.status === 'no_rows' && !r.waived ? `нет ответов и ставок — ${r.applied > 0 ? 'штраф' : 'будет штраф'} −${r.amount}, можно отменить`
+              : r.waived ? (r.amount > 0 ? `отменён (был −${r.amount})` : 'нет штрафа')
+              : r.amount === 0 ? 'нет штрафа'
+              : r.applied > 0 ? `−${r.applied}` : `будет −${r.amount}`}
+          </span>
+          {r.lines.length > 0 && (
+            <span className="stk-pen-lines adm-dim">
+              {r.lines.map(l => `В${l.index + 1}: ${l.kind === 'unused' ? 'нет ставки' : 'пустой ответ'} −${l.value}`).join(' · ')}
+            </span>
+          )}
+          {(r.amount > 0 || r.waived) && (
+            <button className="adm-link" onClick={() => void toggle(t.id, !r.waived)}>
+              {r.waived ? 'ВЕРНУТЬ ШТРАФ' : 'НЕ ШТРАФОВАТЬ'}
+            </button>
+          )}
+        </div>
+      ))}
+      <Hint text={hint.text} />
     </div>
   )
 }
@@ -1011,6 +1082,10 @@ function QuestionTextOnly({ round, gameState }: {
         <div className="adm-qtext">{q?.question_text || '(без текста — только медиа на проекторе)'}</div>
         {q && <div className="adm-correct">Верный: <b>{correctOf(q)}</b></div>}
         {q?.answer_note && <div className="adm-dim" style={{ textAlign: 'right' }}>{q.answer_note}</div>}
+        {/* «Наоборот» (10.88): проектор пишет сюда итог разворота; не получилось — звук вопроса не играет вовсе */}
+        {q?.media.reverse && (gameState.melody?.reverse?.qid === q.id && gameState.melody.reverse.state === 'failed'
+          ? <div className="adm-audio-chip bad" role="status">⚠ «Наоборот»: звук вопроса НЕ играет — {reverseFailText(gameState.melody.reverse.reason)}. Читайте вопрос сами</div>
+          : <div className="adm-audio-chip ok" role="status">↺ Звук вопроса играет задом наперёд</div>)}
       </div>
     )
   }
@@ -1212,6 +1287,11 @@ function PaperScores({ pack, gameState, teams }: {
       </div>
       {ri !== gameState.round_number &&
         <div className="adm-warn">правишь ПРОШЛЫЙ раунд Р{displayRoundNumber(pack, ri)}</div>}
+      {/* на бумаге ставок в базе нет — штраф за непоставленные не считается сам */}
+      {(pack.rounds[ri]?.settings as { penalizeMissingStakes?: boolean } | undefined)?.penalizeMissingStakes
+        && pack.rounds[ri]?.mechanic === 'stakes_unique' &&
+        <div className="adm-warn">В этом раунде включён штраф за непоставленные ставки. На бумаге он
+          сам не считается — впишите баллы уже с учётом штрафа.</div>}
       {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
         const has = stored.has(t.id)
         return (
@@ -1322,7 +1402,25 @@ function ResultsPanel({ pack, gameState, teams }: {
   const [expanded, setExpanded] = useState(false)
 
   const existingAdjust = answers.filter(a =>
-    a.question_ref.startsWith('q-adjust-') && Number(a.stake ?? 0) !== 0).length
+    a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
+    && Number(a.stake ?? 0) !== 0).length
+
+  // Закрыватель штрафа за ставки (10.85) — СТРАХОВКА: основной путь — переходы в gameActions.nav. Когда раунд со штрафом закрыт по
+  // состоянию игры (разбор/табло/перерыв/следующий раунд), а маркера у команды
+  // нет — дописываем. Идемпотентно (один ключ на команду), сам перепишет только
+  // недостающее; `written` — чтобы не слать одно и то же каждые 2 с опроса.
+  const written = useRef(new Set<string>())
+  useEffect(() => {
+    if (answers.length === 0 || teams.length === 0) return
+    const todo = markersToWrite(pack, teams.map(t => t.id), answers, gameViewOf(pack, gameState))
+      .filter(x => !written.current.has(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
+    if (todo.length === 0) return
+    todo.forEach(x => written.current.add(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
+    // closeStakesRounds сам перечитывает состояние и решает по свежему (а не по смеси двух опросов)
+    void closeStakesRounds(pack, gameId)
+      .then(n => { if (n === 0) todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
+      .catch(() => { todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
+  }, [pack, teams, answers, gameState, gameId])
 
   return (
     <>
@@ -1447,6 +1545,9 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
       <div className="adm-dim">Команд: {teams.length} · ответов: {answers.length}</div>
       {pack && <div className="adm-dim">Пакет: {pack.name}</div>}
 
+      {pack && gameState && pack.theme === 'ny_book'
+        ? <BookFinaleControls pack={pack} teams={teams} answers={answers} gameState={gameState} />
+        : (<>
       <div className="adm-box">
         <div className="adm-dim">СЦЕНАРИЙ</div>
         <div className="adm-two">
@@ -1481,6 +1582,7 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
           </button>
         </div>
       </div>
+        </>)}
 
       {/* Команды (8.62) — таблица результатов/коррекция/оценки были видны
           на любой фазе игры и до этой правки, финал не исключение. */}
@@ -1494,15 +1596,12 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
       <details className="adm-why">
         <summary>Почему такие баллы?</summary>
         {teams.map(t => {
-          const mine = answers.filter(a => a.team_id === t.id)
-          const graded = mine.filter(a => a.is_correct !== null).length
-          const pending = mine.filter(a => a.is_correct === null
-            && !a.question_ref.endsWith('-bid')).length
+          const { total, graded, pending } = teamAnswerCounts(answers, t.id)
           return (
             <div key={t.id} className="adm-why-row">
               <span style={{ color: t.color }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
               <span className="adm-dim">
-                ответов {mine.length} · оценено {graded}
+                ответов {total} · оценено {graded}
                 {pending > 0 && ` · НЕ ОЦЕНЕНО ${pending}`}
               </span>
             </div>
@@ -1536,7 +1635,8 @@ function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
   const [busy, setBusy] = useState(false)
 
   const existing = answers.filter(a =>
-    a.question_ref.startsWith('q-adjust-') && Number(a.stake ?? 0) !== 0)
+    a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
+    && Number(a.stake ?? 0) !== 0)
 
   const write = async (tId: string, roundIdx: number, stake: number, text: string) => {
     try {
@@ -2067,11 +2167,18 @@ function MelodyControls({ round, gameState, onFinish }: {
   const [manualPick, setManualPick] = useState(false)
   // предупреждение о звуке — один раз за раунд (иначе при одном не скачавшемся треке спрашивало бы перед каждой рулеткой)
   const audioAsked = useRef(false)
+  // «Звёздные плитки» (10.88): выбор — при входе на доску (тот же хук, что на проекторе: кто первый, тот и выбрал)
+  useEnsureMelodyStars(gameState, s, true)
 
   const m: MelodyState = gameState.melody ?? {}
   const played = m.played ?? []
   const free = melodyFree(themes, played)
   const total = melodyKeys(themes).length
+  const rn = gameState.round_number, gid = gameState.game_id
+  const stars = starsFor(m, rn, gid)
+  const starsActive = starsOn(m, rn, gid, s.starCount)
+  const curMult = starMultFor(m, rn, gid, m.key)
+  const starOpts = { round: rn, game: gid, allKeys: melodyKeys(themes) }
   const bids = answers.filter(a => a.question_ref === `q-mel-${m.key}-bid`)
   const currentId = m.order?.[m.turn ?? 0]
   const currentTeam = teams.find(t => t.id === currentId)
@@ -2142,11 +2249,39 @@ function MelodyControls({ round, gameState, onFinish }: {
               const target = freeNow.includes(initialTarget)
                 ? initialTarget : freeNow[Math.floor(Math.random() * freeNow.length)]
               if (!target) return null
-              return melodySpin(cur, target, freeNow.length, s.spinSec ?? 5, s.trackSec ?? 30)
+              return withStarsOnStart(cur, melodySpin(cur, target, freeNow.length, s.spinSec ?? 5, s.trackSec ?? 30), {
+                round: gameState.round_number, game: gameState.game_id, allKeys: freeNow, count: s.starCount, mult: s.starMult })
             }))
           }}>🎲 {played.length === 0 ? 'СТАРТУЕМ!' : 'РУЛЕТКА'}</button>
           {/* ручной выбор трека — то же действие, что клик по колокольчику на проекторе (раньше на пульте его не было) */}
-          {!manualPick
+          {/* «Звёздные плитки» (10.88): число и множитель — пока не сыгран ни один трек; со звёздами выбирает только рулетка */}
+          {(stars || Number(s.starCount) > 0 || played.length === 0) && (
+            <div className="adm-stars" data-testid="adm-stars">
+              <div className="adm-stars-head">{stars && stars.keys.length ? starsLabel(stars)
+                : '★ звёздных плиток нет'}{stars && stars.keys.length > 0 && ' — они видны на экране'}</div>
+              {played.length === 0 ? (
+                <div className="adm-row-btns">
+                  <button className="adm-btn" aria-label="меньше звёздных плиток" disabled={!stars?.keys.length}
+                    onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
+                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid)?.keys.length ?? 0) - 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>−</button>
+                  <span className="adm-stars-n">{stars?.keys.length ?? 0} из {total}</span>
+                  <button className="adm-btn" aria-label="больше звёздных плиток" disabled={(stars?.keys.length ?? 0) >= total}
+                    onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
+                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid)?.keys.length ?? 0) + 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>+</button>
+                  {[2, 3].map(mu => (
+                    <button key={mu} className={`adm-btn${(stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu ? ' primary' : ''}`}
+                      disabled={!stars?.keys.length || stars.mult === mu}
+                      onClick={() => void runAction('множитель звёзд', () => melodyClick(gameState,
+                        cur => setStars(cur, { ...starOpts, count: starsFor(cur, rn, gid)?.keys.length ?? (Number(s.starCount) || 0), mult: mu })))}>×{mu}</button>
+                  ))}
+                  <button className="adm-btn" disabled={!stars?.keys.length}
+                    onClick={() => void runAction('перемешать звёзды', () => melodyClick(gameState,
+                      cur => redrawStars(cur, { ...starOpts, count: starsFor(cur, rn, gid)?.keys.length ?? 0, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>🔀</button>
+                </div>
+              ) : null}
+            </div>
+          )}
+          {starsActive ? null : !manualPick
             ? <button className="adm-btn" onClick={() => setManualPick(true)}>ВЫБРАТЬ ТРЕК ВРУЧНУЮ</button>
             : <>
                 {themes.map((th, ti) => {
@@ -2160,7 +2295,8 @@ function MelodyControls({ round, gameState, onFinish }: {
                           <button key={k} className="adm-btn" onClick={() => {
                             setManualPick(false)
                             void runAction('выбор трека мелодии', () => melodyClick(gameState, cur => (
-                              melodyIdle(cur) && !(cur.played ?? []).includes(k) ? melodyPick(cur, k, s.trackSec ?? 30) : null)))
+                              melodyIdle(cur) && !(cur.played ?? []).includes(k) && !starsOn(cur, rn, gid, s.starCount)
+                                ? melodyPick(cur, k, s.trackSec ?? 30) : null)))
                           }}>{Number(k.split('-')[1]) + 1}</button>
                         ))}
                       </span>
@@ -2256,8 +2392,9 @@ function MelodyControls({ round, gameState, onFinish }: {
             {m.stage === 'passed' ? 'ХОД ПЕРЕДАН · ' : ''}{currentTeam?.name ?? '—'}
           </span>
           <span className="adm-dim">
-            {m.stage === 'passed' ? 'слушает трек целиком · 0.5 балла'
-              : `ставка ${bidSec} сек → ${bidSec <= 5 ? 2 : 1} балла`}
+            {m.stage === 'passed' ? `слушает трек целиком · ${starPoints(0.5, curMult)} балла`
+              : `ставка ${bidSec} сек → ${starPoints(melodyPoints(bidSec, true), curMult)} балла`}
+            {curMult > 1 && ` · ★ ×${curMult}`}
           </span>
         </div>
         <div className="adm-correct">
@@ -2614,4 +2751,62 @@ function displayAnswerText(q?: { answer: unknown }): string {
   if (!a) return '—'
   if (Array.isArray(a.display)) return a.display.join(' / ')
   return a.display ?? a.correct ?? a.phrase ?? '—'
+}
+
+// ── Финал «Книги» с раскрытием закрытых раундов (10.84, HANDOFF §3gm): шаг — question_index, флаг «автоматически» — melody.fin.auto ──
+function BookFinaleControls({ pack, teams, answers, gameState }: {
+  pack: LoadedPack; teams: Team[]; answers: ReturnType<typeof useAnswers>
+  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
+}) {
+  const hint = useHint()
+  const armed = useRef(0)
+  const plan = useMemo(() => finalePlanFromGame(pack, teams, answers), [pack, teams, answers])
+  const step = clampStep(plan, gameState.question_index)
+  const last = plan.steps.length - 1
+  const label = nextStepLabel(plan, step)
+  const auto = !!gameState.melody?.fin?.auto
+  const from = finaleFrom(gameState)   // сырой question_index из базы, не подрезанный step (ревью 10.88)
+  // пульт не знает, доиграла ли гонка на проекторе: первое нажатие объясняет, второе (за 6 с) пропускает
+  const racing = raceRunning(plan, step, false)
+  return (
+    <div className="adm-box">
+      <div className="adm-dim">РАСКРЫТИЕ ИТОГОВ · ШАГ {step + 1} ИЗ {last + 1}</div>
+      <div className="adm-dim">
+        {plan.hasReveal
+          ? `Открытых раундов: ${plan.openRounds.length}, закрытых: ${plan.closedRounds.length}. Сначала гонка открытых раундов (сама), потом команды раскрываются от последнего места по открытому счёту к первому.`
+          : 'Закрытых раундов нет (после последнего табло ничего не сыграно): гонка по раундам и таблица.'}
+      </div>
+      <div className="adm-two">
+        <button className="adm-btn"
+          onClick={() => {
+            if (step <= 0) { hint.show('Это начало финала — назад некуда.'); return }
+            void runAction('шаг финала', () => finaleGoto(from, step - 1))
+          }}>← НАЗАД</button>
+        <button className="adm-btn primary"
+          onClick={() => {
+            if (!label) { hint.show('Это последний шаг — таблица уже на экране.'); return }
+            if (racing && Date.now() - armed.current > 6000) {
+              armed.current = Date.now()
+              hint.show('Идёт гонка открытых раундов — она переключится сама. Нажми ещё раз, чтобы пропустить, или «Закончить сразу» — до таблицы.'); return
+            }
+            void runAction('шаг финала', () => finaleGoto(from, step + 1))
+          }}>{label ?? 'ТАБЛИЦА НА ЭКРАНЕ'}</button>
+      </div>
+      <button className="adm-btn" onClick={() => {
+        if (step >= last) { hint.show('Таблица уже на экране.'); return }
+        if (confirm('Пропустить анимацию и сразу показать итоговую таблицу?'))
+          void runAction('шаг финала', () => finaleGoto({ ...from, question_index: undefined }, last))
+      }}>⏭ ЗАКОНЧИТЬ СРАЗУ</button>
+      <label className="adm-check">
+        <input type="checkbox" checked={auto}
+          onChange={e => void runAction('автораскрытие', () => setFinaleAuto(gameState, e.target.checked))} />
+        Раскрытие: автоматически через 15 с
+      </label>
+      <div className="adm-dim">
+        {auto ? 'Следующая команда раскроется сама через 15 с после предыдущей. Кнопка выше работает как «не ждать».'
+          : 'Каждую следующую команду раскрываешь ты: нажми кнопку здесь или на проекторе. Анимация одной команды идёт сама.'}
+      </div>
+      <Hint text={hint.text} />
+    </div>
+  )
 }

@@ -1,6 +1,7 @@
 // ═══ Очередь ответов с retry (перенос из старого проекта, TS) ═══
 // Ответ сохраняется в localStorage до подтверждения сервером.
 // Индикатор связи строится на pending-счётчике + флаге последней ошибки.
+import { serverIso } from './serverClock'
 import { room } from './transport'
 
 export interface PendingAnswer {
@@ -10,6 +11,14 @@ export interface PendingAnswer {
   round_number: number
   answer_text: string
   stake?: number | null
+}
+
+/** Собрать запись ответа: ключ `stake` добавляется ТОЛЬКО когда ставка известна.
+ *  `stake: null` в upsert затирал ставку, выставленную с другого телефона
+ *  команды (10.85) — без ключа колонка не обновляется ни в Supabase, ни на
+ *  локальном сервере. */
+export function withStake(base: Omit<PendingAnswer, 'stake'>, stake: number | null | undefined): PendingAnswer {
+  return stake != null ? { ...base, stake } : { ...base }
 }
 
 const LS = 'qp-answer-queue'
@@ -36,11 +45,23 @@ export function subscribeQueue(fn: (s: QueueState) => void): () => void {
 }
 
 export async function enqueueAnswer(a: PendingAnswer) {
-  const q = read().filter(x => x.question_ref !== a.question_ref || x.team_id !== a.team_id)
+  const all = read()
+  const q = all.filter(x => x.question_ref !== a.question_ref || x.team_id !== a.team_id)
+  // Новая запись без ключа stake («ставку не трогаем», 10.85) не должна
+  // потерять ещё не отправленную ставку, которую она заменяет в очереди.
+  if (!('stake' in a)) {
+    const prev = all.find(x => x.question_ref === a.question_ref && x.team_id === a.team_id)
+    if (prev && 'stake' in prev) a = { ...a, stake: prev.stake }
+  }
   q.push(a)
   write(q)
   notify(false)
   void flush()
+}
+
+/** Есть неотправленная запись по вопросу (локальное значение ещё не подтверждено сервером). */
+export function hasPending(team_id: string, question_ref: string): boolean {
+  return read().some(x => x.team_id === team_id && x.question_ref === question_ref)
 }
 
 /** Убрать из очереди неотправленный ответ на вопрос (например ставку гонки, выбор по которой уже закрыт): иначе после перезагрузки
@@ -58,7 +79,7 @@ export async function flush() {
     while (q.length > 0) {
       const a = q[0]
       try {
-        await room.upsertAnswers([{ ...a, updated_at: new Date().toISOString() }])
+        await room.upsertAnswers([{ ...a, updated_at: serverIso() }])
       } catch {
         notify(true); return   // сеть/БД легли — повторим при следующем flush
       }

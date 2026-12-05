@@ -2,6 +2,7 @@ import { jeopardyRef } from './jeopardyRef'
 import { room } from './transport'
 import { registerTeam } from './gameActions'
 import { computeTotals } from './totals'
+import { answersOfTeam, expectedStakesBase, expectedStakesPenalty, remapStakesRef } from './devSeedCheck'
 // только генерация ответов сида; сверка ниже считает гонку своим кодом
 import { anagramTemplate, anagramTiles } from './anagram'
 import type { LoadedPack } from './packLoader'
@@ -155,6 +156,12 @@ export async function seedRoundAnswers(
       // уникальные ставки — своя перетасовка на команду
       const uniq = round.mechanic === 'stakes_unique' && stakesPool
         ? shuffle(stakesPool) : null
+      // штраф включён — репетиция «забывает» ставку на одном вопросе у части
+      // команд, иначе сверять нечего (маркер закрытия — ниже)
+      const penalized = !!(round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
+        && round.mechanic === 'stakes_unique'
+      const forgetIdx = penalized && questions.length > 0 && Math.random() < 0.6
+        ? Math.floor(Math.random() * questions.length) : -1
       questions.forEach((q, qi) => {
         const ok = lucky()
         const row: Row = {
@@ -162,7 +169,7 @@ export async function seedRoundAnswers(
           question_ref: `q-${q.id}`, round_number: roundNumber,
           answer_text: genAnswer(q, ok), is_correct: ok, updated_at: now(),
         }
-        if (uniq) row.stake = uniq[qi % uniq.length]
+        if (uniq) { if (qi !== forgetIdx) row.stake = uniq[qi % uniq.length] }
         // свободные ставки: команды ставят не всегда
         else if (stakesPool && Math.random() < 0.4) {
           row.stake = pick(stakesPool.filter(v => v > 0))
@@ -174,6 +181,14 @@ export async function seedRoundAnswers(
         }
         rows.push(row)
       })
+      if (round.mechanic === 'stakes_unique'
+        && (round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes) {
+        // раунд «закрыт»: штраф начисляется (маркер пишет репетиция за пульт)
+        rows.push({
+          team_id: team.id, game_id: gameId, question_ref: `q-adjust-stk-${roundNumber}`,
+          round_number: roundNumber, answer_text: '', stake: 0, is_correct: true, updated_at: now(),
+        })
+      }
     }
   }
 
@@ -198,7 +213,9 @@ function expectedForRound(
   teamId: string, answers: Answer[], playMode?: string,
 ): number {
   if (round.off_scoreboard) return 0
-  const mine = answers.filter(a => a.team_id === teamId && a.round_number === roundNumber)
+  // служебные строки (q-adjust-*, q-paper-*, q-blitz) — не ответы команд;
+  // раньше q-adjust-* считались верными ответами (10.85, devSeedCheck.ts)
+  const mine = answersOfTeam(answers, teamId, roundNumber)
 
   if (round.mechanic === 'jeopardy') {
     const themes = (round.settings as { themes?: JeopardyTheme[] }).themes ?? []
@@ -234,10 +251,18 @@ function expectedForRound(
       const all = total > 0 && right.length === total && graded.length === total
       return right.length * per + (all ? bonus : 0)
     }
-    case 'stakes_unique':
-      // верно: ставка + 1, неверно: минус ставка
-      return graded.reduce((acc, a) => acc + (a.is_correct
-        ? Number(a.stake ?? 0) + 1 : -Number(a.stake ?? 0)), 0)
+    case 'stakes_unique': {
+      // верно: ставка + 1, неверно: минус ставка; штраф за непоставленные
+      // ставки (если включён у раунда) — независимо, devSeedCheck.ts
+      const base = expectedStakesBase(mine)
+      if (!(round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
+        || playMode === 'paper') return base
+      return base - expectedStakesPenalty({
+        questionIds: round.questions.filter(q => !q.hidden).map(q => q.id),
+        stakesValues: (round.settings as { stakesValues?: number[] }).stakesValues ?? [0, 1, 2, 3, 4, 5],
+        roundIndex: roundNumber, teamId, answers,
+      })
+    }
     case 'stakes_free':
       // со ставкой: верно +3, неверно −2; без ставки: 1 / 0
       return graded.reduce((acc, a) => {
@@ -246,7 +271,8 @@ function expectedForRound(
         return acc + (a.is_correct ? 1 : 0)
       }, 0)
     case 'melody':
-      // балл записан в stake при оценке ведущим
+      // балл записан в stake при оценке ведущим; «звёздный» множитель ×N (10.88) уже внутри stake
+      // (gradeMelody применяет его на свежем состоянии), поэтому здесь сумма — как была
       return right.reduce((acc, a) => acc + Number(a.stake ?? 0), 0)
     case 'four_pics':
       // правило словами (независимо от scoring.ts): верный ответ даёт
@@ -320,8 +346,8 @@ export async function checkRoundScoring(
   // боевой подсчёт по пакету из ОДНОГО этого раунда — так в сумму
   // не попадут баллы остальных раундов
   const onePack = { ...pack, rounds: [round] } as LoadedPack
-  const oneRoundAnswers = answers.map(a => ({ ...a, round_number: 0 }))
-    .filter((_, i) => answers[i].round_number === roundNumber)
+  const oneRoundAnswers = answers.filter(a => a.round_number === roundNumber)
+    .map(a => ({ ...a, round_number: 0, question_ref: remapStakesRef(a.question_ref, roundNumber) }))
   const actual = computeTotals(onePack, teams, oneRoundAnswers)
 
   return teams.map(t => {

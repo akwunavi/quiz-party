@@ -3,6 +3,9 @@
 // значок TeamMark — маленький слева от имени, по центру по высоте. Игровую логику не трогаем: места, суммы и прирост приходят готовыми.
 import { useLayoutEffect, type CSSProperties, type ReactNode, type MutableRefObject } from 'react'
 import { useFitText } from '../../hooks/useFitText'
+import { useNameHyphen } from '../../hooks/useNameHyphen'
+import { NAME_FLOOR_U } from '../../lib/fitName'
+import { bookUnit } from './adaptive/safeArea'
 import { TeamMark } from '../../components/TeamMark'
 import { FinMedal } from '../../components/FinMedal'
 import type { RankRow } from '../../lib/ranking'
@@ -12,7 +15,8 @@ import { deltaView, finalPlan, fmtPts, interimPlan, pointsWord } from './results
 function Who({ name, icon, color, hi = 0.56, lo = 0.26, className = '' }: {
   name: string; icon?: string | null; color?: string; hi?: number; lo?: number; className?: string
 }) {
-  const ref: MutableRefObject<HTMLSpanElement | null> = useFitText<HTMLSpanElement>([name, hi, lo], { range: () => {
+  const { text, onFit } = useNameHyphen(name, () => NAME_FLOOR_U * bookUnit({ w: window.innerWidth, h: window.innerHeight }))
+  const ref: MutableRefObject<HTMLSpanElement | null> = useFitText<HTMLSpanElement>([text, hi, lo], { onFit, range: () => {
     const h = ref.current?.parentElement?.clientHeight ?? 0
     return { min: Math.max(9, h * lo), max: Math.max(12, h * hi) }
   } })
@@ -28,7 +32,7 @@ function Who({ name, icon, color, hi = 0.56, lo = 0.26, className = '' }: {
   return (
     <span className={`bkr-who${className ? ' ' + className : ''}`}>
       {icon && <TeamMark className="bkr-mark" icon={icon} color={color} />}
-      <span className="bkr-nmbox"><span className="bkr-nm" ref={ref}>{name}</span></span>
+      <span className="bkr-nmbox"><span className="bkr-nm" ref={ref}>{text}</span></span>
     </span>
   )
 }

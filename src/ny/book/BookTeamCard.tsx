@@ -7,6 +7,8 @@
 // Имя команды — отдельный HTML-слой строго в полезной области пергамента; кегль подбирает useFitText(range): одна строка крупно или две строки, без многоточия.
 import type { CSSProperties } from 'react'
 import { useFitText } from '../../hooks/useFitText'
+import { useNameHyphen } from '../../hooks/useNameHyphen'
+import { NAME_FLOOR_U } from '../../lib/fitName'
 import { TeamMark, TeamIcon } from '../../components/TeamMark'
 import { bookTileMark } from './copy'
 import { bookUnit } from './adaptive/safeArea'
@@ -34,7 +36,9 @@ export function BookTeamCard({ name, ch, scene = false, em = false, state = 'nor
   className?: string
 }) {
   const unit = () => (scene ? 1 : bookUnit({ w: window.innerWidth, h: window.innerHeight }))
-  const fit = useFitText<HTMLSpanElement>([name, ch, scene, score, em], { range: () => {
+  // длинное слово, которое пришлось ужать ниже предела читаемости, получает мягкие переносы (lib/fitName.ts, 10.87); есть возможность и не ужиматься
+  const { text, onFit } = useNameHyphen(name, () => NAME_FLOOR_U * unit())
+  const fit = useFitText<HTMLSpanElement>([text, ch, scene, score, em], { onFit, range: () => {
     const inner = ch * unit() * TC_INNER
     return { min: Math.max(9, inner / 3.2), max: Math.max(12, inner / 1.12) }
   } })
@@ -50,7 +54,7 @@ export function BookTeamCard({ name, ch, scene = false, em = false, state = 'nor
       {hasMark && v === 3 && <span className="bk-tc-seal" style={tmc} aria-hidden="true">{icon && <TeamIcon icon={icon} />}</span>}
       <span className="bk-tc-box">
         {hasMark && v === 2 && icon && <TeamIcon className="bk-tc-ico" icon={icon} />}
-        <span className="bk-tc-text"><span ref={em ? undefined : fit} className="bk-tc-name" data-bk-text="tc">{name}</span></span>
+        <span className="bk-tc-text"><span ref={em ? undefined : fit} className="bk-tc-name" data-bk-text="tc">{em ? name : text}</span></span>
         {score != null && <b className="bk-tc-score">{score}</b>}
         {mark && <em className="bk-tc-mark" aria-label={state}>{mark}</em>}
       </span>

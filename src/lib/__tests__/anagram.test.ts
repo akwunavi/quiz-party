@@ -150,6 +150,13 @@ describe('доска игрока', () => {
       const r = applyHints(emptyBoard(3), letters, order, [1])
       expect(r.cells).toEqual([null, anagramHintTile(order, 1), null])
     })
+    it('2б) одинаковые буквы: подсказка берёт ПОСЛЕДНЮЮ свободную плитку, а не ту, что слева (10.83)', () => {
+      // фраза «АА»: плитки 0 и 1 обе «А»; игрок набирает слева — подсказка не должна забирать плитку 0
+      const L = ['А', 'А'], ord = [0, 1]
+      expect(applyHints(emptyBoard(2), L, ord, [0]).cells).toEqual([1, null])
+      // последняя занята игроком — берётся оставшаяся
+      expect(applyHints({ cells: [null, 1] }, L, ord, [0]).cells).toEqual([0, 1])
+    })
     it('3) в клетке чужая плитка — уходит в пул, ставится нужная', () => {
       const r = applyHints({ cells: [null, 0, null] }, letters, order, [1])  // 'Т' в клетке О
       expect(r.cells).toEqual([null, 2, null])

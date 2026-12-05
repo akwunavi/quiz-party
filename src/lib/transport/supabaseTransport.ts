@@ -136,12 +136,13 @@ export const supabaseTransport: RoomTransport = {
     })
   },
 
-  async listAnswers(gameId, roundNumber) {
+  async listAnswers(gameId, roundNumber, teamId) {
     // Тот же смысл, что у listTeams выше: error бросаем, чтобы хук мог
     // оставить прежние ответы вместо того, чтобы затереть их пустым списком.
     const { data, error } = await withNetResilience(signal => {
       let q = supabase.from('answers').select('*').eq('game_id', gameId)
       if (roundNumber !== undefined) q = q.eq('round_number', roundNumber)
+      if (teamId) q = q.eq('team_id', teamId)
       return q.abortSignal(signal)
     })
     if (error) throw error
