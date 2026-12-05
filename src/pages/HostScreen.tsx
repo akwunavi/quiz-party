@@ -45,8 +45,8 @@ import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
 import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
 import { BookInterim } from '../ny/book/BookResults'
 import { BookFinale } from '../ny/book/BookFinale'
-import { autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, nextStepLabel } from '../lib/finalePlan'
-import { finaleGoto } from '../lib/finaleActions'
+import { autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
+import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
@@ -2428,14 +2428,15 @@ function Finale({ pack, gameId, gameState }: {
   // ── СЦЕНАРИЙ «ШОУ»: нарезка раундов по 15 сек → победитель (10 сек) → таблица
   const SLIDE = 3_000, WINNER = 10_000
   const winnerStep = roundWinners.length
+  const bookFin = pack.theme === 'ny_book'   // у «Книги» шаги ведёт план (lib/finalePlan.ts), старый таймер «шоу» её не трогает
   useEffect(() => {
     // не тикает, пока играет кинематографическая вставка — иначе шаги
     // ретро успевают проскочить за спиной у зрителя
-    if (bar || step > winnerStep || !cinematicDone) return
+    if (!legacyShowTickAllowed({ bookFin, bar, step, winnerStep, cinematicDone })) return
     const ms = step === winnerStep ? WINNER : SLIDE
     const t = setTimeout(() => void setFinaleStep(step + 1), ms)
     return () => clearTimeout(t)
-  }, [bar, step, winnerStep, cinematicDone])
+  }, [bookFin, bar, step, winnerStep, cinematicDone])
 
   // Полная таблица раскрывается от последнего места к первому, с
   // ускорением — та же интрига, что у промежуточного табло, только резче
@@ -2462,7 +2463,6 @@ function Finale({ pack, gameId, gameState }: {
 
   // «Книга»: финал с раскрытием закрытых раундов (10.84, HANDOFF §3gm). План — чистая функция от подсчёта (суммы не пересчитываем);
   // проигрыш шага перезапускается только при ИЗМЕНЕНИИ данных (отпечаток), а не на каждый опрос базы. Хуки — до ранних return.
-  const bookFin = pack.theme === 'ny_book'
   const planRaw = bookFin ? finalePlanFromGame(pack, teams, answers) : null
   const planSig = planRaw ? finalePlanSignature(planRaw) : ''
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2470,24 +2470,27 @@ function Finale({ pack, gameId, gameState }: {
   const finStep = finPlan ? clampStep(finPlan, step) : 0
   const finAuto = !!gameState.melody?.fin?.auto
   const finHint = useHint()
-  const [finDone, setFinDone] = useState<{ step: number; at: number } | null>(null)
-  const onFinDone = useCallback((s: number) => setFinDone({ step: s, at: serverNow() }), [])
+  const [finDone, setFinDone] = useState<{ step: number; sig: string; at: number } | null>(null)
+  const onFinDone = useCallback((s: number) => setFinDone({ step: s, sig: planSig, at: serverNow() }), [planSig])
   const finGameId = gameState.game_id, finRound = gameState.round_number
+  // смена шага или данных плана — «отыграл» больше не считается: возврат «← Назад» на сыгранный шаг не должен тут же сработать автопереходом (ревью 10.84)
+  useEffect(() => { setFinDone(null) }, [finStep, planSig])
   useEffect(() => {
     // следующий шаг сам: гонка → завеса всегда, остальное — если включён флаг (15 с после конца шага, по часам БАЗЫ); тап ведущего перебивает
-    if (!finPlan || !finDone || finDone.step !== finStep || !cinematicDone) return
+    if (!finPlan || !finDone || finDone.step !== finStep || finDone.sig !== planSig || !cinematicDone) return
     const pol = autoPolicy(finPlan, finStep, finAuto)
     if (pol.kind !== 'auto') return
     const since = Math.max(finDone.at, serverNow())
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout>, dead = false
     const tick = () => {
       const left = autoRemainingMs(since, pol.delayMs, serverNow())
       if (left > 0) { timer = setTimeout(tick, Math.min(left, 1000)); return }
-      void finaleGoto({ game_id: finGameId, phase: 'finale', round_number: finRound, question_index: finStep }, finStep + 1).catch(quietStale)
+      void finaleGotoRetry({ game_id: finGameId, phase: 'finale', round_number: finRound, question_index: finStep }, finStep + 1, () => dead).catch(quietStale)
     }
     timer = setTimeout(tick, Math.min(pol.delayMs, 1000))
-    return () => clearTimeout(timer)
-  }, [finPlan, finDone, finStep, finAuto, cinematicDone, finGameId, finRound])
+    return () => { dead = true; clearTimeout(timer) }
+  }, [finPlan, planSig, finDone, finStep, finAuto, cinematicDone, finGameId, finRound])
+  const finArmed = useRef(0)   // второй тап «дальше» за 6 с во время гонки пропускает её
 
   // Все хуки выше уже отработали — гейт можно ставить здесь: и сценарий
   // «бар» (медали 3→2→1→таблица), и сценарий «шоу» (ретро по раундам →
@@ -2538,14 +2541,17 @@ function Finale({ pack, gameId, gameState }: {
     const from: NavFrom = { game_id: gameState.game_id, phase: 'finale', round_number: gameState.round_number, question_index: finStep }
     const last = finPlan.steps.length - 1
     const nextLabel = nextStepLabel(finPlan, finStep)
-    const racing = autoPolicy(finPlan, finStep, finAuto).kind === 'auto' && finPlan.steps[finStep]?.kind === 'race'
+    const racing = raceRunning(finPlan, finStep, finDone?.step === finStep && finDone.sig === planSig)
     const buttons = (
       <>
         {finStep < last && <button className="ghost" onClick={() => {
           if (confirm('Пропустить анимацию и сразу показать итоговую таблицу?')) void finaleGoto({ ...from, question_index: undefined }, last).catch(quietStale)
         }}>⏭ Закончить сразу</button>}
         {nextLabel && <button onClick={() => {
-          if (racing) { finHint.show('Идёт гонка открытых раундов — она переключится сама. Чтобы не ждать, нажми «Закончить сразу».'); return }
+          if (racing && Date.now() - finArmed.current > 6000) {
+            finArmed.current = Date.now()
+            finHint.show('Идёт гонка открытых раундов — она переключится сама. Нажми ещё раз, чтобы пропустить, или «Закончить сразу» — до таблицы.'); return
+          }
           void finaleGoto(from, finStep + 1).catch(quietStale)
         }}>{nextLabel}</button>}
         {finStep >= last && <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>}

@@ -18,7 +18,7 @@ import {
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { afterRoundStep } from '../lib/flow'
-import { clampStep, finalePlanFromGame, nextStepLabel } from '../lib/finalePlan'
+import { clampStep, finalePlanFromGame, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, setFinaleAuto } from '../lib/finaleActions'
 import { runAction } from '../lib/actionStatus'
 import { loadRatings, summarize, type RatingRow } from '../lib/ratings'
@@ -2628,13 +2628,15 @@ function BookFinaleControls({ pack, teams, answers, gameState }: {
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
   const hint = useHint()
+  const armed = useRef(0)
   const plan = useMemo(() => finalePlanFromGame(pack, teams, answers), [pack, teams, answers])
   const step = clampStep(plan, gameState.question_index)
   const last = plan.steps.length - 1
   const label = nextStepLabel(plan, step)
   const auto = !!gameState.melody?.fin?.auto
   const from = navFrom({ ...gameState, question_index: step })
-  const raceRunning = plan.steps[step]?.kind === 'race' && plan.steps[step + 1]?.kind === 'veil'
+  // пульт не знает, доиграла ли гонка на проекторе: первое нажатие объясняет, второе (за 6 с) пропускает
+  const racing = raceRunning(plan, step, false)
   return (
     <div className="adm-box">
       <div className="adm-dim">РАСКРЫТИЕ ИТОГОВ · ШАГ {step + 1} ИЗ {last + 1}</div>
@@ -2652,7 +2654,10 @@ function BookFinaleControls({ pack, teams, answers, gameState }: {
         <button className="adm-btn primary"
           onClick={() => {
             if (!label) { hint.show('Это последний шаг — таблица уже на экране.'); return }
-            if (raceRunning) { hint.show('Идёт гонка открытых раундов — она переключится сама. Чтобы не ждать, нажми «Закончить сразу».'); return }
+            if (racing && Date.now() - armed.current > 6000) {
+              armed.current = Date.now()
+              hint.show('Идёт гонка открытых раундов — она переключится сама. Нажми ещё раз, чтобы пропустить, или «Закончить сразу» — до таблицы.'); return
+            }
             void runAction('шаг финала', () => finaleGoto(from, step + 1))
           }}>{label ?? 'ТАБЛИЦА НА ЭКРАНЕ'}</button>
       </div>

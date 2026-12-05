@@ -464,3 +464,15 @@ export function finalePlanSignature(p: FinalePlan): string {
     [...p.openParts], [...p.closedParts], p.rounds.map(r => [r.scored, r.board, r.num, r.title]),
   ])
 }
+
+/** Старый сценарий «шоу» (нарезка раундов по таймеру) вправе писать шаги финала ТОЛЬКО вне «Книги»: у ny_book шаги ведёт план.
+ *  Онлайн-игра пишет reveal=false («шоу»), и без этого условия таймер «шоу» за 3 с прокручивал финал «Книги» вслепую (ревью 10.84). */
+export const legacyShowTickAllowed = (o: { bookFin: boolean; bar: boolean; step: number; winnerStep: number; cinematicDone: boolean }): boolean =>
+  !o.bookFin && !o.bar && o.step <= o.winnerStep && o.cinematicDone
+
+/** «Гонка идёт» — ОДНА формула для проектора и админки: шаг гонки, за ним завеса (сама), и гонка ещё не доиграла. */
+export const raceRunning = (plan: FinalePlan, step: number, raceDone: boolean): boolean =>
+  plan.steps[step]?.kind === 'race' && plan.steps[step + 1]?.kind === 'veil' && !raceDone
+
+/** Пауза перед повтором записи шага после сетевой ошибки (попытка 1, 2, …); null — попытки кончились. */
+export const finaleRetryDelayMs = (attempt: number, maxAttempts = 6): number | null => (attempt >= maxAttempts ? null : Math.min(8000, 1000 * 2 ** (attempt - 1)))

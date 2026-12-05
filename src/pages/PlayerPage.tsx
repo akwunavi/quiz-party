@@ -446,7 +446,9 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     fresh.forEach(i => seenHints.current!.add(i))
     const base = stRaw.key === storageKey ? stRaw : read()
     const nextCells = applyHints({ cells: base.cells }, letters, order, hinted).cells
-    const tiles = fresh.map(i => nextCells[i]).filter((c): c is number => c != null)
+    // мигают только плитки, которых до подсказки НЕ было на доске: поставленная игроком плитка в куче не появляется (ревью 10.84)
+    const before = new Set(base.cells.filter((c): c is number => c != null))
+    const tiles = fresh.map(i => nextCells[i]).filter((c): c is number => c != null && !before.has(c))
     setClaimed({ tiles, cells: fresh })
     const t = setTimeout(() => setClaimed(null), 1500)
     return () => clearTimeout(t)

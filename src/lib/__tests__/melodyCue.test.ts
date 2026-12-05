@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MELODY_LISTEN_LEAD_MS, MELODY_LISTEN_SEC, listenCueSchedule } from '../melodyCue'
+import { MELODY_LISTEN_LEAD_MS, MELODY_LISTEN_SEC, MELODY_RELOAD_SLACK_MS, cueRemaining, listenCueSchedule, listenLeadLeft } from '../melodyCue'
 import { melodyPick, melodySpin } from '../melody'
 
 describe('«Мелодия»: сигнал перед секундой трека (10.83)', () => {
@@ -24,5 +24,33 @@ describe('«Мелодия»: сигнал перед секундой трек�
       expect(m.stage).toBe('listen')
       expect(new Date(m.deadline as string).getTime() - now).toBe(MELODY_LISTEN_SEC * 1000)
     }
+  })
+})
+
+describe('«Мелодия»: отсчёт сигнала от момента, когда проектор УВИДЕЛ стадию (ревью 10.84)', () => {
+  const now = 1_700_000_000_000
+  it('опрос отстал на 2,5 с от записи в БД — пауза всё равно полные 3 с', () => {
+    const r = listenLeadLeft({ now, firstSeenAt: null, dbStageStart: now - 2500 })
+    expect(r.leadLeft).toBe(MELODY_LISTEN_LEAD_MS)
+    expect(r.seenAt).toBe(now)
+  })
+  it('перезапуск эффекта той же стадии не растягивает паузу: считается от запомненного момента', () => {
+    const r = listenLeadLeft({ now: now + 1200, firstSeenAt: now, dbStageStart: now - 2500 })
+    expect(r.leadLeft).toBe(MELODY_LISTEN_LEAD_MS - 1200)
+  })
+  it('вкладку перезагрузили посреди стадии (БД: стадия давно) — часы БД, паузы нет', () => {
+    const r = listenLeadLeft({ now, firstSeenAt: null, dbStageStart: now - (MELODY_LISTEN_LEAD_MS + MELODY_RELOAD_SLACK_MS + 500) })
+    expect(r.leadLeft).toBe(0)
+  })
+  it('нет дедлайна — полная пауза; запомненный момент в далёком прошлом даёт 0, не отрицательное', () => {
+    expect(listenLeadLeft({ now, firstSeenAt: null, dbStageStart: null }).leadLeft).toBe(MELODY_LISTEN_LEAD_MS)
+    expect(listenLeadLeft({ now, firstSeenAt: now - 9000, dbStageStart: null }).leadLeft).toBe(0)
+  })
+  it('контекст был suspended: после resume ноты сдвигаются на прошедшее время, прошедшие пропускаются, «го» остаётся по настенным часам', () => {
+    const n = cueRemaining(listenCueSchedule(), 1500)
+    expect(n.map(x => x.at)).toEqual([500, 1500])        // тик на 2000 и «го» на 3000 при 1500 мс ожидания
+    expect(n[n.length - 1].bell).toBe(true)
+    expect(cueRemaining(listenCueSchedule(), 0)).toHaveLength(4)
+    expect(cueRemaining(listenCueSchedule(), 3500)).toHaveLength(0)
   })
 })

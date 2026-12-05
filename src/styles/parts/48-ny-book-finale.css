@@ -4,7 +4,9 @@
    Полоса: ширина = база + доля × остаток дорожки (--f 0…1 от максимального счёта игры), строка стоит в слоте --slot (translateY), переходы — CSS.
    Базовая линия: место · имя · счёт стоят на ОДНОЙ базовой линии (row: align-items: baseline); значок и «+N» — абсолютные слои внутри полосы.
    Текстура полосы — ткань/кожа (диагональная сетка + точки) вместо ровной заливки. Короны нет: победитель — золотая полоса. */
-.theme-ny_book .host-screen.bkf-screen { gap: calc(12 * var(--u)); }
+.theme-ny_book .host-screen.bkf-screen { gap: calc(12 * var(--u));
+  /* локальные токены финала (золото победителя, «слоновая кость» плашки прироста): тема меняет их здесь, а не по файлу */
+  --bkf-cream: #fff7e0; --bkf-gold-hi: #f0cf6a; --bkf-gold-mid: #cf9f2c; --bkf-glint: #fff2c4; }
 .theme-ny_book .bkf-screen > :is(.bkr-kicker, .bkf-labelbox, .bkf-pips, .bkf-stage) { position: relative; z-index: 2; }
 .theme-ny_book .bkf-screen > .bkr-kicker { font-size: calc(24 * var(--u)); }
 
@@ -67,7 +69,7 @@
 
 /* прирост «+N» — внутри полосы, у её конца */
 .theme-ny_book .bkf-delta { position: absolute; right: calc(var(--rh) * .16); top: 50%; display: flex; align-items: baseline; gap: .35em; padding: .14em .5em .1em; border-radius: 999px; white-space: nowrap;
-  font: 700 calc(var(--rh) * .5) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; background: #fff7e0; color: var(--bk-ok);
+  font: 700 calc(var(--rh) * .5) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; background: var(--bkf-cream); color: var(--bk-ok);
   box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-ok); transform: translateY(-50%); animation: bkf-pop .7s cubic-bezier(.2, .9, .3, 1.3) both; }
 .theme-ny_book .bkf-delta small { font: 700 .56em / 1 var(--bk-serif); letter-spacing: .08em; color: var(--bk-muted); }
 .theme-ny_book .bkf-delta.dn { color: var(--bk-red-2); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-red-2); }
@@ -82,10 +84,10 @@
   background:
     repeating-linear-gradient(115deg, rgba(255, 255, 255, .13) 0 calc(2 * var(--u)), rgba(0, 0, 0, 0) calc(2 * var(--u)) calc(7 * var(--u))),
     radial-gradient(rgba(255, 250, 220, .28) calc(1 * var(--u)), rgba(0, 0, 0, 0) calc(1.8 * var(--u))) 0 0 / calc(9 * var(--u)) calc(9 * var(--u)),
-    linear-gradient(#f0cf6a, #cf9f2c 60%, var(--bk-gold-3));
-  box-shadow: 0 0 0 calc(4 * var(--u)) #fff2c4, 0 0 calc(44 * var(--u)) calc(10 * var(--u)) rgba(255, 214, 110, .75); }
+    linear-gradient(var(--bkf-gold-hi), var(--bkf-gold-mid) 60%, var(--bk-gold-3));
+  box-shadow: 0 0 0 calc(4 * var(--u)) var(--bkf-glint), 0 0 calc(44 * var(--u)) calc(10 * var(--u)) rgba(255, 214, 110, .75); }
 .theme-ny_book .bkf-row[data-tone="win"] .bkf-nm { color: var(--bk-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .55); }
-.theme-ny_book .bkf-row[data-tone="win"] .bkf-sc { color: var(--bk-red-3); box-shadow: 0 0 0 calc(4 * var(--u)) #fff2c4, 0 0 calc(24 * var(--u)) rgba(255, 214, 110, .8); }
+.theme-ny_book .bkf-row[data-tone="win"] .bkf-sc { color: var(--bk-red-3); box-shadow: 0 0 0 calc(4 * var(--u)) var(--bkf-glint), 0 0 calc(24 * var(--u)) rgba(255, 214, 110, .8); }
 .theme-ny_book .bkf-row[data-tone="dim"] { opacity: .66; filter: saturate(.6) brightness(.94); }
 /* барабанная дробь: счёт дрожит, полоса пульсирует */
 .theme-ny_book .bkf-row[data-drum] .bkf-sc { animation: bkf-drum .11s linear infinite; }

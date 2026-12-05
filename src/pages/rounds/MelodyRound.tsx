@@ -45,7 +45,7 @@ import { useEntrance } from '../../forest/stage1/common'
 import { MelodyScene, MelPanel, melBuild, MEL_STAGE, type MelView, type MelPanelData, type MelTeamV } from '../../forest/stage2/Melody'
 import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
-import { MELODY_LISTEN_LEAD_MS, MELODY_LISTEN_SEC, playListenCue } from '../../lib/melodyCue'
+import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue } from '../../lib/melodyCue'
 import { serverNow } from '../../lib/serverClock'
 
 /** Завершение раунда мелодии: дальше по пакету или в финал. */
@@ -318,6 +318,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   }, [preview, expired, m.stage, answers, vt.expired])
 
   const loudPick = useRef<{ key?: string; start: number | null } | null>(null)
+  const cueSeen = useRef<{ key: string; at: number } | null>(null)
   // ── 1 секунда трека на стадии listen — со случайной точки m.startSec ──
   useEffect(() => {
     if (document.hidden && !preview && m.stage === 'listen' && track?.audio) skipped.current.add('listen')
@@ -342,8 +343,16 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     // 10.83: сначала «старт» в три счёта (тики + «го»), и только потом сама
     // секунда трека — зал успевает замолчать. Отсчёт идёт от начала стадии,
     // а не от перезапуска эффекта, чтобы повторный запуск не растягивал паузу.
-    const stageStart = deadline ? deadline - MELODY_LISTEN_SEC * 1000 : serverNow()
-    const leadLeft = Math.min(MELODY_LISTEN_LEAD_MS, Math.max(0, MELODY_LISTEN_LEAD_MS - (serverNow() - stageStart)))
+    // Ревью 10.84: отсчёт — от момента, когда ЭТОТ проектор впервые увидел ключ (опрос отстаёт от записи на 0,5–3 с), часы БД — только при
+    // перезагрузке посреди стадии (listenLeadLeft). Трек заранее просим у кеша: к «го» он обычно уже в памяти.
+    const seen = cueSeen.current
+    const lead = listenLeadLeft({
+      now: serverNow(), dbStageStart: deadline ? deadline - MELODY_LISTEN_SEC * 1000 : null,
+      firstSeenAt: seen && seen.key === (m.key ?? '') ? seen.at : null,
+    })
+    cueSeen.current = { key: m.key ?? '', at: lead.seenAt }
+    const leadLeft = lead.leadLeft
+    preloadAudio(url)
     const cancelCue = leadLeft > 0 ? playListenCue(leadLeft) : () => {}
     let h: SharedPlayback | null = null
     let unbindVinyl = () => {}
