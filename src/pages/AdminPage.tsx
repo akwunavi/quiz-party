@@ -1405,6 +1405,7 @@ function ResultsPanel({ pack, gameState, teams }: {
     todo.forEach(x => written.current.add(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
     // closeStakesRounds сам перечитывает состояние и решает по свежему (а не по смеси двух опросов)
     void closeStakesRounds(pack, gameId)
+      .then(n => { if (n === 0) todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
       .catch(() => { todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
   }, [pack, teams, answers, gameState, gameId])
 

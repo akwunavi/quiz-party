@@ -1,6 +1,7 @@
 // ═══ Очередь ответов с retry (перенос из старого проекта, TS) ═══
 // Ответ сохраняется в localStorage до подтверждения сервером.
 // Индикатор связи строится на pending-счётчике + флаге последней ошибки.
+import { serverIso } from './serverClock'
 import { room } from './transport'
 
 export interface PendingAnswer {
@@ -78,7 +79,7 @@ export async function flush() {
     while (q.length > 0) {
       const a = q[0]
       try {
-        await room.upsertAnswers([{ ...a, updated_at: new Date().toISOString() }])
+        await room.upsertAnswers([{ ...a, updated_at: serverIso() }])
       } catch {
         notify(true); return   // сеть/БД легли — повторим при следующем flush
       }

@@ -38,7 +38,7 @@ import { Hint, useHint } from '../components/Hint'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
-import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake } from '../lib/stakesPenalty'
+import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 
 // ═══ Экран игрока — механика перенесена из старого проекта ═══
@@ -826,7 +826,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   // Ставка вопроса: серверные данные побеждают устаревшее локальное (ставку могли
   // сменить с другого телефона команды); локальное — пока не подтверждено (очередь
   // или только что поставлена и опрос ещё не принёс её), lib/stakesPenalty.ts:resolveStake
-  const stakeSetAt = useRef<Record<number, number>>({})
+  const stakeSetAt = useRef<Record<string, number>>({})
   const serverRow = (i: number) =>
     serverRows.find(x => x.team_id === team.id && x.question_ref === `q-${questions[i]?.id}`)
   const stakeOf = (i: number): number | undefined => {
@@ -835,12 +835,17 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
       local: state.stakes[i], server: serverStakes[i],
       pending: hasPending(team.id, `q-${questions[i]?.id}`),
       // держим локальное, пока сервер не покажет его или не обновит строку позже клика
-      localAt: stakeSetAt.current[i], serverAt: at ? new Date(at).getTime() : undefined,
+      localAt: stakeSetAt.current[`${gameState.round_number}:${i}`], serverAt: at ? new Date(at).getTime() : undefined,
     })
   }
   const serverText = (i: number): string | undefined => serverRow(i)?.answer_text
   // ответы, явно стёртые на этом телефоне: серверный текст (ещё не обновлённый опросом) не воскрешаем
-  const clearedAns = useRef<Set<string>>(new Set())
+  const clearedAns = useRef<Record<string, number>>({})
+  const isCleared = (i: number) => {
+    const r = serverRow(i)
+    return clearedStillApplies(clearedAns.current[`${gameState.round_number}:${i}`],
+      r ? { text: r.answer_text, at: r.updated_at ? new Date(r.updated_at).getTime() : undefined } : undefined)
+  }
 
   const push = (qIdx: number, text: string, stake?: number | null) => {
     const q = questions[qIdx]
@@ -855,7 +860,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     }, st))
   }
   const setAnswer = (i: number, text: string) => {
-    clearedAns.current.delete(`${gameState.round_number}:${i}`)
+    delete clearedAns.current[`${gameState.round_number}:${i}`]
     const spec = questions[i].answer
     setState(s => {
       // логика вынесена в lib/edits.ts и покрыта тестами
@@ -870,7 +875,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   }
   // Стереть ответ можно ВСЕГДА, независимо от лимита правок (как в старом проекте)
   const clearAnswer = (i: number) => {
-    clearedAns.current.add(`${gameState.round_number}:${i}`)
+    clearedAns.current[`${gameState.round_number}:${i}`] = serverNow()
     setState(s => {
       const answers = { ...s.answers }; delete answers[i]
       return { ...s, answers }
@@ -878,14 +883,14 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
-    stakeSetAt.current[i] = serverNow()
+    stakeSetAt.current[`${gameState.round_number}:${i}`] = serverNow()
     setState(s => ({ ...s, stakes: { ...s.stakes, [i]: v } }))
     // Ставка уходит на сервер СРАЗУ, даже если ответа ещё нет. Раньше
     // отправка была только при уже введённом ответе: команда сначала
     // ставила ставку, потом отвечала — и ставка терялась, раунд давал 0.
     // ответ, введённый с ДРУГОГО телефона команды, здесь не известен — берём серверный,
     // иначе ставка стёрла бы его пустой строкой (ставка без ответа = −ставка)
-    push(i, answerTextForStake(state.answers[i], serverText(i), clearedAns.current.has(`${gameState.round_number}:${i}`)), v)
+    push(i, answerTextForStake(state.answers[i], serverText(i), isCleared(i)), v)
   }
   const usedStakes = questions
     .map((_, i) => (i === openIdx ? undefined : stakeOf(i)))

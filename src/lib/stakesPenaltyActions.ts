@@ -30,7 +30,10 @@ export function markerRows(
  *  Без сети: слепой переход без `from` не должен читать состояние ради штрафа там, где
  *  штрафа нет вовсе (0 лишних запросов для остальных механик). */
 export function stakesPenaltyPossible(): boolean {
-  return cachedPacks().some(p => p.rounds.some(r => stakesPenaltyActive(r, p.settings?.play_mode)))
+  const packs = cachedPacks()
+  // ничего не загружено (переход раньше первой загрузки пакета) — узнать нечем, спрашиваем сессию
+  if (packs.length === 0) return true
+  return packs.some(p => p.rounds.some(r => stakesPenaltyActive(r, p.settings?.play_mode)))
 }
 
 /** Общее место записи маркера (lib/gameActions.ts:nav → вызывается ПОСЛЕ проверки
@@ -58,31 +61,39 @@ export async function stakesBeforeNav(cur: GameState, patch: SessionPatch): Prom
     ]
     if (rows.length === 0) return
     await room.upsertAnswers(rows)
-    return async () => {
-      await room.upsertAnswers([
-        ...markerRows(cur.game_id, toClose, serverIso(), STK_OPEN),
-        ...markerRows(cur.game_id, toOpen, serverIso()),
-      ])
-    }
+    // откат — НЕ инверсия записанного, а пересчёт по СВЕЖЕЙ сессии: пока наш переход проигрывал
+    // CAS, игра могла уйти куда-то ещё (проектор сам перешёл на разбор) — тогда маркеры должны
+    // отражать ту фазу, а не прежнюю
+    return async () => { await reconcileStakesMarkers(pack, cur.game_id) }
   } catch (e) {
     console.warn('штраф за ставки: не записан маркер при переходе', e)
   }
 }
 
-/** Страховка пульта: записать маркеры закрытия там, где раунд закрыт, а маркера ещё нет.
- *  Ничего не берёт из «снимка» вызвавшего: заново читает сессию, команды и ответы и
- *  решает по СВЕЖЕМУ состоянию (опрос пульта — смесь двух снимков: после «Назад»
- *  игра могла уже вернуться к приёму ответов, а команда — появиться позже закрытия).
- *  Возвращает число записанных строк (0 — писать было нечего). */
-export async function closeStakesRounds(pack: LoadedPack, gameId: string): Promise<number> {
+/** Привести маркеры в соответствие со СВЕЖЕЙ сессией: закрыть там, где раунд закрыт, переоткрыть
+ *  там, где игра снова принимает ответы. Возвращает число записанных строк. Ничего не берёт из
+ *  чьего-то снимка (опрос пульта — смесь двух снимков). */
+export async function reconcileStakesMarkers(
+  pack: LoadedPack, gameId: string, opts: { reopen?: boolean } = { reopen: true },
+): Promise<number> {
   const fresh = await room.readSession(getRoomId())
   if (!fresh || fresh.game_id !== gameId) return 0
   const [teams, answers] = await Promise.all([room.listTeams(gameId), room.listAnswers(gameId)])
-  const todo = markersToWrite(pack, teams.map(t => t.id), answers, gameViewOf(pack, fresh))
-  if (todo.length === 0) return 0
-  await room.upsertAnswers(markerRows(gameId, todo, serverIso()))
-  return todo.length
+  const ids = teams.map(t => t.id)
+  const view = gameViewOf(pack, fresh)
+  const rows = [
+    ...markerRows(gameId, markersToWrite(pack, ids, answers, view), serverIso()),
+    ...(opts.reopen ? markerRows(gameId, markersToReopen(pack, ids, answers, view), serverIso(), STK_OPEN) : []),
+  ]
+  if (rows.length === 0) return 0
+  await room.upsertAnswers(rows)
+  return rows.length
 }
+
+/** Страховка пульта: только ЗАКРЫВАЕТ (переоткрывает основной путь — переходы), по свежему состоянию:
+ *  игра вернулась к приёму ответов — не закрывает; команда, пришедшая после закрытия, маркера не получает. */
+export const closeStakesRounds = (pack: LoadedPack, gameId: string): Promise<number> =>
+  reconcileStakesMarkers(pack, gameId, { reopen: false })
 
 /** «НЕ ШТРАФОВАТЬ» (waive) / «ВЕРНУТЬ» (keep) для команды в раунде. */
 export async function setStakesWaive(

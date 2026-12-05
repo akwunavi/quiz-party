@@ -344,3 +344,14 @@ export function answerTextForStake(
   if (cleared) return ''
   return server ?? ''
 }
+
+/** Ответ «стёрт на этом телефоне» ещё действует? Нет, если после стирания на сервере появился
+ *  НЕпустой ответ новее момента стирания — его вписали с другого телефона команды, и стирать
+ *  его ставкой нельзя. `clearedAt` и `serverAt` — мс по часам базы. */
+export function clearedStillApplies(
+  clearedAt: number | undefined, server: { text?: string | null; at?: number } | undefined,
+): boolean {
+  if (clearedAt === undefined) return false
+  if (server && !blank(server.text) && server.at !== undefined && server.at > clearedAt) return false
+  return true
+}

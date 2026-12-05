@@ -48,11 +48,11 @@ describe('ВАЖНО 1/6/7: запись через nav (поведенческ�
   const calls: { fn: string; arg?: unknown }[] = []
   let session: Record<string, unknown>
   let answers: Answer[]
-  let casOk = true
+  let casMove: Record<string, unknown> | null = null   // куда «ушла» игра, пока наш CAS проигрывал
   let cachedHasStakes = true
   const pack = { settings: { play_mode: 'online' }, rounds: [mkRound()] }
   beforeEach(() => {
-    calls.length = 0; casOk = true; cachedHasStakes = true
+    calls.length = 0; casMove = null; cachedHasStakes = true
     session = { game_id: 'g', pack_id: 'p', phase: 'show_answers', round_number: 0, question_index: 0, state_rev: 1 }
     answers = [...full('t1'), mark('t1')]
     vi.resetModules()
@@ -67,12 +67,20 @@ describe('ВАЖНО 1/6/7: запись через nav (поведенческ�
         readSession: async () => { calls.push({ fn: 'read' }); return session },
         casSession: async () => {
           calls.push({ fn: 'cas' })
-          return casOk ? { ok: true } : { ok: false, current: { ...session, phase: 'question', state_rev: 2 } }
+          if (!casMove) return { ok: true }
+          session = { ...session, ...casMove, state_rev: 2 }
+          return { ok: false, current: session }
         },
         patchSession: async () => { calls.push({ fn: 'patch' }) },
         listTeams: async () => [{ id: 't1' }],
         listAnswers: async () => answers,
-        upsertAnswers: async (rows: unknown[]) => { calls.push({ fn: 'upsert', arg: rows }) },
+        upsertAnswers: async (rows: unknown[]) => {
+          calls.push({ fn: 'upsert', arg: rows })
+          // как настоящая база: строка (team_id, question_ref) заменяется
+          for (const r of rows as Answer[]) {
+            answers = [...answers.filter(a => !(a.team_id === r.team_id && a.question_ref === r.question_ref)), mkAns(r)]
+          }
+        },
       },
     }))
   })
@@ -105,14 +113,39 @@ describe('ВАЖНО 1/6/7: запись через nav (поведенческ�
     await showScoreboard()
     expect(calls.map(c => c.fn)).toEqual(['read', 'upsert', 'patch'])
   })
-  it('7: переход не состоялся (CAS проиграл, игра ушла) — маркеры возвращены в прежнее состояние', async () => {
-    answers = full('t1')             // маркера не было
-    casOk = false
-    session.phase = 'answer_time'
+  const markerText = () => answers.find(a => a.team_id === 't1' && a.question_ref === stkCloseRef(0))?.answer_text
+  const lose = async () => {
     const { gotoAnswers } = await import('../gameActions')
     await expect(gotoAnswers(0, false, { game_id: 'g', phase: 'answer_time', round_number: 0, question_index: 0 })).rejects.toThrow()
-    const ups = calls.filter(c => c.fn === 'upsert').map(c => (c.arg as { answer_text: string }[])[0].answer_text)
-    expect(ups).toEqual(['', STK_OPEN])      // закрыли перед переходом → откатили в «открыт» (штрафа нет)
+  }
+  it('7: пульт «К ответам» проиграл CAS, проектор сам перешёл на разбор — маркер остаётся ЗАКРЫТЫМ', async () => {
+    answers = full('t1')
+    session.phase = 'answer_time'
+    casMove = { phase: 'show_answers', reveal: true }
+    await lose()
+    expect(markerText()).toBe('')            // закрыт, а не «open»: штраф применится без следующего перехода
+  })
+  it('7: игра ушла на приём ответов — раунд открыт (откат по свежей фазе)', async () => {
+    answers = full('t1')
+    session.phase = 'answer_time'
+    casMove = { phase: 'question', question_index: 3 }
+    await lose()
+    expect(markerText()).toBe(STK_OPEN)
+  })
+  it('7: игра осталась на той же фазе (проиграл CAS по чужой записи) — раунд ещё не закрыт, маркер не остаётся закрытым', async () => {
+    answers = full('t1')
+    session.phase = 'answer_time'
+    casMove = { phase: 'answer_time', question_index: 0 }   // from совпадает, ретраи исчерпаны
+    await lose()
+    expect(markerText()).toBe(STK_OPEN)
+  })
+  it('4: слепой переход, когда ни один пак ещё не загружен, всё же спрашивает сессию', async () => {
+    vi.resetModules()
+    vi.doMock('../packLoader', () => ({ loadPack: async () => pack, cachedPacks: () => [] }))
+    answers = full('t1')
+    const { showScoreboard } = await import('../gameActions')
+    await showScoreboard()
+    expect(calls.map(c => c.fn)).toEqual(['read', 'upsert', 'patch'])
   })
 })
 
