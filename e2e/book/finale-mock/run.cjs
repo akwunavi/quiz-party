@@ -28,7 +28,7 @@ async function main() {
   await page.waitForTimeout(1500)
   const src = fs.readFileSync(path.join(__dirname, 'mock.js'), 'utf8')
   await page.evaluate(`(${src})(${JSON.stringify(variant)})`)
-  await Promise.race([fin, new Promise(r => setTimeout(r, 90000))])
+  await Promise.race([fin, new Promise(r => setTimeout(r, 170000))])
   await page.waitForTimeout(800)
   const v = page.video(); await ctx.close(); const webm = await v.path()
   await browser.close(); await stand.close()
