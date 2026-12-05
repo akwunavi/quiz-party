@@ -4,7 +4,7 @@ import { Hint, useHint } from '../components/Hint'
 import { LinkBadge } from '../components/LinkBadge'
 import { RoomPicker } from './RoomPicker'
 import { VERSION } from '../version'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { useTeams } from '../hooks/useTeams'
 import { useAnswers } from '../hooks/useAnswers'
@@ -18,6 +18,8 @@ import {
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { afterRoundStep } from '../lib/flow'
+import { clampStep, finalePlanFromGame, nextStepLabel } from '../lib/finalePlan'
+import { finaleGoto, setFinaleAuto } from '../lib/finaleActions'
 import { runAction } from '../lib/actionStatus'
 import { loadRatings, summarize, type RatingRow } from '../lib/ratings'
 import { useBlitz, saveBlitz, saveBlitzResults } from '../lib/blitzApi'
@@ -1447,6 +1449,9 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
       <div className="adm-dim">Команд: {teams.length} · ответов: {answers.length}</div>
       {pack && <div className="adm-dim">Пакет: {pack.name}</div>}
 
+      {pack && gameState && pack.theme === 'ny_book'
+        ? <BookFinaleControls pack={pack} teams={teams} answers={answers} gameState={gameState} />
+        : (<>
       <div className="adm-box">
         <div className="adm-dim">СЦЕНАРИЙ</div>
         <div className="adm-two">
@@ -1481,6 +1486,7 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
           </button>
         </div>
       </div>
+        </>)}
 
       {/* Команды (8.62) — таблица результатов/коррекция/оценки были видны
           на любой фазе игры и до этой правки, финал не исключение. */}
@@ -2614,4 +2620,57 @@ function displayAnswerText(q?: { answer: unknown }): string {
   if (!a) return '—'
   if (Array.isArray(a.display)) return a.display.join(' / ')
   return a.display ?? a.correct ?? a.phrase ?? '—'
+}
+
+// ── Финал «Книги» с раскрытием закрытых раундов (10.84, HANDOFF §3gm): шаг — question_index, флаг «автоматически» — melody.fin.auto ──
+function BookFinaleControls({ pack, teams, answers, gameState }: {
+  pack: LoadedPack; teams: Team[]; answers: ReturnType<typeof useAnswers>
+  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
+}) {
+  const hint = useHint()
+  const plan = useMemo(() => finalePlanFromGame(pack, teams, answers), [pack, teams, answers])
+  const step = clampStep(plan, gameState.question_index)
+  const last = plan.steps.length - 1
+  const label = nextStepLabel(plan, step)
+  const auto = !!gameState.melody?.fin?.auto
+  const from = navFrom({ ...gameState, question_index: step })
+  const raceRunning = plan.steps[step]?.kind === 'race' && plan.steps[step + 1]?.kind === 'veil'
+  return (
+    <div className="adm-box">
+      <div className="adm-dim">РАСКРЫТИЕ ИТОГОВ · ШАГ {step + 1} ИЗ {last + 1}</div>
+      <div className="adm-dim">
+        {plan.hasReveal
+          ? `Открытых раундов: ${plan.openRounds.length}, закрытых: ${plan.closedRounds.length}. Сначала гонка открытых раундов (сама), потом команды раскрываются от последнего места по открытому счёту к первому.`
+          : 'Закрытых раундов нет (после последнего табло ничего не сыграно): гонка по раундам и таблица.'}
+      </div>
+      <div className="adm-two">
+        <button className="adm-btn"
+          onClick={() => {
+            if (step <= 0) { hint.show('Это начало финала — назад некуда.'); return }
+            void runAction('шаг финала', () => finaleGoto(from, step - 1))
+          }}>← НАЗАД</button>
+        <button className="adm-btn primary"
+          onClick={() => {
+            if (!label) { hint.show('Это последний шаг — таблица уже на экране.'); return }
+            if (raceRunning) { hint.show('Идёт гонка открытых раундов — она переключится сама. Чтобы не ждать, нажми «Закончить сразу».'); return }
+            void runAction('шаг финала', () => finaleGoto(from, step + 1))
+          }}>{label ?? 'ТАБЛИЦА НА ЭКРАНЕ'}</button>
+      </div>
+      <button className="adm-btn" onClick={() => {
+        if (step >= last) { hint.show('Таблица уже на экране.'); return }
+        if (confirm('Пропустить анимацию и сразу показать итоговую таблицу?'))
+          void runAction('шаг финала', () => finaleGoto({ ...from, question_index: undefined }, last))
+      }}>⏭ ЗАКОНЧИТЬ СРАЗУ</button>
+      <label className="adm-check">
+        <input type="checkbox" checked={auto}
+          onChange={e => void runAction('автораскрытие', () => setFinaleAuto(gameState, e.target.checked))} />
+        Раскрытие: автоматически через 15 с
+      </label>
+      <div className="adm-dim">
+        {auto ? 'Следующая команда раскроется сама через 15 с после предыдущей. Кнопка выше работает как «не ждать».'
+          : 'Каждую следующую команду раскрываешь ты: нажми кнопку здесь или на проекторе. Анимация одной команды идёт сама.'}
+      </div>
+      <Hint text={hint.text} />
+    </div>
+  )
 }

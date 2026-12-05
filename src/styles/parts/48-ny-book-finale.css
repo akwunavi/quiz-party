@@ -1,0 +1,122 @@
+/* ═══ «Книга»: финал с раскрытием закрытых раундов (10.84, HANDOFF §3gm) ═══
+   Разметка — ny/book/BookFinale.tsx, шаги/кадры/слоты — lib/finalePlan.ts (чистый план). Здесь только «кожа»: всё под .theme-ny_book, цвета — токены --bk-*.
+   Корень `.host-screen.bkr-screen.bkf-screen` БЕЗ `grid-bg` (иначе 15-я часть делает детям position: relative). Размеры — «пиксели мокапа» --u.
+   Полоса: ширина = база + доля × остаток дорожки (--f 0…1 от максимального счёта игры), строка стоит в слоте --slot (translateY), переходы — CSS.
+   Базовая линия: место · имя · счёт стоят на ОДНОЙ базовой линии (row: align-items: baseline); значок и «+N» — абсолютные слои внутри полосы.
+   Текстура полосы — ткань/кожа (диагональная сетка + точки) вместо ровной заливки. Короны нет: победитель — золотая полоса. */
+.theme-ny_book .host-screen.bkf-screen { gap: calc(12 * var(--u)); }
+.theme-ny_book .bkf-screen > :is(.bkr-kicker, .bkf-labelbox, .bkf-pips, .bkf-stage) { position: relative; z-index: 2; }
+.theme-ny_book .bkf-screen > .bkr-kicker { font-size: calc(24 * var(--u)); }
+
+/* затемнение (тайна закрытых раундов) и вспышка победителя: абсолютный декор прямо в .host-screen — только с !important (поттер-правило ≈ 0,11,0) */
+.theme-ny_book .host-screen.bkf-screen > .bkf-vig { position: absolute !important; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1.4s ease;
+  background: radial-gradient(ellipse at 50% 50%, rgba(18, 13, 11, 0) 22%, rgba(18, 13, 11, .62) 78%, rgba(18, 13, 11, .86) 100%); }
+.theme-ny_book .host-screen.bkf-screen > .bkf-vig[data-on] { opacity: 1; }
+.theme-ny_book .host-screen.bkf-screen > .bkf-flash { position: absolute !important; inset: 0; z-index: 1; pointer-events: none; opacity: 0; animation: bkf-flash 3.2s ease-out both;
+  background: radial-gradient(ellipse at 50% 42%, rgba(255, 238, 170, .9) 0, rgba(255, 214, 110, .45) 32%, rgba(255, 214, 110, 0) 70%); }
+@keyframes bkf-flash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+
+/* название раунда / этапа */
+.theme-ny_book .bkf-labelbox { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(76 * var(--u)); }
+.theme-ny_book .bkf-label { margin: 0; max-width: 100%; text-align: center; font: 700 calc(60 * var(--u)) / 1.04 var(--bk-display); font-feature-settings: 'lnum' 1; letter-spacing: .03em; color: var(--bk-ink-2); }
+
+/* точки раундов */
+.theme-ny_book .bkf-pips { display: flex; justify-content: center; align-items: center; gap: calc(14 * var(--u)); height: calc(40 * var(--u)); width: 100%; }
+.theme-ny_book .bkf-pip { display: flex; align-items: center; justify-content: center; min-width: calc(64 * var(--u)); height: calc(38 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: 999px;
+  font: 700 calc(22 * var(--u)) / 1 var(--bk-serif); font-variant-numeric: lining-nums tabular-nums; color: var(--bk-muted); background: rgba(228, 209, 169, .7);
+  box-shadow: 0 0 0 calc(2 * var(--u)) rgba(138, 106, 36, .5); transition: background .5s, color .5s, transform .5s, box-shadow .5s; }
+.theme-ny_book .bkf-pip.done { background: var(--bk-gold); color: var(--bk-ink); }
+.theme-ny_book .bkf-pip.cur { background: var(--bk-red); color: var(--bk-gold-2); transform: scale(1.12); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-gold), 0 0 calc(18 * var(--u)) rgba(143, 29, 44, .6); }
+.theme-ny_book .bkf-pip.secret { background: rgba(42, 26, 10, .78); color: var(--bk-gold-2); box-shadow: 0 0 0 calc(2 * var(--u)) var(--bk-gold-3); }
+
+/* сцена: размеры строк от высоты рамки (cqh) и числа команд (--n) */
+.theme-ny_book .bkf-screen > .bkf-stage { flex: 1 1 0; min-height: 0; width: 100%; container-type: size; }
+.theme-ny_book .bkf-stage { --pitch: min(calc(100cqh / var(--n)), calc(150 * var(--u))); --rh: calc(var(--pitch) * .84);
+  --off: calc((100cqh - var(--pitch) * var(--n)) / 2); --rkw: calc(76 * var(--u)); --scw: calc(var(--rh) * 1.9); --gap: calc(14 * var(--u));
+  --lane: calc(100cqw - var(--rkw) - var(--scw) - 2 * var(--gap)); --base: min(calc(var(--lane) * .74), calc(var(--rh) * 7.5)); --nw: min(calc(var(--rh) * 4.4), calc(var(--base) - var(--rh) * 3.1)); }
+.theme-ny_book .bkf-rows, .theme-ny_book .bkf-tblwrap { position: absolute; inset: 0; transition: opacity .9s ease; }
+.theme-ny_book .bkf-rows[data-hidden] { opacity: 0; pointer-events: none; }
+
+.theme-ny_book .bkf-row { position: absolute; left: 0; top: 0; width: 100%; height: var(--rh); display: flex; align-items: baseline; gap: var(--gap);
+  transform: translateY(calc(var(--off) + var(--slot) * var(--pitch) + (var(--pitch) - var(--rh)) / 2)); transition: transform 1.9s cubic-bezier(.45, .05, .25, 1), opacity .9s ease, filter .9s ease; }
+.theme-ny_book .bkf-row[data-two] { align-items: center; }
+.theme-ny_book .bkf-row[data-tone="hot"] { z-index: 3; }
+.theme-ny_book .bkf-groove { position: absolute; left: calc(var(--rkw) + var(--gap)); right: calc(var(--scw) + var(--gap)); top: 12%; bottom: 12%; border-radius: 999px; z-index: 0;
+  background: linear-gradient(var(--bk-paper-3), var(--bk-shade)); box-shadow: inset 0 calc(3 * var(--u)) calc(8 * var(--u)) rgba(80, 50, 15, .35), 0 0 0 calc(3 * var(--u)) rgba(138, 106, 36, .5); }
+
+/* место слева: то же начертание и кегль, что у счёта */
+.theme-ny_book .bkf-rk { position: relative; z-index: 1; flex: none; width: var(--rkw); text-align: right; font: 700 calc(var(--rh) * .6) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; color: var(--bk-red); }
+
+/* полоса: ткань с лёгкой текстурой, золотой кант; ширина растёт от базы к концу дорожки */
+.theme-ny_book .bkf-fill { position: relative; z-index: 1; flex: none; display: flex; height: var(--rh); border-radius: 999px; box-sizing: border-box;
+  width: calc(var(--base) + var(--f) * (var(--lane) - var(--base))); transition: width 2.4s cubic-bezier(.35, .1, .2, 1), background-color .8s, box-shadow .8s;
+  background:
+    repeating-linear-gradient(115deg, rgba(255, 236, 190, .09) 0 calc(2 * var(--u)), rgba(0, 0, 0, 0) calc(2 * var(--u)) calc(7 * var(--u))),
+    radial-gradient(rgba(255, 236, 190, .16) calc(1 * var(--u)), rgba(0, 0, 0, 0) calc(1.8 * var(--u))) 0 0 / calc(9 * var(--u)) calc(9 * var(--u)),
+    linear-gradient(var(--bk-red-2), var(--bk-red) 58%, var(--bk-red-3));
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-gold), inset 0 calc(3 * var(--u)) calc(6 * var(--u)) rgba(255, 255, 255, .22), 0 calc(6 * var(--u)) calc(14 * var(--u)) rgba(60, 20, 10, .45); }
+.theme-ny_book .bkf-mark { --tm-d: calc(var(--rh) * .62); position: absolute; left: calc(var(--rh) * .17); top: 50%; margin-top: calc(var(--rh) * -.31); }
+.theme-ny_book .bkf-nmbox { display: flex; align-items: center; flex: 0 0 auto; min-width: 0; height: 100%; box-sizing: border-box; padding-block: calc(var(--rh) * .09); width: var(--nw); margin-left: calc(var(--rh) * 1.02); }
+.theme-ny_book .bkf-nm { display: block; min-width: 0; max-width: 100%; white-space: normal; text-align: left; font: 600 calc(var(--rh) * .5) / 1.08 var(--bk-display); letter-spacing: .01em;
+  color: var(--bk-gold-2); text-shadow: 0 calc(2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, .5); overflow-wrap: normal; word-break: normal; hyphens: none; -webkit-hyphens: none; }
+
+/* счёт: пергаментная печать справа */
+.theme-ny_book .bkf-sc { position: relative; z-index: 1; flex: none; margin-left: auto; box-sizing: border-box; width: var(--scw); text-align: center; padding: .12em 0 .1em; border-radius: 999px;
+  font: 700 calc(var(--rh) * .62) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; color: var(--bk-red-3);
+  background: linear-gradient(var(--bk-paper), var(--bk-paper-3)); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-gold), 0 calc(5 * var(--u)) calc(10 * var(--u)) rgba(60, 35, 12, .35); }
+
+/* прирост «+N» — внутри полосы, у её конца */
+.theme-ny_book .bkf-delta { position: absolute; right: calc(var(--rh) * .16); top: 50%; display: flex; align-items: baseline; gap: .35em; padding: .14em .5em .1em; border-radius: 999px; white-space: nowrap;
+  font: 700 calc(var(--rh) * .5) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; background: #fff7e0; color: var(--bk-ok);
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-ok); transform: translateY(-50%); animation: bkf-pop .7s cubic-bezier(.2, .9, .3, 1.3) both; }
+.theme-ny_book .bkf-delta small { font: 700 .56em / 1 var(--bk-serif); letter-spacing: .08em; color: var(--bk-muted); }
+.theme-ny_book .bkf-delta.dn { color: var(--bk-red-2); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-red-2); }
+.theme-ny_book .bkf-delta.zero { color: var(--bk-muted); box-shadow: 0 0 0 calc(3 * var(--u)) rgba(107, 78, 51, .6); }
+@keyframes bkf-pop { 0% { opacity: 0; transform: translateY(-50%) scale(.55); } 100% { opacity: 1; transform: translateY(-50%) scale(1); } }
+
+/* состояния строки */
+.theme-ny_book .bkf-row[data-tone="veil"] .bkf-fill { filter: saturate(.7) brightness(.88); }
+.theme-ny_book .bkf-row[data-tone="veil"] .bkf-sc { color: var(--bk-red); }
+.theme-ny_book .bkf-row[data-tone="hot"] .bkf-fill { box-shadow: 0 0 0 calc(4 * var(--u)) var(--bk-gold-2), 0 0 calc(34 * var(--u)) calc(8 * var(--u)) rgba(255, 214, 110, .6), 0 calc(6 * var(--u)) calc(14 * var(--u)) rgba(60, 20, 10, .45); }
+.theme-ny_book .bkf-row[data-tone="win"] .bkf-fill {
+  background:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, .13) 0 calc(2 * var(--u)), rgba(0, 0, 0, 0) calc(2 * var(--u)) calc(7 * var(--u))),
+    radial-gradient(rgba(255, 250, 220, .28) calc(1 * var(--u)), rgba(0, 0, 0, 0) calc(1.8 * var(--u))) 0 0 / calc(9 * var(--u)) calc(9 * var(--u)),
+    linear-gradient(#f0cf6a, #cf9f2c 60%, var(--bk-gold-3));
+  box-shadow: 0 0 0 calc(4 * var(--u)) #fff2c4, 0 0 calc(44 * var(--u)) calc(10 * var(--u)) rgba(255, 214, 110, .75); }
+.theme-ny_book .bkf-row[data-tone="win"] .bkf-nm { color: var(--bk-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .55); }
+.theme-ny_book .bkf-row[data-tone="win"] .bkf-sc { color: var(--bk-red-3); box-shadow: 0 0 0 calc(4 * var(--u)) #fff2c4, 0 0 calc(24 * var(--u)) rgba(255, 214, 110, .8); }
+.theme-ny_book .bkf-row[data-tone="dim"] { opacity: .66; filter: saturate(.6) brightness(.94); }
+/* барабанная дробь: счёт дрожит, полоса пульсирует */
+.theme-ny_book .bkf-row[data-drum] .bkf-sc { animation: bkf-drum .11s linear infinite; }
+.theme-ny_book .bkf-row[data-drum] .bkf-fill { animation: bkf-beat .9s ease-in-out infinite; }
+@keyframes bkf-drum { 0% { transform: translate(calc(-2 * var(--u)), calc(1 * var(--u))); } 50% { transform: translate(calc(2 * var(--u)), calc(-1 * var(--u))); } 100% { transform: translate(calc(-2 * var(--u)), calc(1 * var(--u))); } }
+@keyframes bkf-beat { 0%, 100% { filter: none; } 35% { filter: brightness(1.22); } }
+
+/* таблица «разбивка по раундам» */
+.theme-ny_book .bkf-tblwrap { opacity: 0; pointer-events: none; display: flex; align-items: flex-start; justify-content: center; }
+.theme-ny_book .bkf-tblwrap[data-on] { opacity: 1; }
+.theme-ny_book .bkf-table { --trh: min(calc(90 * var(--u)), calc(100cqh / var(--n))); --tf: calc(var(--trh) * .5); width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--bk-ink); }
+.theme-ny_book .bkf-table th { height: calc(var(--trh) * .6); padding: 0 calc(var(--tf) * .2); text-align: center; font: 700 min(calc(var(--tf) * .62), calc(24 * var(--u))) / 1 var(--bk-serif); letter-spacing: .12em; color: var(--bk-muted);
+  border-bottom: calc(3 * var(--u)) solid var(--bk-gold); }
+.theme-ny_book .bkf-table td { height: var(--trh); padding: 0 calc(var(--tf) * .2); text-align: center; vertical-align: middle; font: 600 var(--tf) / 1.05 var(--bk-num); font-variant-numeric: lining-nums tabular-nums;
+  border-bottom: calc(1.5 * var(--u)) solid var(--bk-line); }
+.theme-ny_book .bkf-table :is(th, td).n { width: 34%; text-align: left; }
+.theme-ny_book .bkf-table :is(th, td).t { width: 12%; }
+.theme-ny_book .bkf-tn { display: flex; align-items: center; gap: calc(var(--tf) * .45); }
+.theme-ny_book .bkf-tnbox { display: flex; align-items: center; flex: 1 1 0; min-width: 0; height: calc(var(--trh) - 2 * var(--u)); box-sizing: border-box; padding-block: calc(var(--trh) * .05); }
+.theme-ny_book .bkf-tnm { display: block; min-width: 0; max-width: 100%; text-align: left; white-space: normal; font: 600 calc(var(--tf) * 1.08) / 1.06 var(--bk-name); overflow-wrap: normal; word-break: normal; hyphens: none; -webkit-hyphens: none; }
+.theme-ny_book .bkf-tmark { --tm-d: calc(var(--tf) * 1.05); }
+.theme-ny_book .bkf-table td.t { font-size: calc(var(--tf) * 1.35); font-weight: 700; color: var(--bk-red); }
+.theme-ny_book .bkf-table td.best { color: var(--bk-ok); font-weight: 700; background: radial-gradient(ellipse at center, rgba(242, 213, 140, .7) 0, rgba(242, 213, 140, 0) 72%); }
+.theme-ny_book .bkf-table tr.w td { background: linear-gradient(90deg, rgba(242, 213, 140, .8), rgba(242, 213, 140, .25)); }
+.theme-ny_book .bkf-table tr.w td.best { background: rgba(242, 213, 140, .85); }
+.theme-ny_book .bkf-table tr.w td.n { font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-ny_book .bkf-row, .theme-ny_book .bkf-fill, .theme-ny_book .bkf-rows, .theme-ny_book .bkf-tblwrap, .theme-ny_book .bkf-pip,
+  .theme-ny_book .host-screen.bkf-screen > .bkf-vig { transition: none; }
+  .theme-ny_book .bkf-delta, .theme-ny_book .bkf-row[data-drum] .bkf-sc, .theme-ny_book .bkf-row[data-drum] .bkf-fill,
+  .theme-ny_book .host-screen.bkf-screen > .bkf-flash { animation: none; }
+  .theme-ny_book .host-screen.bkf-screen > .bkf-flash { opacity: .5; }
+}
