@@ -61,7 +61,8 @@ export function expectedStakesPenalty(opts: {
 }): number {
   const { questionIds, stakesValues, roundIndex, teamId, answers } = opts
   const mineAll = answers.filter(a => a.team_id === teamId)
-  const marker = mineAll.some(a => a.question_ref === `q-adjust-stk-${roundIndex}`)
+  // маркер с текстом 'open' — раунд снова принимает ответы (вернулись «Назад»), минуса нет
+  const marker = mineAll.some(a => a.question_ref === `q-adjust-stk-${roundIndex}` && a.answer_text !== 'open')
   const waive = mineAll.find(a => a.question_ref === `q-adjust-stkoff-${roundIndex}`)
   if (!marker || waive?.answer_text === 'waive') return 0
 

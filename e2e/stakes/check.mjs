@@ -212,6 +212,28 @@ for (const theme of THEMES) {
   await actx.close()
 }
 
+// ───────── F. команда без единой строки штрафуется (подсказка пульта), опоздавшая — нет ─────────
+{
+  const theme = THEMES[0], pack = `stk-${theme}`
+  await api.reset(); const ts = await api.teams(3, ['Игроки', 'Молчуны', 'Остальные'])
+  const rows = []
+  for (const t of [ts[0], ts[2]]) for (let i = 0; i < 6; i++) rows.push(row(t.id, pack, i, { stake: 5 - i, is_correct: true }))
+  await api.answers(rows)
+  await api.session({ pack_id: pack, phase: 'show_answers', round_number: 0, question_index: 0, completed_rounds: [], timer_started_at: null, reveal: false })
+  const actx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', isMobile: true, hasTouch: true })
+  await actx.addInitScript(p => { try { localStorage.setItem('qp-local-pin', p) } catch { /* */ } }, PIN)
+  const ap = await actx.newPage(); ap.on('pageerror', e => res.errors.push(`F: ${e.message}`))
+  await ap.goto(`${ORIGIN}/quiz-party/#/admin?room=stand`); await ap.waitForSelector('.stk-pen', { timeout: 30000 }); await ap.waitForTimeout(6000)
+  const mk = async () => (await api.call('/api/answers')).filter(a => a.question_ref === 'q-adjust-stk-0').map(a => a.team_id)
+  res.F = { markers_before_late: (await mk()).length, silent_text: await ap.locator('.stk-pen-row', { hasText: 'Молчуны' }).innerText() }
+  if (SHOTS) await ap.screenshot({ path: `${SHOTS}/F-admin-noRows.png`, fullPage: true })
+  const late = await api.teams(1, ['Опоздавшие']); await ap.waitForTimeout(7000)
+  res.F.markers_after_late = (await mk()).length; res.F.late_has_marker = (await mk()).includes(late[0].id)
+  res.F.late_text = await ap.locator('.stk-pen-row', { hasText: 'Опоздавшие' }).innerText().catch(() => 'нет строки')
+  if (SHOTS) await ap.screenshot({ path: `${SHOTS}/F-admin-late.png`, fullPage: true })
+  await actx.close()
+}
+
 await browser.close(); await stand.close()
 console.log(JSON.stringify(res, null, 1))
 // ── вердикт ──
@@ -236,6 +258,8 @@ for (const c of res.C) {
 }
 if (!res.D?.length || res.D.some(t => !/6\/6$/.test(t))) bad.push(`D: счётчик ответивших учёл служебные строки ${JSON.stringify(res.D)}`)
 if (res.E.markers_before !== 0 || res.E.phase !== 'show_answers' || res.E.markers_after !== 5) bad.push(`E: ${JSON.stringify(res.E)}`)
+if (res.F.markers_before_late !== 3 || !/нет ответов и ставок/.test(res.F.silent_text) || !/−15/.test(res.F.silent_text)) bad.push(`F: молчуны ${JSON.stringify(res.F)}`)
+if (res.F.markers_after_late !== 3 || res.F.late_has_marker || !/после закрытия/.test(res.F.late_text)) bad.push(`F: опоздавшая ${JSON.stringify(res.F)}`)
 if (res.errors.length) bad.push(`pageerror: ${res.errors.slice(0, 3)}`)
 console.log(bad.length ? 'FAIL\n' + bad.join('\n') : 'OK')
 process.exit(bad.length ? 1 : 0)

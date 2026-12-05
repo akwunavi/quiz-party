@@ -827,13 +827,20 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   // сменить с другого телефона команды); локальное — пока не подтверждено (очередь
   // или только что поставлена и опрос ещё не принёс её), lib/stakesPenalty.ts:resolveStake
   const stakeSetAt = useRef<Record<number, number>>({})
-  const stakeOf = (i: number): number | undefined => resolveStake({
-    local: state.stakes[i], server: serverStakes[i],
-    pending: hasPending(team.id, `q-${questions[i]?.id}`),
-    recentLocal: Date.now() - (stakeSetAt.current[i] ?? 0) < 8000,
-  })
-  const serverText = (i: number): string | undefined =>
-    serverRows.find(x => x.team_id === team.id && x.question_ref === `q-${questions[i]?.id}`)?.answer_text
+  const serverRow = (i: number) =>
+    serverRows.find(x => x.team_id === team.id && x.question_ref === `q-${questions[i]?.id}`)
+  const stakeOf = (i: number): number | undefined => {
+    const at = serverRow(i)?.updated_at
+    return resolveStake({
+      local: state.stakes[i], server: serverStakes[i],
+      pending: hasPending(team.id, `q-${questions[i]?.id}`),
+      // держим локальное, пока сервер не покажет его или не обновит строку позже клика
+      localAt: stakeSetAt.current[i], serverAt: at ? new Date(at).getTime() : undefined,
+    })
+  }
+  const serverText = (i: number): string | undefined => serverRow(i)?.answer_text
+  // ответы, явно стёртые на этом телефоне: серверный текст (ещё не обновлённый опросом) не воскрешаем
+  const clearedAns = useRef<Set<string>>(new Set())
 
   const push = (qIdx: number, text: string, stake?: number | null) => {
     const q = questions[qIdx]
@@ -848,6 +855,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     }, st))
   }
   const setAnswer = (i: number, text: string) => {
+    clearedAns.current.delete(`${gameState.round_number}:${i}`)
     const spec = questions[i].answer
     setState(s => {
       // логика вынесена в lib/edits.ts и покрыта тестами
@@ -862,6 +870,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   }
   // Стереть ответ можно ВСЕГДА, независимо от лимита правок (как в старом проекте)
   const clearAnswer = (i: number) => {
+    clearedAns.current.add(`${gameState.round_number}:${i}`)
     setState(s => {
       const answers = { ...s.answers }; delete answers[i]
       return { ...s, answers }
@@ -869,14 +878,14 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
-    stakeSetAt.current[i] = Date.now()
+    stakeSetAt.current[i] = serverNow()
     setState(s => ({ ...s, stakes: { ...s.stakes, [i]: v } }))
     // Ставка уходит на сервер СРАЗУ, даже если ответа ещё нет. Раньше
     // отправка была только при уже введённом ответе: команда сначала
     // ставила ставку, потом отвечала — и ставка терялась, раунд давал 0.
     // ответ, введённый с ДРУГОГО телефона команды, здесь не известен — берём серверный,
     // иначе ставка стёрла бы его пустой строкой (ставка без ответа = −ставка)
-    push(i, answerTextForStake(state.answers[i], serverText(i)), v)
+    push(i, answerTextForStake(state.answers[i], serverText(i), clearedAns.current.has(`${gameState.round_number}:${i}`)), v)
   }
   const usedStakes = questions
     .map((_, i) => (i === openIdx ? undefined : stakeOf(i)))

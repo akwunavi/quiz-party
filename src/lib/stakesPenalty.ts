@@ -113,11 +113,10 @@ export function stakesSetProblem(values: number[], questionCount: number): strin
   return null
 }
 
-/** Автопроверка для счётчика «не проверено»; на урезанном пакете телефона
- *  правильных ответов нет — тогда ответ считаем «проверяемым» (не предупреждаем). */
-function safeAutocheck(q: Question, text: string): boolean | null {
-  try { return autocheck(q.answer, text) } catch { return true }
-}
+/** Автопроверка для счётчика «не проверено». `autocheck` сам терпим к урезанному
+ *  пакету телефона (нет correct* — вернёт null, не бросит), поэтому обёртки нет:
+ *  null здесь значит «проверить нечем». */
+const safeAutocheck = (q: Question, text: string): boolean | null => autocheck(q.answer, text)
 
 const blank = (t: string | null | undefined) => !normalize(t ?? '')
 
@@ -239,6 +238,18 @@ export function stakesRoundClosed(round: Round, ri: number, game: StakesGameView
   }
 }
 
+/** Фазы, в которых раунд принимает ответы (нет «показан разбор»). */
+const ACCEPTING_PHASES = ['question', 'recap', 'answer_time']
+
+/** Игра РЕАЛЬНО вернулась к приёму ответов раунда `ri`: идёт приём ответов в этом
+ *  раунде или в более раннем. info/слайд/перерыв/интро/табло — не возврат: маркеры
+ *  не трогаем (ручной слайд не должен снимать уже начисленный штраф). */
+export function stakesRoundAcceptsAgain(round: Round, ri: number, game: StakesGameView): boolean {
+  if (!ACCEPTING_PHASES.includes(game.phase)) return false
+  if (ri < game.round_number) return false
+  return !stakesRoundClosed(round, ri, game)
+}
+
 /** Где нужно записать маркер закрытия: [раунд, команды без маркера]. */
 export function markersToWrite(
   pack: LoadedPack, teamIds: string[], answers: Answer[],
@@ -253,9 +264,9 @@ export function markersToWrite(
     const refs = new Set(visibleQuestions(round).map(q => `q-${q.id}`))
     if (!answers.some(a => refs.has(a.question_ref))) return
     const ref = stkCloseRef(ri)
-    // раунд уже закрыт для кого-то: команда без строк и без маркера пришла ПОСЛЕ
-    // закрытия — раунда она не видела, штрафа за него не получает
-    const alreadyClosed = answers.some(a => a.question_ref === ref && a.answer_text !== STK_OPEN)
+    // раунд уже закрывался (маркер в ЛЮБОМ состоянии, и 'open' тоже): команда без
+    // строк и без маркера пришла ПОСЛЕ — раунда не видела, штрафа за него не получает
+    const alreadyClosed = answers.some(a => a.question_ref === ref)
     for (const teamId of teamIds) {
       if (alreadyClosed && !answers.some(a => a.team_id === teamId && (refs.has(a.question_ref) || a.question_ref === ref)))
         continue
@@ -290,7 +301,7 @@ export function markersToReopen(
   const out: { ri: number; teamId: string }[] = []
   pack.rounds.forEach((round, ri) => {
     if (!stakesPenaltyActive(round, playMode)) return
-    if (stakesRoundClosed(round, ri, game)) return
+    if (!stakesRoundAcceptsAgain(round, ri, game)) return
     const ref = stkCloseRef(ri)
     for (const teamId of teamIds) {
       if (answers.some(a => a.team_id === teamId && a.question_ref === ref && a.answer_text !== STK_OPEN))
@@ -301,19 +312,35 @@ export function markersToReopen(
 }
 
 /** Какую ставку считать «текущей» на телефоне. Серверные данные побеждают
- *  устаревшее локальное (ставку могли поменять с другого телефона команды);
- *  локальное — только пока оно не подтверждено: есть неотправленная запись в
- *  очереди либо ставку поставили только что (опрос ещё не принёс её с сервера). */
+ *  устаревшее локальное (ставку могли поменять с другого телефона команды), но
+ *  локальное значение держится НЕ по часам, а пока сервер его не подтвердил:
+ *  — есть неотправленная запись в очереди → локальное;
+ *  — сервер уже показывает именно его → оно же;
+ *  — ставку поставили на ЭТОМ телефоне (`localAt`, мс по серверным часам), а строка на
+ *    сервере не новее (`serverAt`) или значения нет → опрос просто отстаёт, держим локальное;
+ *  — строка на сервере новее нашего клика → её поменяли с другого телефона, сервер;
+ *  — локальное осталось с прошлого сеанса (`localAt` нет) → сервер. */
 export function resolveStake(o: {
-  local: number | undefined; server: number | undefined; pending: boolean; recentLocal: boolean
+  local: number | undefined; server: number | undefined; pending: boolean
+  localAt?: number; serverAt?: number
 }): number | undefined {
-  if (o.local !== undefined && (o.pending || o.recentLocal)) return o.local
-  return o.server ?? o.local
+  if (o.local === undefined) return o.server
+  if (o.pending) return o.local
+  if (o.server === o.local) return o.local
+  if (o.server === undefined) return o.local
+  if (!o.localAt) return o.server
+  if (o.serverAt === undefined || o.serverAt <= o.localAt) return o.local
+  return o.server
 }
 
-/** Какой ответ отправить вместе со ставкой: локальный, а если его на этом телефоне
- *  нет — серверный (введён с другого телефона команды). Пустая строка здесь стёрла бы
- *  чужой ответ, а «ставка без ответа» штрафуется. */
-export function answerTextForStake(local: string | undefined, server: string | undefined): string {
-  return local ?? server ?? ''
+/** Какой ответ отправить вместе со ставкой: локальный; если его нет, а ответ ЯВНО
+ *  стёрт на этом телефоне (`cleared`) — пустой; иначе серверный (введён с другого
+ *  телефона команды). Пустая строка вместо неизвестного стёрла бы чужой ответ, а
+ *  серверный вместо стёртого — воскресил бы его. */
+export function answerTextForStake(
+  local: string | undefined, server: string | undefined, cleared = false,
+): string {
+  if (local !== undefined) return local
+  if (cleared) return ''
+  return server ?? ''
 }

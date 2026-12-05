@@ -736,7 +736,7 @@ function StakesPenaltyPanel({ pack, round, gameState, teams, answers }: {
   const playMode = pack.settings?.play_mode
   const results = teams.map(t => ({ t, r: computeStakesPenalty(round, ri, t.id, answers, playMode) }))
   const warnings = [...new Set(results.flatMap(x => x.r.warnings))]
-  const closed = stakesRoundClosed(round, ri, gameViewOf(pack, gameState))
+  const closed = stakesRoundClosed(round, ri, gameViewOf(pack, gameState)) || results.some(x => x.r.closed)
   const toggle = async (teamId: string, waive: boolean) => {
     try { await runAction('штраф за ставки', () => setStakesWaive(gameState.game_id, teamId, ri, waive)) }
     catch (e) { hint.show(`Не сохранено: ${e instanceof Error ? e.message : 'нет связи'}. Нажми ещё раз.`) }
@@ -745,11 +745,13 @@ function StakesPenaltyPanel({ pack, round, gameState, teams, answers }: {
     <div className="adm-box stk-pen">
       <div className="adm-dim">ШТРАФ ЗА СТАВКИ · {closed ? 'начислен' : 'предпросмотр: пока идёт приём ответов минуса нет'}</div>
       {warnings.map(w => <div key={w} className="adm-warn">{w}</div>)}
+      <div className="adm-dim">Команды без ответов тоже штрафуются: тестовые, дубли и «призраки» удали до конца раунда или нажми «НЕ ШТРАФОВАТЬ».</div>
       {results.map(({ t, r }) => (
         <div key={t.id} className="stk-pen-row">
           <span className="stk-pen-team" style={{ color: t.color }}>{t.name}</span>
           <span className={`stk-pen-sum${r.applied > 0 ? ' on' : ''}`}>
-            {r.status === 'no_rows' && !r.waived ? `нет ответов и ставок — ${r.applied > 0 ? 'штраф' : 'будет штраф'} −${r.amount}, можно отменить`
+            {r.status === 'no_rows' && !r.closed && closed && results.some(x => x.r.closed) ? 'пришла после закрытия раунда — без штрафа'
+              : r.status === 'no_rows' && !r.waived ? `нет ответов и ставок — ${r.applied > 0 ? 'штраф' : 'будет штраф'} −${r.amount}, можно отменить`
               : r.waived ? (r.amount > 0 ? `отменён (был −${r.amount})` : 'нет штрафа')
               : r.amount === 0 ? 'нет штрафа'
               : r.applied > 0 ? `−${r.applied}` : `будет −${r.amount}`}
@@ -1401,7 +1403,8 @@ function ResultsPanel({ pack, gameState, teams }: {
       .filter(x => !written.current.has(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
     if (todo.length === 0) return
     todo.forEach(x => written.current.add(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
-    void closeStakesRounds(pack, gameId, [...new Set(todo.map(x => x.teamId))], answers, gameViewOf(pack, gameState))
+    // closeStakesRounds сам перечитывает состояние и решает по свежему (а не по смеси двух опросов)
+    void closeStakesRounds(pack, gameId)
       .catch(() => { todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
   }, [pack, teams, answers, gameState, gameId])
 

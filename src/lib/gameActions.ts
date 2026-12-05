@@ -7,7 +7,7 @@ import { uuid } from './uuid'
 import { patchSessionFrom, type NavFrom } from './navGuard'
 import type { SessionPatch } from './transport/types'
 import { serverIso } from './serverClock'
-import { stakesBeforeNav } from './stakesPenaltyActions'
+import { stakesBeforeNav, stakesPenaltyPossible } from './stakesPenaltyActions'
 
 /** Переход по игре: с `from` — только если игра всё ещё там, откуда жали
  *  (lib/navGuard.ts, 9.78); без — как раньше, слепо. */
@@ -15,8 +15,12 @@ async function nav(patch: SessionPatch, from?: NavFrom): Promise<void> {
   // штраф за ставки (10.85): маркер закрытия/переоткрытия раунда пишется В ОДНОМ месте —
   // здесь, после проверки «откуда жали» и до записи перехода (stakesBeforeNav не бросает)
   if (from) return patchSessionFrom(from, patch, 3, stakesBeforeNav)
-  const cur = await room.readSession(getRoomId()).catch(() => null)
-  if (cur) await stakesBeforeNav(cur, patch)
+  // слепой путь: читать состояние ради штрафа только если в загруженных паках есть
+  // раунд с включённой галочкой — для остальных механик ровно 0 лишних запросов
+  if (stakesPenaltyPossible()) {
+    const cur = await room.readSession(getRoomId()).catch(() => null)
+    if (cur) await stakesBeforeNav(cur, patch)
+  }
   return room.patchSession(getRoomId(), patch)
 }
 

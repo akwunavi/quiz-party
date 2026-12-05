@@ -143,8 +143,9 @@ function scenario(rand: () => number) {
   const answers: Answer[] = []
   for (const t of teams) {
     const pool = [0, 1, 2, 3, 4, 5].sort(() => rand() - 0.5)
+    const noRows = rand() < 0.12                                       // команда без единой строки
     for (let i = 0; i < n; i++) {
-      if (rand() < 0.08) continue                                    // нет строки вовсе
+      if (noRows || rand() < 0.08) continue                                    // нет строки вовсе
       const hasStake = rand() < 0.75
       const dup = rand() < 0.05
       const blank = rand() < 0.2
@@ -157,7 +158,7 @@ function scenario(rand: () => number) {
         is_correct: v < 0.4 ? true : v < 0.7 ? false : null,
       }))
     }
-    if (rand() < 0.75) answers.push(mkAns({ team_id: t.id, question_ref: stkCloseRef(0), stake: 0, is_correct: true }))
+    if (rand() < 0.75) answers.push(mkAns({ team_id: t.id, question_ref: stkCloseRef(0), stake: 0, is_correct: true, answer_text: rand() < 0.15 ? 'open' : '' }))   // 'open' — раунд переоткрыт
     if (rand() < 0.15) answers.push(mkAns({ team_id: t.id, question_ref: stkWaiveRef(0), answer_text: rand() < 0.7 ? 'waive' : 'keep' }))
     if (rand() < 0.15) answers.push(mkAns({ team_id: t.id, question_ref: 'q-adjust-0', stake: Math.floor(rand() * 7) - 3, is_correct: true }))
   }

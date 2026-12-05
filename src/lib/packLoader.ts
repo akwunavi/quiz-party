@@ -23,6 +23,9 @@ export { roundSetting, scoredRounds, metaLine, displayRoundNumber } from './roun
 import type { LoadedPack } from './roundMeta'
 
 const memCache = new Map<string, LoadedPack>()
+/** Паки, уже лежащие в памяти этой вкладки (без сети): чтобы решать «есть ли тут
+ *  вообще что-то про штраф за ставки», не делая лишних запросов (10.85). */
+export function cachedPacks(): LoadedPack[] { return [...memCache.values()] }
 const LS_KEY = (id: string) => `qp-pack-${id}`
 
 /** `forPlayer` — телефон игрока: вопросы приходят урезанными (без правильных ответов, миграция 0018);

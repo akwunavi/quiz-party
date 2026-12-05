@@ -7,14 +7,14 @@
 
 import { room } from './transport'
 import type { LoadedPack } from './packLoader'
-import type { Answer } from '../types/quiz'
 import { serverIso } from './serverClock'
 import type { GameState } from '../types/quiz'
 import type { SessionPatch } from './transport/types'
-import { loadPack } from './packLoader'
+import { loadPack, cachedPacks } from './packLoader'
+import { getRoomId } from './room'
 import {
   markersToWrite, markersToReopen, stkCloseRef, stkWaiveRef, stakesPenaltyActive, gameViewOf,
-  STK_OPEN, type StakesGameView,
+  STK_OPEN,
 } from './stakesPenalty'
 
 export function markerRows(
@@ -26,13 +26,23 @@ export function markerRows(
   }))
 }
 
+/** В загруженных (в памяти этой вкладки) паках есть раунд с включённой галочкой штрафа.
+ *  Без сети: слепой переход без `from` не должен читать состояние ради штрафа там, где
+ *  штрафа нет вовсе (0 лишних запросов для остальных механик). */
+export function stakesPenaltyPossible(): boolean {
+  return cachedPacks().some(p => p.rounds.some(r => stakesPenaltyActive(r, p.settings?.play_mode)))
+}
+
 /** Общее место записи маркера (lib/gameActions.ts:nav → вызывается ПОСЛЕ проверки
  *  «откуда жали», ДО записи перехода): куда бы ни вёл переход — с пульта, с
  *  проектора, автоматом, — раунд со штрафом закрывается (или, при возврате на приём
  *  ответов, переоткрывается) тут же. Ошибка НИКОГДА не блокирует игру: страховка —
  *  эффект-закрыватель на пульте (AdminPage.ResultsPanel). Игры без раунда со
- *  штрафом не платят ни одного лишнего запроса (пакет берётся из кеша). */
-export async function stakesBeforeNav(cur: GameState, patch: SessionPatch): Promise<void> {
+ *  штрафом не платят ни одного лишнего запроса (пакет берётся из кеша).
+ *  Возвращает «откат»: если сам переход потом не состоялся (StaleNavError), navGuard
+ *  вернёт маркеры в прежнее состояние (закрытый → 'open', открытый → закрытый) —
+ *  иначе раунд остался бы «закрыт» при игре, всё ещё принимающей ответы. */
+export async function stakesBeforeNav(cur: GameState, patch: SessionPatch): Promise<void | (() => Promise<void>)> {
   try {
     if (!cur.pack_id) return
     const pack = await loadPack(cur.pack_id)
@@ -40,23 +50,35 @@ export async function stakesBeforeNav(cur: GameState, patch: SessionPatch): Prom
     const view = gameViewOf(pack, { ...cur, ...patch } as GameState)
     const [teams, answers] = await Promise.all([room.listTeams(cur.game_id), room.listAnswers(cur.game_id)])
     const ids = teams.map(t => t.id)
-    const now = serverIso()
+    const toClose = markersToWrite(pack, ids, answers, view)
+    const toOpen = markersToReopen(pack, ids, answers, view)
     const rows = [
-      ...markerRows(cur.game_id, markersToWrite(pack, ids, answers, view), now),
-      ...markerRows(cur.game_id, markersToReopen(pack, ids, answers, view), now, STK_OPEN),
+      ...markerRows(cur.game_id, toClose, serverIso()),
+      ...markerRows(cur.game_id, toOpen, serverIso(), STK_OPEN),
     ]
-    if (rows.length > 0) await room.upsertAnswers(rows)
+    if (rows.length === 0) return
+    await room.upsertAnswers(rows)
+    return async () => {
+      await room.upsertAnswers([
+        ...markerRows(cur.game_id, toClose, serverIso(), STK_OPEN),
+        ...markerRows(cur.game_id, toOpen, serverIso()),
+      ])
+    }
   } catch (e) {
     console.warn('штраф за ставки: не записан маркер при переходе', e)
   }
 }
 
-/** Записать маркеры закрытия там, где раунд уже закрыт, а маркера ещё нет.
+/** Страховка пульта: записать маркеры закрытия там, где раунд закрыт, а маркера ещё нет.
+ *  Ничего не берёт из «снимка» вызвавшего: заново читает сессию, команды и ответы и
+ *  решает по СВЕЖЕМУ состоянию (опрос пульта — смесь двух снимков: после «Назад»
+ *  игра могла уже вернуться к приёму ответов, а команда — появиться позже закрытия).
  *  Возвращает число записанных строк (0 — писать было нечего). */
-export async function closeStakesRounds(
-  pack: LoadedPack, gameId: string, teamIds: string[], answers: Answer[], game: StakesGameView,
-): Promise<number> {
-  const todo = markersToWrite(pack, teamIds, answers, game)
+export async function closeStakesRounds(pack: LoadedPack, gameId: string): Promise<number> {
+  const fresh = await room.readSession(getRoomId())
+  if (!fresh || fresh.game_id !== gameId) return 0
+  const [teams, answers] = await Promise.all([room.listTeams(gameId), room.listAnswers(gameId)])
+  const todo = markersToWrite(pack, teams.map(t => t.id), answers, gameViewOf(pack, fresh))
   if (todo.length === 0) return 0
   await room.upsertAnswers(markerRows(gameId, todo, serverIso()))
   return todo.length

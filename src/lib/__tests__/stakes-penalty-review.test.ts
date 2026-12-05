@@ -92,16 +92,13 @@ describe('В1/В2: телефон — ответ и ставка с разных
     expect(answerTextForStake('Мой', 'Лондон')).toBe('Мой')
     expect(answerTextForStake(undefined, undefined)).toBe('')
   })
-  it('сервер побеждает устаревшее локальное', () => {
-    expect(resolveStake({ local: 3, server: 5, pending: false, recentLocal: false })).toBe(5)
+  it('локальное с прошлого сеанса (нет localAt) уступает серверу', () => {
+    expect(resolveStake({ local: 3, server: 5, pending: false })).toBe(5)
   })
-  it('локальное побеждает, пока не подтверждено (очередь или только что поставлено)', () => {
-    expect(resolveStake({ local: 3, server: 5, pending: true, recentLocal: false })).toBe(3)
-    expect(resolveStake({ local: 3, server: undefined, pending: false, recentLocal: true })).toBe(3)
-  })
-  it('нет данных сервера — остаётся локальное; нет ничего — undefined', () => {
-    expect(resolveStake({ local: 2, server: undefined, pending: false, recentLocal: false })).toBe(2)
-    expect(resolveStake({ local: undefined, server: undefined, pending: false, recentLocal: false })).toBeUndefined()
+  it('очередь не пуста — локальное побеждает; нет данных сервера — локальное; нет ничего — undefined', () => {
+    expect(resolveStake({ local: 3, server: 5, pending: true })).toBe(3)
+    expect(resolveStake({ local: 2, server: undefined, pending: false })).toBe(2)
+    expect(resolveStake({ local: undefined, server: undefined, pending: false })).toBeUndefined()
   })
 })
 
@@ -150,7 +147,7 @@ describe('В3/П1: общее место записи маркера — пос�
     vi.resetModules()
     vi.doMock('../room', () => ({ getRoomId: () => 'r' }))
     vi.doMock('../supabase', () => ({ supabase: {} }))
-    vi.doMock('../packLoader', () => ({ loadPack: async () => pack }))
+    vi.doMock('../packLoader', () => ({ loadPack: async () => pack, cachedPacks: () => [pack] }))
     vi.doMock('../transport', () => ({
       room: {
         readSession: async () => session,
@@ -196,7 +193,7 @@ describe('В3/П1: общее место записи маркера — пос�
     vi.resetModules()
     vi.doMock('../room', () => ({ getRoomId: () => 'r' }))
     vi.doMock('../supabase', () => ({ supabase: {} }))
-    vi.doMock('../packLoader', () => ({ loadPack: async () => pack }))
+    vi.doMock('../packLoader', () => ({ loadPack: async () => pack, cachedPacks: () => [pack] }))
     vi.doMock('../transport', () => ({
       room: {
         readSession: async () => session, casSession: async () => { calls.push({ fn: 'cas' }); return { ok: true } },
@@ -225,14 +222,7 @@ describe('В4: проверка набора считает только вид�
   })
 })
 
-describe('П2: служебные строки штрафа не считаются «ответом» команды', () => {
-  it('исходник HostScreen считает только ответы на вопросы раунда', async () => {
-    const fs = await import('node:fs')
-    const src = fs.readFileSync(new URL('../../pages/HostScreen.tsx', import.meta.url), 'utf8')
-    expect(src).not.toMatch(/answers\.filter\(a => a\.team_id === t\.id && a\.answer_text\?\.trim\(\)\)\.length/)
-    expect((src.match(/qRefs\.has\(a\.question_ref\)/g) ?? []).length).toBeGreaterThanOrEqual(2)
-  })
-})
+// П2 (счётчик «ответила N/M») — поведенческий тест в stakes-penalty-review2.test.ts (answeredCount)
 
 describe('решение ведущего: команда без строк штрафуется (независимая сверка)', () => {
   it('сверка словами: без строк, с маркером — сумма набора 15; без маркера или с waive — 0', () => {

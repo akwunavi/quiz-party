@@ -218,17 +218,30 @@ describe('markersToWrite / запись', () => {
     expect(m.question_ref.startsWith('q-adjust-')).toBe(true)
     vi.doUnmock('../transport')
   })
-  it('closeStakesRounds и setStakesWaive пишут через transport одним вызовом', async () => {
+  it('closeStakesRounds перечитывает свежее состояние; setStakesWaive пишет одним вызовом', async () => {
     const calls: unknown[][] = []
+    let sess: Record<string, unknown> = { game_id: 'g', phase: 'show_answers', round_number: 0, question_index: 0 }
+    let list: unknown[] = rows
     vi.resetModules()
     vi.doMock('../supabase', () => ({ supabase: {} }))
-    vi.doMock('../transport', () => ({ room: { upsertAnswers: async (r: unknown[]) => { calls.push(r) } } }))
+    vi.doMock('../room', () => ({ getRoomId: () => 'r' }))
+    vi.doMock('../packLoader', () => ({ loadPack: async () => pack, cachedPacks: () => [pack] }))
+    vi.doMock('../transport', () => ({ room: {
+      readSession: async () => sess, listTeams: async () => [{ id: 't1' }, { id: 't2' }],
+      listAnswers: async () => list, upsertAnswers: async (r: unknown[]) => { calls.push(r) },
+    } }))
     const mod = await import('../stakesPenaltyActions')
-    expect(await mod.closeStakesRounds(pack, 'g', ['t1', 't2'], rows, game)).toBe(2)
+    // t2 без строк, но другие отвечали и маркера ни у кого нет — маркер получают обе
+    list = [...rows, q(1, { team_id: 't2', stake: 1 })]
+    expect(await mod.closeStakesRounds(pack, 'g')).toBe(2)
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toHaveLength(2)
-    expect(await mod.closeStakesRounds(pack, 'g', ['t1'], [...rows, marker('t1')], game)).toBe(0)
+    // игра вернулась к приёму ответов (пульт опросил позже) — свежее состояние запрещает закрывать
+    sess = { game_id: 'g', phase: 'question', round_number: 0, question_index: 3 }
+    expect(await mod.closeStakesRounds(pack, 'g')).toBe(0)
     expect(calls).toHaveLength(1)
+    // другая игра — ничего
+    sess = { game_id: 'other', phase: 'show_answers', round_number: 0, question_index: 0 }
+    expect(await mod.closeStakesRounds(pack, 'g')).toBe(0)
     await mod.setStakesWaive('g', 't1', 2, true)
     expect(calls[1][0]).toMatchObject({ question_ref: 'q-adjust-stkoff-2', answer_text: 'waive', round_number: 2 })
     vi.doUnmock('../transport')
