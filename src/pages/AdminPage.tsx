@@ -749,7 +749,7 @@ function StakesPenaltyPanel({ pack, round, gameState, teams, answers }: {
         <div key={t.id} className="stk-pen-row">
           <span className="stk-pen-team" style={{ color: t.color }}>{t.name}</span>
           <span className={`stk-pen-sum${r.applied > 0 ? ' on' : ''}`}>
-            {r.status === 'no_rows' ? 'нет ответов — без штрафа'
+            {r.status === 'no_rows' && !r.waived ? `нет ответов и ставок — ${r.applied > 0 ? 'штраф' : 'будет штраф'} −${r.amount}, можно отменить`
               : r.waived ? (r.amount > 0 ? `отменён (был −${r.amount})` : 'нет штрафа')
               : r.amount === 0 ? 'нет штрафа'
               : r.applied > 0 ? `−${r.applied}` : `будет −${r.amount}`}

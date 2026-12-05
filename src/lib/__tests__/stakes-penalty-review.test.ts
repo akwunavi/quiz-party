@@ -233,3 +233,15 @@ describe('П2: служебные строки штрафа не считают�
     expect((src.match(/qRefs\.has\(a\.question_ref\)/g) ?? []).length).toBeGreaterThanOrEqual(2)
   })
 })
+
+describe('решение ведущего: команда без строк штрафуется (независимая сверка)', () => {
+  it('сверка словами: без строк, с маркером — сумма набора 15; без маркера или с waive — 0', () => {
+    const ids = mkRound().questions.map(x => x.id)
+    const base = { questionIds: ids, stakesValues: [0, 1, 2, 3, 4, 5], roundIndex: 0, teamId: 't1' }
+    expect(expectedStakesPenalty({ ...base, answers: [marker()] })).toBe(15)
+    expect(expectedStakesPenalty({ ...base, answers: [] })).toBe(0)
+    const off = mkAns({ question_ref: 'q-adjust-stkoff-0', answer_text: 'waive' })
+    expect(expectedStakesPenalty({ ...base, answers: [marker(), off] })).toBe(0)
+    expect(computeStakesPenalty(mkRound(), 0, 't1', [marker()]).applied).toBe(15)
+  })
+})

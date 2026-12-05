@@ -26,12 +26,14 @@ import type { LoadedPack } from './packLoader'
 import { autocheck } from './autocheck'
 import { normalize } from './answerCheck'
 
-/** РЕШЕНИЕ ВЕДУЩЕГО ЖДЁТ ПОДТВЕРЖДЕНИЯ (по умолчанию — recommendation architect):
- *  команда без единой строки в раунде (не отвечала вообще, зашла позже) штраф
- *  НЕ получает. Чтобы штрафовать и такие команды — поставить true; формула и
- *  тест (`stakesPenalty.test.ts`, «команда без строк») переключаются одной
- *  константой, остальной код не меняется. */
-export const PENALIZE_TEAM_WITHOUT_ROWS = false
+/** РЕШЕНИЕ ВЕДУЩЕГО (подтверждено): команда без единой строки в раунде
+ *  (не отвечала и не ставила) ШТРАФУЕТСЯ, как остальные — на сумму всего набора
+ *  ставок. Ведущий при необходимости снимает штраф кнопкой «НЕ ШТРАФОВАТЬ».
+ *  Для этого маркер закрытия пишется ВСЕМ командам, существующим на момент
+ *  закрытия (в т. ч. без строк); команда, зарегистрированная позже, маркера за
+ *  закрытый раунд не получает и штрафа за раунд, которого не видела, не имеет.
+ *  Константа переключает ветку одним значением (false — старое поведение). */
+export const PENALIZE_TEAM_WITHOUT_ROWS = true
 
 /** Готовая строка для «Правил раунда» (кнопка в редакторе). */
 export const STAKES_PENALTY_RULE =
@@ -51,7 +53,7 @@ type Question = Round['questions'][number]
 
 export type StakesPenaltyStatus =
   | 'off'        // штраф у раунда выключен / не та механика / бумага
-  | 'no_rows'    // у команды нет ни одной строки в раунде — штраф не начисляется
+  | 'no_rows'    // у команды нет ни одной строки в раунде: штраф есть (если закрыт), статус — для подсказки на пульте
   | 'ok'
   | 'mismatch'   // число вопросов ≠ числу значений набора и т.п.: «неиспользованная» часть не начислена
 
@@ -188,6 +190,7 @@ export function computeStakesPenalty(
   lines.sort((a, b) => a.index - b.index)
   const amount = lines.reduce((s, l) => s + l.value, 0)
   const applied = closed && !waived ? amount : 0
+  if (!hasRows && status === 'ok') status = 'no_rows'
   return { status, lines, amount, closed, waived, applied, unchecked, warnings }
 }
 
@@ -249,8 +252,13 @@ export function markersToWrite(
     // ранний раунд, в котором никто не отвечал (пропущен), не трогаем
     const refs = new Set(visibleQuestions(round).map(q => `q-${q.id}`))
     if (!answers.some(a => refs.has(a.question_ref))) return
+    const ref = stkCloseRef(ri)
+    // раунд уже закрыт для кого-то: команда без строк и без маркера пришла ПОСЛЕ
+    // закрытия — раунда она не видела, штрафа за него не получает
+    const alreadyClosed = answers.some(a => a.question_ref === ref && a.answer_text !== STK_OPEN)
     for (const teamId of teamIds) {
-      const ref = stkCloseRef(ri)
+      if (alreadyClosed && !answers.some(a => a.team_id === teamId && (refs.has(a.question_ref) || a.question_ref === ref)))
+        continue
       // нет маркера или он «открыт» (раунд переоткрывали) — пишем закрытый
       if (!answers.some(a => a.team_id === teamId && a.question_ref === ref && a.answer_text !== STK_OPEN))
         out.push({ ri, teamId })
@@ -283,8 +291,8 @@ export function markersToReopen(
   pack.rounds.forEach((round, ri) => {
     if (!stakesPenaltyActive(round, playMode)) return
     if (stakesRoundClosed(round, ri, game)) return
+    const ref = stkCloseRef(ri)
     for (const teamId of teamIds) {
-      const ref = stkCloseRef(ri)
       if (answers.some(a => a.team_id === teamId && a.question_ref === ref && a.answer_text !== STK_OPEN))
         out.push({ ri, teamId })
     }

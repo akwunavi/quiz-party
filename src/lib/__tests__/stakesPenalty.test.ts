@@ -135,11 +135,18 @@ describe('stakesPenalty: несовпадение набора и числа в�
 })
 
 describe('stakesPenalty: команда без строк и отмена штрафа', () => {
-  it('команда без единой строки штраф НЕ получает (решение по умолчанию)', () => {
-    expect(PENALIZE_TEAM_WITHOUT_ROWS).toBe(false)
+  it('команда без единой строки ШТРАФУЕТСЯ на сумму набора (решение ведущего)', () => {
+    expect(PENALIZE_TEAM_WITHOUT_ROWS).toBe(true)
     const r = computeStakesPenalty(mkRound(), 0, 't1', [marker()])
     expect(r.status).toBe('no_rows')
-    expect(r.applied).toBe(0)
+    expect(r.amount).toBe(15)
+    expect(r.applied).toBe(15)
+    // без маркера (раунд не закрыт) — только «будет», не вычтено
+    expect(computeStakesPenalty(mkRound(), 0, 't1', []).applied).toBe(0)
+    expect(computeStakesPenalty(mkRound(), 0, 't1', []).amount).toBe(15)
+    // отмена ведущим снимает
+    const off = mkAns({ question_ref: stkWaiveRef(0), answer_text: 'waive' })
+    expect(computeStakesPenalty(mkRound(), 0, 't1', [marker(), off]).applied).toBe(0)
   })
   it('отмена: waive обнуляет, keep возвращает', () => {
     const rows = [q(1, { stake: 5, answer_text: 'a', is_correct: true }), marker()]
@@ -185,9 +192,9 @@ describe('stakesRoundClosed: фазы', () => {
 describe('markersToWrite / запись', () => {
   const pack = { settings: { play_mode: 'online' }, rounds: [mkRound(), mkRound()] } as unknown as LoadedPack
   const game = { phase: 'show_answers', round_number: 0, question_index: 0 }
-  const rows = [q(1, { stake: 5 })]
+  const rows = [q(1, { stake: 5 }), q(1, { team_id: 't2', stake: 1 })]
   it('пишет маркер только командам без него, и только если в раунде есть ответы', () => {
-    expect(markersToWrite(pack, ['t1', 't2'], rows, game)).toEqual([{ ri: 0, teamId: 't1' }, { ri: 0, teamId: 't2' }])
+    expect(markersToWrite(pack, ['t1', 't2'], rows, game)).toEqual([{ ri: 0, teamId: 't1' }, { ri: 0, teamId: 't2' }]) // t2 без строк — тоже получает маркер
     expect(markersToWrite(pack, ['t1', 't2'], [...rows, marker('t1')], game)).toEqual([{ ri: 0, teamId: 't2' }])
     expect(markersToWrite(pack, ['t1'], [], game)).toEqual([])
   })
@@ -239,5 +246,26 @@ describe('stakesPhoneSummary', () => {
   it('чужие строки не считаются', () => {
     const s = stakesPhoneSummary(mkRound(2), 't1', [q(1, { team_id: 't2', stake: 1, answer_text: 'a' })])
     expect(s.withoutStake).toEqual([0, 1])
+  })
+})
+
+describe('markersToWrite: команда без строк и опоздавшая', () => {
+  const game = { phase: 'show_answers', round_number: 0, question_index: 0 }
+  const pack = { settings: {}, rounds: [mkRound()] } as unknown as Parameters<typeof markersToWrite>[0]
+  it('при закрытии маркер получают ВСЕ существующие команды, и штраф у «пустой» применяется', () => {
+    const rows = [q(1, { stake: 5, answer_text: 'a', is_correct: true })]
+    const todo = markersToWrite(pack, ['t1', 'tEmpty'], rows, game)
+    expect(todo.map(x => x.teamId)).toEqual(['t1', 'tEmpty'])
+    const written = todo.map(x => marker(x.teamId, x.ri))
+    expect(computeStakesPenalty(mkRound(), 0, 'tEmpty', [...rows, ...written]).applied).toBe(15)
+  })
+  it('команда, пришедшая ПОСЛЕ закрытия, маркер за этот раунд не получает и не штрафуется', () => {
+    const rows = [q(1, { stake: 5, answer_text: 'a', is_correct: true }), marker('t1')]
+    expect(markersToWrite(pack, ['t1', 'tLate'], rows, game)).toEqual([])
+    expect(computeStakesPenalty(mkRound(), 0, 'tLate', rows).applied).toBe(0)
+  })
+  it('а команда с ответами, которой маркер не дописался, его по-прежнему получает', () => {
+    const rows = [q(1, { stake: 5, answer_text: 'a', is_correct: true }), q(1, { team_id: 't2', stake: 1, answer_text: 'a', is_correct: true }), marker('t1')]
+    expect(markersToWrite(pack, ['t1', 't2'], rows, game)).toEqual([{ ri: 0, teamId: 't2' }])
   })
 })

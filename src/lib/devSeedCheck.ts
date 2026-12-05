@@ -50,7 +50,8 @@ function hasNoContent(text: string | null | undefined): boolean {
  *  — «пустой ответ со ставкой» (нет текста и нет вердикта): минус ставка.
  *  Штраф действует, только если раунд закрыт (есть маркер `q-adjust-stk-<ri>`)
  *  и ведущий не отменил его (`q-adjust-stkoff-<ri>` с текстом waive).
- *  Команда без единой строки по вопросам раунда штраф не получает. */
+ *  Команда без единой строки по вопросам раунда штрафуется на сумму всего набора
+ *  ставок (решение ведущего; ведущий снимает штраф «НЕ ШТРАФОВАТЬ»). */
 export function expectedStakesPenalty(opts: {
   questionIds: string[]
   stakesValues: number[]
@@ -65,7 +66,6 @@ export function expectedStakesPenalty(opts: {
   if (!marker || waive?.answer_text === 'waive') return 0
 
   const rows = questionIds.map(id => mineAll.find(a => a.question_ref === `q-${id}`))
-  if (rows.every(r => r === undefined)) return 0
 
   let penalty = 0
   // пустой ответ со ставкой
