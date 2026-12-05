@@ -37,7 +37,7 @@ import {
 import { teamColor, nextFreeColor } from '../lib/teamColors'
 import { computeTotals, computeRoundScores } from '../lib/totals'
 import {
-  computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, markersToWrite, stakesRoundClosed,
+  computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, markersToWrite, stakesRoundClosed, gameViewOf,
 } from '../lib/stakesPenalty'
 import { closeStakesRounds, setStakesWaive } from '../lib/stakesPenaltyActions'
 import { rankTeams } from '../lib/ranking'
@@ -377,18 +377,6 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
     await runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))
   }
 
-  // Штраф за непоставленные ставки (10.85): раунд закрывается ПЕРЕД переходом к
-  // показу ответов — маркер пишем до записи фазы, чтобы проектор, увидев разбор,
-  // сразу видел и счёт со штрафом. Не получилось записать — не блокируем игру:
-  // эффект в ResultsPanel допишет маркер, пока открыта вкладка.
-  const closeStakes = async () => {
-    if (!stakesPenaltyActive(round, pack.settings?.play_mode)) return
-    try {
-      await closeStakesRounds(pack, gameState.game_id, teams.map(t => t.id), answers,
-        { phase: 'show_answers', round_number: gameState.round_number, question_index: 0 })
-    } catch { /* допишет эффект закрытия */ }
-  }
-
   const advance = () => {
     // 9.78: переход пишется, только если игра всё ещё там, где её видит
     // пульт (lib/navGuard.ts) — замороженный в кармане телефон не откатит раунд
@@ -430,11 +418,11 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
         void runAction('повтор вопросов', () => setPhase('recap', from)); return
       }
       if (round.answers_reveal === 'after_round') void runAction('время на ответы', () => startAnswerTime(from))
-      else void runAction('переход к разбору ответов', async () => { await closeStakes(); return gotoAnswers(0, false, from) })
+      else void runAction('переход к разбору ответов', () => gotoAnswers(0, false, from))
       return
     }
     if (phase === 'recap') { void runAction('время на ответы', () => startAnswerTime(from)); return }
-    if (phase === 'answer_time') { void runAction('переход к разбору ответов', async () => { await closeStakes(); return gotoAnswers(0, false, from) }); return }
+    if (phase === 'answer_time') { void runAction('переход к разбору ответов', () => gotoAnswers(0, false, from)); return }
     // с табло и из перерыва идём по общему маршруту: с табло может быть
     // ещё перерыв, а вот из перерыва — только вперёд
     if (phase === 'scoreboard' || phase === 'break') runAfterRound()
@@ -748,7 +736,7 @@ function StakesPenaltyPanel({ pack, round, gameState, teams, answers }: {
   const playMode = pack.settings?.play_mode
   const results = teams.map(t => ({ t, r: computeStakesPenalty(round, ri, t.id, answers, playMode) }))
   const warnings = [...new Set(results.flatMap(x => x.r.warnings))]
-  const closed = stakesRoundClosed(round, ri, gameState)
+  const closed = stakesRoundClosed(round, ri, gameViewOf(pack, gameState))
   const toggle = async (teamId: string, waive: boolean) => {
     try { await runAction('штраф за ставки', () => setStakesWaive(gameState.game_id, teamId, ri, waive)) }
     catch (e) { hint.show(`Не сохранено: ${e instanceof Error ? e.message : 'нет связи'}. Нажми ещё раз.`) }
@@ -1402,19 +1390,19 @@ function ResultsPanel({ pack, gameState, teams }: {
     a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
     && Number(a.stake ?? 0) !== 0).length
 
-  // Закрыватель штрафа за ставки (10.85): когда раунд со штрафом закрыт по
+  // Закрыватель штрафа за ставки (10.85) — СТРАХОВКА: основной путь — переходы в gameActions.nav. Когда раунд со штрафом закрыт по
   // состоянию игры (разбор/табло/перерыв/следующий раунд), а маркера у команды
   // нет — дописываем. Идемпотентно (один ключ на команду), сам перепишет только
   // недостающее; `written` — чтобы не слать одно и то же каждые 2 с опроса.
   const written = useRef(new Set<string>())
   useEffect(() => {
     if (answers.length === 0 || teams.length === 0) return
-    const todo = markersToWrite(pack, teams.map(t => t.id), answers, gameState)
-      .filter(x => !written.current.has(`${gameId}:${x.ri}:${x.teamId}`))
+    const todo = markersToWrite(pack, teams.map(t => t.id), answers, gameViewOf(pack, gameState))
+      .filter(x => !written.current.has(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
     if (todo.length === 0) return
-    todo.forEach(x => written.current.add(`${gameId}:${x.ri}:${x.teamId}`))
-    void closeStakesRounds(pack, gameId, [...new Set(todo.map(x => x.teamId))], answers, gameState)
-      .catch(() => { todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}`)) })
+    todo.forEach(x => written.current.add(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
+    void closeStakesRounds(pack, gameId, [...new Set(todo.map(x => x.teamId))], answers, gameViewOf(pack, gameState))
+      .catch(() => { todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
   }, [pack, teams, answers, gameState, gameId])
 
   return (

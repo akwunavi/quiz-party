@@ -141,18 +141,19 @@ export const localTransport: RoomTransport = {
     await requestJson(`/api/teams/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
-  async listAnswers(gameId, roundNumber) {
+  async listAnswers(gameId, roundNumber, teamId) {
+    const only = (rows: Answer[]) => (teamId ? rows.filter(a => a.team_id === teamId) : rows)
     const key = answersCacheKey(gameId, roundNumber)
     const cached = answersCache.get(key) ?? { rev: -1, data: [] }
     const q = new URLSearchParams({ since: String(cached.rev) })
     if (roundNumber !== undefined) q.set('round', String(roundNumber))
     const res = await request(`/api/answers?${q.toString()}`)
-    if (res.status === 204) return cached.data
+    if (res.status === 204) return only(cached.data)
     if (!res.ok) throw new Error(await errorMessage(res))
     const data = await res.json() as Answer[]
     const rev = Number(res.headers.get('X-Rev') ?? cached.rev)
     answersCache.set(key, { rev, data })
-    return data
+    return only(data)
   },
 
   async upsertAnswers(rows: AnswerUpsert[]) {

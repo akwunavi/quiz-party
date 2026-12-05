@@ -36,6 +36,12 @@ export function expectedStakesBase(mine: Answer[]): number {
   return sum
 }
 
+/** Пустой ответ — в нём нет ни одной буквы или цифры (пробелы, «—», «?», «...» — пусто;
+ *  буквы — русские и латинские, как в проверке ответов). Написано отдельно от normalize() боевого кода, словами правила. */
+function hasNoContent(text: string | null | undefined): boolean {
+  return !/[a-zа-яё0-9]/i.test(text ?? '')
+}
+
 /** Штраф за ставки, посчитанный СЛОВАМИ правил (положительное число или 0):
  *  — «неиспользованные»: сумма всего набора минус сумма поставленных значений
  *    (каждое значение один раз); работает, только если вопросов столько же,
@@ -64,7 +70,7 @@ export function expectedStakesPenalty(opts: {
   let penalty = 0
   // пустой ответ со ставкой
   for (const r of rows) {
-    if (r && r.stake != null && r.is_correct === null && (r.answer_text ?? '').trim() === '')
+    if (r && r.stake != null && r.is_correct === null && hasNoContent(r.answer_text))
       penalty += Number(r.stake)
   }
   // неиспользованные ставки

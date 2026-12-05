@@ -203,6 +203,7 @@ describe('markersToWrite / запись', () => {
   })
   it('маркер — stake 0, is_correct true, нужный ключ и раунд (под защиту триггера 0018)', async () => {
     vi.resetModules()
+    vi.doMock('../supabase', () => ({ supabase: {} }))
     vi.doMock('../transport', () => ({ room: {} }))
     const { markerRows } = await import('../stakesPenaltyActions')
     const [m] = markerRows('g1', [{ ri: 3, teamId: 'tt' }], 'now')
@@ -213,6 +214,7 @@ describe('markersToWrite / запись', () => {
   it('closeStakesRounds и setStakesWaive пишут через transport одним вызовом', async () => {
     const calls: unknown[][] = []
     vi.resetModules()
+    vi.doMock('../supabase', () => ({ supabase: {} }))
     vi.doMock('../transport', () => ({ room: { upsertAnswers: async (r: unknown[]) => { calls.push(r) } } }))
     const mod = await import('../stakesPenaltyActions')
     expect(await mod.closeStakesRounds(pack, 'g', ['t1', 't2'], rows, game)).toBe(2)

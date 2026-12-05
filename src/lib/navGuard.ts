@@ -65,9 +65,14 @@ export class StaleNavError extends Error {
 
 /** Записать переход, только если игра всё ещё в `from`. Бросает
  *  StaleNavError, если нет (запись не сделана). */
-export async function patchSessionFrom(from: NavFrom, patch: SessionPatch, maxAttempts = 3): Promise<void> {
+export async function patchSessionFrom(
+  from: NavFrom, patch: SessionPatch, maxAttempts = 3,
+  /** вызывается ОДИН раз после прохода проверки и до записи (необратимые побочные эффекты — только здесь) */
+  before?: (cur: GameState, patch: SessionPatch) => Promise<void>,
+): Promise<void> {
   const roomId = getRoomId()
   let cur = await room.readSession(roomId)
+  let beforeDone = false
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     // Игра уже ровно там, куда ведёт этот переход, — значит, он уже прошёл:
     // повтор после потерянного ответа (слабый Wi-Fi, ретрай по таймауту)
@@ -76,6 +81,7 @@ export async function patchSessionFrom(from: NavFrom, patch: SessionPatch, maxAt
     // вопрос (ревью 9.78, находка 1).
     if (cur && targetReached(cur, patch)) return
     if (!cur || !navMatches(cur, from)) throw new StaleNavError()
+    if (before && !beforeDone) { beforeDone = true; await before(cur, patch) }
     if (typeof cur.state_rev !== 'number') {        // миграция 0014 не прогнана
       await room.patchSession(roomId, patch)
       return

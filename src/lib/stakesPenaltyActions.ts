@@ -9,15 +9,46 @@ import { room } from './transport'
 import type { LoadedPack } from './packLoader'
 import type { Answer } from '../types/quiz'
 import { serverIso } from './serverClock'
-import { markersToWrite, stkCloseRef, stkWaiveRef, type StakesGameView } from './stakesPenalty'
+import type { GameState } from '../types/quiz'
+import type { SessionPatch } from './transport/types'
+import { loadPack } from './packLoader'
+import {
+  markersToWrite, markersToReopen, stkCloseRef, stkWaiveRef, stakesPenaltyActive, gameViewOf,
+  STK_OPEN, type StakesGameView,
+} from './stakesPenalty'
 
 export function markerRows(
-  gameId: string, items: { ri: number; teamId: string }[], now: string,
+  gameId: string, items: { ri: number; teamId: string }[], now: string, state: '' | typeof STK_OPEN = '',
 ) {
   return items.map(({ ri, teamId }) => ({
     team_id: teamId, game_id: gameId, question_ref: stkCloseRef(ri), round_number: ri,
-    answer_text: '', stake: 0, is_correct: true, updated_at: now,
+    answer_text: state, stake: 0, is_correct: true, updated_at: now,
   }))
+}
+
+/** Общее место записи маркера (lib/gameActions.ts:nav → вызывается ПОСЛЕ проверки
+ *  «откуда жали», ДО записи перехода): куда бы ни вёл переход — с пульта, с
+ *  проектора, автоматом, — раунд со штрафом закрывается (или, при возврате на приём
+ *  ответов, переоткрывается) тут же. Ошибка НИКОГДА не блокирует игру: страховка —
+ *  эффект-закрыватель на пульте (AdminPage.ResultsPanel). Игры без раунда со
+ *  штрафом не платят ни одного лишнего запроса (пакет берётся из кеша). */
+export async function stakesBeforeNav(cur: GameState, patch: SessionPatch): Promise<void> {
+  try {
+    if (!cur.pack_id) return
+    const pack = await loadPack(cur.pack_id)
+    if (!pack.rounds.some(r => stakesPenaltyActive(r, pack.settings?.play_mode))) return
+    const view = gameViewOf(pack, { ...cur, ...patch } as GameState)
+    const [teams, answers] = await Promise.all([room.listTeams(cur.game_id), room.listAnswers(cur.game_id)])
+    const ids = teams.map(t => t.id)
+    const now = serverIso()
+    const rows = [
+      ...markerRows(cur.game_id, markersToWrite(pack, ids, answers, view), now),
+      ...markerRows(cur.game_id, markersToReopen(pack, ids, answers, view), now, STK_OPEN),
+    ]
+    if (rows.length > 0) await room.upsertAnswers(rows)
+  } catch (e) {
+    console.warn('штраф за ставки: не записан маркер при переходе', e)
+  }
 }
 
 /** Записать маркеры закрытия там, где раунд уже закрыт, а маркера ещё нет.

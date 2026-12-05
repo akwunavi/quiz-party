@@ -3,7 +3,7 @@ import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
 import { rebusRuleHolds } from './answerCheck'
 import { anagramTemplate, anagramOrderValid } from './anagram'
-import { stakesSetProblem, stakeValuesOf } from './stakesPenalty'
+import { stakesSetProblem, stakeValuesOf, visibleQuestions } from './stakesPenalty'
 
 export interface Problem {
   roundIdx: number
@@ -60,7 +60,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
       && (round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes) {
       if (pack.settings?.play_mode === 'paper')
         problems.push({ roundIdx: ri, text: 'Штраф за ставки: на бумаге не действует — баллы вносятся вручную' })
-      const bad = stakesSetProblem(stakeValuesOf(round), round.questions.length)
+      const bad = stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length)
       if (bad) problems.push({ roundIdx: ri, text: `Штраф за ставки: ${bad} — штраф за непоставленные ставки не начислится` })
     }
     round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))

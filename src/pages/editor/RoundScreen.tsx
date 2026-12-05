@@ -286,7 +286,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         </div>
 
         <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Правила раунда</label>
-          <RulesEditor key={round.rules.join('\n')} rules={round.rules} disabled={locked} onSave={rules => void patch({ rules })} />
+          <RulesEditor rules={round.rules} disabled={locked} onSave={rules => void patch({ rules })} />
         </div>
       </div></div>
 
@@ -405,6 +405,17 @@ function RulesEditor({ rules, onSave, disabled }: {
 }) {
   const [items, setItems] = useState(rules)
   const [dirty, setDirty] = useState(false)
+  // правила могли измениться снаружи (кнопка «＋ Добавить в правила раунда»): без
+  // правок — просто берём новые; с несохранёнными правками — дописываем только
+  // новые строки, ничего из набранного не теряя (раньше помогал key и сбрасывал всё)
+  const prevRules = useRef(rules)
+  const rulesKey = rules.join('\n')
+  useEffect(() => {
+    const prev = prevRules.current; prevRules.current = rules
+    if (!dirty) { setItems(rules); return }
+    const fresh = rules.filter(r => !prev.includes(r))       // появилось снаружи именно сейчас
+    if (fresh.length) setItems(cur => [...cur, ...fresh.filter(r => !cur.includes(r))])
+  }, [rulesKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
       {items.map((r, i) => (

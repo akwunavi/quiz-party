@@ -165,6 +165,10 @@ for (const theme of THEMES) {
   const B = await phone(360, 800)
   await B.p.fill('.pl-card-body input', 'Мадрид'); await B.p.click('.pl-send'); await B.p.waitForTimeout(3500)
   const afterB = await serverRow()
+  // В1: ставка со второго телефона не стирает ответ, введённый на первом/втором (раньше уходила пустая строка)
+  await B.p.locator('.pl-stakes button', { hasText: /^4$/ }).click(); await B.p.waitForTimeout(3500)
+  const afterStakeB = await serverRow()
+  await B.p.locator('.pl-stakes button', { hasText: /^5$/ }).click(); await B.p.waitForTimeout(3500)
   const dis = await B.p.evaluate(() => [...document.querySelectorAll('.pl-stakes button')].map(b => `${b.textContent}:${b.disabled ? 'x' : b.className}`).join(' '))
   const warn = await B.p.evaluate(() => {
     const e = document.querySelector('.pl-stk-warn'); if (!e) return null; const r = e.getBoundingClientRect()
@@ -184,8 +188,28 @@ for (const theme of THEMES) {
   await B.p.waitForTimeout(3500)
   const review = await B.p.evaluate(() => { const e = document.querySelector('.pl-stk-pen'); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.innerText, inWindow: r.left >= 0 && r.right <= innerWidth + 1, hscroll: document.documentElement.scrollWidth - innerWidth } })
   if (SHOTS) await B.p.screenshot({ path: `${SHOTS}/C-review-${theme}-360.png` })
-  res.C.push({ theme, stake_after_A: afterA?.stake, text_after_A: afterA?.answer_text, stake_after_B: afterB?.stake, text_after_B: afterB?.answer_text, stakes_buttons_on_B: dis, warn, wide, review })
+  res.C.push({ theme, afterStakeB: { text: afterStakeB?.answer_text, stake: afterStakeB?.stake }, stake_after_A: afterA?.stake, text_after_A: afterA?.answer_text, stake_after_B: afterB?.stake, text_after_B: afterB?.answer_text, stakes_buttons_on_B: dis, warn, wide, review })
   await A.ctx.close(); await B.ctx.close()
+}
+
+// ───────── E. переход с пульта сам пишет маркер; D. счётчик «ответила N/6» на проекторе не считает служебные строки ─────────
+{
+  const theme = THEMES[0], pack = `stk-${theme}`
+  const ts = await seed(pack, { markers: false })
+  await api.answers([{ team_id: ts[0].id, question_ref: 'q-adjust-stkoff-0', round_number: 0, answer_text: 'waive', stake: 0, is_correct: true }])
+  await api.session({ pack_id: pack, phase: 'answer_time', round_number: 0, question_index: 0, timer_started_at: iso(Date.now() - 3000), reveal: false })
+  const pctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block' })
+  const pp = await pctx.newPage(); await pp.goto(`${ORIGIN}/quiz-party/#/?room=stand`); await pp.waitForSelector('.answer-time-teams', { timeout: 30000 }); await pp.waitForTimeout(4000)
+  res.D = await pp.evaluate(() => [...document.querySelectorAll('.at-team')].map(e => e.textContent.trim().replace(/\s+/g, ' ')))
+  await pctx.close()
+  const actx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', isMobile: true, hasTouch: true })
+  await actx.addInitScript(p => { try { localStorage.setItem('qp-local-pin', p) } catch { /* */ } }, PIN)
+  const ap = await actx.newPage(); await ap.goto(`${ORIGIN}/quiz-party/#/admin?room=stand`); await ap.waitForSelector('.adm-footer', { timeout: 30000 }); await ap.waitForTimeout(2500)
+  res.E = { markers_before: (await api.call('/api/answers')).filter(a => a.question_ref === 'q-adjust-stk-0').length }
+  await ap.getByRole('button', { name: /К ОТВЕТАМ/ }).first().click(); await ap.waitForTimeout(2500)
+  const st = await api.call('/api/session'); const mk = (await api.call('/api/answers')).filter(a => a.question_ref === 'q-adjust-stk-0')
+  res.E.phase = st.phase; res.E.markers_after = mk.length; res.E.panel_closed = await ap.locator('.stk-pen .adm-dim').first().innerText()
+  await actx.close()
 }
 
 await browser.close(); await stand.close()
@@ -204,11 +228,14 @@ for (const k of ['m390', 'm1280']) { const m = res.B[k]; if (!m || m.err) { bad.
 if (res.B.waive_row !== 'waive' || res.B.keep_row !== 'keep') bad.push(`B: отмена ${res.B.waive_row}/${res.B.keep_row}`)
 for (const c of res.C) {
   if (c.stake_after_A !== 5 || c.stake_after_B !== 5 || c.text_after_B !== 'Мадрид') bad.push(`C ${c.theme}: ставка ${c.stake_after_A}→${c.stake_after_B}, ответ ${c.text_after_B}`)
+  if (c.afterStakeB.text !== 'Мадрид' || c.afterStakeB.stake !== 4) bad.push(`C ${c.theme}: ставка со второго телефона стёрла ответ/не записалась ${JSON.stringify(c.afterStakeB)}`)
   if (!c.stakes_buttons_on_B.includes('5:sel')) bad.push(`C ${c.theme}: на втором телефоне ставка 5 не подхвачена с сервера (${c.stakes_buttons_on_B})`)
   if (!c.warn || !c.warn.inWindow || c.warn.hscroll > 0) bad.push(`C ${c.theme}: плашка ${JSON.stringify(c.warn)}`)
   if (c.wide.some(x => !x || !x.inWindow || x.hscroll > 0)) bad.push(`C ${c.theme}: плашка на 390/412 ${JSON.stringify(c.wide)}`)
   if (!c.review || !c.review.inWindow || c.review.hscroll > 0) bad.push(`C ${c.theme}: строка штрафа в разборе ${JSON.stringify(c.review)}`)
 }
+if (!res.D?.length || res.D.some(t => !/6\/6$/.test(t))) bad.push(`D: счётчик ответивших учёл служебные строки ${JSON.stringify(res.D)}`)
+if (res.E.markers_before !== 0 || res.E.phase !== 'show_answers' || res.E.markers_after !== 5) bad.push(`E: ${JSON.stringify(res.E)}`)
 if (res.errors.length) bad.push(`pageerror: ${res.errors.slice(0, 3)}`)
 console.log(bad.length ? 'FAIL\n' + bad.join('\n') : 'OK')
 process.exit(bad.length ? 1 : 0)

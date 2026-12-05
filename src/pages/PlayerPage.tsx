@@ -7,7 +7,7 @@ import { rateQuestion, saveRoundComment } from '../lib/ratings'
 import { useBlitz } from '../lib/blitzApi'
 import { currentTeam, MAX_ATTEMPTS, SKIP_MARK, NEXT_DELAY_MS } from '../lib/blitzState'
 import { effectiveBet, raceOf } from '../lib/bulldog/bets'
-import { enqueueAnswer, dropPending, withStake } from '../lib/answerQueue'
+import { enqueueAnswer, dropPending, withStake, hasPending } from '../lib/answerQueue'
 import { jeopardyRef } from '../lib/jeopardyRef'
 import { ConnectionDot } from '../components/ConnectionDot'
 import { ThemeLayer } from '../components/ThemeLayer'
@@ -38,7 +38,7 @@ import { Hint, useHint } from '../components/Hint'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
-import { computeStakesPenalty, stakesPhoneSummary } from '../lib/stakesPenalty'
+import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 
 // ═══ Экран игрока — механика перенесена из старого проекта ═══
@@ -812,7 +812,8 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   // Ставки команды ПО ДАННЫМ СЕРВЕРА (10.85): ответ можно внести с другого
   // телефона той же команды, и локальное состояние этого телефона о ставке
   // ничего не знает. Опрос — только для раундов со ставками.
-  const serverRows = useAnswers(isStakes ? gameState.game_id : null, gameState.round_number, 3000)
+  // только строки СВОЕЙ команды и не чаще раза в 4 с: опрос всех ответов раунда у каждого телефона нагружал сервер
+  const serverRows = useAnswers(isStakes ? gameState.game_id : null, gameState.round_number, 4000, team.id)
   const serverStakes = useMemo(() => {
     const m: Record<number, number> = {}
     questions.forEach((q, i) => {
@@ -822,14 +823,24 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     return m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverRows, team.id, round.id])
-  const stakeOf = (i: number): number | undefined => state.stakes[i] ?? serverStakes[i]
+  // Ставка вопроса: серверные данные побеждают устаревшее локальное (ставку могли
+  // сменить с другого телефона команды); локальное — пока не подтверждено (очередь
+  // или только что поставлена и опрос ещё не принёс её), lib/stakesPenalty.ts:resolveStake
+  const stakeSetAt = useRef<Record<number, number>>({})
+  const stakeOf = (i: number): number | undefined => resolveStake({
+    local: state.stakes[i], server: serverStakes[i],
+    pending: hasPending(team.id, `q-${questions[i]?.id}`),
+    recentLocal: Date.now() - (stakeSetAt.current[i] ?? 0) < 8000,
+  })
+  const serverText = (i: number): string | undefined =>
+    serverRows.find(x => x.team_id === team.id && x.question_ref === `q-${questions[i]?.id}`)?.answer_text
 
   const push = (qIdx: number, text: string, stake?: number | null) => {
     const q = questions[qIdx]
     // Ключ stake шлём ТОЛЬКО когда ставка известна. Раньше уходило `stake: null`,
     // и ответ, исправленный с другого телефона команды, затирал ставку (upsert
     // обновляет все присланные колонки; без ключа колонка не трогается).
-    const st = stake ?? state.stakes[qIdx]
+    const st = stake ?? stakeOf(qIdx)
     void enqueueAnswer(withStake({
       team_id: team.id, game_id: gameState.game_id,
       question_ref: `q-${q.id}`, round_number: gameState.round_number,
@@ -858,11 +869,14 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
+    stakeSetAt.current[i] = Date.now()
     setState(s => ({ ...s, stakes: { ...s.stakes, [i]: v } }))
     // Ставка уходит на сервер СРАЗУ, даже если ответа ещё нет. Раньше
     // отправка была только при уже введённом ответе: команда сначала
     // ставила ставку, потом отвечала — и ставка терялась, раунд давал 0.
-    push(i, state.answers[i] ?? '', v)
+    // ответ, введённый с ДРУГОГО телефона команды, здесь не известен — берём серверный,
+    // иначе ставка стёрла бы его пустой строкой (ставка без ответа = −ставка)
+    push(i, answerTextForStake(state.answers[i], serverText(i)), v)
   }
   const usedStakes = questions
     .map((_, i) => (i === openIdx ? undefined : stakeOf(i)))

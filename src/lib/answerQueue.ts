@@ -58,6 +58,11 @@ export async function enqueueAnswer(a: PendingAnswer) {
   void flush()
 }
 
+/** Есть неотправленная запись по вопросу (локальное значение ещё не подтверждено сервером). */
+export function hasPending(team_id: string, question_ref: string): boolean {
+  return read().some(x => x.team_id === team_id && x.question_ref === question_ref)
+}
+
 /** Убрать из очереди неотправленный ответ на вопрос (например ставку гонки, выбор по которой уже закрыт): иначе после перезагрузки
  *  телефона он снова полетел бы на сервер. Сервер такую запись всё равно не примет (миграция 0017), это — чтобы не слать зря. */
 export function dropPending(team_id: string, question_ref: string) {

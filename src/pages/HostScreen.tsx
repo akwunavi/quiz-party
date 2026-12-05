@@ -1675,6 +1675,8 @@ function AnswerTime({ pack, round, gameState }: {
   const teams = useTeams(gameState.game_id)
   const answers = useAnswers(gameState.game_id, gameState.round_number)
   const totalQ = round.questions.filter(q => !q.hidden).length
+  // считаем ТОЛЬКО ответы на вопросы раунда: служебные строки (q-adjust-stk*, q-paper-*) — не ответы (10.85)
+  const qRefs = new Set(round.questions.filter(q => !q.hidden).map(q => `q-${q.id}`))
 
   // Фоновая музыка на время раздумий. Раньше бралась ТОЛЬКО из настроек
   // раунда, поэтому при музыке, заданной на уровне пакета, экран молчал —
@@ -1705,7 +1707,7 @@ function AnswerTime({ pack, round, gameState }: {
       <ForestAnswerTime num={displayRoundNumber(pack, gameState.round_number)} paper={paper}
         startedAt={gameState.timer_started_at} seconds={seconds}
         teams={paper ? null : teams.map(t => {
-          const got = answers.filter(a => a.team_id === t.id && a.answer_text?.trim()).length
+          const got = answers.filter(a => a.team_id === t.id && qRefs.has(a.question_ref) && a.answer_text?.trim()).length
           return { id: t.id, name: t.name, color: teamTone(t.color), got, total: totalQ, done: got >= totalQ }
         })} />
       {atActions}
@@ -1735,7 +1737,7 @@ function AnswerTime({ pack, round, gameState }: {
       {!paper && (
         <div className="answer-time-teams">
           {teams.map(t => {
-            const got = answers.filter(a => a.team_id === t.id && a.answer_text?.trim()).length
+            const got = answers.filter(a => a.team_id === t.id && qRefs.has(a.question_ref) && a.answer_text?.trim()).length
             const done = got >= totalQ
             return (
               pack.theme === 'ny_book'

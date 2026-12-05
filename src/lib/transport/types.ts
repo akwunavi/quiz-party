@@ -100,7 +100,8 @@ export interface RoomTransport {
   patchTeam(id: string, patch: TeamPatch): Promise<void>
   deleteTeam(id: string): Promise<void>
 
-  listAnswers(gameId: string, roundNumber?: number): Promise<Answer[]>
+  /** teamId — только строки одной команды (телефон игрока: не качать ответы всех, 10.85) */
+  listAnswers(gameId: string, roundNumber?: number, teamId?: string): Promise<Answer[]>
   upsertAnswers(rows: AnswerUpsert[]): Promise<void>
   patchAnswer(id: string, patch: AnswerPatch): Promise<void>
   /** Возвращает число строк, реально оставшихся ПОСЛЕ удаления (не то,

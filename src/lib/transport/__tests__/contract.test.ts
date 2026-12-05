@@ -196,6 +196,16 @@ describe('supabaseTransport: контракт', () => {
     expect(session?.reveal).toBe(true)
   })
 
+  it('listAnswers с teamId отдаёт только строки этой команды (10.85)', async () => {
+    await supabaseTransport.upsertAnswers([
+      { team_id: 'tA', game_id: 'g9', question_ref: 'q-1', round_number: 0, answer_text: 'a', updated_at: 't1' },
+      { team_id: 'tB', game_id: 'g9', question_ref: 'q-1', round_number: 0, answer_text: 'b', updated_at: 't1' },
+    ])
+    const mine = await supabaseTransport.listAnswers('g9', 0, 'tA')
+    expect(mine.map(a => a.team_id)).toEqual(['tA'])
+    expect(await supabaseTransport.listAnswers('g9', 0)).toHaveLength(2)
+  })
+
   it('upsertTeam: повтор с ТЕМ ЖЕ id обновляет строку, не плодит вторую (10.80)', async () => {
     const first = await supabaseTransport.upsertTeam({
       id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: null,

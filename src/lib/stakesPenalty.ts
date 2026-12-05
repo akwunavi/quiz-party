@@ -37,6 +37,8 @@ export const PENALIZE_TEAM_WITHOUT_ROWS = false
 export const STAKES_PENALTY_RULE =
   'Нужно и поставить ставку, и ответить. Вопрос без ставки — минус значение неиспользованной ставки; ставка без ответа — ответ неверный.'
 
+/** answer_text маркера, когда раунд снова открыт для ответов */
+export const STK_OPEN = 'open'
 export const STK_CLOSE_PREFIX = 'q-adjust-stk-'
 export const STK_WAIVE_PREFIX = 'q-adjust-stkoff-'
 export const stkCloseRef = (ri: number) => `${STK_CLOSE_PREFIX}${ri}`
@@ -109,6 +111,12 @@ export function stakesSetProblem(values: number[], questionCount: number): strin
   return null
 }
 
+/** Автопроверка для счётчика «не проверено»; на урезанном пакете телефона
+ *  правильных ответов нет — тогда ответ считаем «проверяемым» (не предупреждаем). */
+function safeAutocheck(q: Question, text: string): boolean | null {
+  try { return autocheck(q.answer, text) } catch { return true }
+}
+
 const blank = (t: string | null | undefined) => !normalize(t ?? '')
 
 /** Штраф команды в раунде `ri`. `answers` — любые строки (фильтруем сами). */
@@ -121,7 +129,8 @@ export function computeStakesPenalty(
   const byRef = new Map<string, Answer>()
   for (const a of mine) byRef.set(a.question_ref, a)
 
-  const closed = byRef.has(stkCloseRef(ri))
+  // маркер с текстом 'open' — раунд снова принимает ответы (вернулись «Назад»), минуса нет
+  const closed = byRef.has(stkCloseRef(ri)) && byRef.get(stkCloseRef(ri))?.answer_text !== STK_OPEN
   const waived = byRef.get(stkWaiveRef(ri))?.answer_text === 'waive'
   const hasRows = questions.some(q => byRef.has(`q-${q.id}`))
 
@@ -144,13 +153,13 @@ export function computeStakesPenalty(
     usedValues.add(st)
     // явный вердикт ведущего уважается: он уже в счёте раунда (верно +ставка+1,
     // неверно −ставка), второй раз не вычитаем
-    const verdict = a.is_correct ?? autocheck(q.answer, a.answer_text)
-    if (verdict !== null) return
+    if (a.is_correct != null) return
     if (blank(a.answer_text)) {
+      // пусто и вердикта нет — неверный ответ (autocheck на пустом тексте всегда null)
       lines.push({ questionId: q.id, index: i, kind: 'empty', value: st })
-    } else {
+    } else if (safeAutocheck(q, a.answer_text) === null) {
       unchecked++        // текст есть, проверить нечем (режим «none») — без штрафа
-    }
+    }   // иначе у ответа есть автовердикт: штрафа за непустой ответ нет при любом вердикте
   })
   if (unchecked > 0) warnings.push(`не проверено вопросов: ${unchecked} — штраф за них не начислен`)
 
@@ -187,6 +196,19 @@ export function stakesPenaltyApplied(
   round: Round, ri: number, teamId: string, answers: Answer[], playMode?: string,
 ): number {
   return computeStakesPenalty(round, ri, teamId, answers, playMode).applied
+}
+
+/** Состояние игры → вид для `stakesRoundClosed`: слайд-брифинг «перед итогами»
+ *  (show_at: 'finale', фаза info у последнего раунда) — это уже конец игры. */
+export function gameViewOf(
+  pack: LoadedPack,
+  gs: { phase: string; round_number: number; question_index: number; reveal?: boolean },
+): StakesGameView {
+  const slide = gs.phase === 'info' ? pack.settings?.info_slides?.[gs.question_index] : undefined
+  return {
+    phase: slide?.show_at === 'finale' ? 'finale' : gs.phase,
+    round_number: gs.round_number, question_index: gs.question_index, reveal: gs.reveal,
+  }
 }
 
 /** Состояние игры, нужное для решения «раунд закрыт». */
@@ -229,7 +251,8 @@ export function markersToWrite(
     if (!answers.some(a => refs.has(a.question_ref))) return
     for (const teamId of teamIds) {
       const ref = stkCloseRef(ri)
-      if (!answers.some(a => a.team_id === teamId && a.question_ref === ref))
+      // нет маркера или он «открыт» (раунд переоткрывали) — пишем закрытый
+      if (!answers.some(a => a.team_id === teamId && a.question_ref === ref && a.answer_text !== STK_OPEN))
         out.push({ ri, teamId })
     }
   })
@@ -248,4 +271,41 @@ export function stakesPhoneSummary(
     if (!a || blank(a.answer_text)) withoutAnswer.push(i)
   })
   return { placed, withoutStake, withoutAnswer }
+}
+
+/** Где маркер закрытия надо перевести в «открыт»: игра вернулась на приём ответов
+ *  (или в более ранний раунд) — во время приёма ответов минуса нет. */
+export function markersToReopen(
+  pack: LoadedPack, teamIds: string[], answers: Answer[], game: StakesGameView,
+): { ri: number; teamId: string }[] {
+  const playMode = pack.settings?.play_mode
+  const out: { ri: number; teamId: string }[] = []
+  pack.rounds.forEach((round, ri) => {
+    if (!stakesPenaltyActive(round, playMode)) return
+    if (stakesRoundClosed(round, ri, game)) return
+    for (const teamId of teamIds) {
+      const ref = stkCloseRef(ri)
+      if (answers.some(a => a.team_id === teamId && a.question_ref === ref && a.answer_text !== STK_OPEN))
+        out.push({ ri, teamId })
+    }
+  })
+  return out
+}
+
+/** Какую ставку считать «текущей» на телефоне. Серверные данные побеждают
+ *  устаревшее локальное (ставку могли поменять с другого телефона команды);
+ *  локальное — только пока оно не подтверждено: есть неотправленная запись в
+ *  очереди либо ставку поставили только что (опрос ещё не принёс её с сервера). */
+export function resolveStake(o: {
+  local: number | undefined; server: number | undefined; pending: boolean; recentLocal: boolean
+}): number | undefined {
+  if (o.local !== undefined && (o.pending || o.recentLocal)) return o.local
+  return o.server ?? o.local
+}
+
+/** Какой ответ отправить вместе со ставкой: локальный, а если его на этом телефоне
+ *  нет — серверный (введён с другого телефона команды). Пустая строка здесь стёрла бы
+ *  чужой ответ, а «ставка без ответа» штрафуется. */
+export function answerTextForStake(local: string | undefined, server: string | undefined): string {
+  return local ?? server ?? ''
 }
