@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  normStarMult, clampStarCount, pickStarKeys, starsFor, starMultFor, starsOn, starPoints,
-  ensureStars, redrawStars, setStars, starsLabel,
+  normStarMult, clampStarCount, starsFor, starMultFor, starsOn, starPoints,
+  ensureStars, setStars, starsLabel, drawStarOnClose, starVisible, starCountOf,
 } from '../melodyStars'
 import { melodyKeys, melodyPoints } from '../melody'
 import type { MelodyState } from '../../types/quiz'
@@ -10,7 +10,6 @@ const themes = [{ tracks: [0, 1, 2, 3] }, { tracks: [0, 1, 2, 3] }, { tracks: [0
 const allKeys = melodyKeys(themes)             // 12 плиток
 const base = { round: 2, game: 'g1', allKeys }
 /** детерминированный «случайный» ряд для тестов */
-const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length] }
 
 describe('звёзды: настройки', () => {
   it('множитель — только 2 или 3, всё прочее — ×2', () => {
@@ -28,32 +27,9 @@ describe('звёзды: настройки', () => {
   })
 })
 
-describe('звёзды: случайный выбор', () => {
-  it('ровно N разных плиток, порядок как на доске', () => {
-    for (let t = 0; t < 200; t++) {
-      const keys = pickStarKeys(allKeys, 4)
-      expect(keys).toHaveLength(4)
-      expect(new Set(keys).size).toBe(4)
-      expect(keys.every(k => allKeys.includes(k))).toBe(true)
-      expect(keys).toEqual(allKeys.filter(k => keys.includes(k)))
-    }
-  })
-  it('0 звёзд — пусто; больше плиток, чем есть, — все', () => {
-    expect(pickStarKeys(allKeys, 0)).toEqual([])
-    expect(pickStarKeys(allKeys, 50)).toEqual(allKeys)
-  })
-  it('любая плитка может стать звёздной (нет перекоса)', () => {
-    const seen = new Set<string>()
-    for (let t = 0; t < 600; t++) pickStarKeys(allKeys, 1).forEach(k => seen.add(k))
-    expect(seen.size).toBe(allKeys.length)
-  })
-  it('rnd подменяется — результат воспроизводим', () => {
-    expect(pickStarKeys(allKeys, 3, seq(0, 0, 0))).toEqual(pickStarKeys(allKeys, 3, seq(0, 0, 0)))
-  })
-})
-
+/** запись 10.88: набор выбран заранее, поля drawn нет */
+const m: MelodyState = { stars: { round: 2, game: 'g1', mult: 3, keys: ['0-1', '2-3'] } }
 describe('звёзды: привязка к раунду и игре', () => {
-  const m: MelodyState = { stars: { round: 2, game: 'g1', mult: 3, keys: ['0-1', '2-3'] } }
   it('свой раунд и игра — найдены', () => {
     expect(starsFor(m, 2, 'g1')?.mult).toBe(3)
     expect(starMultFor(m, 2, 'g1', '0-1')).toBe(3)
@@ -92,24 +68,23 @@ describe('звёзды: очки', () => {
   })
 })
 
-describe('ensureStars: первичный выбор идемпотентен', () => {
-  it('пишет N звёзд с привязкой', () => {
+describe('ensureStars: первичная запись идемпотентна (с 10.91 — только число и множитель)', () => {
+  it('пишет счётчик с привязкой; набор пуст, пока ставки не закрыты', () => {
     const n = ensureStars({}, { ...base, count: 3, mult: 3 })!
-    expect(n.stars).toMatchObject({ round: 2, game: 'g1', mult: 3 })
-    expect(n.stars!.keys).toHaveLength(3)
+    expect(n.stars).toMatchObject({ round: 2, game: 'g1', mult: 3, count: 3, keys: [], drawn: [] })
   })
-  it('повтор на уже записанном состоянии — null, набор НЕ перетирается', () => {
+  it('повтор на уже записанном состоянии — null, запись НЕ перетирается', () => {
     const first = ensureStars({}, { ...base, count: 3, mult: 2 })!
     for (let i = 0; i < 20; i++) expect(ensureStars(first, { ...base, count: 3, mult: 2 })).toBeNull()
     expect(ensureStars(first, { ...base, count: 5, mult: 3 })).toBeNull()
   })
   it('запись от другого раунда не мешает выбору для этого', () => {
     const old = { stars: { round: 1, game: 'g1', mult: 2 as const, keys: ['0-0'] } }
-    const n = ensureStars(old, { ...base, count: 2, mult: 2 })!
-    expect(n.stars!.round).toBe(2)
+    expect(ensureStars(old, { ...base, count: 2, mult: 2 })!.stars!.round).toBe(2)
   })
-  it('0 звёзд — писать нечего', () => {
+  it('0 звёзд — писать нечего; больше плиток, чем есть, — все', () => {
     expect(ensureStars({}, { ...base, count: 0, mult: 2 })).toBeNull()
+    expect(ensureStars({}, { ...base, count: 99, mult: 2 })!.stars!.count).toBe(12)
   })
   it('остальное состояние мешка не теряется', () => {
     const n = ensureStars({ played: ['0-0'], audio: { state: 'ready' } }, { ...base, count: 1, mult: 2 })!
@@ -118,56 +93,146 @@ describe('ensureStars: первичный выбор идемпотентен', 
   })
 })
 
-describe('redrawStars / setStars: только на свободной доске до первого трека', () => {
-  it('идёт трек — нельзя', () => {
-    expect(redrawStars({ stage: 'bidding', key: '0-0' }, { ...base, count: 2, mult: 2 })).toBeNull()
+describe('setStars: только на свободной доске до первого трека', () => {
+  it('идёт трек — нельзя; сыгран трек — нельзя', () => {
     expect(setStars({ stage: 'bidding', key: '0-0' }, { ...base, count: 2 })).toBeNull()
-  })
-  it('уже сыгран трек — нельзя (звёзды не переезжают посреди раунда)', () => {
-    expect(redrawStars({ played: ['0-0'], stage: 'done' }, { ...base, count: 2, mult: 2 })).toBeNull()
     expect(setStars({ played: ['0-0'], stage: 'done' }, { ...base, count: 2 })).toBeNull()
   })
-  it('redraw: 0 пишет пустой набор — настройка раунда его не воскресит', () => {
-    const n = redrawStars({}, { ...base, count: 0, mult: 2 })!
-    expect(n.stars!.keys).toEqual([])
-    expect(starsOn(n, 2, 'g1', 5)).toBe(false)
-  })
-  it('setStars: «+» сохраняет выбранные и добавляет новую', () => {
+  it('«+»/«−» меняют число; набор по-прежнему пуст', () => {
     const a = setStars({}, { ...base, count: 2, mult: 2 })!
     const b = setStars(a, { ...base, count: 3 })!
-    expect(b.stars!.keys).toHaveLength(3)
-    for (const k of a.stars!.keys) expect(b.stars!.keys).toContain(k)
+    expect(starCountOf(b.stars!)).toBe(3)
+    expect(b.stars!.keys).toEqual([])
+    expect(starCountOf(setStars(b, { ...base, count: 2 })!.stars!)).toBe(2)
   })
-  it('setStars: «−» убирает одну из выбранных', () => {
-    const a = setStars({}, { ...base, count: 3, mult: 2 })!
-    const b = setStars(a, { ...base, count: 2 })!
-    expect(b.stars!.keys).toHaveLength(2)
-    for (const k of b.stars!.keys) expect(a.stars!.keys).toContain(k)
+  it('0 пишет пустую запись — настройка раунда её не воскресит', () => {
+    const a = setStars({}, { ...base, count: 2, mult: 2 })!
+    const n = setStars(a, { ...base, count: 0 })!
+    expect(starsOn(n, 2, 'g1', 5)).toBe(false)
   })
-  it('setStars: смена множителя не трогает набор', () => {
+  it('смена множителя не трогает число', () => {
     const a = setStars({}, { ...base, count: 3, mult: 2 })!
     const b = setStars(a, { ...base, mult: 3 })!
-    expect(b.stars!.keys).toEqual(a.stars!.keys)
+    expect(b.stars!.count).toBe(3)
     expect(b.stars!.mult).toBe(3)
   })
-  it('setStars: ничего не изменилось — null (повторный клик, CAS-повтор)', () => {
+  it('ничего не изменилось — null (повторный клик, CAS-повтор)', () => {
     const a = setStars({}, { ...base, count: 3, mult: 2 })!
     expect(setStars(a, { ...base, count: 3, mult: 2 })).toBeNull()
     expect(setStars({}, { ...base, count: 0 })).toBeNull()
   })
-  it('setStars: не больше числа плиток', () => {
-    const a = setStars({}, { ...base, count: 99, mult: 2 })!
-    expect(a.stars!.keys).toEqual(allKeys)
+  it('не больше числа плиток; запись 10.88 пересобирается в новую', () => {
+    expect(setStars({}, { ...base, count: 99, mult: 2 })!.stars!.count).toBe(12)
+    const legacy = setStars(m, { ...base, count: 2, mult: 3 })!
+    expect(legacy.stars).toMatchObject({ count: 2, keys: [], drawn: [] })
+  })
+})
+
+/** детерминированный ряд «случайных» чисел (mulberry32) */
+function rng(seed: number) {
+  let st = seed >>> 0
+  return () => {
+    st = (st + 0x6D2B79F5) >>> 0
+    let x = st
+    x = Math.imul(x ^ (x >>> 15), x | 1)
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+  }
+}
+const track = (cur: MelodyState, key: string): MelodyState => ({ ...cur, key, stage: 'bids' })
+/** прогон раунда: каждый трек — закрытие ставок (розыгрыш) и потом «сыгран» */
+function playRound(count: number, rnd: () => number, skip: string[] = []): MelodyState {
+  let cur: MelodyState = ensureStars({}, { ...base, count, mult: 2 })!
+  const shuffled = [...allKeys].sort(() => rnd() - 0.5)
+  const order = [...skip, ...shuffled.filter(k => !skip.includes(k))]   // пропущенные идут первыми
+  for (const k of order) {
+    cur = track(cur, k)
+    if (!skip.includes(k)) {
+      const st = drawStarOnClose(cur, { round: 2, game: 'g1', allKeys, rnd })
+      if (st) cur = { ...cur, stars: st }
+    }
+    cur = { ...cur, stage: 'done', played: [...(cur.played ?? []), k] }
+  }
+  return cur
+}
+
+describe('drawStarOnClose: звезда разыгрывается при закрытии ставок', () => {
+  it('за раунд выпадает ровно N — на 10 000 прогонах', () => {
+    for (const n of [1, 3, 5, 12]) {
+      for (let t = 0; t < 2500; t++) {
+        const end = playRound(n, rng(t * 7 + n))
+        expect(end.stars!.keys).toHaveLength(n)
+        expect(new Set(end.stars!.keys).size).toBe(n)
+        expect(end.stars!.drawn).toHaveLength(12)
+      }
+    }
+  })
+  it('частота выпадения каждой плитки ≈ N/T', () => {
+    const hits: Record<string, number> = {}
+    const runs = 6000
+    for (let t = 0; t < runs; t++) for (const k of playRound(3, rng(t + 1)).stars!.keys) hits[k] = (hits[k] ?? 0) + 1
+    for (const k of allKeys) expect(Math.abs((hits[k] ?? 0) / runs - 3 / 12)).toBeLessThan(0.04)
+  })
+  it('трек, закрытый ДО розыгрыша (пропуск на ставках), в пул не входит: остальные добирают все N', () => {
+    for (let t = 0; t < 500; t++) {
+      const end = playRound(3, rng(t + 11), ['0-0'])
+      expect(end.stars!.keys).toHaveLength(3)
+      expect(end.stars!.keys).not.toContain('0-0')
+    }
+  })
+  it('нет шансов у уже закрытых: остаток = остаток треков (последний трек добирает всё)', () => {
+    const cur: MelodyState = { key: '2-3', stage: 'bids', played: allKeys.filter(k => k !== '2-3'),
+      stars: { round: 2, game: 'g1', mult: 2, count: 1, keys: [], drawn: allKeys.filter(k => k !== '2-3') } }
+    expect(drawStarOnClose(cur, { round: 2, game: 'g1', allKeys, rnd: () => 0.999 })!.keys).toEqual(['2-3'])
+  })
+  it('идемпотентна: этот трек уже разыгран — null, повтор не бросает кубик заново', () => {
+    const cur: MelodyState = { key: '0-0', stage: 'bids', stars: { round: 2, game: 'g1', mult: 2, count: 3, keys: [], drawn: ['0-0'] } }
+    expect(drawStarOnClose(cur, { round: 2, game: 'g1', allKeys, rnd: () => 0 })).toBeNull()
+  })
+  it('звёзд нет / чужой раунд / старая запись 10.88 — null', () => {
+    const o = { round: 2, game: 'g1', allKeys }
+    expect(drawStarOnClose({ key: '0-0' }, o)).toBeNull()
+    expect(drawStarOnClose({ key: '0-0', stars: { round: 9, game: 'g1', mult: 2, count: 2, keys: [], drawn: [] } }, o)).toBeNull()
+    expect(drawStarOnClose({ key: '0-0', stars: { round: 2, game: 'g1', mult: 2, keys: ['1-1'] } }, o)).toBeNull()
+  })
+})
+
+describe('starVisible: звезда видна только после закрытия ставок', () => {
+  const stars = { round: 2, game: 'g1', mult: 2 as const, count: 2, keys: ['0-1'], drawn: ['0-1', '0-0'] }
+  const at = (stage: MelodyState['stage'], extra: Partial<MelodyState> = {}): MelodyState =>
+    ({ key: '0-1', stage, stars, ...extra })
+  it('до закрытия ставок (рулетка, слушаем, приём) — нет', () => {
+    for (const st of ['spinning', 'listen', 'bidding'] as const) expect(starVisible(at(st), 2, 'g1', '0-1')).toBe(false)
+  })
+  it('со стадии bids и дальше — да', () => {
+    for (const st of ['bids', 'snippet', 'answering', 'passed', 'reveal'] as const) expect(starVisible(at(st), 2, 'g1', '0-1')).toBe(true)
+  })
+  it('на доске: выпавшая и сыгранная — видна; не выпавшая и чужая плитка — нет', () => {
+    const board: MelodyState = { stage: 'idle', played: ['0-1', '0-0'], stars }
+    expect(starVisible(board, 2, 'g1', '0-1')).toBe(true)
+    expect(starVisible(board, 2, 'g1', '0-0')).toBe(false)
+    expect(starVisible({ ...board, stage: 'idle', played: [] }, 2, 'g1', '0-1')).toBe(false)
+  })
+  it('запись 10.88 (без drawn) видна как раньше; другой раунд — нет', () => {
+    expect(starVisible(m, 2, 'g1', '0-1')).toBe(true)
+    expect(starVisible(m, 3, 'g1', '0-1')).toBe(false)
+  })
+  it('множитель считается только по выпавшим', () => {
+    expect(starMultFor({ stars }, 2, 'g1', '0-1')).toBe(2)
+    expect(starMultFor({ stars }, 2, 'g1', '0-0')).toBe(1)
   })
 })
 
 describe('подпись', () => {
   it('склоняет «плитка»', () => {
-    const mk = (n: number) => starsLabel({ round: 0, game: '', mult: 2, keys: allKeys.slice(0, n) })
+    const mk = (n: number) => starsLabel({ round: 0, game: '', mult: 2, keys: [], count: n, drawn: [] })
     expect(mk(1)).toBe('★ ×2 · 1 плитка')
     expect(mk(2)).toBe('★ ×2 · 2 плитки')
     expect(mk(5)).toBe('★ ×2 · 5 плиток')
     expect(mk(11)).toBe('★ ×2 · 11 плиток')
     expect(mk(12)).toBe('★ ×2 · 12 плиток')
+  })
+  it('запись 10.88 считает по набору', () => {
+    expect(starsLabel({ round: 0, game: '', mult: 3, keys: ['a', 'b'] })).toBe('★ ×3 · 2 плитки')
   })
 })

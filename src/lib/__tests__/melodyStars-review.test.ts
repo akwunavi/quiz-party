@@ -34,12 +34,13 @@ describe('starStakeOnMark: отметка «верно» из общего ра�
 
 describe('withStarsOnStart: старт раньше первой записи звёзд', () => {
   const all = ['0-0', '0-1', '1-0', '1-1']
-  const o = { round: 1, game: 'g', allKeys: all, count: 2, mult: 3, rnd: () => 0 }
+  const o = { round: 1, game: 'g', allKeys: all, count: 2, mult: 3 }
   it('дописывает звёзды в ту же запись, что и рулетку', () => {
     const cur: MelodyState = {}
     const next = withStarsOnStart(cur, melodySpin(cur, '0-0', 4, 5, 30), o)!
     expect(next.stage).toBe('spinning')
-    expect(next.stars?.keys).toHaveLength(2)
+    expect(next.stars?.count).toBe(2)          // с 10.91 набор не выбирается заранее
+    expect(next.stars?.keys).toEqual([])
     expect(next.stars?.mult).toBe(3)
   })
   it('уже записанные звёзды не трогает; null остаётся null; 0 звёзд — ничего', () => {
