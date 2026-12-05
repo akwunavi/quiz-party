@@ -1,0 +1,82 @@
+/* ═══ 49: «Угадай мелодию» — звёздные плитки (10.88, вариант оформления 2) ═══
+ * Сияющая золотая звезда с «×N» над плиткой + золотой ореол вокруг плитки. Звёзды видны на доске ЗАРАНЕЕ.
+ * Разметка: <i.mstar> (components/MelStar.tsx) и <i.mstar-halo> — внутри `.qt-flip` плитки классики/ГП/НГ (TileCard),
+ * внутри `.bk-cov-tile` «Книги» и как SVG-группа `.ml2a-star` в «Лесу». Цвета — ТОЛЬКО токены `--mstar-*` ниже.
+ * Корень звезды — container-type: size: текст «×N» считается в cqw от самой звезды, а не от экрана (на 1366 и 3840 одна пропорция). */
+:root {
+  --mstar-hi: #fff1b8;
+  --mstar-mid: #f7c531;
+  --mstar-low: #d18f0a;
+  --mstar-edge: #7a4d00;
+  --mstar-ink: #3b2400;
+  --mstar-glow: rgba(255, 200, 60, .62);
+}
+.theme-potter { --mstar-glow: rgba(243, 223, 168, .7); }
+.theme-ny_book { --mstar-edge: #6b3a0a; --mstar-ink: #4a1d0f; }
+
+/* базовая звезда: в строке текста (подсказки «Звёздная плитка: все баллы ×N», пульт) */
+.mstar {
+  position: relative; display: inline-block; width: 1.9em; aspect-ratio: 100 / 96; vertical-align: middle;
+  container-type: size; font-style: normal; flex: none; pointer-events: none;
+  filter: drop-shadow(0 0 .28em var(--mstar-glow));
+}
+.mstar svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mstar .mstar-body, .ml2a-star .mstar-body { fill: var(--mstar-mid); stroke: var(--mstar-edge); stroke-width: 4; stroke-linejoin: round; }
+
+.mstar b {
+  position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%);
+  font: 900 32cqw / 1 var(--font-digits, var(--font-display, sans-serif)); letter-spacing: -.02em;
+  color: var(--mstar-ink); text-shadow: 0 .5cqw 0 var(--mstar-hi); white-space: nowrap;
+}
+.mel-star-note { display: flex; align-items: center; justify-content: center; gap: .5em; margin-top: .4em;
+  font-family: var(--font-mono); font-size: 14px; letter-spacing: .08em; color: var(--mstar-mid); }
+.mel-star-note .mstar { width: 2.4em; }
+
+/* на плитке: звезда по центру верхнего края, наполовину выступает над плиткой */
+.qt-flip > .mstar {
+  position: absolute; left: 50%; top: 0; width: 42%; transform: translate(-50%, -60%); z-index: 4;
+}
+.qt-flip > .mstar-halo, .bk-cov-starbox > .mstar-halo {
+  position: absolute; inset: -16%; border-radius: 50%; pointer-events: none; z-index: 0;
+  background: radial-gradient(closest-side, var(--mstar-glow) 0%, transparent 78%);
+  animation: mstarHalo 2.6s ease-in-out infinite;
+}
+@keyframes mstarHalo { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes mstarShine { 0%, 100% { filter: drop-shadow(0 0 .28em var(--mstar-glow)) brightness(1); }
+  50% { filter: drop-shadow(0 0 .6em var(--mstar-glow)) brightness(1.18); } }
+.has-star > .qt-flip > .mstar, .bk-cov-starbox > .mstar { animation: mstarShine 2.6s ease-in-out infinite; }
+/* барабан остановился на звёздной плитке — звезда вспыхивает чаще */
+.mel-tile.spin > .qt-flip > .mstar { animation-duration: .5s; }
+/* круглые шары НГ/ГП: ореол по кругу плитки, не шире её */
+.theme-new_year .qt-flip > .mstar-halo, .theme-potter .qt-flip > .mstar-halo { inset: -12%; }
+@media (prefers-reduced-motion: reduce) {
+  .qt-flip > .mstar-halo, .bk-cov-starbox > .mstar-halo { animation: none; opacity: .8; }
+  .has-star > .qt-flip > .mstar, .bk-cov-starbox > .mstar { animation: none; }
+  .mel-tile.spin > .qt-flip > .mstar { animation: none; }
+}
+
+/* «Волшебный лес»: звезда в SVG рядом с колоколом */
+.ml2a-star { pointer-events: none; }
+.ml2a-star text { font: 900 15px var(--font-digits, var(--font-display, sans-serif)); fill: var(--mstar-ink); }
+
+/* пульт ведущего: блок звёздных плиток на доске */
+.adm-stars { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin: 6px 0;
+  border: 1px solid var(--mstar-mid); border-radius: 8px; background: color-mix(in srgb, var(--mstar-mid) 10%, transparent); }
+.adm-stars-head { color: var(--mstar-mid); font-weight: 700; }
+.adm-stars-n { align-self: center; min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* «Книга»: рамка звезды повторяет рамку плитки (inline-стиль из BookMelody), сама не кликается */
+.bk-cov-starbox { position: absolute; pointer-events: none; z-index: 3; }
+.bk-cov-starbox > .mstar { position: absolute; }
+.bk-cov-starbox > .mstar-halo { position: absolute; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, var(--mstar-glow) 0%, transparent 78%); animation: mstarHalo 2.6s ease-in-out infinite; }
+/* «Книга»: звезда стоит в ПРАВОМ ВЕРХНЕМ углу своей плитки (цифра плитки — по центру, угол пуст), а не над ней по центру:
+ * на узких обложках (5 тем) и в сетках 2×N плитки идут вплотную, и звезда по центру закрывала бы цифру плитки выше. */
+.theme-ny_book .bk-cov-starbox > .mstar { left: auto; right: -10%; top: 0; width: 40%; transform: translate(0, -48%); }
+.theme-ny_book .bk-cov-starbox > .mstar-halo { inset: -4%; }
+.theme-ny_book .bk-cov-starbox.is-many > .mstar { width: 40%; right: -12%; transform: translate(0, -58%); }
+.mstar b { font-size: 38cqw; }
+
+/* «Книга»: названия тем на табличке обложки — ступени кегля (5 обложек: табличка ≈ 150 px на 1280). Базовый кегль — 8.4cqw (41-ny-book.css) */
+.theme-ny_book .bk-cov-title[data-len="m"] span { font-size: 7cqw; }
+.theme-ny_book .bk-cov-title[data-len="l"] span { font-size: 6cqw; }
+.theme-ny_book .bk-cov-title[data-len="xl"] span { font-size: 5.6cqw; }

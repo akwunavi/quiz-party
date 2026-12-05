@@ -47,6 +47,8 @@ React + TypeScript + Vite, Supabase (**только REST-поллинг, без
 | `lib/jeopardyRef.ts` | ключ ответа на плитку «Своей игры» (оба формата) + состояние открытой плитки |
 | `lib/jeopardyActions.ts` | открыть/закрыть плитку — общее для проектора и пульта |
 | `lib/melody.ts` + `melodyActions.ts` | стадии мелодии: чистые переходы + условия (`guardMelody`/`melodyMatches`) и запись (`updateMelody`/`melodyClick` — CAS через `sessionBag.ts`, `saveMelody` — только для «Своей игры» и осознанного жёсткого сброса, HANDOFF §3bw) |
+| `lib/melodyStars.ts` + `hooks/useEnsureMelodyStars.ts` + `components/MelStar.tsx` | «звёздные плитки» мелодии: набор в `melody.stars`, пишется один раз через CAS; множитель применяет `gradeMelody` внутри CAS (stake уже умножен, `totals.ts` не знает про звёзды) — 10.88, HANDOFF §3gp |
+| `lib/wavReverse.ts` + `reverseAudio.ts` + `reversePlay.ts` | «наоборот» у вопроса (`media.reverse`): декодирование → разворот → WAV-blob; отказ/лимит = тишина, оригинал не играет никогда — 10.88, HANDOFF §3gp |
 | `lib/sessionBag.ts` | защищённая (CAS) запись мешка `melody`: read-modify-CAS-retry через `state_rev` + триггер БД (миграция 0014), запасной путь на слепой `patchSession`, если миграция ещё не прогнана — `updateMelodyBag`/`casEnabled` (9.61, HANDOFF §3bw) |
 | `lib/anagram.ts` | «Скрэмбл» целиком без сети: шаблон клеток, перемешивание, подсказки по таймеру, доска игрока, точная проверка (Ё=Е, опечатки не прощаются), победитель гонки по серверному `accepted_at`; `anagramWordScramble`/`anagramBookCellPlan` — ТОЛЬКО визуальные буквы в клетках слов «Книги» (HANDOFF §3fj) — одна логика для проектора (`pages/rounds/AnagramRound.tsx`), пульта, телефона, `totals.ts` и редактора (HANDOFF §3ca) |
 | `lib/reveal.ts` + `revealActions.ts` | «3 попытки»: фазы 1→2→3→разбор, чистые переходы и запись — HANDOFF §3bn (на CAS ещё не переведено — бэклог P2b) |
@@ -368,6 +370,8 @@ pptx/preview/question-fields/edits). 573→574 при 9.63 —
 **Служебные ключи `q-adjust-stk-*` — не ручная коррекция, а запись ответа без ключа `stake` — не «ставка обнулена».** Код, перебирающий `q-adjust-*` по префиксу и разбирающий номер раунда из хвоста, обязан пропускать `isStakesServiceRef` (`lib/stakesPenalty.ts`). Запись ответа с телефона шлёт `stake` ТОЛЬКО когда ставка известна (`answerQueue.withStake`): `stake: null` в upsert затирает ставку, выставленную с другого телефона команды (HANDOFF §3gn).
 
 **Название команды в `ny_book` — через `useNameHyphen`/`nameText`, не голым текстом в рамке.** `hyphens: none` на имени глушит и мягкие переносы, а без `overflow-wrap` одно длинное слово вылезает из рамки на 15% и больше (табло, 10.87). Новое место с именем команды: подбор кегля `useFitText({ range, onFit })` + `useNameHyphen` либо `nameText(name, true)`; CSS — `hyphens: manual` только при `[data-bk-fit]`, `overflow-wrap: anywhere` только при `data-bk-fit="overflow"`. Замер длинных имён — `e2e/book/names-check.cjs` (часы НЕ на паузе: `pauseAt` глушит rAF, а подбор кегля на нём, HANDOFF §3go).
+
+**Украшение плитки «Книги» (звезда и т. п.) — сосед `.bk-cov-tile`, а не ребёнок:** у неактивной кнопки opacity .4 и срезанный угол, ребёнок бледнеет и режется (HANDOFF §3gp).
 
 **Правя `computeTotals`, правь `computeRoundScores`** — иначе строка на
 табло не сходится сама с собой.

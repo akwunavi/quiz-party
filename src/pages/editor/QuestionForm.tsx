@@ -6,7 +6,7 @@ import { updateQuestion } from '../../lib/editorApi'
 import { uploadMedia } from '../../lib/mediaUpload'
 import { rebusExpected } from '../../lib/answerCheck'
 import { mediaUrl, normalizeMediaLink } from '../../lib/media'
-import { questionFields, resizeMatch, MATCH_MIN_PAIRS, MATCH_MAX_PAIRS } from '../../lib/questionFields'
+import { questionFields, reverseAllowed, resizeMatch, MATCH_MIN_PAIRS, MATCH_MAX_PAIRS } from '../../lib/questionFields'
 import { revealGroups } from '../../lib/reveal'
 import { anagramTemplate, anagramShuffle, anagramOrderValid, anagramTiles, hashStr } from '../../lib/anagram'
 import { useHint, Hint } from '../../components/Hint'
@@ -110,6 +110,14 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
               <input type="checkbox" checked={!!media.hidden}
                 onChange={e => save({ media: { ...media, hidden: e.target.checked } })} />
               {' '}не показывать видео/обложку на экране — только звук
+            </label>
+          )}
+          {reverseAllowed(mech, media.question) && (
+            <label className="ed-check" style={{ display: 'block', margin: '4px 0' }}>
+              <input type="checkbox" checked={!!media.reverse}
+                onChange={e => save({ media: { ...media, reverse: e.target.checked } })} />
+              {' '}играть звук вопроса задом наперёд («наоборот»). Файл тяжелее 12 МБ или длиннее 3 минут не
+              развернётся — тогда звука не будет, ведущий увидит пометку на пульте
             </label>
           )}
           {(media.question ?? []).some(m => !/\.(mp4|webm|mp3|wav)$/i.test(m)) && (

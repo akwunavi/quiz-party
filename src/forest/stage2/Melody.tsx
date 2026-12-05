@@ -68,7 +68,7 @@ export function melBuild(tl: gsap.core.Timeline, q: (s: string) => Element[], vi
 }
 
 /** Вся сцена «Угадай мелодию». `stOf` — состояние колокола по ключу «тема-трек» (av / hot / won / taken / done / done just). */
-export function MelodyScene({ rootRef, cls, view, title, sub, themes, layout, stOf, pickNo, hot, landed, n, panel, onPick, children }: {
+export function MelodyScene({ rootRef, cls, view, title, sub, themes, layout, stOf, pickNo, hot, landed, n, panel, onPick, starOf, children }: {
   rootRef: RefObject<HTMLDivElement>
   /** класс состояния (`st-…`): в лаборатории — имя её состояния, в игре — MelView */
   cls: string
@@ -87,6 +87,8 @@ export function MelodyScene({ rootRef, cls, view, title, sub, themes, layout, st
   panel?: ReactNode
   /** ручной выбор трека (в игре — «Выбрать вручную») */
   onPick?: (key: string) => void
+  /** «Звёздные плитки» (10.88): множитель колокола по ключу (0/нет — обычный) */
+  starOf?: (key: string) => number
   children?: ReactNode
 }) {
   const inStage = MEL_STAGE.has(view)
@@ -100,7 +102,7 @@ export function MelodyScene({ rootRef, cls, view, title, sub, themes, layout, st
         <radialGradient id="ml2BellG" cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff3c8" /><stop offset=".55" stopColor="#f0c055" /><stop offset="1" stopColor="#8a5a14" /></radialGradient>
       </defs></svg>
       <div className="ml2-board">
-        <BoardA themes={themes} layout={layout} stOf={stOf} onPick={onPick} />
+        <BoardA themes={themes} layout={layout} stOf={stOf} onPick={onPick} starOf={starOf} />
       </div>
       {(inStage || view === 'back') && <i className="ml2-focus" style={{ ['--fx' as string]: `${VX}px`, ['--fy' as string]: `${VY}px` }} aria-hidden />}
       {spot && <i className={`ml2-spot${landed ? ' land' : ''}`} style={{ left: spot.x, top: spot.y }} aria-hidden />}
@@ -136,7 +138,7 @@ function Bell({ n, st, big }: { n: number; st: string; big?: boolean }) {
     </svg>
   )
 }
-function BoardA({ themes, layout, stOf, onPick }: { themes: { name: string; tracks: number }[]; layout: MelCol[]; stOf: (k: string) => string; onPick?: (key: string) => void }) {
+function BoardA({ themes, layout, stOf, onPick, starOf }: { themes: { name: string; tracks: number }[]; layout: MelCol[]; stOf: (k: string) => string; onPick?: (key: string) => void; starOf?: (key: string) => number }) {
   return <>{themes.map((t, ti) => {
     const c = layout[ti], P = c.plant, sts = Array.from({ length: t.tracks }, (_, i) => stOf(`${ti}-${i}`)), all = sts.length > 0 && sts.every(x => x.startsWith('done'))
     const plantStyle = c.k === 1 ? { left: c.left, top: c.top } : { left: c.left, top: c.top, width: 400 * c.k, height: 940 * c.k }
@@ -159,7 +161,11 @@ function BoardA({ themes, layout, stOf, onPick }: { themes: { name: string; trac
               // точка крепления (атрибут) → качание/рост (CSS, начало координат = точка крепления) → цветок
               <g key={i} className={`ml2a-t ${st}${pick ? ' pick' : ''}`} data-k={`${ti}-${i}`} transform={`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)})${c.kb !== 1 ? ` scale(${c.kb.toFixed(3)})` : ''}`}
                 onClick={pick ? () => onPick(`${ti}-${i}`) : undefined}>
-                <g className="ml2a-sway" style={{ animationDelay: `${-(ti * 0.7 + i * 0.45)}s` }}><BellShape n={i + 1} st={st} /></g>
+                <g className="ml2a-sway" style={{ animationDelay: `${-(ti * 0.7 + i * 0.45)}s` }}><BellShape n={i + 1} st={st} />
+                  {!st.startsWith('done') && starOf?.(`${ti}-${i}`) ? <g className="ml2a-star" transform="translate(0 -22)">
+                    <polygon className="mstar-body" points="0,-30 9,-9 31,-8 14,6 20,28 0,15 -20,28 -14,6 -31,-8 -9,-9" />
+                    <text y="2" textAnchor="middle" dominantBaseline="middle">×{starOf(`${ti}-${i}`)}</text></g> : null}
+                </g>
               </g>
             )
           })}

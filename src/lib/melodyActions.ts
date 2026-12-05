@@ -7,6 +7,7 @@
 import { getRoomId } from './room'
 import { room } from './transport'
 import { melodyPass, melodyPoints, melodyReveal } from './melody'
+import { starMultFor, starPoints } from './melodyStars'
 import { updateMelodyBag, type BagFn } from './sessionBag'
 import type { Answer, GameState, MelodyState } from '../types/quiz'
 
@@ -54,7 +55,12 @@ export async function gradeMelody(gs: GameState, ans: Answer, correct: boolean,
   const r = await updateMelodyBag(gs, cur => {
     if (!(cur.key === m.key && (cur.stage === 'answering' || cur.stage === 'passed')
       && (cur.turn ?? 0) === (m.turn ?? 0))) return null
-    const pts = correct ? melodyPoints(bidSec, (cur.turn ?? 0) === 0) : 0
+    // «Звёздная» плитка (10.88): множитель берётся из СВЕЖЕГО cur и применяется к БАЗОВЫМ очкам — повтор
+    // CAS-попытки пересчитывает с нуля, а не умножает уже умноженное. Умножается весь выигрыш плитки, в том
+    // числе ½ второй команды. В `stake` уходит готовое число, `totals.ts` про звёзды не знает.
+    const pts = correct
+      ? starPoints(melodyPoints(bidSec, (cur.turn ?? 0) === 0), starMultFor(cur, gs.round_number, gs.game_id, cur.key))
+      : 0
     appliedPts = pts
     // верно — показываем результат и кто забрал; неверно — просто снимаем
     // время и ждём, пока ведущий передаст ход

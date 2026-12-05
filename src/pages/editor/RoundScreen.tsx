@@ -750,7 +750,8 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
   pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
 }) {
   const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
-    spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number }
+    spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number
+    starCount?: number; starMult?: number }
   const [themes, setThemes] = useState(s.themes ?? [])
   const [dirty, setDirty] = useState(false)
   const upd = (fn: (t: typeof themes) => typeof themes) => { setThemes(fn); setDirty(true) }
@@ -807,9 +808,25 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
               disabled={locked}
               onCommit={v => setNum({ trackSec: v })}
               /></div>
+        <div className="ed-field"><label>★ Звёздных плиток (0 — нет)</label>
+          <NumField
+              value={s.starCount ?? 0}
+              min={0}
+              max={Math.max(0, themes.reduce((n, t) => n + t.tracks.length, 0))}
+              disabled={locked}
+              onCommit={v => setNum({ starCount: v })}
+              /></div>
+        <div className="ed-field"><label>★ Множитель звёздной плитки</label>
+          <select value={s.starMult === 3 ? 3 : 2} disabled={locked}
+            onChange={e => setNum({ starMult: Number(e.target.value) })}>
+            <option value={2}>×2</option><option value={3}>×3</option>
+          </select></div>
       </div>
       <div className="ed-hint">Баллы: ставка 2–5 сек — 2 балла, 6–10 сек — 1 балл,
-        вторая команда после передачи хода — 0.5. Треки загружай ПОЛНЫМИ (нужны и первая
+        вторая команда после передачи хода — 0.5. «Звёздные» плитки (они выбираются случайно при входе на
+        доску, зал видит звёзды заранее) умножают ВЕСЬ выигрыш плитки, в том числе половинку второй команды;
+        в раунде со звёздами ручного выбора плитки нет — решает рулетка, а число звёзд и множитель ведущий
+        может поменять с пульта до первого трека. Треки загружай ПОЛНЫМИ (нужны и первая
         секунда, и проигрывание целиком) — «длина треков» должна совпадать с тем, что
         реально залито в этой теме: от неё считается случайная секунда сюрприз-отрывка
         (0…длина−10, с запасом под максимальную ставку), и она же слышна и в подсказке,

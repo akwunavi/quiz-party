@@ -109,7 +109,12 @@ function mediaKind(path: string): MediaKind {
 
 function questionMedia(q: Question, addMedia: (p?: string | null) => void): SlideMediaRef[] {
   const out: SlideMediaRef[] = []
-  for (const p of q.media.question ?? []) { out.push({ path: p, kind: mediaKind(p) }); addMedia(p) }
+  for (const p of q.media.question ?? []) {
+    // «Наоборот» (10.88): презентация не умеет разворачивать звук, а прямой трек — не тот вопрос и
+    // подсказка залу; аудио такого вопроса в презентацию не кладём (озвучка и картинки остаются)
+    if (q.media.reverse && mediaKind(p) === 'audio') continue
+    out.push({ path: p, kind: mediaKind(p) }); addMedia(p)
+  }
   if (q.media.voice) { out.push({ path: q.media.voice, kind: 'audio' }); addMedia(q.media.voice) }
   return out
 }

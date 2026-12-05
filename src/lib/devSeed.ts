@@ -271,7 +271,8 @@ function expectedForRound(
         return acc + (a.is_correct ? 1 : 0)
       }, 0)
     case 'melody':
-      // балл записан в stake при оценке ведущим
+      // балл записан в stake при оценке ведущим; «звёздный» множитель ×N (10.88) уже внутри stake
+      // (gradeMelody применяет его на свежем состоянии), поэтому здесь сумма — как была
       return right.reduce((acc, a) => acc + Number(a.stake ?? 0), 0)
     case 'four_pics':
       // правило словами (независимо от scoring.ts): верный ответ даёт

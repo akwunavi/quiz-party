@@ -38,6 +38,8 @@ import { Hint, useHint } from '../components/Hint'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
+import { starMultFor, starPoints } from '../lib/melodyStars'
+import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 
@@ -600,6 +602,7 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
   })
 
   const stage = m.stage ?? 'idle'
+  const mult = starMultFor(m, gameState.round_number, gameState.game_id, m.key)   // «звёздная плитка» ×N (10.88)
   const myTurn = m.order?.[m.turn ?? 0] === team.id
   // моя команда уже играла этот трек и провалила ход
   const myIdx = m.order?.indexOf(team.id) ?? -1
@@ -637,6 +640,7 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
                   ))}
                 </div>
                 <div className="mel-points-hint">2–5 сек → 2 балла · 6–10 сек → 1 балл</div>
+                {mult > 1 && <div className="mel-star-note"><MelStar mult={mult} /> Звёздная плитка: все баллы ×{mult}</div>}
                 {bid && <div className="pl-sent">Ставка отправлена: {bid} сек · можно изменить</div>}
               </div>
             </div>
@@ -652,8 +656,8 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
             <div className="pl-card">
               <div className="pl-qlabel">ВАШ ХОД — НАЗОВИТЕ ТРЕК</div>
               <div className="mel-points-hint">
-                {m.turn === 0 ? `за верный ответ — ${(Number(bid) || 10) <= 5 ? 2 : 1} балла`
-                  : 'за верный ответ — 0.5 балла'}
+                {m.turn === 0 ? `за верный ответ — ${starPoints((Number(bid) || 10) <= 5 ? 2 : 1, mult)} балла`
+                  : `за верный ответ — ${starPoints(0.5, mult)} балла`}{mult > 1 && ` · ★ ×${mult}`}
               </div>
               <div className="pl-card-body">
                 <div className="pl-input-col">
@@ -669,7 +673,7 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
           ) : alreadyFailed
             ? <Wait text="ВЫ НЕ УГАДАЛИ" sub="Ждём вторую команду" />
             : <Wait text="ЖДЁМ ДРУГУЮ КОМАНДУ"
-                sub="Слушайте трек. Если не угадают, ход достанется следующей по ставке — за 0.5 балла" />)}
+                sub={`Слушайте трек. Если не угадают, ход достанется следующей по ставке — за ${starPoints(0.5, mult)} балла`} />)}
         </>)}
       </div>
     </div>

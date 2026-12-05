@@ -80,6 +80,9 @@ import { teamColor } from '../lib/teamColors'
 import { createAudio, stopAllAudio } from '../lib/audioSource'
 import { RulesAudio } from '../components/RulesAudio'
 import { voiceSrc, fallbackToStream, loadFailedFromMemory } from '../lib/voicePreload'
+import { playReversedQuestionAudio } from '../lib/reversePlay'
+import { prepareReversed } from '../lib/reverseAudio'
+import { updateMelody } from '../lib/melodyActions'
 import { watchStalls } from '../lib/audioStall'
 import { useVoicePreload } from '../hooks/useVoicePreload'
 import { IntroScreen } from '../components/IntroScreen'
@@ -1061,6 +1064,9 @@ function usePreloadNext(round: LoadedPack['rounds'][number] | undefined, index: 
       ...(next.media.answer ?? []),
       ...(next.media.voice ? [next.media.voice] : []),
     ]
+    // «Наоборот» (10.88): развёрнутую копию звука следующего вопроса готовим заранее — к его показу она уже в памяти
+    const rev = next.media.reverse ? (next.media.question ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m)) : undefined
+    if (rev) void prepareReversed(rev, voiceSrc(rev))
     const nodes: HTMLElement[] = []
     for (const p of paths) {
       // звук качает общий загрузчик озвучек целиком (useVoicePreload, 10.75) — второй
@@ -1454,6 +1460,25 @@ function BlitzScreen({ pack, round, gameState }: {
 // displayAnswer/QuestionVideo переехали в components/screens/QuestionScreen.tsx
 // (9.51) — см. импорт вверху файла. mediaUrl — в lib/media.ts.
 
+/** «Наоборот» (10.88): звук вопроса задом наперёд — развёрнутая копия, при неудаче тишина (оригинал НЕ играет);
+ *  итог пишется в melody.reverse, пульт показывает пометку. Таймер от подготовки звука не зависит. */
+function startReversedOwn(q: LoadedPack['rounds'][number]['questions'][number], ownAudio: string,
+  isCancelled: () => boolean, onAudio: (a: HTMLAudioElement) => void) {
+  void playReversedQuestionAudio({
+    path: ownAudio, src: voiceSrc(ownAudio), isCancelled, onAudio,
+    report: r => {
+      const next = r.state === 'ok' ? { qid: q.id, state: 'ok' as const } : { qid: q.id, state: 'failed' as const, reason: r.reason }
+      // «ок» пишем только поверх старой пометки об ошибке (лишних записей на каждый вопрос не плодим)
+      void updateMelody(null, cur => {
+        const have = cur.reverse
+        if (r.state === 'ok' && !(have && have.state === 'failed')) return null
+        return have && have.qid === next.qid && have.state === next.state && have.reason === (next as { reason?: string }).reason
+          ? null : { ...cur, reverse: next }
+      }).catch(() => {})
+    },
+  })
+}
+
 /** Озвучка → (по окончании) старт таймера → фоновая музыка (если у вопроса нет своего AV).
  *  Перенос логики старого RoundShell: музыка глушится при смене вопроса/уходе с фазы;
  *  скрытая вкладка (второй проектор) молчит. */
@@ -1516,7 +1541,9 @@ function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manua
     const runQuestion = () => {
       if (cancelled) return
       requested.current = true
-      if (ownAudio) {
+      if (ownAudio && q.media.reverse) {
+        startReversedOwn(q, ownAudio, () => cancelled, a => { audioRef.current = a })
+      } else if (ownAudio) {
         const a = createAudio(); a.src = voiceSrc(ownAudio)
         audioRef.current = a
         a.play().catch(() => {})        // не смогли — таймер всё равно идёт
@@ -1577,6 +1604,7 @@ function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manua
     const ownAudio = (q.media.question ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
     const playOwn = () => {
       if (cancelled || !ownAudio) return
+      if (q.media.reverse) { startReversedOwn(q, ownAudio, () => cancelled, a => { audioRef.current = a }); return }
       const a = createAudio(); a.src = voiceSrc(ownAudio)
       audioRef.current = a
       a.play().catch(() => {})

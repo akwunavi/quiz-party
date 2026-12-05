@@ -58,6 +58,9 @@ import {
   melodyRevealMiss, melodyToBoard, guardMelody, melodyBidSec, melodyEmergencyClose,
   melodyAcceptAnswer, melodyPick,
 } from '../lib/melody'
+import { starsFor, starsOn, starMultFor, starPoints, setStars, redrawStars, starsLabel } from '../lib/melodyStars'
+import { useEnsureMelodyStars } from '../hooks/useEnsureMelodyStars'
+import { reverseFailText } from '../lib/wavReverse'
 import { jeopardyTile, jpOpenTile, jpLocate } from '../lib/jeopardyRef'
 import { jeopardyOpened, openJeopardyTile, closeJeopardyTile, showJeopardyAnswer, replayJeopardyTile } from '../lib/jeopardyActions'
 import { room } from '../lib/transport'
@@ -1073,6 +1076,10 @@ function QuestionTextOnly({ round, gameState }: {
         <div className="adm-qtext">{q?.question_text || '(без текста — только медиа на проекторе)'}</div>
         {q && <div className="adm-correct">Верный: <b>{correctOf(q)}</b></div>}
         {q?.answer_note && <div className="adm-dim" style={{ textAlign: 'right' }}>{q.answer_note}</div>}
+        {/* «Наоборот» (10.88): проектор пишет сюда итог разворота; не получилось — звук вопроса не играет вовсе */}
+        {q?.media.reverse && (gameState.melody?.reverse?.qid === q.id && gameState.melody.reverse.state === 'failed'
+          ? <div className="adm-audio-chip bad" role="status">⚠ «Наоборот»: звук вопроса НЕ играет — {reverseFailText(gameState.melody.reverse.reason)}. Читайте вопрос сами</div>
+          : <div className="adm-audio-chip ok" role="status">↺ Звук вопроса играет задом наперёд</div>)}
       </div>
     )
   }
@@ -2157,11 +2164,18 @@ function MelodyControls({ round, gameState, onFinish }: {
   const [manualPick, setManualPick] = useState(false)
   // предупреждение о звуке — один раз за раунд (иначе при одном не скачавшемся треке спрашивало бы перед каждой рулеткой)
   const audioAsked = useRef(false)
+  // «Звёздные плитки» (10.88): выбор — при входе на доску (тот же хук, что на проекторе: кто первый, тот и выбрал)
+  useEnsureMelodyStars(gameState, s, true)
 
   const m: MelodyState = gameState.melody ?? {}
   const played = m.played ?? []
   const free = melodyFree(themes, played)
   const total = melodyKeys(themes).length
+  const rn = gameState.round_number, gid = gameState.game_id
+  const stars = starsFor(m, rn, gid)
+  const starsActive = starsOn(m, rn, gid, s.starCount)
+  const curMult = starMultFor(m, rn, gid, m.key)
+  const starOpts = { round: rn, game: gid, allKeys: melodyKeys(themes) }
   const bids = answers.filter(a => a.question_ref === `q-mel-${m.key}-bid`)
   const currentId = m.order?.[m.turn ?? 0]
   const currentTeam = teams.find(t => t.id === currentId)
@@ -2236,7 +2250,34 @@ function MelodyControls({ round, gameState, onFinish }: {
             }))
           }}>🎲 {played.length === 0 ? 'СТАРТУЕМ!' : 'РУЛЕТКА'}</button>
           {/* ручной выбор трека — то же действие, что клик по колокольчику на проекторе (раньше на пульте его не было) */}
-          {!manualPick
+          {/* «Звёздные плитки» (10.88): число и множитель — пока не сыгран ни один трек; со звёздами выбирает только рулетка */}
+          {(stars || Number(s.starCount) > 0 || played.length === 0) && (
+            <div className="adm-stars" data-testid="adm-stars">
+              <div className="adm-stars-head">{stars && stars.keys.length ? starsLabel(stars)
+                : '★ звёздных плиток нет'}{stars && stars.keys.length > 0 && ' — они видны на экране'}</div>
+              {played.length === 0 ? (
+                <div className="adm-row-btns">
+                  <button className="adm-btn" aria-label="меньше звёздных плиток" disabled={!stars?.keys.length}
+                    onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
+                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid)?.keys.length ?? 0) - 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>−</button>
+                  <span className="adm-stars-n">{stars?.keys.length ?? 0} из {total}</span>
+                  <button className="adm-btn" aria-label="больше звёздных плиток" disabled={(stars?.keys.length ?? 0) >= total}
+                    onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
+                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid)?.keys.length ?? 0) + 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>+</button>
+                  {[2, 3].map(mu => (
+                    <button key={mu} className={`adm-btn${(stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu ? ' primary' : ''}`}
+                      disabled={!stars?.keys.length || stars.mult === mu}
+                      onClick={() => void runAction('множитель звёзд', () => melodyClick(gameState,
+                        cur => setStars(cur, { ...starOpts, count: starsFor(cur, rn, gid)?.keys.length ?? (Number(s.starCount) || 0), mult: mu })))}>×{mu}</button>
+                  ))}
+                  <button className="adm-btn" disabled={!stars?.keys.length}
+                    onClick={() => void runAction('перемешать звёзды', () => melodyClick(gameState,
+                      cur => redrawStars(cur, { ...starOpts, count: starsFor(cur, rn, gid)?.keys.length ?? 0, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>🔀</button>
+                </div>
+              ) : null}
+            </div>
+          )}
+          {starsActive ? null : !manualPick
             ? <button className="adm-btn" onClick={() => setManualPick(true)}>ВЫБРАТЬ ТРЕК ВРУЧНУЮ</button>
             : <>
                 {themes.map((th, ti) => {
@@ -2250,7 +2291,8 @@ function MelodyControls({ round, gameState, onFinish }: {
                           <button key={k} className="adm-btn" onClick={() => {
                             setManualPick(false)
                             void runAction('выбор трека мелодии', () => melodyClick(gameState, cur => (
-                              melodyIdle(cur) && !(cur.played ?? []).includes(k) ? melodyPick(cur, k, s.trackSec ?? 30) : null)))
+                              melodyIdle(cur) && !(cur.played ?? []).includes(k) && !starsOn(cur, rn, gid, s.starCount)
+                                ? melodyPick(cur, k, s.trackSec ?? 30) : null)))
                           }}>{Number(k.split('-')[1]) + 1}</button>
                         ))}
                       </span>
@@ -2346,8 +2388,9 @@ function MelodyControls({ round, gameState, onFinish }: {
             {m.stage === 'passed' ? 'ХОД ПЕРЕДАН · ' : ''}{currentTeam?.name ?? '—'}
           </span>
           <span className="adm-dim">
-            {m.stage === 'passed' ? 'слушает трек целиком · 0.5 балла'
-              : `ставка ${bidSec} сек → ${bidSec <= 5 ? 2 : 1} балла`}
+            {m.stage === 'passed' ? `слушает трек целиком · ${starPoints(0.5, curMult)} балла`
+              : `ставка ${bidSec} сек → ${starPoints(bidSec <= 5 ? 2 : 1, curMult)} балла`}
+            {curMult > 1 && ` · ★ ×${curMult}`}
           </span>
         </div>
         <div className="adm-correct">
