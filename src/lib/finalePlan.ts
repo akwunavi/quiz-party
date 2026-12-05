@@ -77,7 +77,6 @@ export interface Frame {
   /** мс от начала шага */
   at: number
   rows: Record<string, RowFrame>
-  kicker: string
   label: string
   pips: { label: string; state: PipState }[]
   vig: boolean
@@ -306,14 +305,9 @@ export function zeroFrame(plan: FinalePlan): Frame {
   const rows: Record<string, RowFrame> = {}
   plan.teamIds.forEach((id, i) => { rows[id] = { slot: i, frac: 0, score: 0, rank: null, delta: null, tone: 'idle', drum: false } })
   return {
-    at: 0, rows, kicker: 'ИТОГИ ИГРЫ', label: '', vig: false, flash: false, table: false,
+    at: 0, rows, label: '', vig: false, flash: false, table: false,
     pips: pipsFor(plan, -1, () => (plan.hasReveal ? 'secret' : 'todo')),
   }
-}
-
-const closedLabel = (plan: FinalePlan): string => {
-  const nums = plan.closedRounds.map(i => plan.rounds[i].num)
-  return nums.length === 1 ? `Раунд ${nums[0]}` : `Раунды ${nums[0]}–${nums[nums.length - 1]}`
 }
 
 const cache = new WeakMap<FinalePlan, Timeline[]>()
@@ -343,10 +337,11 @@ function buildTimeline(plan: FinalePlan, step: number): Timeline {
   }
   const fr = (v: number) => Math.max(0, Math.min(1, v / plan.maxScore))
   const winners = new Set(plan.finalOrder.filter(id => plan.place.get(id) === 1))
+  // подпись «Победитель игры» — только там, где шапка уже есть (гонка без закрытых раундов): в раскрытии шапки нет, и появление подписи сдвинуло бы полосы
   const markWinners = (f: Frame) => {
     for (const id of plan.teamIds) f.rows[id].tone = winners.has(id) ? 'win' : 'dim'
-    f.vig = false; f.flash = true; f.kicker = 'ИТОГИ ИГРЫ'
-    f.label = winners.size > 1 ? 'Победители игры' : 'Победитель игры'
+    f.vig = false; f.flash = true
+    if (st.kind === 'race') f.label = winners.size > 1 ? 'Победители игры' : 'Победитель игры'
   }
 
   if (st.kind === 'race') {
@@ -380,7 +375,7 @@ function buildTimeline(plan: FinalePlan, step: number): Timeline {
 
   if (st.kind === 'veil') {
     emit(300, f => {
-      f.kicker = 'ЗАКРЫТЫЕ РАУНДЫ'; f.label = `${closedLabel(plan)} · очки пока не знает никто`; f.vig = true
+      f.label = ''; f.vig = true
       for (const id of plan.teamIds) { const r = f.rows[id]; r.score = null; r.rank = null; r.tone = 'veil'; r.delta = null }
     })
     return { frames, durationMs: FIN_T.veil }
@@ -398,7 +393,7 @@ function buildTimeline(plan: FinalePlan, step: number): Timeline {
       places.forEach((p, tid) => { f.rows[tid].rank = p })
     }
     if (!st.last) {
-      emit(0, f => { f.kicker = 'ЗАКРЫТЫЕ РАУНДЫ'; f.label = closedLabel(plan); f.rows[id].tone = 'hot'; f.rows[id].score = open })
+      emit(0, f => { f.label = ''; f.rows[id].tone = 'hot'; f.rows[id].score = open })
       emit(FIN_T.revealPop, f => { f.rows[id].delta = deltaFrame(plan.closedSum.get(id) ?? 0, ++key) })
       emit(FIN_T.revealGrow, f => { f.rows[id].frac = fr(tot); f.rows[id].score = tot })
       emit(FIN_T.revealMove, f => { f.rows[id].tone = 'idle'; f.rows[id].delta = null; applyLayout(f) })
@@ -407,7 +402,7 @@ function buildTimeline(plan: FinalePlan, step: number): Timeline {
     // последняя команда: затемнение, закрытые раунды по одному, барабанная дробь, вспышка
     const parts = plan.closedParts.get(id) ?? []
     emit(0, f => {
-      f.kicker = 'ЗАКРЫТЫЕ РАУНДЫ'; f.label = 'Последняя команда'; f.vig = true
+      f.label = ''; f.vig = true
       f.rows[id].tone = 'hot'; f.rows[id].score = open
     })
     let t = FIN_T.suspense, run = open
@@ -434,7 +429,7 @@ function buildTimeline(plan: FinalePlan, step: number): Timeline {
   }
 
   // таблица
-  emit(0, f => { f.table = true; f.flash = false; f.vig = false; f.kicker = 'ИТОГИ ИГРЫ'; f.label = 'Разбивка по раундам'; f.pips = [] })
+  emit(0, f => { f.table = true; f.flash = false; f.vig = false; f.label = 'Разбивка по раундам'; f.pips = [] })
   return { frames, durationMs: FIN_T.table }
 }
 

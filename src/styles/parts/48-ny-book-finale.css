@@ -6,9 +6,20 @@
    Текстура полосы — ткань/кожа (диагональная сетка + точки) вместо ровной заливки. Короны нет: победитель — золотая полоса. */
 .theme-ny_book .host-screen.bkf-screen { gap: calc(12 * var(--u));
   /* локальные токены финала (золото победителя, «слоновая кость» плашки прироста): тема меняет их здесь, а не по файлу */
-  --bkf-cream: #fff7e0; --bkf-gold-hi: #f0cf6a; --bkf-gold-mid: #cf9f2c; --bkf-glint: #fff2c4; }
-.theme-ny_book .bkf-screen > :is(.bkr-kicker, .bkf-labelbox, .bkf-pips, .bkf-stage) { position: relative; z-index: 2; }
-.theme-ny_book .bkf-screen > .bkr-kicker { font-size: calc(24 * var(--u)); }
+  --bkf-cream: #fff7e0; --bkf-gold-hi: #f0cf6a; --bkf-gold-mid: #cf9f2c; --bkf-glint: #fff2c4;
+  /* ПОДЛОЖКА ПОЛОСЫ — лента-ассет public/ny-book/finale-strip.webp (2000×667: зелёный бархат, золотые линии, гирлянда, бант слева, звезда справа).
+     Режется на три части (координаты — пиксели ассета, умножаются на --k = высота полосы / 190): левый край 0…610 (бант), бархат 610…1250 повторяется плитками,
+     КАЖДАЯ ВТОРАЯ ЗЕРКАЛЬНО (шишки/ягоды не идут в одном ритме, шов зеркала всегда непрерывен), правый край 1560…2000 (звезда) с растушёвкой слева.
+     Полоса (зелёное поле + золотые линии) — ассетные y 225…415; гирлянда выступает за неё вверх на 95 и вниз на 105. Смена оформления = правка этого блока. */
+  --bkf-art: url('/quiz-party/ny-book/finale-strip.webp');
+  --bkf-art-w: 2000; --bkf-art-h: 667; --bkf-art-top: 225; --bkf-art-band: 190;
+  --bkf-cap-l: 610; --bkf-tile-x: 610; --bkf-tile-w: 640; --bkf-cap-r: 440; --bkf-cap-r-fade: 90;
+  --bkf-fill-text: var(--bk-gold-2);
+  --bkf-fill-text-shadow: 0 calc(2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, .65);
+  --bkf-score: var(--bkf-gold-hi);
+  --bkf-score-shadow: 0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, .75);
+  --bkf-glow: rgba(255, 214, 110, .75); }
+.theme-ny_book .bkf-screen > :is(.bkf-labelbox, .bkf-pips, .bkf-stage) { position: relative; z-index: 2; }
 
 /* затемнение (тайна закрытых раундов) и вспышка победителя: абсолютный декор прямо в .host-screen — только с !important (поттер-правило ≈ 0,11,0) */
 .theme-ny_book .host-screen.bkf-screen > .bkf-vig { position: absolute !important; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1.4s ease;
@@ -33,61 +44,60 @@
 
 /* сцена: размеры строк от высоты рамки (cqh) и числа команд (--n) */
 .theme-ny_book .bkf-screen > .bkf-stage { flex: 1 1 0; min-height: 0; width: 100%; container-type: size; }
-.theme-ny_book .bkf-stage { --pitch: min(calc(100cqh / var(--n)), calc(150 * var(--u))); --rh: calc(var(--pitch) * .84);
-  --off: calc((100cqh - var(--pitch) * var(--n)) / 2); --rkw: calc(76 * var(--u)); --scw: calc(var(--rh) * 1.9); --gap: calc(14 * var(--u));
-  --lane: calc(100cqw - var(--rkw) - var(--scw) - 2 * var(--gap)); --base: min(calc(var(--lane) * .74), calc(var(--rh) * 7.5)); --nw: min(calc(var(--rh) * 4.4), calc(var(--base) - var(--rh) * 3.1)); }
+.theme-ny_book .bkf-stage { --pitch: min(calc(100cqh / (var(--n) + .45)), calc(150 * var(--u))); --rh: calc(var(--pitch) * .72); --k: calc(var(--rh) / var(--bkf-art-band));
+  --off: calc((100cqh - var(--pitch) * var(--n)) / 2); --rkw: calc(76 * var(--u)); --gap: calc(14 * var(--u));
+  --lane: calc(100cqw - var(--rkw) - var(--gap)); --base: min(calc(var(--lane) * .88), calc(var(--rh) * 12)); --nlead: calc(var(--rh) * 2.85); --nw: min(calc(var(--rh) * 5.6), calc(var(--base) - var(--rh) * 6.4)); }
 .theme-ny_book .bkf-rows, .theme-ny_book .bkf-tblwrap { position: absolute; inset: 0; transition: opacity .9s ease; }
 .theme-ny_book .bkf-rows[data-hidden] { opacity: 0; pointer-events: none; }
 
 .theme-ny_book .bkf-row { position: absolute; left: 0; top: 0; width: 100%; height: var(--rh); display: flex; align-items: baseline; gap: var(--gap);
   transform: translateY(calc(var(--off) + var(--slot) * var(--pitch) + (var(--pitch) - var(--rh)) / 2)); transition: transform 1.9s cubic-bezier(.45, .05, .25, 1), opacity .9s ease, filter .9s ease; }
-.theme-ny_book .bkf-row[data-two] { align-items: center; }
-.theme-ny_book .bkf-row[data-tone="hot"] { z-index: 3; }
-.theme-ny_book .bkf-groove { position: absolute; left: calc(var(--rkw) + var(--gap)); right: calc(var(--scw) + var(--gap)); top: 12%; bottom: 12%; border-radius: 999px; z-index: 0;
-  background: linear-gradient(var(--bk-paper-3), var(--bk-shade)); box-shadow: inset 0 calc(3 * var(--u)) calc(8 * var(--u)) rgba(80, 50, 15, .35), 0 0 0 calc(3 * var(--u)) rgba(138, 106, 36, .5); }
+.theme-ny_book .bkf-row[data-two], .theme-ny_book .bkf-row[data-two] .bkf-fill { align-items: center; }
+/* верхняя строка рисуется ПОВЕРХ нижней: гирлянда верхней закрывает гирлянду нижней, строки короче книзу — резкого среза у конца нижней полосы не видно */
+.theme-ny_book .bkf-row { z-index: calc(20 - var(--slot)); }
+.theme-ny_book .bkf-row[data-tone="hot"] { z-index: 40; }
+.theme-ny_book .bkf-groove { display: none; }
 
 /* место слева: то же начертание и кегль, что у счёта */
 .theme-ny_book .bkf-rk { position: relative; z-index: 1; flex: none; width: var(--rkw); text-align: right; font: 700 calc(var(--rh) * .6) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; color: var(--bk-red); }
 
-/* полоса: ткань с лёгкой текстурой, золотой кант; ширина растёт от базы к концу дорожки */
-.theme-ny_book .bkf-fill { position: relative; z-index: 1; flex: none; display: flex; height: var(--rh); border-radius: 999px; box-sizing: border-box;
-  width: calc(var(--base) + var(--f) * (var(--lane) - var(--base))); transition: width 2.4s cubic-bezier(.35, .1, .2, 1), background-color .8s, box-shadow .8s;
-  background:
-    repeating-linear-gradient(115deg, rgba(255, 236, 190, .09) 0 calc(2 * var(--u)), rgba(0, 0, 0, 0) calc(2 * var(--u)) calc(7 * var(--u))),
-    radial-gradient(rgba(255, 236, 190, .16) calc(1 * var(--u)), rgba(0, 0, 0, 0) calc(1.8 * var(--u))) 0 0 / calc(9 * var(--u)) calc(9 * var(--u)),
-    linear-gradient(var(--bk-red-2), var(--bk-red) 58%, var(--bk-red-3));
-  box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-gold), inset 0 calc(3 * var(--u)) calc(6 * var(--u)) rgba(255, 255, 255, .22), 0 calc(6 * var(--u)) calc(14 * var(--u)) rgba(60, 20, 10, .45); }
-.theme-ny_book .bkf-mark { --tm-d: calc(var(--rh) * .62); position: absolute; left: calc(var(--rh) * .17); top: 50%; margin-top: calc(var(--rh) * -.31); }
-.theme-ny_book .bkf-nmbox { display: flex; align-items: center; flex: 0 0 auto; min-width: 0; height: 100%; box-sizing: border-box; padding-block: calc(var(--rh) * .09); width: var(--nw); margin-left: calc(var(--rh) * 1.02); }
+/* полоса: коробка = зелёное поле ассета; слои ленты (.bkf-art) выступают за неё гирляндой; ширина растёт от базы к концу дорожки */
+.theme-ny_book .bkf-fill { position: relative; z-index: 1; flex: none; display: flex; align-items: baseline; height: var(--rh); box-sizing: border-box;
+  width: calc(var(--base) + var(--f) * (var(--lane) - var(--base))); transition: width 2.4s cubic-bezier(.35, .1, .2, 1), filter .8s; }
+.theme-ny_book :is(.bkf-nmbox, .bkf-sc) { position: relative; z-index: 1; }
+.theme-ny_book .bkf-fill > .bkf-art { position: absolute; z-index: 0; left: 0; right: 0; top: calc(var(--bkf-art-top) * var(--k) * -1); height: calc(var(--bkf-art-h) * var(--k)); pointer-events: none; transition: filter .8s; }
+.theme-ny_book .bkf-art > * { position: absolute; top: 0; height: 100%; }
+.theme-ny_book .bkf-capl { left: 0; width: calc(var(--bkf-cap-l) * var(--k)); background: var(--bkf-art) 0 0 / calc(var(--bkf-art-w) * var(--k)) 100% no-repeat; }
+.theme-ny_book .bkf-capr { right: 0; width: calc(var(--bkf-cap-r) * var(--k)); background: var(--bkf-art) 100% 0 / calc(var(--bkf-art-w) * var(--k)) 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--bkf-cap-r-fade) * var(--k))); mask-image: linear-gradient(90deg, transparent 0, #000 calc(var(--bkf-cap-r-fade) * var(--k))); }
+.theme-ny_book .bkf-mid { left: calc(var(--bkf-cap-l) * var(--k)); right: calc((var(--bkf-cap-r) - var(--bkf-cap-r-fade)) * var(--k)); display: flex; overflow: hidden; }
+.theme-ny_book .bkf-mid > i { flex: none; margin-right: -1px; width: calc(var(--bkf-tile-w) * var(--k)); height: 100%; background: var(--bkf-art) calc(var(--bkf-tile-x) * var(--k) * -1) 0 / calc(var(--bkf-art-w) * var(--k)) 100% no-repeat; }
+.theme-ny_book .bkf-mid > i:nth-child(even) { transform: scaleX(-1); }
+.theme-ny_book .bkf-mark { z-index: 1; --tm-d: calc(var(--rh) * .62); position: absolute; left: calc(var(--rh) * 2.02); top: 50%; margin-top: calc(var(--rh) * -.31); }
+.theme-ny_book .bkf-nmbox { display: flex; align-items: center; flex: 0 0 auto; min-width: 0; height: 100%; box-sizing: border-box; padding-block: calc(var(--rh) * .12); width: var(--nw); margin-left: var(--nlead); }
 .theme-ny_book .bkf-nm { display: block; min-width: 0; max-width: 100%; white-space: normal; text-align: left; font: 600 calc(var(--rh) * .5) / 1.08 var(--bk-display); letter-spacing: .01em;
-  color: var(--bk-gold-2); text-shadow: 0 calc(2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, .5); overflow-wrap: normal; word-break: normal; hyphens: none; -webkit-hyphens: none; }
+  color: var(--bkf-fill-text); text-shadow: var(--bkf-fill-text-shadow); overflow-wrap: normal; word-break: normal; hyphens: none; -webkit-hyphens: none; }
 
-/* счёт: пергаментная печать справа */
-.theme-ny_book .bkf-sc { position: relative; z-index: 1; flex: none; margin-left: auto; box-sizing: border-box; width: var(--scw); text-align: center; padding: .12em 0 .1em; border-radius: 999px;
-  font: 700 calc(var(--rh) * .62) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; color: var(--bk-red-3);
-  background: linear-gradient(var(--bk-paper), var(--bk-paper-3)); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-gold), 0 calc(5 * var(--u)) calc(10 * var(--u)) rgba(60, 35, 12, .35); }
+/* счёт: золотая цифра на бархате левее звезды ассета (звезда — справа, 1770…1950 ассета) */
+.theme-ny_book .bkf-sc { flex: none; margin-left: auto; margin-right: calc(310 * var(--k)); box-sizing: border-box; min-width: calc(var(--rh) * 1.1); text-align: right; white-space: nowrap;
+  font: 700 calc(var(--rh) * .62) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; color: var(--bkf-score); text-shadow: var(--bkf-score-shadow); }
 
 /* прирост «+N» — внутри полосы, у её конца */
-.theme-ny_book .bkf-delta { position: absolute; right: calc(var(--rh) * .16); top: 50%; display: flex; align-items: baseline; gap: .35em; padding: .14em .5em .1em; border-radius: 999px; white-space: nowrap;
+.theme-ny_book .bkf-delta { position: absolute; z-index: 2; right: calc(145 * var(--k)); top: 50%; display: flex; flex-direction: column; align-items: center; gap: .12em; padding: .16em .5em .12em; border-radius: .6em; white-space: nowrap;
   font: 700 calc(var(--rh) * .5) / 1 var(--bk-num); font-variant-numeric: lining-nums tabular-nums; background: var(--bkf-cream); color: var(--bk-ok);
-  box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-ok); transform: translateY(-50%); animation: bkf-pop .7s cubic-bezier(.2, .9, .3, 1.3) both; }
-.theme-ny_book .bkf-delta small { font: 700 .56em / 1 var(--bk-serif); letter-spacing: .08em; color: var(--bk-muted); }
-.theme-ny_book .bkf-delta.dn { color: var(--bk-red-2); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-red-2); }
-.theme-ny_book .bkf-delta.zero { color: var(--bk-muted); box-shadow: 0 0 0 calc(3 * var(--u)) rgba(107, 78, 51, .6); }
-@keyframes bkf-pop { 0% { opacity: 0; transform: translateY(-50%) scale(.55); } 100% { opacity: 1; transform: translateY(-50%) scale(1); } }
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-ok), 0 calc(4 * var(--u)) calc(10 * var(--u)) rgba(0, 0, 0, .5); transform: translate(50%, -50%); animation: bkf-pop .7s cubic-bezier(.2, .9, .3, 1.3) both; }
+.theme-ny_book .bkf-delta small { order: -1; font: 700 .44em / 1 var(--bk-serif); letter-spacing: .08em; color: var(--bk-muted); }
+.theme-ny_book .bkf-delta.dn { color: var(--bk-red-2); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-red-2), 0 calc(4 * var(--u)) calc(10 * var(--u)) rgba(0, 0, 0, .5); }
+.theme-ny_book .bkf-delta.zero { color: var(--bk-muted); box-shadow: 0 0 0 calc(3 * var(--u)) rgba(107, 78, 51, .6), 0 calc(4 * var(--u)) calc(10 * var(--u)) rgba(0, 0, 0, .5); }
+@keyframes bkf-pop { 0% { opacity: 0; transform: translate(50%, -50%) scale(.55); } 100% { opacity: 1; transform: translate(50%, -50%) scale(1); } }
 
 /* состояния строки */
 .theme-ny_book .bkf-row[data-tone="veil"] .bkf-fill { filter: saturate(.7) brightness(.88); }
-.theme-ny_book .bkf-row[data-tone="veil"] .bkf-sc { color: var(--bk-red); }
-.theme-ny_book .bkf-row[data-tone="hot"] .bkf-fill { box-shadow: 0 0 0 calc(4 * var(--u)) var(--bk-gold-2), 0 0 calc(34 * var(--u)) calc(8 * var(--u)) rgba(255, 214, 110, .6), 0 calc(6 * var(--u)) calc(14 * var(--u)) rgba(60, 20, 10, .45); }
-.theme-ny_book .bkf-row[data-tone="win"] .bkf-fill {
-  background:
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, .13) 0 calc(2 * var(--u)), rgba(0, 0, 0, 0) calc(2 * var(--u)) calc(7 * var(--u))),
-    radial-gradient(rgba(255, 250, 220, .28) calc(1 * var(--u)), rgba(0, 0, 0, 0) calc(1.8 * var(--u))) 0 0 / calc(9 * var(--u)) calc(9 * var(--u)),
-    linear-gradient(var(--bkf-gold-hi), var(--bkf-gold-mid) 60%, var(--bk-gold-3));
-  box-shadow: 0 0 0 calc(4 * var(--u)) var(--bkf-glint), 0 0 calc(44 * var(--u)) calc(10 * var(--u)) rgba(255, 214, 110, .75); }
-.theme-ny_book .bkf-row[data-tone="win"] .bkf-nm { color: var(--bk-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, .55); }
-.theme-ny_book .bkf-row[data-tone="win"] .bkf-sc { color: var(--bk-red-3); box-shadow: 0 0 0 calc(4 * var(--u)) var(--bkf-glint), 0 0 calc(24 * var(--u)) rgba(255, 214, 110, .8); }
+.theme-ny_book .bkf-row[data-tone="veil"] .bkf-sc { color: var(--bk-gold-3); }
+.theme-ny_book .bkf-row[data-tone="hot"] .bkf-art { filter: drop-shadow(0 0 calc(18 * var(--u)) var(--bkf-glow)); }
+.theme-ny_book .bkf-row[data-tone="win"] .bkf-art { filter: drop-shadow(0 0 calc(22 * var(--u)) var(--bkf-glow)) brightness(1.08); }
+.theme-ny_book .bkf-row[data-tone="win"] .bkf-nm { color: var(--bkf-glint); }
+.theme-ny_book .bkf-row[data-tone="win"] .bkf-sc { color: var(--bkf-glint); text-shadow: 0 0 calc(14 * var(--u)) var(--bkf-glow), var(--bkf-score-shadow); }
 .theme-ny_book .bkf-row[data-tone="dim"] { opacity: .66; filter: saturate(.6) brightness(.94); }
 /* барабанная дробь: счёт дрожит, полоса пульсирует */
 .theme-ny_book .bkf-row[data-drum] .bkf-sc { animation: bkf-drum .11s linear infinite; }
@@ -116,7 +126,7 @@
 .theme-ny_book .bkf-table tr.w td.n { font-weight: 700; }
 
 @media (prefers-reduced-motion: reduce) {
-  .theme-ny_book .bkf-row, .theme-ny_book .bkf-fill, .theme-ny_book .bkf-rows, .theme-ny_book .bkf-tblwrap, .theme-ny_book .bkf-pip,
+  .theme-ny_book .bkf-row, .theme-ny_book .bkf-fill, .theme-ny_book .bkf-art, .theme-ny_book .bkf-rows, .theme-ny_book .bkf-tblwrap, .theme-ny_book .bkf-pip,
   .theme-ny_book .host-screen.bkf-screen > .bkf-vig { transition: none; }
   .theme-ny_book .bkf-delta, .theme-ny_book .bkf-row[data-drum] .bkf-sc, .theme-ny_book .bkf-row[data-drum] .bkf-fill,
   .theme-ny_book .host-screen.bkf-screen > .bkf-flash { animation: none; }

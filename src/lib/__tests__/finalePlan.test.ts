@@ -212,6 +212,27 @@ describe('finalePlan: управление', () => {
   })
 })
 
+describe('finalePlan: подписи над полосами (10.86)', () => {
+  const p = buildFinalePlan(input(S9, { board: [2, 5] }))
+  it('в завесе и раскрытии подписи пустые, шапки нет; в гонке — «Раунд N · …»', () => {
+    p.steps.forEach((st, i) => {
+      const frames = stepTimeline(p, i).frames
+      if (st.kind === 'race') expect(frames.some(f => /^Раунд \d/.test(f.label))).toBe(true)
+      if (st.kind === 'veil' || st.kind === 'reveal') for (const f of frames) expect(f.label).toBe('')
+    })
+  })
+  it('поле kicker из кадров убрано', () => {
+    for (let i = 0; i < p.steps.length; i++) for (const f of stepTimeline(p, i).frames) expect('kicker' in f).toBe(false)
+  })
+  it('подпись «Победитель игры» не появляется в раскрытии: иначе шапка выросла бы посреди шага и сдвинула полосы', () => {
+    const last = p.steps.length - 2
+    expect(p.steps[last].kind).toBe('reveal')
+    const fr = stepTimeline(p, last).frames
+    expect(fr[fr.length - 1].flash).toBe(true)
+    expect(fr[fr.length - 1].label).toBe('')
+  })
+})
+
 describe('finalePlan: таблица разбивки', () => {
   it('лучший раунд команды отмечен, колонки — только зачётные раунды, итог — из рейтинга', () => {
     const p = buildFinalePlan(input(S9, { board: [5], off: [8] }))

@@ -59,12 +59,19 @@ function TableName({ name }: { name: string }) {
   return <span className="bkf-tnbox"><span className="bkf-tnm" ref={ref}>{name}</span></span>
 }
 
+/** Плиток бархата в ленте: четные зеркалятся (CSS). Хватает на самую длинную полосу при 10 командах (плитка = 640 пикселей ассета). */
+const MID_TILES = Array.from({ length: 10 }, (_, i) => i)
+
 function Row({ team, r }: { team: FinaleTeam; r: RowFrame }) {
   return (
     <div className="bkf-row" data-tone={r.tone} data-drum={r.drum ? '1' : undefined} style={{ '--slot': r.slot, '--f': r.frac } as CSSProperties}>
-      <span className="bkf-groove" aria-hidden="true" />
       <span className="bkf-rk">{r.rank ?? '·'}</span>
       <div className="bkf-fill">
+        <span className="bkf-art" aria-hidden="true">
+          <span className="bkf-capl" />
+          <span className="bkf-mid">{MID_TILES.map(i => <i key={i} />)}</span>
+          <span className="bkf-capr" />
+        </span>
         <TeamMark className="bkf-mark" icon={team.icon} color={team.color} />
         <Name name={team.name} />
         {r.delta && (
@@ -72,8 +79,8 @@ function Row({ team, r }: { team: FinaleTeam; r: RowFrame }) {
             {r.delta.text}{r.delta.sub && <small>{r.delta.sub}</small>}
           </span>
         )}
+        <span className="bkf-sc"><Count value={r.score} ms={FIN_T.grow} /></span>
       </div>
-      <span className="bkf-sc"><Count value={r.score} ms={FIN_T.grow} /></span>
     </div>
   )
 }
@@ -111,13 +118,14 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
   // план мог смениться раньше, чем эффект подставил кадр (команда пришла/ушла, поправили очки): без этой проверки строка без кадра роняла экран
   const frame = plan.teamIds.every(id => cur.rows[id]) ? cur : startFrame(plan, step)
   const n = plan.teamIds.length
+  // шапка с названием — только у гонки и таблицы; в раскрытии подписей нет, и места под них тоже (по виду шага, а не по тексту кадра: размер сцены не прыгает внутри шага)
+  const headRoom = plan.steps[Math.min(step, plan.steps.length - 1)].kind === 'race' || frame.table
   const size = n <= 6 ? 'l' : n <= 8 ? 'm' : 's'
   return (
     <div className="host-screen bkr-screen bkf-screen" data-teams={n} data-size={size} data-table={frame.table ? '1' : undefined} data-flash={frame.flash ? '1' : undefined}>
       <span className="bkf-vig" data-on={frame.vig ? '1' : undefined} aria-hidden="true" />
       {frame.flash && <span className="bkf-flash" aria-hidden="true" />}
-      <div className="bkr-kicker">{frame.kicker}</div>
-      <Label text={frame.label} />
+      {headRoom && <Label text={frame.label} />}
       <div className="bkf-pips" aria-hidden="true">
         {frame.pips.map((p, i) => <span key={i} className={`bkf-pip ${p.state}`}>{p.state === 'secret' ? '?' : p.label}</span>)}
       </div>

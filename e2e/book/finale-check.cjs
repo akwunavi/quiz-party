@@ -56,8 +56,11 @@ const MEASURE = `(() => {
     const fr = R(fill), inFill = tr.x >= fr.x - 0.5 && tr.r <= fr.r + 0.5 && tr.y >= fr.y - 0.5 && tr.b <= fr.b + 0.5
     const dl = r.querySelector('.bkf-delta'), dr = dl ? R(dl) : null
     const underDelta = !!dr && tr.r > dr.x + 0.5 && tr.x < dr.r && tr.b > dr.y && tr.y < dr.b
+    const txt = e => { const g = document.createRange(); g.selectNodeContents(e); const q = g.getBoundingClientRect(); return { x: q.x, y: q.y, r: q.right, b: q.bottom } }
+    const st = txt(sc), nmScore = tr.r > st.x - 2, dlScore = !!dr && dr.x < st.r + 2 && dr.r > st.x && dr.y < st.b && dr.b > st.y
+    const art = R(r.querySelector('.bkf-art'))
     const bs = [base(rk), base(nm), base(sc)]
-    return { name: nm.textContent, tone: r.dataset.tone, rect: R(r), fill: R(fill), sc: R(sc), fs: parseFloat(getComputedStyle(nm).fontSize),
+    return { nmScore, dlScore, art, scFs: parseFloat(getComputedStyle(sc).fontSize), name: nm.textContent, tone: r.dataset.tone, rect: R(r), fill: R(fill), sc: R(sc), fs: parseFloat(getComputedStyle(nm).fontSize),
       spread: two ? 0 : +(Math.max(...bs) - Math.min(...bs)).toFixed(2), two,
       overflow: nm.scrollWidth > box.clientWidth + 1 || nm.offsetHeight > box.clientHeight + 1 || !inFill || underDelta,
       why: ['sw', nm.scrollWidth, box.clientWidth, 'oh', nm.offsetHeight, box.clientHeight, 'inFill', inFill, 'ud', underDelta, 'tr', Math.round(tr.y), Math.round(tr.b), 'fill', Math.round(fr.y), Math.round(fr.b)].join(' '), rank: rk.textContent, score: sc.textContent,
@@ -70,17 +73,17 @@ const MEASURE = `(() => {
   const k = innerWidth / 1920 > innerHeight / 1080 ? innerHeight / 1080 : innerWidth / 1920
   const ox = (innerWidth - 1920 * k) / 2, oy = (innerHeight - 1080 * k) / 2
   const safe = { x: ox + 250 * k - 1, r: ox + 1670 * k + 1, y: oy + 134 * k - 1, b: oy + 944 * k + 1 }
-  const outside = info.filter(i => i.rect.x < safe.x || i.rect.r > safe.r || i.rect.y < safe.y || i.rect.b > safe.b || i.fill.r > i.sc.x + 0.5).length
+  const outside = info.filter(i => i.rect.x < safe.x || i.rect.r > safe.r || i.rect.y < safe.y || i.rect.b > safe.b || i.sc.r > i.fill.r + 0.5 || i.nmScore || i.dlScore).length
   const underBtn = info.filter(i => acts.some(a => a.x < i.rect.r && a.r > i.rect.x && a.y < i.rect.b && a.b > i.rect.y)).length
   const tbl = document.querySelector('.bkf-table'), tw = document.querySelector('.bkf-tblwrap')
   let table = null
   if (tbl && tw && tw.hasAttribute('data-on')) { const t = R(tbl); table = { rect: t, inside: t.x >= safe.x && t.r <= safe.r && t.y >= safe.y && t.b <= safe.b, underBtn: acts.some(a => a.x < t.r && a.r > t.x && a.y < t.b && a.b > t.y),
     cellOverflow: [...tbl.querySelectorAll('tbody td.n')].filter(td => { const sp = td.querySelector('.bkf-tnm'); const g = document.createRange(); g.selectNodeContents(sp); const q = g.getBoundingClientRect(), c = td.getBoundingClientRect(); return q.right > c.right + 0.5 || q.bottom > c.bottom + 1.5 || q.top < c.top - 1.5 }).length, rows: tbl.rows.length, fs: parseFloat(getComputedStyle(tbl.querySelector('td')).fontSize) } }
-  const head = ['.bkr-kicker', '.bkf-label', '.bkf-pips'].map(s => R(document.querySelector(s)))
+  const head = ['.bkf-label', '.bkf-pips'].map(s => document.querySelector(s)).filter(Boolean).map(R)
   const headOverStage = head.some(h => h.b > stage.y + 1)
-  const label = document.querySelector('.bkf-label'), lbox = label.parentElement
+  const label = document.querySelector('.bkf-label'), lbox = label && label.parentElement
   return { u, n: rows.length, overlap, outside, underBtn, spreadMax: Math.max(0, ...info.map(i => i.spread)), twoLine: info.filter(i => i.two).length, nameOverflow: info.filter(i => i.overflow).length,
-    fsMin: Math.min(...info.map(i => i.fs)), fsMax: Math.max(...info.map(i => i.fs)), headOverStage, labelOverflow: label.scrollWidth > lbox.clientWidth + 1 || label.offsetHeight > lbox.clientHeight + 1,
+    scFsMin: Math.min(...info.map(i => i.scFs)), artTop: Math.min(...info.map(i => i.art.y)) - oy - 134 * k, artBottom: Math.max(...info.map(i => i.art.b)) - oy - 944 * k, fsMin: Math.min(...info.map(i => i.fs)), fsMax: Math.max(...info.map(i => i.fs)), headOverStage, labelOverflow: !!label && (label.scrollWidth > lbox.clientWidth + 1 || label.offsetHeight > lbox.clientHeight + 1),
     vig: document.querySelector('.bkf-vig')?.hasAttribute('data-on'), table, rows: info.map(i => [i.rank, i.name, i.score, i.tone, i.delta, i.overflow ? 'OVERFLOW ' + i.why : '']) }
 })()`
 
@@ -126,9 +129,9 @@ async function main() {
   await browser.close(); await stand.close()
   fs.writeFileSync(path.join(OUT, 'finale-check.json'), JSON.stringify(report, null, 1))
   const sum = {}
-  for (const r of report) { const k = r.tag; const o = sum[k] ??= { frames: 0, fails: 0, overlap: 0, outside: 0, underBtn: 0, spreadMax: 0, nameOverflow: 0, fsMin: 1e9, fsMax: 0, twoLine: 0 }
+  for (const r of report) { const k = r.tag; const o = sum[k] ??= { frames: 0, fails: 0, overlap: 0, outside: 0, underBtn: 0, spreadMax: 0, nameOverflow: 0, fsMin: 1e9, fsMax: 0, twoLine: 0, scFsMin: 1e9, artTop: 1e9, artBottom: -1e9 }
     o.frames++; o.fails += r.fail ? 1 : 0; o.overlap += r.overlap || 0; o.outside += r.outside || 0; o.underBtn += r.underBtn || 0; o.spreadMax = Math.max(o.spreadMax, r.spreadMax || 0)
-    o.nameOverflow += r.nameOverflow || 0; o.fsMin = Math.min(o.fsMin, r.fsMin ?? 1e9); o.fsMax = Math.max(o.fsMax, r.fsMax || 0); o.twoLine = Math.max(o.twoLine, r.twoLine || 0) }
+    o.nameOverflow += r.nameOverflow || 0; o.fsMin = Math.min(o.fsMin, r.fsMin ?? 1e9); o.fsMax = Math.max(o.fsMax, r.fsMax || 0); o.twoLine = Math.max(o.twoLine, r.twoLine || 0); o.scFsMin = Math.min(o.scFsMin, r.scFsMin ?? 1e9); o.artTop = Math.min(o.artTop, r.artTop ?? 1e9); o.artBottom = Math.max(o.artBottom, r.artBottom ?? -1e9) }
   console.log(JSON.stringify(sum, null, 1)); console.log('BAD', bad, 'steps frames', report.length)
   if (STRICT && bad) process.exit(1)
 }
