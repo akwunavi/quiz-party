@@ -420,6 +420,18 @@ describe('локальный сервер: устойчивость и PIN ве�
     // ведущий (с PIN) те же служебные строки пишет
     await api('answers', { method: 'POST', body: JSON.stringify([rows[0]]) }); expect((await api('answers')).body.some(a => a.question_ref === 'q-adjust-0' && a.stake === 999)).toBe(true)
   })
+  it('штраф за ставки (10.85): игрок не пишет маркер/отмену; ответ без ключа stake не затирает ставку', async () => {
+    await api('arm', { method: 'POST' })
+    const mk = ref => ({ team_id: 't1', game_id: 'g', question_ref: ref, round_number: 0, answer_text: 'waive', stake: 0 })
+    await guest('answers', { method: 'POST', body: JSON.stringify([mk('q-adjust-stk-0'), mk('q-adjust-stkoff-0')]) })
+    expect((await api('answers')).body).toEqual([])                                  // служебные ключи — только ведущему
+    await api('answers', { method: 'POST', body: JSON.stringify([mk('q-adjust-stk-0')]) })
+    expect((await api('answers')).body.map(a => a.question_ref)).toEqual(['q-adjust-stk-0'])
+    const row = { team_id: 't1', game_id: 'g', question_ref: 'q-q1', round_number: 0 }
+    await guest('answers', { method: 'POST', body: JSON.stringify([{ ...row, answer_text: 'a', stake: 3 }]) })
+    await guest('answers', { method: 'POST', body: JSON.stringify([{ ...row, answer_text: 'b' }]) })   // другой телефон команды: ключа stake нет
+    expect((await api('answers')).body.find(a => a.question_ref === 'q-q1')).toMatchObject({ answer_text: 'b', stake: 3 })
+  })
   it('пакет: ведущему целиком, игроку — без ответов (кроме слова кроссворда и фразы «Скрэмбла»)', async () => {
     await api('arm', { method: 'POST' })
     const pack = { id: 'p1', rounds: [{ id: 'r1', questions: [

@@ -3,6 +3,7 @@ import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
 import { rebusRuleHolds } from './answerCheck'
 import { anagramTemplate, anagramOrderValid } from './anagram'
+import { stakesSetProblem, stakeValuesOf } from './stakesPenalty'
 
 export interface Problem {
   roundIdx: number
@@ -55,6 +56,13 @@ export function validatePack(pack: LoadedPack): Problem[] {
     if (round.mechanic === 'jeopardy') validateJeopardy(round, ri, problems)
     if (round.mechanic === 'four_pics') validateFourPics(round, ri, problems)
     if (round.mechanic === 'anagram') validateAnagram(round, ri, pack, problems)
+    if (round.mechanic === 'stakes_unique'
+      && (round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes) {
+      if (pack.settings?.play_mode === 'paper')
+        problems.push({ roundIdx: ri, text: 'Штраф за ставки: на бумаге не действует — баллы вносятся вручную' })
+      const bad = stakesSetProblem(stakeValuesOf(round), round.questions.length)
+      if (bad) problems.push({ roundIdx: ri, text: `Штраф за ставки: ${bad} — штраф за непоставленные ставки не начислится` })
+    }
     round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))
   })
   return problems

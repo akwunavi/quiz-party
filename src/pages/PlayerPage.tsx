@@ -7,7 +7,7 @@ import { rateQuestion, saveRoundComment } from '../lib/ratings'
 import { useBlitz } from '../lib/blitzApi'
 import { currentTeam, MAX_ATTEMPTS, SKIP_MARK, NEXT_DELAY_MS } from '../lib/blitzState'
 import { effectiveBet, raceOf } from '../lib/bulldog/bets'
-import { enqueueAnswer, dropPending } from '../lib/answerQueue'
+import { enqueueAnswer, dropPending, withStake } from '../lib/answerQueue'
 import { jeopardyRef } from '../lib/jeopardyRef'
 import { ConnectionDot } from '../components/ConnectionDot'
 import { ThemeLayer } from '../components/ThemeLayer'
@@ -38,6 +38,7 @@ import { Hint, useHint } from '../components/Hint'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
+import { computeStakesPenalty, stakesPhoneSummary } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 
 // ═══ Экран игрока — механика перенесена из старого проекта ═══
@@ -808,13 +809,32 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
   const maxEdits = (round.settings as { maxEdits?: number }).maxEdits ?? 2
   const locked = (i: number) => maxEdits >= 0 && (state.edits[i] ?? 0) >= maxEdits
 
+  // Ставки команды ПО ДАННЫМ СЕРВЕРА (10.85): ответ можно внести с другого
+  // телефона той же команды, и локальное состояние этого телефона о ставке
+  // ничего не знает. Опрос — только для раундов со ставками.
+  const serverRows = useAnswers(isStakes ? gameState.game_id : null, gameState.round_number, 3000)
+  const serverStakes = useMemo(() => {
+    const m: Record<number, number> = {}
+    questions.forEach((q, i) => {
+      const a = serverRows.find(x => x.team_id === team.id && x.question_ref === `q-${q.id}`)
+      if (a?.stake != null) m[i] = Number(a.stake)
+    })
+    return m
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverRows, team.id, round.id])
+  const stakeOf = (i: number): number | undefined => state.stakes[i] ?? serverStakes[i]
+
   const push = (qIdx: number, text: string, stake?: number | null) => {
     const q = questions[qIdx]
-    void enqueueAnswer({
+    // Ключ stake шлём ТОЛЬКО когда ставка известна. Раньше уходило `stake: null`,
+    // и ответ, исправленный с другого телефона команды, затирал ставку (upsert
+    // обновляет все присланные колонки; без ключа колонка не трогается).
+    const st = stake ?? state.stakes[qIdx]
+    void enqueueAnswer(withStake({
       team_id: team.id, game_id: gameState.game_id,
       question_ref: `q-${q.id}`, round_number: gameState.round_number,
-      answer_text: text, stake: stake ?? state.stakes[qIdx] ?? null,
-    })
+      answer_text: text,
+    }, st))
   }
   const setAnswer = (i: number, text: string) => {
     const spec = questions[i].answer
@@ -844,8 +864,12 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
     // ставила ставку, потом отвечала — и ставка терялась, раунд давал 0.
     push(i, state.answers[i] ?? '', v)
   }
-  const usedStakes = Object.entries(state.stakes)
-    .filter(([k]) => Number(k) !== openIdx).map(([, v]) => v)
+  const usedStakes = questions
+    .map((_, i) => (i === openIdx ? undefined : stakeOf(i)))
+    .filter((v): v is number => v != null)
+  const penaltyOn = round.mechanic === 'stakes_unique'
+    && (round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes === true
+  const penaltySummary = penaltyOn ? stakesPhoneSummary(round, team.id, serverRows) : null
 
   // буквы кроссворда из своих ответов
   const cwLetters = useMemo(() => {
@@ -890,6 +914,20 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
       )}
       <div className="pl-list">
         <div className="pl-notice">Ответы можно вносить и править весь раунд</div>
+        {penaltySummary && (
+          <div className="pl-stk-warn" role="note">
+            <b>Штраф за ставки.</b> На каждый вопрос нужно и поставить ставку, и ответить:
+            не поставленная ставка вычитается из баллов.
+            <div className="pl-stk-sum">
+              Сервер видит: ставки на {questions.length - penaltySummary.withoutStake.length} из {questions.length}
+              , ответы на {questions.length - penaltySummary.withoutAnswer.length} из {questions.length}
+              {penaltySummary.withoutStake.length > 0 &&
+                <> · без ставки: {penaltySummary.withoutStake.map(i => i + 1).join(', ')}</>}
+              {penaltySummary.withoutAnswer.length > 0 &&
+                <> · без ответа: {penaltySummary.withoutAnswer.map(i => i + 1).join(', ')}</>}
+            </div>
+          </div>
+        )}
         {questions.map((q, i) => {
           const isUnlocked = unlocked(i)
           const isLocked = locked(i)
@@ -914,7 +952,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
                 {collapsible && (
                   <span className="pl-preview">
                     {state.answers[i] && <b>{state.answers[i]}</b>}
-                    {state.stakes[i] != null && <span className="acc"> · ст.{state.stakes[i]}</span>}
+                    {stakeOf(i) != null && <span className="acc"> · ст.{stakeOf(i)}</span>}
                     <span className="chev">{isOpen ? '▲' : '▼'}</span>
                   </span>
                 )}
@@ -936,7 +974,7 @@ function AnswerForm({ team, round, gameState, roundLabel }: {
                     </div>
                     <div className="pl-stakes">
                       {stakeValues.map(v => (
-                        <button key={v} className={state.stakes[i] === v ? 'sel' : ''}
+                        <button key={v} className={stakeOf(i) === v ? 'sel' : ''}
                           disabled={usedStakes.includes(v)}
                           onClick={() => setStake(i, v)}>{v}</button>
                       ))}
@@ -1110,6 +1148,8 @@ function PlayerReview({ team, round, roundNumber, label, gameState }: {
   // скрытые вопросы тоже занимают свой шаг в question_index.
   const step = gameState.question_index
   const revealed = gameState.reveal
+  // штраф за ставки по СТРОКАМ СЕРВЕРА (10.85): только данные таблицы answers
+  const penalty = computeStakesPenalty(round, roundNumber, team.id, marks)
   const visible = round.questions
     .map((q, rawIndex) => ({ q, rawIndex }))
     .filter(x => !x.q.hidden)
@@ -1138,6 +1178,19 @@ function PlayerReview({ team, round, roundNumber, label, gameState }: {
             </div>
           )
         })}
+        {penalty && penalty.status !== 'off' && (penalty.amount > 0 || penalty.waived) && (
+          <div className="pl-card pl-stk-pen" style={{ borderLeftColor: 'var(--danger)' }}>
+            <div className="pl-review-row">
+              <span className="txt"><b>Штраф за ставки</b></span>
+              <span className="mark" style={{ color: 'var(--danger)' }}>
+                {penalty.waived ? 'отменён' : penalty.applied > 0 ? `−${penalty.applied}` : `будет −${penalty.amount}`}
+              </span>
+            </div>
+            <div className="pl-sent">
+              {penalty.lines.map(l => `Вопрос ${l.index + 1}: ${l.kind === 'unused' ? 'не поставлена ставка' : 'нет ответа'} −${l.value}`).join(' · ')}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

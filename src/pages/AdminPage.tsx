@@ -36,6 +36,10 @@ import {
 } from '../lib/devSeed'
 import { teamColor, nextFreeColor } from '../lib/teamColors'
 import { computeTotals, computeRoundScores } from '../lib/totals'
+import {
+  computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, markersToWrite, stakesRoundClosed,
+} from '../lib/stakesPenalty'
+import { closeStakesRounds, setStakesWaive } from '../lib/stakesPenaltyActions'
 import { rankTeams } from '../lib/ranking'
 import { exportAnswersCsv } from '../lib/exportAnswers'
 import { autocheck } from '../lib/autocheck'
@@ -373,6 +377,18 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
     await runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))
   }
 
+  // Штраф за непоставленные ставки (10.85): раунд закрывается ПЕРЕД переходом к
+  // показу ответов — маркер пишем до записи фазы, чтобы проектор, увидев разбор,
+  // сразу видел и счёт со штрафом. Не получилось записать — не блокируем игру:
+  // эффект в ResultsPanel допишет маркер, пока открыта вкладка.
+  const closeStakes = async () => {
+    if (!stakesPenaltyActive(round, pack.settings?.play_mode)) return
+    try {
+      await closeStakesRounds(pack, gameState.game_id, teams.map(t => t.id), answers,
+        { phase: 'show_answers', round_number: gameState.round_number, question_index: 0 })
+    } catch { /* допишет эффект закрытия */ }
+  }
+
   const advance = () => {
     // 9.78: переход пишется, только если игра всё ещё там, где её видит
     // пульт (lib/navGuard.ts) — замороженный в кармане телефон не откатит раунд
@@ -414,11 +430,11 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
         void runAction('повтор вопросов', () => setPhase('recap', from)); return
       }
       if (round.answers_reveal === 'after_round') void runAction('время на ответы', () => startAnswerTime(from))
-      else void runAction('переход к разбору ответов', () => gotoAnswers(0, false, from))
+      else void runAction('переход к разбору ответов', async () => { await closeStakes(); return gotoAnswers(0, false, from) })
       return
     }
     if (phase === 'recap') { void runAction('время на ответы', () => startAnswerTime(from)); return }
-    if (phase === 'answer_time') { void runAction('переход к разбору ответов', () => gotoAnswers(0, false, from)); return }
+    if (phase === 'answer_time') { void runAction('переход к разбору ответов', async () => { await closeStakes(); return gotoAnswers(0, false, from) }); return }
     // с табло и из перерыва идём по общему маршруту: с табло может быть
     // ещё перерыв, а вот из перерыва — только вперёд
     if (phase === 'scoreboard' || phase === 'break') runAfterRound()
@@ -526,6 +542,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             <AnsweredIndicator round={round} gameState={gameState} answers={answers} teams={teams} />
           )}
         </div>
+      )}
+
+      {stakesPenaltyActive(round, pack.settings?.play_mode) && phase !== 'round_intro' && (
+        <StakesPenaltyPanel pack={pack} round={round} gameState={gameState} teams={teams} answers={answers} />
       )}
 
       <div className="adm-footer">
@@ -709,6 +729,56 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
 
         <ServiceDrawer pack={pack} round={round} gameState={gameState} offline={offline} />
       </aside>
+    </div>
+  )
+}
+
+/** Штраф за непоставленные ставки (10.85, HANDOFF §3gn): по каждой команде —
+ *  сколько вычитается (или «будет −N», пока раунд не закрыт), разбивка по
+ *  вопросам и кнопка «НЕ ШТРАФОВАТЬ / ВЕРНУТЬ». Размер считает
+ *  lib/stakesPenalty.ts из строк answers — тот же, что в итогах. */
+function StakesPenaltyPanel({ pack, round, gameState, teams, answers }: {
+  pack: LoadedPack
+  round: LoadedPack['rounds'][number]
+  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
+  teams: Team[]; answers: Answer[]
+}) {
+  const hint = useHint(8000)
+  const ri = gameState.round_number
+  const playMode = pack.settings?.play_mode
+  const results = teams.map(t => ({ t, r: computeStakesPenalty(round, ri, t.id, answers, playMode) }))
+  const warnings = [...new Set(results.flatMap(x => x.r.warnings))]
+  const closed = stakesRoundClosed(round, ri, gameState)
+  const toggle = async (teamId: string, waive: boolean) => {
+    try { await runAction('штраф за ставки', () => setStakesWaive(gameState.game_id, teamId, ri, waive)) }
+    catch (e) { hint.show(`Не сохранено: ${e instanceof Error ? e.message : 'нет связи'}. Нажми ещё раз.`) }
+  }
+  return (
+    <div className="adm-box stk-pen">
+      <div className="adm-dim">ШТРАФ ЗА СТАВКИ · {closed ? 'начислен' : 'предпросмотр: пока идёт приём ответов минуса нет'}</div>
+      {warnings.map(w => <div key={w} className="adm-warn">{w}</div>)}
+      {results.map(({ t, r }) => (
+        <div key={t.id} className="stk-pen-row">
+          <span className="stk-pen-team" style={{ color: t.color }}>{t.name}</span>
+          <span className={`stk-pen-sum${r.applied > 0 ? ' on' : ''}`}>
+            {r.status === 'no_rows' ? 'нет ответов — без штрафа'
+              : r.waived ? (r.amount > 0 ? `отменён (был −${r.amount})` : 'нет штрафа')
+              : r.amount === 0 ? 'нет штрафа'
+              : r.applied > 0 ? `−${r.applied}` : `будет −${r.amount}`}
+          </span>
+          {r.lines.length > 0 && (
+            <span className="stk-pen-lines adm-dim">
+              {r.lines.map(l => `В${l.index + 1}: ${l.kind === 'unused' ? 'нет ставки' : 'пустой ответ'} −${l.value}`).join(' · ')}
+            </span>
+          )}
+          {(r.amount > 0 || r.waived) && (
+            <button className="adm-link" onClick={() => void toggle(t.id, !r.waived)}>
+              {r.waived ? 'ВЕРНУТЬ ШТРАФ' : 'НЕ ШТРАФОВАТЬ'}
+            </button>
+          )}
+        </div>
+      ))}
+      <Hint text={hint.text} />
     </div>
   )
 }
@@ -1214,6 +1284,11 @@ function PaperScores({ pack, gameState, teams }: {
       </div>
       {ri !== gameState.round_number &&
         <div className="adm-warn">правишь ПРОШЛЫЙ раунд Р{displayRoundNumber(pack, ri)}</div>}
+      {/* на бумаге ставок в базе нет — штраф за непоставленные не считается сам */}
+      {(pack.rounds[ri]?.settings as { penalizeMissingStakes?: boolean } | undefined)?.penalizeMissingStakes
+        && pack.rounds[ri]?.mechanic === 'stakes_unique' &&
+        <div className="adm-warn">В этом раунде включён штраф за непоставленные ставки. На бумаге он
+          сам не считается — впишите баллы уже с учётом штрафа.</div>}
       {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
         const has = stored.has(t.id)
         return (
@@ -1324,7 +1399,23 @@ function ResultsPanel({ pack, gameState, teams }: {
   const [expanded, setExpanded] = useState(false)
 
   const existingAdjust = answers.filter(a =>
-    a.question_ref.startsWith('q-adjust-') && Number(a.stake ?? 0) !== 0).length
+    a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
+    && Number(a.stake ?? 0) !== 0).length
+
+  // Закрыватель штрафа за ставки (10.85): когда раунд со штрафом закрыт по
+  // состоянию игры (разбор/табло/перерыв/следующий раунд), а маркера у команды
+  // нет — дописываем. Идемпотентно (один ключ на команду), сам перепишет только
+  // недостающее; `written` — чтобы не слать одно и то же каждые 2 с опроса.
+  const written = useRef(new Set<string>())
+  useEffect(() => {
+    if (answers.length === 0 || teams.length === 0) return
+    const todo = markersToWrite(pack, teams.map(t => t.id), answers, gameState)
+      .filter(x => !written.current.has(`${gameId}:${x.ri}:${x.teamId}`))
+    if (todo.length === 0) return
+    todo.forEach(x => written.current.add(`${gameId}:${x.ri}:${x.teamId}`))
+    void closeStakesRounds(pack, gameId, [...new Set(todo.map(x => x.teamId))], answers, gameState)
+      .catch(() => { todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}`)) })
+  }, [pack, teams, answers, gameState, gameId])
 
   return (
     <>
@@ -1542,7 +1633,8 @@ function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
   const [busy, setBusy] = useState(false)
 
   const existing = answers.filter(a =>
-    a.question_ref.startsWith('q-adjust-') && Number(a.stake ?? 0) !== 0)
+    a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
+    && Number(a.stake ?? 0) !== 0)
 
   const write = async (tId: string, roundIdx: number, stake: number, text: string) => {
     try {

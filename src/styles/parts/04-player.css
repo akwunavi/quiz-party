@@ -22,6 +22,14 @@
 .pl-notice { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em;
   color: var(--muted); text-align: center; text-transform: uppercase; }
 .pl-notice.acc { color: var(--accent); font-size: 14px; padding: 10px 0; }
+/* Штраф за ставки (10.85): плашка-предупреждение над списком вопросов и строка
+   штрафа на разборе. Цвета — переменные темы. */
+.pl-stk-warn { border: 1px solid var(--danger); border-left-width: 3px; border-radius: 8px;
+  padding: 8px 12px; font-size: 13px; line-height: 1.35; color: var(--fg); }
+.pl-stk-warn b { color: var(--danger); }
+.pl-stk-sum { margin-top: 4px; font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em;
+  color: var(--muted); overflow-wrap: anywhere; }
+.pl-stk-pen .pl-sent { margin-top: 4px; overflow-wrap: anywhere; }
 .pl-card { background: rgba(255,255,255,.04); border: 1px solid var(--dim);
   border-left: 3px solid var(--dim); border-radius: 8px; padding: 10px 12px; }
 .pl-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

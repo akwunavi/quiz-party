@@ -130,6 +130,9 @@ export interface TestStopSettings extends StandardSettings {
 }
 export interface StakesSettings {
   stakesValues: number[]        // unique: [0,1,2,3,4,5] · free: [0,2]
+  /** только stakes_unique: штраф за непоставленную ставку (по умолчанию выкл),
+   *  lib/stakesPenalty.ts, HANDOFF §3gn */
+  penalizeMissingStakes?: boolean
 }
 export interface JeopardySettings {
   themes: JeopardyTheme[]

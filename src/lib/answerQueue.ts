@@ -12,6 +12,14 @@ export interface PendingAnswer {
   stake?: number | null
 }
 
+/** Собрать запись ответа: ключ `stake` добавляется ТОЛЬКО когда ставка известна.
+ *  `stake: null` в upsert затирал ставку, выставленную с другого телефона
+ *  команды (10.85) — без ключа колонка не обновляется ни в Supabase, ни на
+ *  локальном сервере. */
+export function withStake(base: Omit<PendingAnswer, 'stake'>, stake: number | null | undefined): PendingAnswer {
+  return stake != null ? { ...base, stake } : { ...base }
+}
+
 const LS = 'qp-answer-queue'
 let flushing = false
 const listeners = new Set<(state: QueueState) => void>()
@@ -36,7 +44,14 @@ export function subscribeQueue(fn: (s: QueueState) => void): () => void {
 }
 
 export async function enqueueAnswer(a: PendingAnswer) {
-  const q = read().filter(x => x.question_ref !== a.question_ref || x.team_id !== a.team_id)
+  const all = read()
+  const q = all.filter(x => x.question_ref !== a.question_ref || x.team_id !== a.team_id)
+  // Новая запись без ключа stake («ставку не трогаем», 10.85) не должна
+  // потерять ещё не отправленную ставку, которую она заменяет в очереди.
+  if (!('stake' in a)) {
+    const prev = all.find(x => x.question_ref === a.question_ref && x.team_id === a.team_id)
+    if (prev && 'stake' in prev) a = { ...a, stake: prev.stake }
+  }
   q.push(a)
   write(q)
   notify(false)

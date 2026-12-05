@@ -17,6 +17,7 @@ import { returnUnplayedBlitz, takeBlitzFromBank, blitzBankCount, blitzPlayedCoun
 import { AiRoundReview } from './AiReview'
 import { estimateRoundMinutes } from '../../lib/duration'
 import { useHint, Hint } from '../../components/Hint'
+import { stakesSetProblem, stakeValuesOf, visibleQuestions, STAKES_PENALTY_RULE } from '../../lib/stakesPenalty'
 import { dogNames, DEFAULT_COURSE_SEC, COURSE_SEC_MIN, COURSE_SEC_MAX } from '../../lib/bulldog/config'
 
 // ═══ Экран раунда: настройки механики + вопросы ═══
@@ -225,6 +226,35 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
           </div>
         )}
 
+        {round.mechanic === 'stakes_unique' && (() => {
+          const on = !!(round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
+          const problem = on ? stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length) : null
+          const ruleThere = round.rules.includes(STAKES_PENALTY_RULE)
+          return (
+            <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Штраф за ставки</label>
+              <label className="ed-check" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                <input type="checkbox" disabled={locked} checked={on}
+                  onChange={e => void patch({ settings: { ...round.settings, penalizeMissingStakes: e.target.checked } as never })} />
+                штрафовать за непоставленную ставку
+              </label>
+              <div className="ed-hint">
+                Вопрос без ставки — минус значение неиспользованной ставки (по возрастанию, по порядку вопросов);
+                ставка без ответа считается неверным ответом. Минус начисляется с показа ответов раунда, до этого
+                ведущий видит только предпросмотр. Работает в онлайн-игре; на бумаге баллы вносятся вручную.
+                По умолчанию выключено — старые пакеты считаются как раньше.
+              </div>
+              {problem && <div className="ed-note" style={{ color: 'var(--danger, #f87171)' }}>
+                ⚠ {problem}: штраф за непоставленные ставки не начислится. Нужно столько значений в наборе, сколько вопросов,
+                без повторов.</div>}
+              {on && !ruleThere && !locked && (
+                <button type="button" onClick={() => void patch({ rules: [...round.rules, STAKES_PENALTY_RULE] })}>
+                  ＋ Добавить в правила раунда
+                </button>
+              )}
+            </div>
+          )
+        })()}
+
         {!isBlitz && !isFourPics && !isAnagram && <div className="ed-field"><label>Перед ответами</label>
           <label className="ed-check" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
             <input type="checkbox" disabled={locked}
@@ -256,7 +286,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         </div>
 
         <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Правила раунда</label>
-          <RulesEditor rules={round.rules} disabled={locked} onSave={rules => void patch({ rules })} />
+          <RulesEditor key={round.rules.join('\n')} rules={round.rules} disabled={locked} onSave={rules => void patch({ rules })} />
         </div>
       </div></div>
 
