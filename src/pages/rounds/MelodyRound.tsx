@@ -15,6 +15,8 @@ import { unlockAudio, playShared, stopShared, type SharedPlayback } from '../../
 import { usePlaybackActive } from '../../lib/playbackActive'
 import { BookMelodyCovers } from '../../ny/book/BookMelody'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
+import { nameText } from '../../lib/fitName'
+import { bidCardHeight } from '../../ny/book/answersColumn'
 import { afterRoundStep } from '../../lib/flow'
 import { showScoreboard, startBreak, finishGame } from '../../lib/gameActions'
 import { BookTimer } from '../../ny/book/BookTimer'
@@ -657,7 +659,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                 {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => {
                   const b = bids.find(x => x.team_id === t.id)
                   return <div key={t.id} className={`mel-bid-row${b ? ' win' : ''}`}>
-                    {pack.theme === 'ny_book' ? <BookTeamCard name={t.name} icon={t.icon} color={t.color} ch={teams.length <= 4 ? 50 : 36} /> : <span style={{ color: t.color }}>{t.name}</span>}
+                    {pack.theme === 'ny_book' ? <BookTeamCard name={t.name} icon={t.icon} color={t.color} ch={bidCardHeight(teams.length)} /> : <span style={{ color: t.color }}>{t.name}</span>}
                     <b>{b ? 'ставка принята ✓' : '…'}</b><span /></div>
                 })}
               </div>
@@ -671,7 +673,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                   const b = bids.find(x => x.team_id === id)
                   return (
                     <div key={id} className={`mel-bid-row${pos === 0 ? ' win' : ''}`}>
-                      {pack.theme === 'ny_book' ? <BookTeamCard name={t?.name ?? '—'} icon={t?.icon} color={t?.color} ch={(m.order ?? []).length <= 4 ? 50 : 36} /> : <span style={{ color: t?.color }}>{t?.name}</span>}
+                      {pack.theme === 'ny_book' ? <BookTeamCard name={t?.name ?? '—'} icon={t?.icon} color={t?.color} ch={bidCardHeight((m.order ?? []).length)} /> : <span style={{ color: t?.color }}>{t?.name}</span>}
                       <b>{b?.answer_text} сек</b>
                       {pos === 0 ? <span className="mel-win-tag">ИГРАЕТ</span> : <span />}
                     </div>
@@ -703,7 +705,7 @@ function ClassicMelodyBoard(props: BoardProps) {
             {m.stage === 'snippet' && (<>
               {pack.theme === 'ny_book'
                 ? <>
-                    <div className="mel-big bk-sm-main">{currentTeam?.name}</div>
+                    <div className="mel-big bk-sm-main">{nameText(currentTeam?.name ?? '', true)}</div>
                     <div className="bk-sm-sub">♪ играет {bidSec} сек</div>
                   </>
                 : <div className="mel-big" style={{ color: currentTeam?.color }}>
@@ -733,7 +735,7 @@ function ClassicMelodyBoard(props: BoardProps) {
               {pack.theme === 'ny_book'
                 ? <div className="mel-big bk-sm-winner" data-n={lenStep(teams.find(t => t.id === m.wonTeam)?.name)}>
                     {m.wonTeam
-                      ? <><span className="nm">{teams.find(t => t.id === m.wonTeam)?.name ?? '—'}</span><span className="lab">забирает баллы</span></>
+                      ? <><span className="nm">{nameText(teams.find(t => t.id === m.wonTeam)?.name ?? '—', true)}</span><span className="lab">забирает баллы</span></>
                       : <span className="nm">Никто не угадал</span>}
                   </div>
                 : <div className="mel-big" style={{ color: teams.find(t => t.id === m.wonTeam)?.color }}>
@@ -750,7 +752,7 @@ function ClassicMelodyBoard(props: BoardProps) {
               {pack.theme === 'ny_book'
                 ? <>
                     {m.stage === 'passed' && <div className="bk-stamp is-pass">ХОД ПЕРЕДАН</div>}
-                    <div className="mel-big bk-sm-main">{currentTeam?.name ?? '—'}</div>
+                    <div className="mel-big bk-sm-main">{nameText(currentTeam?.name ?? '—', true)}</div>
                   </>
                 : <div className="mel-big" style={{ color: currentTeam?.color }}>
                     {m.stage === 'passed' ? 'ХОД ПЕРЕДАН · ' : ''}{currentTeam?.name ?? '—'}

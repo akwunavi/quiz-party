@@ -48,6 +48,7 @@ import { BookFinale } from '../ny/book/BookFinale'
 import { autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
+import { answerCardHeight } from '../ny/book/answersColumn'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
@@ -2000,7 +2001,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
             return (
               pack.theme === 'ny_book'
               ? <div key={a.id} className="team-answer bk-ta">
-                  <BookTeamCard name={team?.name ?? '—'} ch={rows.length > 12 ? 44 : rows.length > 8 ? 52 : 62} color={team?.color} icon={team?.icon} />
+                  <BookTeamCard name={team?.name ?? '—'} ch={answerCardHeight(rows.length)} color={team?.color} icon={team?.icon} />
                   <span className="text">{revealed ? (a.answer_text || '—') : '• • •'}
                     {a.stake != null && a.stake !== 0 && <span style={{ color: 'var(--accent)', fontSize: '.7em' }}> · {a.stake}</span>}</span>
                   {/* статус — новогодний шар: верно (галочка), неверно (красный крестик), нет ответа/ещё не проверено (нейтральный) */}

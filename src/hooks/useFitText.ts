@@ -12,7 +12,7 @@
 // в родителя. Работает на любом экране и с любым текстом, включая те, что
 // ведущий впишет завтра.
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { fitFontSize, type FitRange } from '../ny/book/adaptive/fit'
+import { fitFontSize, type FitRange, type FitResult } from '../ny/book/adaptive/fit'
 
 /** Насколько мельче исходного кегля разрешено опускаться. Ниже 45% текст
  *  в баре уже не читается — лучше пусть строка обрежется, чем зал будет
@@ -43,6 +43,8 @@ export type UseFitTextOpts = {
    *  текст помещается в родителя. Растёт И уменьшается (короткий текст — крупно), ждёт document.fonts.ready, первый подбор — синхронно до
    *  отрисовки (без скачка). Результат — data-bk-fit="ok|overflow", data-bk-size. Функция вызывается на каждом замере (масштаб окна меняется). */
   range?: () => FitRange
+  /** Режим `range`: вызывается после каждого подбора (до отрисовки) с результатом — например, включить мягкие переносы, если кегль ужался ниже предела (hooks/useNameHyphen). */
+  onFit?: (r: FitResult) => void
 }
 
 /**
@@ -77,6 +79,8 @@ export function useFitText<T extends HTMLElement>(
   const { minScale = MIN_SCALE, shrinkBefore, items } = opts
   const rangeRef = useRef(opts.range)
   rangeRef.current = opts.range
+  const onFitRef = useRef(opts.onFit)
+  onFitRef.current = opts.onFit
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -103,6 +107,7 @@ export function useFitText<T extends HTMLElement>(
         el.dataset.bkFit = res.overflow ? 'overflow' : 'ok'
         el.dataset.bkSize = String(res.size)
         lastKey = key
+        onFitRef.current?.(res)
       }
       let alive = true
       run()                                                             // до первой отрисовки

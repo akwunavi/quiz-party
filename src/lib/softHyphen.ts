@@ -34,9 +34,10 @@ export function syllableBreaks(word: string, minSide = 3): number[] {
   return thin
 }
 
-/** Вставляет U+00AD в длинные слова текста. */
-export function softHyphenate(text: string): string {
+/** Вставляет U+00AD в длинные слова текста. `minLen` — не короче скольких букв слово трогаем (по умолчанию 9; названия команд — 10, см. lib/fitName.ts). */
+export function softHyphenate(text: string, minLen = 9): string {
   return text.replace(/[А-Яа-яЁё]{9,}/g, w => {
+    if (w.length < minLen) return w
     const br = new Set(syllableBreaks(w))
     return [...w].map((c, i) => (br.has(i) ? SOFT + c : c)).join('')
   })

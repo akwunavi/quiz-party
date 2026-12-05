@@ -155,3 +155,8 @@
 .theme-ny_book .host-screen.bkr-screen > .bkr-corner { position: absolute !important; z-index: 0; /* !important: 14-theme-potter.css задаёт всем детям .host-screen position: relative с весом ≈ 0,11,0 */ top: calc(var(--bk-oy) + 58 * var(--u)); width: calc(288 * var(--u)); height: calc(238 * var(--u)); background: center / contain no-repeat; pointer-events: none; }
 .theme-ny_book .host-screen.bkr-screen > .bkr-corner.l { left: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/quiz-party/ny-book/_tmp/corner-l.webp'); }
 .theme-ny_book .host-screen.bkr-screen > .bkr-corner.r { right: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/quiz-party/ny-book/_tmp/corner-r.webp'); }
+
+/* 10.87: длинное название команды. useNameHyphen (lib/fitName.ts) ставит мягкие переносы U+00AD, когда одно слово ужалось ниже предела читаемости или не влезло на минимуме;
+   hyphens:none выше глушит и их — включаем (только после подбора кегля: data-bk-fit). Не влезло и так — крайняя мера: слово ломается по буквам (лучше, чем вылет за рамку). Вес (0,3,0) выше базового (0,2,0). */
+.theme-ny_book .bkr-nm[data-bk-fit] { hyphens: manual; -webkit-hyphens: manual; }
+.theme-ny_book .bkr-nm[data-bk-fit="overflow"] { overflow-wrap: anywhere; }

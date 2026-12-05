@@ -33,6 +33,8 @@
 .theme-ny_book.mel-overlay .bk-sm-in .mel-big {
   font: 700 calc(38 * var(--u)) / 1.12 var(--bk-display) !important; color: var(--bk-ink-2) !important; text-shadow: 0 calc(1.5 * var(--u)) 0 rgba(255, 244, 212, .9); text-wrap: balance; overflow-wrap: anywhere; }
 .theme-ny_book.mel-overlay .bk-sm-in .mel-big.bk-sm-main { font-size: calc(54 * var(--u)) !important; }
+/* 10.87: имя команды в модалке — длинное слово переносится по слогам (мягкие U+00AD из nameText), а не рвётся посреди (overflow-wrap: anywhere выше остаётся крайней мерой) */
+.theme-ny_book.mel-overlay .bk-sm-in :is(.mel-big.bk-sm-main, .bk-sm-winner .nm) { hyphens: manual; }
 .theme-ny_book.mel-overlay .bk-sm-in .answer-reveal {
   display: flex; flex-direction: column; align-items: center; gap: var(--g); width: 100%; padding: 0 !important; max-height: none; overflow: visible; background: none; border: 0; box-shadow: none; }
 .theme-ny_book.mel-overlay .bk-sm-in .answer-reveal .answer-main {

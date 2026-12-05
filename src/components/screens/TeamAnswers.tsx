@@ -2,6 +2,7 @@
 // «Книга»: карточка команды + ответ + статус-шар; остальные темы: имя, ответ, отметка с цветной полосой слева. Вёрстка — прежние классы (.team-answers/.team-answer),
 // ничего нового здесь не стилизуется: вынесено из AnswerScreen без изменения разметки, чтобы два экрана не разошлись.
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
+import { answerCardHeight } from '../../ny/book/answersColumn'
 import type { Answer } from '../../types/quiz'
 
 export interface AnswerTeam { id: string; name: string; color: string; icon?: string | null }
@@ -27,7 +28,7 @@ export function TeamAnswers({ rows, isBook, teamOf, shownOf, checked, showStake 
           ? <span style={{ color: 'var(--accent)', fontSize: '.7em' }}> · {a.stake}</span> : null
         return isBook
           ? <div key={a.id} className="team-answer bk-ta">
-              <BookTeamCard name={team?.name ?? '—'} ch={rows.length > 12 ? 44 : rows.length > 8 ? 52 : 62} color={team?.color} icon={team?.icon} />
+              <BookTeamCard name={team?.name ?? '—'} ch={answerCardHeight(rows.length)} color={team?.color} icon={team?.icon} />
               <span className="text">{a.answer_text || '—'}{stake}</span>
               <span className={`bk-ball is-${!a.answer_text?.trim() ? 'none' : shown === true ? 'ok' : shown === false ? 'no' : 'wait'}`} aria-hidden="true">
                 <i>{!a.answer_text?.trim() ? '' : shown === true ? '✓' : shown === false ? '✗' : ''}</i></span>

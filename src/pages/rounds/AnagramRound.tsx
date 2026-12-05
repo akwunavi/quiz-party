@@ -18,6 +18,8 @@ import { bookUnit } from '../../ny/book/adaptive/safeArea'
 import { BookNoteStatic } from '../../ny/book/BookNote'
 import { FitImg } from '../../components/FitImg'
 import { useFitText } from '../../hooks/useFitText'
+import { useNameHyphen } from '../../hooks/useNameHyphen'
+import { NAME_FLOOR_U } from '../../lib/fitName'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
 import { useQuestionShown } from '../../hooks/useQuestionShown'
@@ -425,11 +427,12 @@ function AnagramBoardClassic({
 /** Имя команды в нижней панели итога «Книги»: чернилами, без плитки/рамки; кегль подгоняет useFitText (длинное имя — переносится по словам, максимум в две строки,
  *  потом уменьшается). Коробка `.bk-res-nbox` держит размер и предел высоты, сам текст — `.bk-res-name`. */
 function BookResultName({ name }: { name: string }) {
-  const fit = useFitText<HTMLSpanElement>([name], { range: () => {
+  const { text, onFit } = useNameHyphen(name, () => NAME_FLOOR_U * bookUnit({ w: window.innerWidth, h: window.innerHeight }))   // 10.87: длинное слово — мягкие переносы после ужима
+  const fit = useFitText<HTMLSpanElement>([text], { onFit, range: () => {
     const u = bookUnit({ w: window.innerWidth, h: window.innerHeight })
     return { min: 20 * u, max: 52 * u }
   } })
-  return <span className="bk-res-nbox"><span ref={fit} className="bk-res-name">{name}</span></span>
+  return <span className="bk-res-nbox"><span ref={fit} className="bk-res-name">{text}</span></span>
 }
 
 /** Нижняя панель итога «Скрэмбла» в «Книге» (10.76): ОДНА строка на ОДНОЙ базовой линии — подпись · имя команды · время (или «УГАДАЛИ» · имена через широкий просвет).
