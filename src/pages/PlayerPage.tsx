@@ -39,6 +39,7 @@ import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
 import { starMultFor, starPoints } from '../lib/melodyStars'
+import { melodyPoints } from '../lib/melody'
 import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
@@ -656,7 +657,7 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
             <div className="pl-card">
               <div className="pl-qlabel">ВАШ ХОД — НАЗОВИТЕ ТРЕК</div>
               <div className="mel-points-hint">
-                {m.turn === 0 ? `за верный ответ — ${starPoints((Number(bid) || 10) <= 5 ? 2 : 1, mult)} балла`
+                {m.turn === 0 ? `за верный ответ — ${starPoints(melodyPoints(Number(bid) || 10, true), mult)} балла`
                   : `за верный ответ — ${starPoints(0.5, mult)} балла`}{mult > 1 && ` · ★ ×${mult}`}
               </div>
               <div className="pl-card-body">

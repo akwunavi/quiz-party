@@ -41,6 +41,16 @@ export function listenLeadLeft(o: { now: number; firstSeenAt: number | null; dbS
   return { leadLeft: Math.max(0, Math.min(lead, lead - (o.now - seenAt))), seenAt }
 }
 
+/** Ревью 10.88: идентификатор ЗАХОДА на стадию `listen`: ключ плитки + дедлайн стадии. Только по ключу плитки после «СБРОСИТЬ ПЛИТКИ»
+ *  и повторного выпадения той же плитки проектор считал стадию «уже виденной» и пропускал «тик-тик-тик». Дедлайн новой стадии другой. */
+export function cueStageId(key: string | undefined, deadline: string | number | null | undefined): string {
+  return `${key ?? ''}|${deadline ?? ''}`
+}
+/** Момент первого показа ЭТОГО захода или null, если запомнен другой заход. */
+export function cueFirstSeenAt(seen: { id: string; at: number } | null, id: string): number | null {
+  return seen && seen.id === id ? seen.at : null
+}
+
 /** Ноты, которые ещё не прошли, если до планирования уже прошло `elapsedMs` (контекст был suspended): сдвиг сохраняет «го» на своём месте по часам. */
 export function cueRemaining(notes: CueNote[], elapsedMs: number): CueNote[] {
   return notes.filter(n => n.at >= elapsedMs - 1).map(n => ({ ...n, at: Math.max(0, n.at - elapsedMs) }))

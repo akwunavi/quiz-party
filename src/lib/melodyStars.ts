@@ -11,6 +11,7 @@
 // умноженное число; `starPoints` всегда считает от БАЗОВЫХ очков.
 import type { MelodyState } from '../types/quiz'
 import { melodyIdle } from './melody'
+import { melodyPointsFor } from './scoring'
 
 export type StarMult = 2 | 3
 type Stars = NonNullable<MelodyState['stars']>
@@ -123,4 +124,29 @@ export function setStars(cur: MelodyState, o: {
   if (have && have.mult === mult && have.keys.length === keys.length && have.keys.every((k, i) => k === keys[i])) return null
   if (!have && keys.length === 0) return null
   return { ...cur, stars: { round: o.round, game: o.game, mult, keys } }
+}
+
+/** Отметка «верно» на строке трека `q-mel-<ключ>` из ОБЩЕГО разбора (не из окна трека): ставки там нет, а `scoreMelody`
+ *  пересчитал бы очки из секунд заявки БЕЗ множителя. Для звёздной плитки возвращает очки с множителем — их надо записать в `stake`
+ *  вместе с отметкой (тогда `totals.ts` по-прежнему просто суммирует stake). `null` — ничего дописывать не надо (не трек,
+ *  не звёздная плитка, ставка уже есть). Ревью 10.88. */
+export function starStakeOnMark(o: {
+  ref: string; stake: number | null | undefined; bidSeconds: number | null
+  melody: MelodyState; round: number; game: string
+}): number | null {
+  const mm = /^q-mel-(\d+-\d+)$/.exec(o.ref)
+  if (!mm || o.stake != null) return null
+  const mult = starMultFor(o.melody, o.round, o.game, mm[1])
+  return mult > 1 ? starPoints(melodyPointsFor(o.bidSeconds), mult) : null
+}
+
+/** Ревью 10.88: «СТАРТУЕМ» нажали раньше, чем хук `useEnsureMelodyStars` успел записать звёзды (а при `stage ≠ idle` он уже не
+ *  пишет). Запуск рулетки ДОПИСЫВАЕТ звёзды в ту же CAS-запись, если их для этого раунда ещё нет, — набор гарантированно появляется
+ *  не позже первого трека. `next` — результат перехода (`melodySpin`), `null` остаётся `null`; уже записанные звёзды не трогаем. */
+export function withStarsOnStart(cur: MelodyState, next: MelodyState | null, o: {
+  round: number; game: string; allKeys: string[]; count: unknown; mult: unknown; rnd?: () => number
+}): MelodyState | null {
+  if (!next) return next
+  const drawn = ensureStars(cur, o)
+  return drawn ? { ...next, stars: drawn.stars } : next
 }

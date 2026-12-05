@@ -22,6 +22,7 @@ vi.mock('../transport', () => ({ get room() { return fakeRoom } }))
 
 const { finaleGoto, finaleGotoRetry, setFinaleAuto } = await import('../finaleActions')
 const { StaleNavError } = await import('../navGuard')
+const { finaleFrom, clampStep } = await import('../finalePlan')
 const { finaleRetryDelayMs, legacyShowTickAllowed, buildFinalePlan, raceRunning, autoPolicy } = await import('../finalePlan')
 
 const base = (over: Partial<GameState> = {}): GameState => ({
@@ -126,5 +127,20 @@ describe('«гонка идёт» — одна формула для проек�
     const p = mk([])
     expect(raceRunning(p, 0, false)).toBe(false)
     expect(autoPolicy(p, 0, false).kind).toBe('gated')
+  })
+})
+
+describe('ревью 10.88: план стал короче номера шага в базе', () => {
+  it('from с сырым question_index проходит; с подрезанным — вечное «устарело»', async () => {
+    session = base({ question_index: 9 })                       // в базе шаг 9, а в плане теперь 6 шагов (0…5)
+    const plan = { steps: new Array(6).fill({}) } as unknown as Parameters<typeof clampStep>[0]
+    const clamped = clampStep(plan, 9)
+    expect(clamped).toBe(5)
+    await expect(finaleGoto(from(clamped), clamped - 1)).rejects.toBeInstanceOf(StaleNavError)   // прежнее поведение
+    await finaleGoto(finaleFrom({ game_id: 'g', round_number: 7, question_index: 9 }), clamped - 1)
+    expect(session.question_index).toBe(4)
+  })
+  it('finaleFrom: пустой шаг = 0', () => {
+    expect(finaleFrom({ game_id: 'g', round_number: 7 }).question_index).toBe(0)
   })
 })

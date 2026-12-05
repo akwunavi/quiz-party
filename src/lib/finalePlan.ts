@@ -264,6 +264,12 @@ export function revealedPlaces(plan: FinalePlan, k: number): Map<string, number>
 export const clampStep = (plan: FinalePlan, q: number | null | undefined): number =>
   Math.min(Math.max(0, Math.floor(Number.isFinite(q as number) ? (q as number) : 0)), plan.steps.length - 1)
 
+/** «Откуда жали» для переходов финала. Ревью 10.88: берём СЫРОЙ `question_index` из базы, а не подрезанный `clampStep` — если план стал короче
+ *  номера шага в базе (закрыли/открыли раунд, поправили оценки), с подрезанным номером «Далее/Назад» вечно отвечали «устарело»,
+ *  потому что `navMatches` сверяет с базой. Цель перехода по-прежнему считается от подрезанного шага. */
+export const finaleFrom = (g: { game_id: string; round_number: number; question_index?: number | null }) =>
+  ({ game_id: g.game_id, phase: 'finale', round_number: g.round_number, question_index: g.question_index ?? 0 })
+
 /** Подпись кнопки «дальше» на шаге `step` (null — дальше некуда). */
 export function nextStepLabel(plan: FinalePlan, step: number): string | null {
   const next = plan.steps[step + 1]

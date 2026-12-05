@@ -18,7 +18,7 @@ import {
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { afterRoundStep } from '../lib/flow'
-import { clampStep, finalePlanFromGame, nextStepLabel, raceRunning } from '../lib/finalePlan'
+import { clampStep, finalePlanFromGame, finaleFrom, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, setFinaleAuto } from '../lib/finaleActions'
 import { runAction } from '../lib/actionStatus'
 import { loadRatings, summarize, type RatingRow } from '../lib/ratings'
@@ -37,7 +37,7 @@ import {
 import { teamColor, nextFreeColor } from '../lib/teamColors'
 import { computeTotals, computeRoundScores } from '../lib/totals'
 import {
-  computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, markersToWrite, stakesRoundClosed, gameViewOf,
+  computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, teamAnswerCounts, markersToWrite, stakesRoundClosed, gameViewOf,
 } from '../lib/stakesPenalty'
 import { closeStakesRounds, setStakesWaive } from '../lib/stakesPenaltyActions'
 import { rankTeams } from '../lib/ranking'
@@ -56,9 +56,9 @@ import { casEnabled } from '../lib/sessionBag'
 import {
   melodyIdle, melodyFree, melodyKeys, melodySpin, melodyPlaySnippetIfFresh,
   melodyRevealMiss, melodyToBoard, guardMelody, melodyBidSec, melodyEmergencyClose,
-  melodyAcceptAnswer, melodyPick,
+  melodyAcceptAnswer, melodyPick, melodyPoints,
 } from '../lib/melody'
-import { starsFor, starsOn, starMultFor, starPoints, setStars, redrawStars, starsLabel } from '../lib/melodyStars'
+import { starsFor, starsOn, starMultFor, starPoints, setStars, redrawStars, starsLabel, starStakeOnMark, withStarsOnStart } from '../lib/melodyStars'
 import { useEnsureMelodyStars } from '../hooks/useEnsureMelodyStars'
 import { reverseFailText } from '../lib/wavReverse'
 import { jeopardyTile, jpOpenTile, jpLocate } from '../lib/jeopardyRef'
@@ -377,7 +377,13 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   const endRound = runAfterRound
 
   const grade = async (a: Answer, correct: boolean) => {
-    await runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))
+    // Ревью 10.88: «верно» на звёздной плитке из общего разбора — очки с множителем пишем в stake (иначе scoreMelody даст ×1)
+    const bidRow = answers.find(b => b.team_id === a.team_id && b.question_ref === `${a.question_ref}-bid`)
+    const star = correct && gameState ? starStakeOnMark({
+      ref: a.question_ref, stake: a.stake, bidSeconds: bidRow ? Number(bidRow.answer_text) || null : null,
+      melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id,
+    }) : null
+    await runAction('оценка ответа', () => room.patchAnswer(a.id, star != null ? { is_correct: correct, stake: star } : { is_correct: correct }))
   }
 
   const advance = () => {
@@ -1590,15 +1596,12 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
       <details className="adm-why">
         <summary>Почему такие баллы?</summary>
         {teams.map(t => {
-          const mine = answers.filter(a => a.team_id === t.id)
-          const graded = mine.filter(a => a.is_correct !== null).length
-          const pending = mine.filter(a => a.is_correct === null
-            && !a.question_ref.endsWith('-bid')).length
+          const { total, graded, pending } = teamAnswerCounts(answers, t.id)
           return (
             <div key={t.id} className="adm-why-row">
               <span style={{ color: t.color }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
               <span className="adm-dim">
-                ответов {mine.length} · оценено {graded}
+                ответов {total} · оценено {graded}
                 {pending > 0 && ` · НЕ ОЦЕНЕНО ${pending}`}
               </span>
             </div>
@@ -2246,7 +2249,8 @@ function MelodyControls({ round, gameState, onFinish }: {
               const target = freeNow.includes(initialTarget)
                 ? initialTarget : freeNow[Math.floor(Math.random() * freeNow.length)]
               if (!target) return null
-              return melodySpin(cur, target, freeNow.length, s.spinSec ?? 5, s.trackSec ?? 30)
+              return withStarsOnStart(cur, melodySpin(cur, target, freeNow.length, s.spinSec ?? 5, s.trackSec ?? 30), {
+                round: gameState.round_number, game: gameState.game_id, allKeys: freeNow, count: s.starCount, mult: s.starMult })
             }))
           }}>🎲 {played.length === 0 ? 'СТАРТУЕМ!' : 'РУЛЕТКА'}</button>
           {/* ручной выбор трека — то же действие, что клик по колокольчику на проекторе (раньше на пульте его не было) */}
@@ -2389,7 +2393,7 @@ function MelodyControls({ round, gameState, onFinish }: {
           </span>
           <span className="adm-dim">
             {m.stage === 'passed' ? `слушает трек целиком · ${starPoints(0.5, curMult)} балла`
-              : `ставка ${bidSec} сек → ${starPoints(bidSec <= 5 ? 2 : 1, curMult)} балла`}
+              : `ставка ${bidSec} сек → ${starPoints(melodyPoints(bidSec, true), curMult)} балла`}
             {curMult > 1 && ` · ★ ×${curMult}`}
           </span>
         </div>
@@ -2761,7 +2765,7 @@ function BookFinaleControls({ pack, teams, answers, gameState }: {
   const last = plan.steps.length - 1
   const label = nextStepLabel(plan, step)
   const auto = !!gameState.melody?.fin?.auto
-  const from = navFrom({ ...gameState, question_index: step })
+  const from = finaleFrom(gameState)   // сырой question_index из базы, не подрезанный step (ревью 10.88)
   // пульт не знает, доиграла ли гонка на проекторе: первое нажатие объясняет, второе (за 6 с) пропускает
   const racing = raceRunning(plan, step, false)
   return (

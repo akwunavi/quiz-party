@@ -45,7 +45,7 @@ import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
 import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
 import { BookInterim } from '../ny/book/BookResults'
 import { BookFinale } from '../ny/book/BookFinale'
-import { autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
+import { autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
 import { answerCardHeight } from '../ny/book/answersColumn'
@@ -2516,11 +2516,11 @@ function Finale({ pack, gameId, gameState }: {
     const tick = () => {
       const left = autoRemainingMs(since, pol.delayMs, serverNow())
       if (left > 0) { timer = setTimeout(tick, Math.min(left, 1000)); return }
-      void finaleGotoRetry({ game_id: finGameId, phase: 'finale', round_number: finRound, question_index: finStep }, finStep + 1, () => dead).catch(quietStale)
+      void finaleGotoRetry(finaleFrom({ game_id: finGameId, round_number: finRound, question_index: step }), finStep + 1, () => dead).catch(quietStale)
     }
     timer = setTimeout(tick, Math.min(pol.delayMs, 1000))
     return () => { dead = true; clearTimeout(timer) }
-  }, [finPlan, planSig, finDone, finStep, finAuto, cinematicDone, finGameId, finRound])
+  }, [finPlan, planSig, finDone, finStep, step, finAuto, cinematicDone, finGameId, finRound])
   const finArmed = useRef(0)   // второй тап «дальше» за 6 с во время гонки пропускает её
 
   // Все хуки выше уже отработали — гейт можно ставить здесь: и сценарий
@@ -2569,7 +2569,7 @@ function Finale({ pack, gameId, gameState }: {
 
   // ── «Книга»: раскрытие закрытых раундов вместо «бара/шоу» (план — lib/finalePlan.ts, кожа — ny/book/BookFinale.tsx) ──
   if (bookFin && finPlan) {
-    const from: NavFrom = { game_id: gameState.game_id, phase: 'finale', round_number: gameState.round_number, question_index: finStep }
+    const from: NavFrom = finaleFrom(gameState)   // сырой question_index, не подрезанный finStep (ревью 10.88)
     const last = finPlan.steps.length - 1
     const nextLabel = nextStepLabel(finPlan, finStep)
     const racing = raceRunning(finPlan, finStep, finDone?.step === finStep && finDone.sig === planSig)

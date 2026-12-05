@@ -54,3 +54,17 @@ describe('«Мелодия»: отсчёт сигнала от момента, �
     expect(cueRemaining(listenCueSchedule(), 3500)).toHaveLength(0)
   })
 })
+
+describe('ревью 10.88: сигнал после «сбросить плитки» и той же плитки', () => {
+  it('новый заход на стадию той же плитки — другой id, отсчёт начинается заново', async () => {
+    const { cueStageId, cueFirstSeenAt, listenLeadLeft } = await import('../melodyCue')
+    const first = cueStageId('0-1', '2026-01-01T10:00:08.000Z')
+    const seen = { id: first, at: 1000 }
+    expect(cueFirstSeenAt(seen, first)).toBe(1000)                                   // перезапуск эффекта внутри стадии не растягивает паузу
+    const again = cueStageId('0-1', '2026-01-01T10:20:08.000Z')                       // та же плитка после сброса
+    expect(again).not.toBe(first)
+    expect(cueFirstSeenAt(seen, again)).toBeNull()
+    const lead = listenLeadLeft({ now: 1_200_000, firstSeenAt: cueFirstSeenAt(seen, again), dbStageStart: 1_200_000 - 100 })
+    expect(lead.leadLeft).toBeGreaterThan(2500)                                      // «тик-тик-тик» снова звучит
+  })
+})

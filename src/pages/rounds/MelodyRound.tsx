@@ -48,8 +48,8 @@ import { useEntrance } from '../../forest/stage1/common'
 import { MelodyScene, MelPanel, melBuild, MEL_STAGE, type MelView, type MelPanelData, type MelTeamV } from '../../forest/stage2/Melody'
 import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
-import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue } from '../../lib/melodyCue'
-import { starsOn, starMultFor, starPoints } from '../../lib/melodyStars'
+import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue, cueStageId, cueFirstSeenAt } from '../../lib/melodyCue'
+import { starsOn, starMultFor, starPoints, withStarsOnStart } from '../../lib/melodyStars'
 import { useEnsureMelodyStars } from '../../hooks/useEnsureMelodyStars'
 import { serverNow } from '../../lib/serverClock'
 
@@ -328,7 +328,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   }, [preview, expired, m.stage, answers, vt.expired])
 
   const loudPick = useRef<{ key?: string; start: number | null } | null>(null)
-  const cueSeen = useRef<{ key: string; at: number } | null>(null)
+  const cueSeen = useRef<{ id: string; at: number } | null>(null)
   // ── 1 секунда трека на стадии listen — со случайной точки m.startSec ──
   useEffect(() => {
     if (document.hidden && !preview && m.stage === 'listen' && track?.audio) skipped.current.add('listen')
@@ -358,9 +358,9 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     const seen = cueSeen.current
     const lead = listenLeadLeft({
       now: serverNow(), dbStageStart: deadline ? deadline - MELODY_LISTEN_SEC * 1000 : null,
-      firstSeenAt: seen && seen.key === (m.key ?? '') ? seen.at : null,
+      firstSeenAt: cueFirstSeenAt(seen, cueStageId(m.key, m.deadline)),
     })
-    cueSeen.current = { key: m.key ?? '', at: lead.seenAt }
+    cueSeen.current = { id: cueStageId(m.key, m.deadline), at: lead.seenAt }
     const leadLeft = lead.leadLeft
     preloadAudio(url)
     const cancelCue = leadLeft > 0 ? playListenCue(leadLeft) : () => {}
@@ -568,7 +568,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       const free = melodyFree(themes, cur.played ?? [])
       const target = free.includes(initialTarget) ? initialTarget : free[Math.floor(Math.random() * free.length)]
       if (!target) return null
-      return melodySpin(cur, target, free.length, s.spinSec ?? 5, s.trackSec ?? 30)
+      return withStarsOnStart(cur, melodySpin(cur, target, free.length, s.spinSec ?? 5, s.trackSec ?? 30), {
+        round: gameState.round_number, game: gameState.game_id, allKeys: free, count: s.starCount, mult: s.starMult })
     }))
   }
 
@@ -772,7 +773,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                   </div>}
               <div className="mel-points-hint">
                 {m.stage === 'passed' ? `за верный ответ — ${starPoints(0.5, curMult)} балла`
-                  : `ставка ${bidSec} сек → за верный ответ ${starPoints(bidSec <= 5 ? 2 : 1, curMult)} балла`}
+                  : `ставка ${bidSec} сек → за верный ответ ${starPoints(melodyPoints(bidSec, true), curMult)} балла`}
                 {curMult > 1 && ` · ★ ×${curMult}`}
               </div>
               <div className="mel-answer">

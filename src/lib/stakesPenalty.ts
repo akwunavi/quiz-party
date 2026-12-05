@@ -48,6 +48,18 @@ export const stkWaiveRef = (ri: number) => `${STK_WAIVE_PREFIX}${ri}`
 /** служебная строка штрафа (маркер/отмена) — не ручная коррекция и не ответ */
 export const isStakesServiceRef = (ref: string) => ref.startsWith(STK_CLOSE_PREFIX) || ref.startsWith(STK_WAIVE_PREFIX)
 
+/** «Почему такие баллы?» на пульте (ревью 10.88): сколько ответов команды и сколько из них оценено/ждёт оценки. Служебные маркеры штрафа
+ *  (`q-adjust-stk-*`) — не ответы команды и в счёт не идут; строки заявок (`…-bid`) оценки не требуют. */
+export function teamAnswerCounts(answers: { team_id: string; question_ref: string; is_correct: boolean | null }[], teamId: string):
+  { total: number; graded: number; pending: number } {
+  const mine = answers.filter(a => a.team_id === teamId && !isStakesServiceRef(a.question_ref))
+  return {
+    total: mine.length,
+    graded: mine.filter(a => a.is_correct !== null).length,
+    pending: mine.filter(a => a.is_correct === null && !a.question_ref.endsWith('-bid')).length,
+  }
+}
+
 type Round = LoadedPack['rounds'][number]
 type Question = Round['questions'][number]
 
