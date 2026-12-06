@@ -680,7 +680,7 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
                 </div>
                 <Hint text={hint.text} />
                 <div className="mel-points-hint">2 и 4 сек → 2 балла · 6, 8, 10 сек → 1 балл</div>
-                {top && (lims.n2 > 0 || lims.n4 > 0) && <div className="mel-points-hint mel-top-left">Топ-ставки осталось:{lims.n2 > 0 ? ` 2 с — ${topLeft(top, team.id, m.key, 2)} из ${lims.n2}` : ''}{lims.n2 > 0 && lims.n4 > 0 ? ' ·' : ''}{lims.n4 > 0 ? ` 4 с — ${topLeft(top, team.id, m.key, 4)} из ${lims.n4}` : ''}{voidTies ? ' · совпавшие ставки гасятся' : ''}</div>}
+                {top && (lims.n2 > 0 || lims.n4 > 0) && <div className="mel-points-hint mel-top-left">Топ-ставки осталось: 2 с — {lims.n2 > 0 ? `${topLeft(top, team.id, m.key, 2)} из ${lims.n2}` : 'нельзя'} · 4 с — {lims.n4 > 0 ? `${topLeft(top, team.id, m.key, 4)} из ${lims.n4}` : 'нельзя'}{voidTies ? ' · совпавшие ставки гасятся' : ''}</div>}
                 {(!top || (lims.n2 <= 0 && lims.n4 <= 0)) && voidTies && <div className="mel-points-hint">Совпавшие ставки гасятся</div>}
                 {myBid && <div className="pl-sent">Ставка отправлена: {myBid} сек · можно изменить</div>}
               </div>

@@ -555,26 +555,49 @@ function GridView({ grid }: { grid: CrosswordGrid }) {
   )
 }
 
+/** Предупреждение перед первым переносом треков/плиток: ключи плиток позиционные (`<тема>-<трек>`), и в пакете, по которому
+ *  уже играли, перенос сдвигает соответствие «ключ → трек» в записях старых игр. Один раз на открытие редактора. */
+export const MOVE_WARNING = 'Ключи плиток позиционные (тема-номер). Если по этому пакету уже играли, перенос треков/плиток сдвинет соответствие в записях старых игр (сыгранные плитки, звёзды). Для нового, ещё не игранного пакета можно спокойно.\n\nПереносить?'
+function useMoveGuard(): () => boolean {
+  const ok = useRef(false)
+  return () => { if (!ok.current) ok.current = window.confirm(MOVE_WARNING); return ok.current }
+}
+const MOVE_HINT = <div className="ed-hint">Перенос меняет номера плиток: ключи позиционные. Не переставляйте треки/плитки в пакете, по которому уже играли.</div>
+
 // ── Jeopardy: темы × плитки ──
 function JeopardyEditor({ pack, round, locked, onChanged }: {
   pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
 }) {
   const settings = round.settings as { themes: JeopardyTheme[] }
   const [themes, setThemes] = useState<JeopardyTheme[]>(settings.themes ?? [])
+  // Всегда свежий список тем: колбэки загрузки файла (MediaSlot) живут дольше одного рендера, и правка/перенос, сделанные
+  // за время загрузки, не должны откатываться (10.103). Функциональные обновления считаются от `themesRef`, а не от замыкания.
+  const themesRef = useRef(themes)
+  const roundRef = useRef(round); roundRef.current = round
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve())
   const [dirty, setDirty] = useState(false)
+  const moveGuard = useMoveGuard(); const [uploading, setUploading] = useState(0)
+  const onBusy = (b: boolean) => setUploading(n => Math.max(0, n + (b ? 1 : -1)))
+  const canMove = !locked && uploading === 0
   const jDrag = useRef<Pos | null>(null)
   const [jDrop, setJDrop] = useState<Pos | null>(null)
   const VALUES = [0.5, 1, 1.5, 2]
 
   const upd = (fn: (t: JeopardyTheme[]) => JeopardyTheme[]) => {
-    setThemes(fn); setDirty(true)
+    const next = fn(themesRef.current); themesRef.current = next
+    setThemes(next); setDirty(true)
   }
+  /** Перенос плитки: сначала предупреждение про позиционные ключи, и не во время загрузки файла. */
+  const mv = (fn: (t: JeopardyTheme[]) => JeopardyTheme[]) => { if (canMove && moveGuard()) upd(fn) }
   /** Изменить И СРАЗУ сохранить. Нужно для медиа: файл уже уехал в хранилище,
    *  и если ссылку не записать немедленно, он останется «ничей». */
   const saveThemes = async (fn: (t: JeopardyTheme[]) => JeopardyTheme[]) => {
-    const next = fn(themes)
+    const next = fn(themesRef.current); themesRef.current = next
     setThemes(next)
-    await updateRound(round.id, { settings: { themes: next } })
+    // записи идут по очереди и пишут самое свежее состояние, а не снимок на момент вызова
+    const w = saveChain.current.then(() => updateRound(roundRef.current.id, { settings: { themes: themesRef.current } }))
+    saveChain.current = w.catch(() => undefined)
+    await w
     onChanged()
   }
 
@@ -583,6 +606,7 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
       <b>Темы × плитки.</b> Механика раунда: таймера нет, ведущий открывает плитку,
       играет трек, ответ показывается сразу по кнопке, баллы = цена плитки.
       Аудио загружай кнопкой в строке плитки — файл уходит в Storage (не в Codespace).
+      {themes.length > 0 && MOVE_HINT}
       {themes.map((t, ti) => (
         <div key={ti} style={{ margin: '8px 0', padding: 8, background: 'var(--panel2)', borderRadius: 6 }}>
           <div className="mel-theme-head">
@@ -602,8 +626,8 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
             {t.tiles.map((tile, i) => (
               <div key={i} className={`jp-ed-tile${jDrop && jDrop.ti === ti && jDrop.i === i ? ' drop' : ''}`}
                 onDragOver={e => { if (jDrag.current && !locked) { e.preventDefault(); setJDrop({ ti, i }) } }}
-                onDrop={e => { e.preventDefault(); const f = jDrag.current; jDrag.current = null; setJDrop(null); if (f && !locked) upd(ts => swapTiles(ts, f, { ti, i })) }}>
-                <span className="ed-drag" draggable={!locked} title="Перетащить плитку на другую (содержимое меняется местами, цена остаётся)" aria-label="Перетащить плитку"
+                onDrop={e => { e.preventDefault(); const f = jDrag.current; jDrag.current = null; setJDrop(null); if (f) mv(ts => swapTiles(ts, f, { ti, i })) }}>
+                <span className="ed-drag" draggable={canMove} title="Перетащить плитку на другую (содержимое меняется местами, цена остаётся)" aria-label="Перетащить плитку"
                   onDragStart={e => { jDrag.current = { ti, i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `${ti}-${i}`) }}
                   onDragEnd={() => { jDrag.current = null; setJDrop(null) }}>⠿</span>
                 <b className="jp-ed-val">{tile.value}</b>
@@ -612,7 +636,7 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
                     не нажать, файл остаётся в хранилище «ничей», а плитка
                     продолжает ссылаться на старый (уже удалённый) путь.
                     Поэтому медиа сохраняем немедленно. */}
-                <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
+                <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy}
                   paths={tile.audio ? [tile.audio] : []}
                   onChange={paths => void saveThemes(ts => ts.map((x, xi) => xi === ti ? {
                     ...x, tiles: x.tiles.map((tl, tli) => tli === i ? { ...tl, audio: paths[0] ?? '' } : tl),
@@ -622,12 +646,12 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
                     ...x, tiles: x.tiles.map((tl, tli) => tli === i ? { ...tl, correct: e.target.value } : tl),
                   } : x))} />
                 <span className="mel-track-ops">
-                  <button className="ico" aria-label="Плитка выше" data-tip="Выше (обмен с соседней)" disabled={locked || (ti === 0 && i === 0)}
-                    onClick={() => upd(ts => nudgeTile(ts, { ti, i }, -1))}>↑</button>
-                  <button className="ico" aria-label="Плитка ниже" data-tip="Ниже (обмен с соседней)" disabled={locked || (ti === themes.length - 1 && i === t.tiles.length - 1)}
-                    onClick={() => upd(ts => nudgeTile(ts, { ti, i }, 1))}>↓</button>
-                  {themes.length > 1 && <select className="mel-track-to" aria-label="Обменять с плиткой той же цены в теме" value="" disabled={locked}
-                    onChange={e => { const to = Number(e.target.value); if (!Number.isNaN(to) && e.target.value !== '') upd(ts => swapTiles(ts, { ti, i }, { ti: to, i: Math.min(i, ts[to].tiles.length - 1) })) }}>
+                  <button className="ico" aria-label="Плитка выше" data-tip="Выше (обмен с соседней)" disabled={!canMove || (ti === 0 && i === 0)}
+                    onClick={() => mv(ts => nudgeTile(ts, { ti, i }, -1))}>↑</button>
+                  <button className="ico" aria-label="Плитка ниже" data-tip="Ниже (обмен с соседней)" disabled={!canMove || (ti === themes.length - 1 && i === t.tiles.length - 1)}
+                    onClick={() => mv(ts => nudgeTile(ts, { ti, i }, 1))}>↓</button>
+                  {themes.length > 1 && <select className="mel-track-to" aria-label="Обменять с плиткой той же цены в теме" value="" disabled={!canMove}
+                    onChange={e => { const to = Number(e.target.value); if (!Number.isNaN(to) && e.target.value !== '') mv(ts => swapTiles(ts, { ti, i }, { ti: to, i: Math.min(i, ts[to].tiles.length - 1) })) }}>
                     <option value="">⇄ тема…</option>
                     {themes.map((x, xi) => xi === ti ? null : <option key={xi} value={xi}>{x.name || `Тема ${xi + 1}`}</option>)}
                   </select>}
@@ -643,7 +667,7 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
         }])}>+ Тема</button></div>
         {dirty && <button style={{ marginLeft: 6 }}
           onClick={async () => {
-            await updateRound(round.id, { settings: { themes } })
+            await updateRound(roundRef.current.id, { settings: { themes: themesRef.current } })
             setDirty(false); onChanged()
           }}>Сохранить темы</button>}
       </>}
@@ -805,19 +829,29 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
     spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number
     starCount?: number; starMult?: number; topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean }
   const [themes, setThemes] = useState(s.themes ?? [])
+  const themesRef = useRef(themes)         // свежий список: см. JeopardyEditor (10.103)
+  const roundRef = useRef(round); roundRef.current = round
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve())
   const [dirty, setDirty] = useState(false)
+  const moveGuard = useMoveGuard(); const [uploading, setUploading] = useState(0)
+  const onBusy = (b: boolean) => setUploading(n => Math.max(0, n + (b ? 1 : -1)))
+  const canMove = !locked && uploading === 0
   const dragRef = useRef<Pos | null>(null)
   const [dropAt, setDropAt] = useState<Pos | null>(null)
-  const upd = (fn: (t: typeof themes) => typeof themes) => { setThemes(fn); setDirty(true) }
+  const upd = (fn: (t: typeof themes) => typeof themes) => { const next = fn(themesRef.current); themesRef.current = next; setThemes(next); setDirty(true) }
+  /** Перенос трека: предупреждение про позиционные ключи; не во время загрузки файла (колбэк загрузки пишет по номеру строки). */
+  const mv = (fn: (t: typeof themes) => typeof themes) => { if (canMove && moveGuard()) upd(fn) }
   /** То же, что upd, но с немедленной записью — для медиа (см. «Свою игру»). */
   const saveTracks = async (fn: (t: typeof themes) => typeof themes) => {
-    const next = fn(themes)
+    const next = fn(themesRef.current); themesRef.current = next
     setThemes(next)
-    await updateRound(round.id, { settings: { ...round.settings, themes: next } as never })
+    const w = saveChain.current.then(() => updateRound(roundRef.current.id, { settings: { ...roundRef.current.settings, themes: themesRef.current } as never }))
+    saveChain.current = w.catch(() => undefined)
+    await w
     onChanged()
   }
   const setNum = (patch: Record<string, number | string | boolean>) =>
-    void updateRound(round.id, { settings: { ...round.settings, ...patch } as never }).then(onChanged)
+    void updateRound(roundRef.current.id, { settings: { ...roundRef.current.settings, ...patch } as never }).then(onChanged)
   const totalTracks = themes.reduce((n, t) => n + t.tracks.length, 0)
   // строки правил для зала: добавляются кнопкой в список правил раунда (ведущий читает их вслух на заставке)
   const topRuleLine = melodyTopRuleText(s) ?? MELODY_TOP_RULE_AUTO
@@ -892,7 +926,7 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
                   void updateRound(round.id, { settings: { ...round.settings, topLimit: undefined,
                     topLimit2: v === 2 ? nv : (s.topLimit2 ?? s.topLimit ?? 0), topLimit4: v === 4 ? nv : (s.topLimit4 ?? s.topLimit ?? 0) } as never }).then(onChanged)
                 }}>
-                <option value="0">выкл (как раньше)</option>
+                <option value="0">0 — выкл (если оба 0), иначе «нельзя»</option>
                 <option value="auto">{v === 4 ? 'авто — треков ÷ команд ÷ 2' : 'авто — треков ÷ команд ÷ 4'}</option>
                 {Array.from({ length: Math.max(totalTracks, 1) }, (_, i) => i + 1).map(n => <option key={n} value={String(n)}>{n}</option>)}
               </select>
@@ -924,6 +958,7 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
         и потом в отрывке по ставке. Короче не соврёт критично — приложение подрежет
         случайную секунду под реальную длину файла, если браузер успеет её сообщить.</div>
 
+      {themes.length > 0 && MOVE_HINT}
       {themes.map((t, ti) => (
         <div key={ti} style={{ margin: '10px 0', padding: 10, background: 'var(--panel2)', borderRadius: 8 }}>
           <div className="mel-theme-head">
@@ -935,13 +970,13 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
           {t.tracks.map((tr, i) => (
             <div key={i} className={`mel-track-row${dropAt && dropAt.ti === ti && dropAt.i === i ? ' drop' : ''}`}
               onDragOver={e => { if (dragRef.current && !locked) { e.preventDefault(); setDropAt({ ti, i }) } }}
-              onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f && !locked) upd(ts => moveTrack(ts, f, { ti, i })) }}>
-              <span className="ed-drag" draggable={!locked} title="Перетащить трек (в другую строку или тему)" aria-label="Перетащить трек"
+              onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f) mv(ts => moveTrack(ts, f, { ti, i })) }}>
+              <span className="ed-drag" draggable={canMove} title="Перетащить трек (в другую строку или тему)" aria-label="Перетащить трек"
                 onDragStart={e => { dragRef.current = { ti, i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `${ti}-${i}`) }}
                 onDragEnd={() => { dragRef.current = null; setDropAt(null) }}>⠿</span>
               <span className="ed-num">{i + 1}</span>
               {/* медиа сохраняется сразу: файл уже в хранилище */}
-              <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
+              <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy}
                 paths={tr.audio ? [tr.audio] : []}
                 onChange={paths => void saveTracks(ts => ts.map((x, xi) => xi === ti ? {
                   ...x, tracks: x.tracks.map((y, yi) => yi === i ? { ...y, audio: paths[0] ?? '' } : y),
@@ -951,12 +986,12 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
                   ...x, tracks: x.tracks.map((y, yi) => yi === i ? { ...y, correct: e.target.value } : y),
                 } : x))} />
               <span className="mel-track-ops">
-                <button className="ico" aria-label="Трек выше" data-tip="Выше (с края темы — в предыдущую)" disabled={locked || (ti === 0 && i === 0)}
-                  onClick={() => upd(ts => nudgeTrack(ts, { ti, i }, -1))}>↑</button>
-                <button className="ico" aria-label="Трек ниже" data-tip="Ниже (с края темы — в следующую)" disabled={locked || (ti === themes.length - 1 && i === t.tracks.length - 1)}
-                  onClick={() => upd(ts => nudgeTrack(ts, { ti, i }, 1))}>↓</button>
-                {themes.length > 1 && <select className="mel-track-to" aria-label="Перенести трек в тему" value="" disabled={locked}
-                  onChange={e => { const to = Number(e.target.value); if (!Number.isNaN(to)) upd(ts => moveTrackToTheme(ts, { ti, i }, to)) }}>
+                <button className="ico" aria-label="Трек выше" data-tip="Выше (с края темы — в предыдущую)" disabled={!canMove || (ti === 0 && i === 0)}
+                  onClick={() => mv(ts => nudgeTrack(ts, { ti, i }, -1))}>↑</button>
+                <button className="ico" aria-label="Трек ниже" data-tip="Ниже (с края темы — в следующую)" disabled={!canMove || (ti === themes.length - 1 && i === t.tracks.length - 1)}
+                  onClick={() => mv(ts => nudgeTrack(ts, { ti, i }, 1))}>↓</button>
+                {themes.length > 1 && <select className="mel-track-to" aria-label="Перенести трек в тему" value="" disabled={!canMove}
+                  onChange={e => { const to = Number(e.target.value); if (!Number.isNaN(to)) mv(ts => moveTrackToTheme(ts, { ti, i }, to)) }}>
                   <option value="">в тему…</option>
                   {themes.map((x, xi) => xi === ti ? null : <option key={xi} value={xi}>{x.name || `Тема ${xi + 1}`}</option>)}
                 </select>}
@@ -968,7 +1003,7 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
           ))}
           {!locked && <button className="mel-add-track"
             onDragOver={e => { if (dragRef.current) e.preventDefault() }}
-            onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f) upd(ts => moveTrack(ts, f, { ti, i: ts[ti].tracks.length })) }}
+            onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f) mv(ts => moveTrack(ts, f, { ti, i: ts[ti].tracks.length })) }}
             onClick={() => upd(ts => ts.map((x, i) => i === ti
               ? { ...x, tracks: [...x.tracks, { audio: '', correct: '' }] } : x))}>+ Трек в эту тему</button>}
         </div>
@@ -978,7 +1013,7 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
           <button onClick={() => upd(ts => [...ts, { name: '', tracks: [{ audio: '', correct: '' }] }])}>
             + Новая тема</button>
           {dirty && <button onClick={async () => {
-            await updateRound(round.id, { settings: { ...round.settings, themes } as never })
+            await updateRound(roundRef.current.id, { settings: { ...roundRef.current.settings, themes: themesRef.current } as never })
             setDirty(false); onChanged()
           }}>Сохранить темы</button>}
         </div>

@@ -59,7 +59,7 @@ import {
   melodyAcceptAnswer, melodyPick, melodyPoints,
 } from '../lib/melody'
 import { starsFor, starsOn, starMultFor, starPoints, starVisible, setStars, starsLabel, starsCountNow, withStarsOnStart } from '../lib/melodyStars'
-import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAutoFor, topLimitsOf, resolveTopLimits, bidView, melodyRuleLines, melodyVoidNote, melodyStakeOnMark, MELODY_POINTS_LINE } from '../lib/melodyAuction'
+import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAutoFor, currentTopLimits, resolveTopLimits, bidView, melodyRuleLines, melodyVoidNote, melodyStakeOnMark, MELODY_POINTS_LINE } from '../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../hooks/useEnsureMelodyStars'
 import { reverseFailText } from '../lib/wavReverse'
 import { jeopardyTile, jpOpenTile, jpLocate } from '../lib/jeopardyRef'
@@ -2187,12 +2187,12 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
   const topRec = topFor(m, rn, gid)
   // раздельные лимиты 2 с / 4 с (10.100): запись в мешке главнее, пока её нет — настройка раунда
   const startLims = paper ? { n2: 0, n4: 0 } : resolveTopLimits(s, total, teams.length)
-  const topLims = paper ? { n2: 0, n4: 0 } : topRec ? topLimitsOf(topRec) : startLims
+  const topLims = paper ? { n2: 0, n4: 0 } : currentTopLimits(m, rn, gid, s, total, teams.length)
   const topN = Math.max(topLims.n2, topLims.n4)
   const topView = topRec ?? { n: topN, n2: topLims.n2, n4: topLims.n4, spent: {} }
   const voidTies = !paper && !!s.voidTies
   const topStart = { round: rn, game: gid, limit2: startLims.n2, limit4: startLims.n4 }
-  const limsOf = (cur: MelodyState) => { const h = topFor(cur, rn, gid); return h ? topLimitsOf(h) : startLims }
+  const limsOf = (cur: MelodyState) => currentTopLimits(cur, rn, gid, s, total, teams.length)
   const starOpts = { round: rn, game: gid, allKeys: melodyKeys(themes), fallbackCount: Number(s.starCount) || 0, fallbackMult: s.starMult }
   const starsNowN = starsCountNow(m, rn, gid, s.starCount, total)
   const starsNowOf = (cur: MelodyState) => starsCountNow(cur, rn, gid, s.starCount, total)
@@ -2289,8 +2289,8 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
                   <span className="adm-stars-n">{nv > 0 ? nv : 'выкл'}</span>
                   <button className="adm-btn" aria-label={`больше топ-ставок ${v} с`}
                     onClick={() => set(c => c + 1)}>+</button>
-                  <button className="adm-btn" aria-label={`авто для ${v} с`} disabled={nv === topLimitAutoFor(v, total, teams.length)}
-                    onClick={() => set(() => topLimitAutoFor(v, total, teams.length))}>авто</button>
+                  <button className="adm-btn" aria-label={`авто для ${v} с`} disabled={teams.length === 0 || nv === topLimitAutoFor(v, total, teams.length)}
+                    onClick={() => { if (teams.length > 0) set(() => topLimitAutoFor(v, total, teams.length)) }}>авто</button>
                 </div>
               )
             })}
@@ -2376,7 +2376,7 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
           return (
             <div key={t.id} className="adm-tally">
               <span style={{ color: t.color }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
-              <span className={b ? 'ok' : 'adm-dim'}>{b ? 'ставка принята ✓' : '…'}{topN > 0 && ` · топ${topLims.n2 > 0 ? ` 2с ${topLeft(topView, t.id, m.key, 2)}/${topLims.n2}` : ''}${topLims.n4 > 0 ? ` 4с ${topLeft(topView, t.id, m.key, 4)}/${topLims.n4}` : ''}`}</span>
+              <span className={b ? 'ok' : 'adm-dim'}>{b ? 'ставка принята ✓' : '…'}{topN > 0 && ` · топ 2с ${topLeft(topView, t.id, m.key, 2)}/${topLims.n2} 4с ${topLeft(topView, t.id, m.key, 4)}/${topLims.n4}`}</span>
             </div>
           )
         })}

@@ -50,7 +50,7 @@ import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
 import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue, cueStageId, cueFirstSeenAt } from '../../lib/melodyCue'
 import { starsOn, starMultFor, starPoints, starVisible, withStarsOnStart } from '../../lib/melodyStars'
-import { applyAuction, withTopOnStart, resolveTopLimits, topLimitsOf, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE, type AuctionCtx } from '../../lib/melodyAuction'
+import { applyAuction, withTopOnStart, resolveTopLimits, currentTopLimits, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE, type AuctionCtx } from '../../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../../hooks/useEnsureMelodyStars'
 import { serverNow } from '../../lib/serverClock'
 
@@ -600,8 +600,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     await gradeMelody(gameState, ans, correct, bidSec)
   }
   const ruleLines = paper ? [] : melodyRuleLines(
-    m.top && m.top.round === gameState.round_number && m.top.game === gameState.game_id ? topLimitsOf(m.top)
-      : resolveTopLimits(s, melodyKeys(themes).length, teams.length), !!s.voidTies)
+    currentTopLimits(m, gameState.round_number, gameState.game_id, s, melodyKeys(themes).length, teams.length), !!s.voidTies)
   const voidNote = melodyVoidNote(m)
   return { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, loadState, manualPick, setManualPick,
     freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade, starsActive, starOf, curMult,

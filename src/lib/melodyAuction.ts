@@ -4,8 +4,10 @@
 //
 // Правила словами (решения ведущего, docs-dev/plans/2026-12-06-melody-top-bids.md):
 //  • ставки 10 · 8 · 6 · 4 · 2 с; значение вне набора округляется ВВЕРХ (3→4, 5→6, 7→8, 9→10, <2→2, >10→10);
-//  • «топ-ставка» = 2 и 4 с: у команды их не больше N за раунд, счётчик общий на оба значения; кончились —
-//    ставка засчитывается как 6 (не отклоняется); топ тратится, когда приём ставок по треку закрылся;
+//  • «топ-ставка» = 2 и 4 с: у команды их не больше N за раунд НА КАЖДОЕ значение (счётчики 2 с и 4 с раздельные,
+//    10.100; старое `topLimit: N` = N на каждое); кончились — ставка засчитывается как 6 (не отклоняется);
+//    топ тратится, когда приём ставок по треку закрылся. Лимит значения 0 при включённом правиле (другое > 0) = это
+//    значение топом ЗАПРЕЩЕНО (засчитывается как 6); оба 0 = правило выключено (10.103);
 //  • гашение (`voidTies`): первой играет самая МАЛЕНЬКАЯ ставка, которая ни с кем не совпала; остальные — по
 //    величине, при равных — кто раньше поставил; несовпавшей нет — первой играет самая малая из самых ранних;
 //  • «кто раньше» = серверное `accepted_at` (без него `updated_at`), но не раньше начала приёма ставок;
@@ -27,15 +29,16 @@ export const isTopBid = (sec: number): boolean => sec === 2 || sec === 4
 export const MELODY_POINTS_LINE = '2 и 4 с — 2 балла · 6, 8, 10 с — 1 балл · вторая команда — ½'
 export const MELODY_VOID_RULE = 'Совпавшие ставки гасятся: первой играет самая маленькая несовпавшая ставка, остальные — по величине, при равных — кто раньше поставил.'
 export const MELODY_TOP_RULE = (n: number): string =>
-  `Топ-ставки (2 и 4 с): не больше ${n} за раунд на команду, потом — минимум 6 с.`
-/** «Авто» (⌈треков ÷ команд⌉): число зависит от числа команд в игре, в правилах его не называем (остаток видно на телефоне). */
+  `Топ-ставки (2 и 4 с): не больше ${n} на каждое значение за раунд на команду, потом — минимум 6 с.`
+/** «Авто»: число зависит от числа команд в игре, в правилах его не называем (остаток видно на телефоне). */
 export const MELODY_TOP_RULE_AUTO = 'Топ-ставки (2 и 4 с): у каждой команды их немного за раунд (остаток — на телефоне), потом — минимум 6 с.'
-/** Правило про топ-ставки по числам: одинаковые лимиты — старый текст, разные — раздельно, один выключен — только второй (10.100). */
+/** Правило про топ-ставки по числам: равные — «по N на каждое значение», разные — раздельно, одно 0 — это значение топом нельзя
+ *  (засчитывается как 6), оба 0 — правила нет (10.100, 10.103). */
 export function melodyTopRule(n2: number, n4: number): string | null {
   if (n2 > 0 && n2 === n4) return MELODY_TOP_RULE(n2)
   if (n2 > 0 && n4 > 0) return `Топ-ставки: «2 с» — не больше ${n2}, «4 с» — не больше ${n4} за раунд на команду, потом — минимум 6 с.`
-  if (n4 > 0) return `Топ-ставка «4 с»: не больше ${n4} за раунд на команду, потом — минимум 6 с.`
-  if (n2 > 0) return `Топ-ставка «2 с»: не больше ${n2} за раунд на команду, потом — минимум 6 с.`
+  if (n4 > 0) return `Топ-ставка «4 с»: не больше ${n4} за раунд на команду, потом — минимум 6 с; «2 с» топом ставить нельзя (засчитывается как 6 с).`
+  if (n2 > 0) return `Топ-ставка «2 с»: не больше ${n2} за раунд на команду, потом — минимум 6 с; «4 с» топом ставить нельзя (засчитывается как 6 с).`
   return null
 }
 /** Строка правила про топ-ставки для настройки раунда (числа или 'auto'; старое `topLimit` — на оба значения); выключено — null. */
@@ -98,6 +101,14 @@ export function resolveTopLimits(s: { topLimit?: unknown; topLimit2?: unknown; t
   return { n2: one(2, s.topLimit2 ?? s.topLimit), n4: one(4, s.topLimit4 ?? s.topLimit) }
 }
 
+/** ОДНО место, где берутся действующие лимиты раунда (проектор, пульт, телефон, предпросмотр): запись в мешке главнее настройки
+ *  (`topLimitsOf`), нет записи — из настроек раунда (`resolveTopLimits`; «авто» без команд = 0). */
+export function currentTopLimits(m: MelodyState, round: number, game: string, settings: { topLimit?: unknown; topLimit2?: unknown; topLimit4?: unknown },
+  tracks: number, teams: number): { n2: number; n4: number } {
+  const t = topFor(m, round, game)
+  return t ? topLimitsOf(t) : resolveTopLimits(settings, tracks, teams)
+}
+
 /** Счётчик топ-ставок ЭТОГО раунда и игры или null (чужая запись не прилипает). */
 export function topFor(m: MelodyState, round: number, game: string): Top | null {
   const t = m.top
@@ -129,12 +140,13 @@ export function topLeft(top: Pick<Top, 'n' | 'spent'> & Partial<Pick<Top, 'n2' |
   return Math.max(0, top.n - topSpentBefore(top, teamId, key))
 }
 
-/** Состояние кнопки на телефоне: 'off' — не топ-ставка (или лимита на это значение нет), 'free' — можно, 'spent' — кончились. */
+/** Состояние кнопки на телефоне: 'off' — не топ-ставка (или правило выключено), 'free' — можно, 'spent' — кончились. */
 export function topButtonState(top: Pick<Top, 'n' | 'spent'> & Partial<Pick<Top, 'n2' | 'n4' | 'spent2' | 'spent4'>> | null, teamId: string,
   key: string | undefined, value: number): 'off' | 'free' | 'spent' {
   if (!isTopBid(value) || !top) return 'off'
-  const lim = topLimitsOf(top)[value === 2 ? 'n2' : 'n4']
-  if (lim <= 0) return 'off'
+  const l = topLimitsOf(top)
+  if (l.n2 <= 0 && l.n4 <= 0) return 'off'                   // оба 0 — правило выключено
+  // лимит ЭТОГО значения 0 при включённом правиле — значение топом запрещено (10.103): кнопка «0 осталось»
   return topLeft(top, teamId, key, value) > 0 ? 'free' : 'spent'
 }
 
@@ -204,6 +216,7 @@ export function melodyAuction(i: AuctionInput): AuctionResult {
     const prev = latest.get(row.team_id)
     if (!prev || at >= prev.at) latest.set(row.team_id, { row, at })
   }
+  const topOn = (i.n2 ?? i.n) > 0 || (i.n4 ?? i.n) > 0
   const entries: E[] = []
   for (const team of i.teamIds) {
     const got = latest.get(team)
@@ -211,8 +224,9 @@ export function melodyAuction(i: AuctionInput): AuctionResult {
     if (!got || raw === null) continue
     const lim = raw === 2 ? (i.n2 ?? i.n) : raw === 4 ? (i.n4 ?? i.n) : 0
     const spentV = raw === 2 ? (i.spentBefore2 ?? i.spentBefore) : (i.spentBefore4 ?? i.spentBefore)
-    // страховка расчёта: пришедшая сверх лимита топ-ставка (старая вкладка, гонка) засчитывается как 6, а не отклоняется
-    const capped = isTopBid(raw) && lim > 0 && (spentV[team] ?? 0) >= lim
+    // страховка расчёта: пришедшая сверх лимита топ-ставка (старая вкладка, гонка) засчитывается как 6, а не отклоняется;
+    // лимит значения 0 при включённом правиле (другое > 0) — значение запрещено (10.103)
+    const capped = topOn && isTopBid(raw) && (lim <= 0 || (spentV[team] ?? 0) >= lim)
     entries.push({ team, raw, eff: capped ? TOP_FLOOR : raw, capped, at: got.at, h: melodySpinSeed(`${i.key}|${team}`) })
   }
   const cmp = (a: E, b: E) => a.eff - b.eff || a.at - b.at || a.h - b.h || (a.team < b.team ? -1 : a.team > b.team ? 1 : 0)
@@ -245,10 +259,10 @@ export function melodyAuction(i: AuctionInput): AuctionResult {
   return {
     order: [...bidders, ...i.teamIds.filter(t => !bidders.includes(t))],
     lot,
-    spentTeams: entries.filter(e => (e.raw === 2 ? (i.n2 ?? i.n) : (i.n4 ?? i.n)) > 0 && isTopBid(e.raw) && !e.capped).map(e => e.team),
+    spentTeams: entries.filter(e => topOn && isTopBid(e.raw) && !e.capped).map(e => e.team),
     spentBy: {
-      2: entries.filter(e => e.raw === 2 && (i.n2 ?? i.n) > 0 && !e.capped).map(e => e.team),
-      4: entries.filter(e => e.raw === 4 && (i.n4 ?? i.n) > 0 && !e.capped).map(e => e.team),
+      2: entries.filter(e => topOn && e.raw === 2 && !e.capped).map(e => e.team),
+      4: entries.filter(e => topOn && e.raw === 4 && !e.capped).map(e => e.team),
     },
   }
 }
