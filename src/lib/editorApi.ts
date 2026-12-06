@@ -13,6 +13,39 @@ async function log(entity: string, entity_id: string, action: string, diff?: unk
 }
 
 // ── Пакеты ──
+/** Строка списка пакетов редактора: пакет + число раундов и отыгрышей (для подписи в строке). Банк и архив — тоже здесь
+ *  (в `listPacks` их нет: она кормит выбор пакета на игре). Любой из добавочных запросов может упасть — тогда подпись просто без числа. */
+export interface PackListItem { pack: Pack; rounds: number; plays: number; bankQuestions: number; bankRubrics: number }
+export async function listPacksForEditor(): Promise<PackListItem[]> {
+  const { data, error } = await supabase.from('packs').select('*').order('updated_at', { ascending: false })
+  if (error) throw error
+  const packs = (data ?? []) as Pack[]
+  const count = async (table: string, col: string) => {
+    const m = new Map<string, number>()
+    try {
+      const { data: rows } = await supabase.from(table).select(col)
+      for (const r of (rows ?? []) as unknown as Record<string, string>[]) m.set(r[col], (m.get(r[col]) ?? 0) + 1)
+    } catch { /* без числа */ }
+    return m
+  }
+  const [rounds, plays] = await Promise.all([count('pack_rounds', 'pack_id'), count('pack_plays', 'pack_id')])
+  const bank = packs.find(p => p.status === 'bank')
+  let bankQuestions = 0
+  if (bank) {
+    try {
+      const { data: rr } = await supabase.from('pack_rounds').select('id').eq('pack_id', bank.id)
+      const ids = ((rr ?? []) as { id: string }[]).map(r => r.id)
+      if (ids.length) {
+        const { data: qq } = await supabase.from('pack_questions').select('id').in('round_id', ids)
+        bankQuestions = (qq ?? []).length
+      }
+    } catch { /* без числа */ }
+  }
+  const order = (p: Pack) => (p.status === 'bank' ? 0 : p.status === 'archived' ? 2 : 1)
+  return packs.map(p => ({ pack: p, rounds: rounds.get(p.id) ?? 0, plays: plays.get(p.id) ?? 0, bankQuestions: p.status === 'bank' ? bankQuestions : 0, bankRubrics: p.status === 'bank' ? rounds.get(p.id) ?? 0 : 0 }))
+    .sort((a, b) => order(a.pack) - order(b.pack))
+}
+
 export async function createPack(name: string): Promise<Pack> {
   const { data, error } = await supabase.from('packs')
     .insert({ name }).select().single()
