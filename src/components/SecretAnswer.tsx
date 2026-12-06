@@ -8,9 +8,11 @@ import { PEEK_MS } from '../lib/hideAnswers'
  * открывает ответ на PEEK_MS и снова прячет. `resetKey` (вопрос/трек/плитка)
  * сбрасывает подглядывание. Хуки — до любого return (React #310).
  */
-export function SecretAnswer({ revealed, resetKey, children }: {
+export function SecretAnswer({ revealed, resetKey, force, children }: {
   revealed: boolean
   resetKey: string
+  /** скрывать независимо от флага «скрыть ответы» (карточка спорного ответа автопроверки мелодии, 10.114) */
+  force?: boolean
   children: ReactNode
 }) {
   const [hide] = useHideAnswers()
@@ -22,7 +24,7 @@ export function SecretAnswer({ revealed, resetKey, children }: {
     return () => clearTimeout(t)
   }, [peeking])
 
-  if (!hide || revealed || peeking) return <>{children}</>
+  if (!(hide || force) || revealed || peeking) return <>{children}</>
   return (
     <button type="button" className="adm-secret"
       aria-label="Подсмотреть ответ на 1,5 секунды"

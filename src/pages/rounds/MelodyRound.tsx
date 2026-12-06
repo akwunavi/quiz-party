@@ -31,6 +31,8 @@ import { mediaUrl } from '../../lib/media'
 // здесь inline; пульт писал бы свои копии тех же объектов и рано или поздно
 // разошёлся бы с проектором.
 import { updateMelody, melodyClick, gradeMelody, passMelody } from '../../lib/melodyActions'
+import { useMelodyAutoJudge } from '../../hooks/useMelodyAutoJudge'
+import { autoMissOf, currentJudge } from '../../lib/melodyJudgeFlow'
 import {
   melodySpin, melodyPick, melodyPlaySnippetIfFresh, melodyAcceptAnswer, melodyRevealMiss, melodyPass, melodySpinPath, melodySpinAt, melodySpinSeed,
   melodyToBoard, melodyIdle, melodyFree, melodyKeys, guardMelody, melodyBidSec,
@@ -599,12 +601,20 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (!ans) return
     await gradeMelody(gameState, ans, correct, bidSec)
   }
+  // Автопроверка ответов с телефонов (10.114): по умолчанию выключена, на бумаге не бывает. Эффекты — в хуке (общий с пультом).
+  const autoJudgeOn = !paper && !!s.autoJudge
+  useMelodyAutoJudge({ gameState, settings: s, track, answers, enabled: !preview && autoJudgeOn, who: 'projector' })
+  // вердикт по ТЕКУЩЕМУ ответу рисуется и в предпросмотре (там он фиктивный): «проверяем» (maybe) и явный промах
+  // (ещё до того, как ход ушёл), только пока ведущий сам не оценил
+  const jNow = autoJudgeOn && ans?.is_correct == null ? currentJudge(m) : null
+  const judgeChecking = jNow?.verdict === 'maybe'
+  const judgeMiss = autoJudgeOn && ans?.is_correct == null && !!autoMissOf(m)
   const ruleLines = paper ? [] : melodyRuleLines(
     currentTopLimits(m, gameState.round_number, gameState.game_id, s, melodyKeys(themes).length, teams.length), !!s.voidTies)
   const voidNote = melodyVoidNote(m)
   return { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, loadState, manualPick, setManualPick,
     freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade, starsActive, starOf, curMult,
-    ruleLines, voidNote }
+    ruleLines, voidNote, judgeChecking, judgeMiss }
 }
 
 const EmptyMelody = () => (
@@ -618,7 +628,7 @@ function ClassicMelodyBoard(props: BoardProps) {
   const { pack, gameState, preview } = props
   const { s, themes, m, teams, played, deadline, left, total, ti, i, track, bids, manualPick, setManualPick,
     freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade,
-    starsActive, starOf, curMult, ruleLines, voidNote } = useMelodyBoard(props)
+    starsActive, starOf, curMult, ruleLines, voidNote, judgeChecking, judgeMiss } = useMelodyBoard(props)
   if (themes.length === 0) return <EmptyMelody />
 
   return (
@@ -808,19 +818,22 @@ function ClassicMelodyBoard(props: BoardProps) {
                   <div className="answer-main" data-n={lenStep(track?.correct)}>{track?.correct}</div>
                 </div>
               )}
-              {ans?.is_correct === false && (
-                pack.theme === 'ny_book'
+              {/* автопроверка (10.114): «проверяем» — спорный ответ ждёт решения ведущего; явный промах — тот же штамп «НЕВЕРНО», ход уйдёт сам */}
+              {judgeChecking && (pack.theme === 'ny_book'
+                ? <div className="bk-sm-sub">ПРОВЕРЯЕМ ОТВЕТ…</div>
+                : <div className="mel-points-hint">ПРОВЕРЯЕМ ОТВЕТ…</div>)}
+              {(ans?.is_correct === false || judgeMiss) && (() => {
+                const passNext = (m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
+                const tail = judgeMiss
+                  ? (passNext ? 'ход переходит второй команде' : 'дальше — правильный ответ')
+                  : (passNext ? 'ответ не раскрываем — передайте ход второй команде' : 'дальше — правильный ответ')
+                return pack.theme === 'ny_book'
                   ? <>
                       <div className="mel-wrong is-stamp no">✗ НЕВЕРНО</div>
-                      <div className="bk-sm-sub">{(m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
-                        ? 'ответ не раскрываем — передайте ход второй команде' : 'дальше — правильный ответ'}</div>
+                      <div className="bk-sm-sub">{tail}</div>
                     </>
-                  : <div className="mel-wrong">
-                      {(m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
-                        ? '✗ НЕВЕРНО · ответ не раскрываем — передайте ход второй команде'
-                        : '✗ НЕВЕРНО · дальше — правильный ответ'}
-                    </div>
-              )}
+                  : <div className="mel-wrong">✗ НЕВЕРНО · {passNext && !judgeMiss ? 'ответ не раскрываем — передайте ход второй команде' : tail}</div>
+              })()}
               {/* 9.62 (находка 6): grade/passMelody теперь тоже могут бросить
                   «кнопка устарела» (Р2, updateMelodyBag) — обёрнуты через
                   click(), как остальные кнопки на этом экране, а не голым
@@ -985,14 +998,14 @@ const WRONG_PASS = '✗ Неверно · ответ не раскрываем �
 function ForestMelodyBoard(props: BoardProps) {
   const { pack, round, gameState } = props
   const b = useMelodyBoard(props)
-  const { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, idle, currentTeam, bidSec, ans, starsActive, starOf, curMult, ruleLines, voidNote } = b
+  const { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, idle, currentTeam, bidSec, ans, starsActive, starOf, curMult, ruleLines, voidNote, judgeChecking, judgeMiss } = b
   const layout = useMemo(() => melLayout(themes.map(t => t.tracks.length)), [themes])
   const spinTotalMs = m.spinMs ?? Math.min(s.spinSec ?? 5, 8) * 1000
   const { highlighted: hot, landed } = useMelodySpin(themes, played, m.stage === 'spinning', m.key, deadline, spinTotalMs)
 
   let target: MelView = 'idle'
   if (!idle && m.stage) {
-    if (m.stage === 'answering') target = ans?.is_correct === false ? 'wrong' : 'answering'
+    if (m.stage === 'answering') target = ans?.is_correct === false || judgeMiss ? 'wrong' : 'answering'
     else if (m.stage === 'reveal') target = m.wonTeam ? 'reveal' : 'miss'
     else target = m.stage as MelView
   }
@@ -1056,7 +1069,8 @@ function ForestMelodyBoard(props: BoardProps) {
     bidSec: wrongView ? firstBid : bidSec,
     winPts: starPoints(melodyPoints(wrongView ? firstBid : bidSec, true), curMult),
     answer: wrongView ? (firstAns?.answer_text || null) : (ans?.answer_text || null),
-    wrong: wrongView ? WRONG_PASS : ans?.is_correct === false ? (pass ? WRONG_PASS : '✗ Неверно · дальше — правильный ответ') : null,
+    wrong: wrongView ? WRONG_PASS : (ans?.is_correct === false || judgeMiss) ? (pass ? WRONG_PASS : '✗ Неверно · дальше — правильный ответ') : null,
+    checking: judgeChecking,
     correctNow: !wrongView && ans?.is_correct === true && (m.stage === 'answering' || m.stage === 'passed'),
     correct: track?.correct ?? '', wonTeam: tv(m.wonTeam), wonPts: m.wonPts ?? 0,
   }

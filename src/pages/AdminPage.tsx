@@ -49,7 +49,10 @@ import { countsByDog, raceOf, raceRef } from '../lib/bulldog/bets'
 // Пульты «Своей игры» и мелодии в телефоне работают на ТЕХ ЖЕ вызовах, что и
 // проектор: чистые переходы в lib/melody.ts + lib/jeopardyRef.ts, запись — в
 // *Actions.ts. Своих копий этих переходов в админке нет и быть не должно.
-import { melodyClick, gradeMelody, passMelody } from '../lib/melodyActions'
+import { melodyClick, gradeMelody, passMelody, overrideMelodyMiss, markMelodyAfterTheFact } from '../lib/melodyActions'
+import { useMelodyAutoJudge } from '../hooks/useMelodyAutoJudge'
+import { autoMissOf, currentJudge, jlogOf, judgeStatusText, JUDGE_VERDICT_MARK, MISS_PASS_MS, missWaitMs } from '../lib/melodyJudgeFlow'
+import { judgeReasonText } from '../lib/melodyJudge'
 import { navFrom, quietStale } from '../lib/navGuard'
 import { afterBlitzFinished, blitzShownIds } from '../lib/blitzPool'
 import { casEnabled } from '../lib/sessionBag'
@@ -59,7 +62,7 @@ import {
   melodyAcceptAnswer, melodyPick, melodyPoints,
 } from '../lib/melody'
 import { starsFor, starsOn, starMultFor, starPoints, starVisible, setStars, starsLabel, starsCountNow, withStarsOnStart } from '../lib/melodyStars'
-import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAutoFor, currentTopLimits, resolveTopLimits, bidView, melodyRuleLines, melodyVoidNote, melodyStakeOnMark, MELODY_POINTS_LINE } from '../lib/melodyAuction'
+import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAutoFor, currentTopLimits, resolveTopLimits, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE } from '../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../hooks/useEnsureMelodyStars'
 import { reverseFailText } from '../lib/wavReverse'
 import { jeopardyTile, jpOpenTile, jpLocate } from '../lib/jeopardyRef'
@@ -385,15 +388,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   const endRound = runAfterRound
 
   const grade = async (a: Answer, correct: boolean) => {
-    // Ревью 10.88: «верно» на звёздной плитке из общего разбора — очки с множителем пишем в stake (иначе scoreMelody даст ×1)
-    const bidRow = answers.find(b => b.team_id === a.team_id && b.question_ref === `${a.question_ref}-bid`)
-    // 10.91: «верно» из общего разбора на треке мелодии ВСЕГДА пишет готовые очки (лот, ½ второй команде, звезда) и
-    // перезаписывает `stake: 0` от passMelody; уже посчитанное (stake > 0) не трогает
-    const star = correct && gameState ? melodyStakeOnMark({
-      ref: a.question_ref, teamId: a.team_id, stake: a.stake, bidSeconds: bidRow ? Number(bidRow.answer_text) || null : null,
-      melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id,
-    }) : null
-    await runAction('оценка ответа', () => room.patchAnswer(a.id, star != null ? { is_correct: correct, stake: star } : { is_correct: correct }))
+    // Ревью 10.88/10.91: «верно» на треке мелодии из общего разбора пишет готовые очки (лот, ½ второй команде, звезда) —
+    // логика вынесена в `markMelodyAfterTheFact` (10.114), её же зовёт «засчитать задним числом» автопроверки
+    await runAction('оценка ответа', () => markMelodyAfterTheFact(a, correct, {
+      answers, melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id }))
   }
 
   const advance = () => {
@@ -2167,6 +2165,44 @@ function JeopardyControls({ round, gameState, onBack, onFinish }: {
   )
 }
 
+/** Сколько секунд осталось до автопередачи хода после промаха (тик 0,5 с, серверные часы). */
+function MissCountdown({ at, passMs }: { at: string; passMs: number }) {
+  const [now, setNow] = useState(serverNow())
+  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 500); return () => clearInterval(t) }, [])
+  return <>{Math.ceil(missWaitMs(at, now, passMs) / 1000)}</>
+}
+
+/** Журнал автопроверки по трекам (10.114): что ответили команды и какой был вердикт. Спорное/промах можно засчитать «задним
+ *  числом» (`overrideMelodyMiss`: ветка по свежему состоянию). Правильный ответ тут НЕ показывается — только слова команд. */
+function JudgeLog({ m, teams, answers, gameState, keys, themes, skipTeam, openByDefault }: {
+  m: MelodyState; teams: Team[]; answers: Answer[]
+  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
+  keys: string[]; themes?: MelodySettings['themes']; skipTeam?: string; openByDefault?: boolean
+}) {
+  const rows = keys.flatMap(k => jlogOf(m, k).filter(e => e.team !== skipTeam).map(e => ({
+    k, e, row: answers.find(a => a.team_id === e.team && a.question_ref === `q-mel-${k}`),
+  })))
+  const todo = rows.filter(r => r.e.verdict !== 'ok' && r.row && r.row.is_correct !== true)
+  const shown = themes ? rows : todo
+  if (shown.length === 0) return null
+  const label = (k: string) => { const [a, b] = k.split('-').map(Number); return `${themes?.[a]?.name ?? '—'} · трек ${(b || 0) + 1}` }
+  return (
+    <details className="adm-jlog" open={openByDefault} data-testid="adm-jlog">
+      <summary>{themes ? `Автопроверка по трекам (${rows.length})` : `Можно засчитать (${todo.length})`}</summary>
+      {shown.map(({ k, e, row }) => {
+        const t = teams.find(x => x.id === e.team)
+        const can = e.verdict !== 'ok' && !!row && row.is_correct !== true
+        return (
+          <div key={`${k}-${e.team}`} className="adm-tally">
+            <span>{themes ? `${label(k)} · ` : ''}<b style={{ color: t?.color }}>{t?.name ?? '—'}</b> {JUDGE_VERDICT_MARK[e.verdict]} «{e.text}»{e.by === 'host' ? ' · решил ведущий' : ''}</span>
+            {can && row ? <button className="adm-btn" onClick={() => void runAction('засчитать задним числом', () => overrideMelodyMiss(gameState, row, answers))}>✓ ЗАСЧИТАТЬ</button> : <span />}
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+
 /** Пульт «Угадай мелодию» (8.86) — все девять стадий раунда.
  *
  *  Стадий действительно девять, а не шесть: два коротких автошага
@@ -2218,6 +2254,12 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
   const bidSec = melodyBidSec(bids, m)
   const ans = answers.find(a => a.question_ref === `q-mel-${m.key}` && a.team_id === currentId)
   const [ti, i] = (m.key ?? '0-0').split('-').map(Number)
+  // Автопроверка (10.114): запасной путь пульта — те же эффекты, что на проекторе, но с задержкой (проектор может спать).
+  // Хук ДО раннего `return` доски (React #310).
+  const autoJudge = !paper && !!s.autoJudge
+  useMelodyAutoJudge({ gameState, settings: s, track: themes[ti]?.tracks?.[i || 0], answers, enabled: autoJudge, who: 'admin' })
+  const jNow = autoJudge ? currentJudge(m) : null
+  const jMiss = autoJudge && ans?.is_correct == null ? autoMissOf(m) : null
   const trackLine = `${themes[ti]?.name ?? '—'} · трек ${(i || 0) + 1}`
   // ADM-02: правильное название — только на пульте ведущего (игрокам оно открывается на проекторе на разборе)
   const trackCorrect = themes[ti]?.tracks?.[i || 0]?.correct?.trim()
@@ -2365,6 +2407,7 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
           </div>
           <button className="adm-btn primary" onClick={onFinish}>ЗАВЕРШИТЬ РАУНД →</button>
         </>)}
+        {autoJudge && <JudgeLog m={m} teams={teams} answers={answers} gameState={gameState} keys={Object.keys(m.jlog ?? {})} themes={themes} />}
       </div>
     )
   }
@@ -2373,7 +2416,7 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
     <div className="adm-blitz">
       <div className="adm-dim">{trackLine}</div>
       {audioLine}
-      {trackCorrect && <div className="adm-correct" style={{ textAlign: 'center' }}>Ответ:{' '}
+      {trackCorrect && !(jNow?.verdict === 'maybe' && ans && ans.is_correct == null) && <div className="adm-correct" style={{ textAlign: 'center' }}>Ответ:{' '}
         <SecretAnswer revealed={m.stage === 'reveal'} resetKey={`mel-${m.key}`}><b>{trackCorrect}</b></SecretAnswer></div>}
 
       {/* рулетка и секунда трека — короткие автошаги, доступного действия
@@ -2459,13 +2502,50 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
         <div className="adm-correct">
           {ans?.answer_text ? <>Ответ: <b>{ans.answer_text}</b></> : 'ждём ответ…'}
         </div>
-        <div className="adm-row-btns">
-          <button className="adm-btn primary" disabled={!ans}
-            onClick={() => ans && void runAction('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ВЕРНО</button>
-          <button className="adm-btn" onClick={() => void runAction('передать ход', () => passMelody(gameState, ans))}>
-            {first && hasSecond ? '✗ ПЕРЕДАТЬ ХОД' : '✗ ПОКАЗАТЬ ОТВЕТ'}
-          </button>
-        </div>
+        {/* Автопроверка (10.114): статус, карточка спорного ответа, «всё-таки верно» после промаха */}
+        {autoJudge && ans?.answer_text && ans.is_correct == null && (
+          <div className={`adm-audio-chip ${!jNow ? 'wait' : jNow.verdict === 'ok' ? 'ok' : jNow.verdict === 'maybe' ? 'wait' : 'bad'}`} role="status" data-testid="adm-judge-status">
+            {!jNow ? 'Автопроверка: проверяем…'
+              : jNow.verdict === 'miss' && jNow.by !== 'host'
+                ? <>Автопроверка: {judgeStatusText(jNow)} · ход уйдёт через <MissCountdown at={jNow.at} passMs={MISS_PASS_MS} /> с</>
+                : jNow.by === 'host' ? `Решение ведущего: ${judgeStatusText(jNow)}` : `Автопроверка: ${judgeStatusText(jNow)}`}
+          </div>
+        )}
+        {autoJudge && jNow && ans && jNow.text.trim() !== ans.answer_text.trim() && (
+          <div className="adm-dim">Ответ изменён после проверки. Проверялось: «{jNow.text}»</div>
+        )}
+        {jMiss && ans && (
+          <div className="adm-row-btns">
+            <button className="adm-btn primary" data-testid="adm-judge-override"
+              onClick={() => void runAction('засчитать после промаха', () => overrideMelodyMiss(gameState, ans, answers))}>✓ ВСЁ-ТАКИ ВЕРНО</button>
+          </div>
+        )}
+        {autoJudge && jNow?.verdict === 'maybe' && ans && ans.is_correct == null ? (
+          <div className="adm-judge-card" data-testid="adm-judge-card">
+            <div className="adm-dim">Сомнительный ответ · {judgeReasonText(jNow)}</div>
+            <div className="adm-correct">Верный:{' '}
+              <SecretAnswer force revealed={false} resetKey={`jc-${m.key}-${m.turn ?? 0}`}><b>{trackCorrect || '—'}</b></SecretAnswer></div>
+            <div className="adm-row-btns">
+              <button className="adm-btn primary"
+                onClick={() => void runAction('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ЗАСЧИТАТЬ</button>
+              <button className="adm-btn" onClick={() => void runAction('передать ход', () => passMelody(gameState, ans))}>
+                ✗ НЕТ
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="adm-row-btns">
+            <button className="adm-btn primary" disabled={!ans}
+              onClick={() => ans && void runAction('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ВЕРНО</button>
+            <button className="adm-btn" onClick={() => void runAction('передать ход', () => passMelody(gameState, ans))}>
+              {first && hasSecond ? '✗ ПЕРЕДАТЬ ХОД' : '✗ ПОКАЗАТЬ ОТВЕТ'}
+            </button>
+          </div>
+        )}
+        {/* ход передан — первая команда, которую автомат счёл промахом, ещё может быть засчитана */}
+        {autoJudge && m.stage === 'passed' && m.key && (
+          <JudgeLog m={m} teams={teams} answers={answers} gameState={gameState} keys={[m.key]} skipTeam={currentId} openByDefault />
+        )}
       </>)}
 
       {m.stage === 'reveal' && (<>
@@ -2477,6 +2557,9 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
           {m.wonTeam ? `${teams.find(t => t.id === m.wonTeam)?.name ?? '—'} забирает баллы`
             : 'Никто не угадал'}
         </div>
+        {autoJudge && m.key && !m.wonTeam && (
+          <JudgeLog m={m} teams={teams} answers={answers} gameState={gameState} keys={[m.key]} openByDefault />
+        )}
         <button className="adm-btn primary"
           onClick={() => void runAction('к доске мелодии', () => melodyClick(gameState,
             guardMelody({ key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur))))}>К ДОСКЕ →</button>

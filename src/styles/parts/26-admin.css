@@ -385,3 +385,15 @@
 .adm-root .adm-secret:hover, .adm-root .adm-secret:focus-visible { color: var(--accent, var(--neon)); border-color: var(--accent, var(--neon)); }
 .adm-root .adm-header .adm-eye { min-height: 40px; align-items: center; }
 .adm-root .adm-header .adm-eye.on { border-color: var(--accent, var(--neon)); color: var(--accent, var(--neon)); }
+
+/* ═══ 10.114: автопроверка мелодии на пульте (HANDOFF §3gv) ═══
+   Карточка спорного ответа и журнал треков. Внутри `.adm-footer` панель — колонка с `nowrap` (§3gr); тексты переносятся. */
+.adm-root .adm-judge-card {
+  display: flex; flex-direction: column; flex-wrap: nowrap; gap: 8px; min-width: 0; box-sizing: border-box;
+  padding: 10px 12px; border: 1px solid var(--accent, var(--neon)); border-radius: 8px;
+}
+.adm-root .adm-judge-card > * { min-width: 0; overflow-wrap: anywhere; }
+.adm-root .adm-judge-card .adm-correct { text-align: left; }
+.adm-root .adm-jlog { min-width: 0; font-size: 13px; }
+.adm-root .adm-jlog > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--muted); }
+.adm-root .adm-jlog .adm-tally { gap: 8px; overflow-wrap: anywhere; }

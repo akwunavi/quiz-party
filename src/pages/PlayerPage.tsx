@@ -41,6 +41,7 @@ import { serverNow } from '../lib/serverClock'
 import { starMultFor, starPoints, starVisible } from '../lib/melodyStars'
 import { MELODY_BIDS, topFor, topLeft, topLimitsOf, topButtonState, normalizeBid, effSec } from '../lib/melodyAuction'
 import { melodyPoints } from '../lib/melody'
+import { currentJudge } from '../lib/melodyJudgeFlow'
 import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
@@ -168,6 +169,7 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'melody')
     return <MelodyPlayer team={team} gameState={gameState} voidTies={!!(round.settings as MelodySettings).voidTies}
+      autoJudge={!!(round.settings as MelodySettings).autoJudge}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'four_pics')
     return <RevealPlayer team={team} gameState={gameState} round={round}
@@ -587,8 +589,10 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
 }
 
 /** «Угадай мелодию» у игрока: понятное состояние на каждой стадии. */
-function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
+function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge }: {
   team: Team; roundLabel: string; voidTies: boolean
+  /** автопроверка включена в раунде (10.114): одна попытка на трек, вердикты «проверяем / не угадали» */
+  autoJudge: boolean
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
   const m = gameState.melody ?? {}
@@ -602,7 +606,9 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
   const hint = useHint()
   const bidRef = `q-mel-${m.key}-bid`
   const stageNow = m.stage ?? 'idle'
-  const myRows = useAnswers((stageNow === 'bidding' || stageNow === 'bids') ? gameState.game_id : null, gameState.round_number, 2000, team.id)
+  // при автопроверке своя строка ответа читается и на стадиях ответа: после перезагрузки поле остаётся заблокированным (10.114)
+  const myRows = useAnswers((stageNow === 'bidding' || stageNow === 'bids' || (autoJudge && (stageNow === 'answering' || stageNow === 'passed')))
+    ? gameState.game_id : null, gameState.round_number, 2000, team.id)
   const bidSetAt = useRef(0)
   const serverRow = myRows.find(a => a.question_ref === bidRef)
   const serverBid = serverRow ? normalizeBid(serverRow.answer_text) ?? undefined : undefined
@@ -629,6 +635,12 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
   const myEff = effSec(m, [], team.id) || (Number(myBid) || 10)
   const myTurn = m.order?.[m.turn ?? 0] === team.id
   // моя команда уже играла этот трек и провалила ход
+  // одна попытка на трек при автопроверке (решение ведущего): отправили — поле заблокировано, судьба ответа решается сразу
+  const ansRef = `q-mel-${m.key}`
+  const myAnsRow = myRows.find(a => a.question_ref === ansRef)
+  const sentText = sent ?? (autoJudge ? (myAnsRow?.answer_text?.trim() || null) : null)
+  const locked = autoJudge && (sentText != null || hasPending(team.id, ansRef))
+  const myJudge = autoJudge ? currentJudge(m) : null
   const myIdx = m.order?.indexOf(team.id) ?? -1
   const alreadyFailed = myIdx > -1 && myIdx < (m.turn ?? 0)
 
@@ -707,13 +719,18 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
               </div>
               <div className="pl-card-body">
                 <div className="pl-input-col">
-                  <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ответ" />
-                  <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent}
-                    onClick={() => { send(`q-mel-${m.key}`, draft.trim()); setSent(draft.trim()) }}>
+                  <input value={locked ? (sentText ?? draft) : draft} onChange={e => setDraft(e.target.value)} placeholder="Ответ"
+                    disabled={locked} readOnly={locked} />
+                  {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent}
+                    onClick={() => { send(ansRef, draft.trim()); setSent(draft.trim()) }}>
                     {sent ? 'Изменить ответ' : 'Отправить'}
-                  </button>
+                  </button>}
                 </div>
-                {sent && <div className="pl-sent">Отправлено: {sent}</div>}
+                {autoJudge && !locked && <div className="mel-points-hint">Регистр, ё и опечатки не важны. Ответ отправляется один раз.</div>}
+                {!autoJudge && sent && <div className="pl-sent">Отправлено: {sent}</div>}
+                {locked && !myJudge && <div className="pl-sent" role="status">Ответ принят: {sentText} — проверяем</div>}
+                {locked && myJudge?.team === team.id && myJudge.verdict === 'maybe' && <div className="pl-sent" role="status">Ведущий проверяет ответ</div>}
+                {locked && myJudge?.team === team.id && myJudge.verdict === 'miss' && <div className="pl-sent" role="status">✗ Не угадали</div>}
               </div>
             </div>
           ) : alreadyFailed
