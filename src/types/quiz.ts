@@ -344,6 +344,9 @@ export interface MelodyState {
    *  `capped` — топ-ставка сверх лимита (засчитана как 6), `void` — совпавшие ставки, `noUnique` — несовпавшей не нашлось. */
   lot?: { key: string; openAt: string; eff: Record<string, number>; raw: Record<string, number>
     capped: string[]; void: string[]; noUnique?: boolean }
+  /** Итоги закрытия ставок по трекам (10.97): очередь и засчитанные секунды, ПЕРЕЖИВАЮТ смену трека (`lot`/`order` на новом треке
+   *  чистятся). Нужны «верно» из общего разбора, когда экран уже на другом треке: кто был первым, кто вторым (½). Пишет `applyAuction`. */
+  res?: Record<string, { order: string[]; eff: Record<string, number> }>
   /** «Наоборот» (10.88): итог подготовки обратного звука вопроса на проекторе — пульт показывает пометку,
    *  если не получилось (тогда звук вопроса НЕ играет, оригинал не подставляется). Пишет только проектор. */
   reverse?: { qid: string; state: 'ok' | 'failed'; reason?: string }

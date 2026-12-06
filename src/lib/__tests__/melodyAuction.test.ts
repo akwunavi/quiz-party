@@ -2,10 +2,11 @@
 import { describe, it, expect } from 'vitest'
 import {
   MELODY_BIDS, TOP_BIDS, TOP_FLOOR, normalizeBid, topLimitAuto, resolveTopLimit, topFor, topSpentBefore, topLeft,
-  topButtonState, withTopOnStart, setTopLimit, melodyAuction, applyAuction, effSec, isTopBid, type BidRow, type AuctionCtx,
+  topButtonState, withTopOnStart, setTopLimit, melodyAuction, applyAuction, effSec, isTopBid, rulesMentionTop, rulesMentionVoid, type BidRow, type AuctionCtx,
 } from '../melodyAuction'
 import { melodyStakeOnMark } from '../melodyAuction'
-import { melodyOrderFromBids, melodyBidSec, melodyPlaySnippetIfFresh, melodySpin, melodyPick, melodySpinSeed } from '../melody'
+import { melodyPointsFor } from '../scoring'
+import { melodyPoints, melodyOrderFromBids, melodyBidSec, melodyPlaySnippetIfFresh, melodySpin, melodyPick, melodySpinSeed } from '../melody'
 import type { MelodyState } from '../../types/quiz'
 
 const OPEN = '2026-12-06T20:00:00.000Z'
@@ -447,3 +448,39 @@ describe('melodyStakeOnMark: «верно» из общего разбора', (
     expect(mark('B', mel(), { ref: 'q-mel-0-1-bid' })).toBeNull()
   })
 })
+
+describe('10.97: ревью — «авто» без команд, итог ставок переживает смену трека, одна формула очков', () => {
+  it('«авто» пока команд нет — 0 (лимит не пишется), а не 1 на весь раунд', () => {
+    expect(resolveTopLimit('auto', 12, 0)).toBe(0)
+    expect(resolveTopLimit('auto', 12, 4)).toBe(3)
+    expect(withTopOnStart({}, { key: '0-0' }, { round: 1, game: 'g', limit: resolveTopLimit('auto', 12, 0) })).toEqual({ key: '0-0' })
+  })
+  it('applyAuction пишет res[ключ]; на следующем треке «верно» из разбора считает вторую команду ½, а не как первую', () => {
+    const cl = applyAuction({ key: '0-0', stage: 'bidding', deadline: at(10_000) },
+      { bids: [bid('A', 4, 1000), bid('B', 8, 1500)], teamIds: ['A', 'B'], round: 1, game: 'g', topN: 0, voidTies: false, bidSec: 10, allKeys: ['0-0', '0-1'] }, 'close')!
+    expect(cl.res?.['0-0']).toEqual({ order: ['A', 'B'], eff: { A: 4, B: 8 } })
+    const moved = melodyPick(cl, '0-1', 30)!                              // трек сменился: order/lot очищены, res остался
+    expect(moved.order).toBeUndefined()
+    const mark = (team: string) => melodyStakeOnMark({ ref: 'q-mel-0-0', teamId: team, stake: null, bidSeconds: null, melody: moved, round: 1, game: 'g' })
+    expect(mark('A')).toBe(2)       // первая, 4 с
+    expect(mark('B')).toBe(0.5)     // вторая — ½, а не 1
+  })
+  it('пересборка не теряет res других треков', () => {
+    const cur: MelodyState = { key: '0-1', stage: 'bids', order: ['A'], res: { '0-0': { order: ['A', 'B'], eff: { A: 4, B: 8 } } } }
+    const out = applyAuction(cur, { bids: [bid('A', 6, 1000)], teamIds: ['A', 'B'], round: 1, game: 'g', topN: 0, voidTies: false, bidSec: 10, allKeys: ['0-0', '0-1'] }, 'rebuild')!
+    expect(out.res?.['0-0']).toBeDefined()
+    expect(out.res?.['0-1']).toBeDefined()
+  })
+  it('melodyPoints и melodyPointsFor — одна формула на всех секундах, включая 0 и «нет ставки»', () => {
+    for (const s of [0, 1, 2, 5, 6, 10]) expect(melodyPoints(s, true)).toBe(melodyPointsFor(s))
+    expect(melodyPoints(0, true)).toBe(1)
+    expect(melodyPoints(4, false)).toBe(0.5)
+  })
+  it('проверка «в правилах есть» — одна на редактор и валидацию', () => {
+    expect(rulesMentionTop(['Топ-ставки: не больше 2'])).toBe(true)
+    expect(rulesMentionTop(['Ставки 2 и 4 сек считаются особо'])).toBe(true)
+    expect(rulesMentionTop(['Просто правила'])).toBe(false)
+    expect(rulesMentionVoid(['Одинаковые ставки гасятся'])).toBe(true)
+    expect(rulesMentionVoid([])).toBe(false)
+  })
+});

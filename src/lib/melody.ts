@@ -22,6 +22,7 @@
 import type { MelodyState } from '../types/quiz'
 import { serverNow } from './serverClock'
 import { MELODY_LISTEN_SEC } from './melodyCue'
+import { melodyPointsFor } from './scoring'
 
 /** Дедлайн через N секунд в том же формате, что читают все экраны. */
 export const melodyDeadline = (sec: number, now = serverNow()) =>
@@ -231,7 +232,7 @@ export function melodyToBoard(m: MelodyState): MelodyState {
  *  (ход передан) всегда 0.5. Формула одна на проектор и на пульт. */
 export function melodyPoints(bidSec: number, first: boolean): number {
   if (!first) return 0.5
-  return bidSec <= 5 ? 2 : 1
+  return melodyPointsFor(bidSec)   // одна формула с подсчётом (scoring.ts): нет ставки / 0 → 1 балл, а не 2
 }
 
 // ═══ 9.61 (HANDOFF §3bw): условные переходы для CAS-записи (lib/sessionBag.ts) ═══

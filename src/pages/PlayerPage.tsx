@@ -665,7 +665,7 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
                         onClick={() => {
                           // не disabled: серая кнопка молчит — вместо неё подсказка, чего не хватает
                           if (st === 'spent') return hint.show(`Топ-ставки кончились (${top?.n} из ${top?.n}) — ставьте 6 секунд или больше`)
-                          setBid(v); bidSetAt.current = Date.now(); send(bidRef, String(v))
+                          setBid(v); bidSetAt.current = serverNow(); send(bidRef, String(v))
                         }}>
                         <span className="mk-v">{v}</span>
                         <small className="mk-top">{isTopBid(v) && top && top.n > 0 ? 'ТОП' : ''}</small>

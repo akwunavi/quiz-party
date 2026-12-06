@@ -29,6 +29,12 @@ export const MELODY_VOID_RULE = 'Совпавшие ставки гасятся:
 export const MELODY_TOP_RULE = (n: number): string =>
   `Топ-ставки (2 и 4 с): не больше ${n} за раунд на команду, потом — минимум 6 с.`
 
+/** Есть ли в правилах раунда строка про топ-ставки / гашение — ОДНА проверка на редактор («✓ уже есть») и валидацию (10.97). */
+export const MELODY_TOP_RULE_RE = /топ-ставк|2 и 4 сек/i
+export const MELODY_VOID_RULE_RE = /гасят|погашен|совпа/i
+export const rulesMentionTop = (rules: string[]): boolean => rules.some(r => MELODY_TOP_RULE_RE.test(r))
+export const rulesMentionVoid = (rules: string[]): boolean => rules.some(r => MELODY_VOID_RULE_RE.test(r))
+
 type Top = NonNullable<MelodyState['top']>
 type Lot = NonNullable<MelodyState['lot']>
 
@@ -49,7 +55,8 @@ export function topLimitAuto(tracks: number, teams: number): number {
 
 /** Настройка → число (0 — выключено; нет настройки = выключено, старые пакеты). */
 export function resolveTopLimit(setting: unknown, tracks: number, teams: number): number {
-  if (setting === 'auto') return topLimitAuto(tracks, teams)
+  // команд ещё нет (проектор/пульт открыты раньше загрузки списка) — «авто» не считаем: ⌈N÷0⌉ дало бы 1 на весь раунд
+  if (setting === 'auto') return teams > 0 ? topLimitAuto(tracks, teams) : 0
   const n = Math.floor(Number(setting))
   return Number.isFinite(n) && n > 0 ? n : 0
 }
@@ -227,6 +234,11 @@ export function applyAuction(cur: MelodyState, ctx: AuctionCtx, mode: 'close' | 
       : { ...cur, order: r.order, turn: 0, lot: r.lot }
     if (top) next.top = top
   }
+  // итог ставок трека — переживает смену трека (10.97): «верно» из общего разбора позже знает очередь и секунды
+  const effNow: Record<string, number> = {}
+  if (next.lot && next.lot.key === key) Object.assign(effNow, next.lot.eff)
+  else for (const t of ctx.teamIds) { const b = ctx.bids.find(x => x.team_id === t); const v = Number(b?.answer_text); if (b && v > 0) effNow[t] = v }
+  next.res = { ...(cur.res ?? {}), [key]: { order: next.order ?? [], eff: effNow } }
   const st = drawStarOnClose(cur, { round: ctx.round, game: ctx.game, allKeys: ctx.allKeys, rnd: ctx.rnd })
   if (st) next.stars = st
   if (mode === 'rebuild' && same(next, cur)) return null
@@ -282,9 +294,13 @@ export function melodyStakeOnMark(o: {
   if (!mm || (o.stake ?? 0) > 0) return null
   const key = mm[1]
   const m = o.melody
-  const sec = (m.lot && m.lot.key === key ? m.lot.eff[o.teamId] : undefined) ?? o.bidSeconds
-  // чей ход: пока состояние на этом же треке и очередь есть — вторая команда получает ½; иначе (трек уже ушёл) — как первая
-  const second = m.key === key && (m.order?.length ?? 0) > 1 && m.order?.[0] !== o.teamId && m.order?.includes(o.teamId)
+  // секунды и очередь: сперва лот/очередь текущего трека, иначе сохранённый итог `res[key]` (трек уже ушёл)
+  const live = m.key === key
+  const res = m.res?.[key]
+  const sec = (live && m.lot && m.lot.key === key ? m.lot.eff[o.teamId] : undefined) ?? res?.eff[o.teamId] ?? o.bidSeconds
+  const order = live && (m.order?.length ?? 0) > 0 ? m.order! : res?.order ?? []
+  // не первая в очереди — получает ½ (как при передаче хода); очереди нет вовсе — как первая
+  const second = order.length > 1 && order[0] !== o.teamId && order.includes(o.teamId)
   const base = second ? 0.5 : melodyPointsFor(sec && sec > 0 ? sec : null)
   return starPoints(base, starMultFor(m, o.round, o.game, key))
 }

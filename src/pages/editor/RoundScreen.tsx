@@ -2,7 +2,7 @@ import { canEditPack, whyReadOnly } from '../../lib/packRights'
 import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { metaLine } from '../../lib/packLoader'
-import { MELODY_VOID_RULE } from '../../lib/melodyAuction'
+import { MELODY_VOID_RULE, rulesMentionTop, rulesMentionVoid } from '../../lib/melodyAuction'
 import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor } from '../../lib/editorApi'
 import { generateCrossword, type CrosswordInput } from '../../lib/crossword'
 import { QuestionForm } from './QuestionForm'
@@ -772,7 +772,6 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
     ? 'Топ-ставки: 2 и 4 секунды дают 2 балла, но у каждой команды их немного за раунд (остаток — на телефоне); когда кончатся — минимум 6 секунд.'
     : `Топ-ставки: 2 и 4 секунды дают 2 балла, но у каждой команды их не больше ${topValue} за раунд; когда кончатся — минимум 6 секунд.`
   const addRule = (line: string) => void updateRound(round.id, { rules: [...round.rules, line] }).then(onChanged)
-  const hasRule = (re: RegExp) => round.rules.some(r => re.test(r))
 
   return (
     <div className="ed-card"><h4>«Угадай мелодию»</h4>
@@ -837,13 +836,13 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
             <option value="auto">авто — треков ÷ команд</option>
             {Array.from({ length: Math.max(totalTracks, 1) }, (_, i) => i + 1).map(n => <option key={n} value={String(n)}>{n}</option>)}
           </select>
-          {topValue !== '0' && !locked && (hasRule(/топ-ставк/i)
+          {topValue !== '0' && !locked && (rulesMentionTop(round.rules)
             ? <span className="ed-hint">✓ уже есть в правилах раунда</span>
             : <button type="button" className="mel-add-track" onClick={() => addRule(topRuleLine)}>＋ Добавить в правила раунда</button>)}
         </div>
         <div className="ed-field"><label><input type="checkbox" checked={!!s.voidTies} disabled={locked}
           onChange={e => setNum({ voidTies: e.target.checked })} /> Одинаковые ставки гасятся</label>
-          {!!s.voidTies && !locked && (hasRule(/гасятся|погашен/i)
+          {!!s.voidTies && !locked && (rulesMentionVoid(round.rules)
             ? <span className="ed-hint">✓ уже есть в правилах раунда</span>
             : <button type="button" className="mel-add-track" onClick={() => addRule(MELODY_VOID_RULE)}>＋ Добавить в правила раунда</button>)}
         </div>

@@ -1,6 +1,7 @@
 // ═══ Валидатор готовности пакета (ТЗ п.8) ═══
 import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
+import { rulesMentionTop, rulesMentionVoid } from './melodyAuction'
 import { rebusRuleHolds } from './answerCheck'
 import { anagramTemplate, anagramOrderValid } from './anagram'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions } from './stakesPenalty'
@@ -166,10 +167,9 @@ function validateMelody(round: LoadedRound, ri: number, out: Problem[], paper = 
     out.push({ roundIdx: ri, text: `Мелодия: топ-ставок на команду ${s.topLimit}, а треков ${total} — лимит никогда не сработает` })
   if (paper && (topOn || s.voidTies))
     out.push({ roundIdx: ri, text: 'Мелодия: топ-ставки и гашение ставок на бумаге не действуют — ставки идут с телефонов' })
-  const rulesText = round.rules.join(' ')
-  if (topOn && !/топ-ставк|2 и 4 сек/i.test(rulesText))
+  if (topOn && !rulesMentionTop(round.rules))
     out.push({ roundIdx: ri, text: 'Мелодия: топ-ставки включены, а в правилах раунда про них нет — зал не поймёт, почему 2 сек «кончились»' })
-  if (s.voidTies && !/гасят|погашен|совпа/i.test(rulesText))
+  if (s.voidTies && !rulesMentionVoid(round.rules))
     out.push({ roundIdx: ri, text: 'Мелодия: гашение ставок включено, а в правилах раунда про него нет' })
   if (themes.length === 0) out.push({ roundIdx: ri, text: 'Мелодия: нет тем' })
   themes.forEach((t, ti) => {
