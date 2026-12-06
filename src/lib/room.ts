@@ -1,6 +1,8 @@
 // ═══ Комнаты: id сессии живёт в hash-URL (#/admin?room=<uuid>) ═══
 // Читается напрямую из location, чтобы gameActions/хуки не тянули проп
 // через десять слоёв. Последняя комната запоминается для удобства.
+import { readHideFlag } from './hideAnswers'
+
 export function getRoomId(): string | null {
   const q = window.location.hash.split('?')[1]
   const fromUrl = q ? new URLSearchParams(q).get('room') : null
@@ -12,9 +14,9 @@ export function roomUrl(route: string, roomId: string): string {
   // в том числе dev=1. Флаг переносим явно; сам режим при этом ещё и
   // запоминается в localStorage (см. devSeed.isDevMode).
   const dev = window.location.href.includes('dev=1') ? '&dev=1' : ''
-  // hide=1/0 («скрыть ответы» на пульте, 10.112) переносится так же
-  const hm = /[?&#]hide=([01])(?![0-9A-Za-z])/.exec(window.location.href)
-  const hide = hm ? `&hide=${hm[1]}` : ''
+  // «скрыть ответы» на пульте (10.112) переносится ТЕКУЩИМ значением флага, а не тем, что стояло в адресе: после
+  // нажатия глаза адрес устарел (10.115). Выключен — параметра нет (выключено и так по умолчанию).
+  const hide = readHideFlag() ? '&hide=1' : ''
   return `#${route}?room=${roomId}${dev}${hide}`
 }
 

@@ -30,6 +30,7 @@ const PROJ = `(() => {
   const txt = document.body.innerText
   const chk = [...document.querySelectorAll('.mel-points-hint, .bk-sm-sub, .ml2-hint')].find(e => /ПРОВЕРЯЕМ ОТВЕТ/i.test(e.textContent))
   return { box: bo, over, outside, onActions, checking: /ПРОВЕРЯЕМ ОТВЕТ/i.test(txt), wrong: /НЕВЕРНО/i.test(txt), nameLong: /Самая длинная/i.test(txt),
+    wrongFs: (() => { const w = document.querySelector('.mel-wrong, .ml2-wrong'); return w ? parseFloat(getComputedStyle(w).fontSize) : null })(),
     chkFs: chk ? parseFloat(getComputedStyle(chk).fontSize) : null, chkIn: chk && bo ? (R(chk).x >= bo.x - 1 && R(chk).r <= bo.r + 1 && R(chk).b <= bo.b + 1) : null,
     hscroll: document.documentElement.scrollWidth - innerWidth }
 })()`
@@ -38,7 +39,7 @@ async function main() {
   const { startStand, ORIGIN, PIN } = await import('../book/stand.mjs'); const { makeApi, GAME } = await import('../book/scenes.mjs'); const { PACK_ONLINE } = await import('../book/make-pack.mjs')
   await startStand({ noBuild: argv.includes('--no-build') }); const api = makeApi(ORIGIN, PIN)
   const THEME = process.env.QP_BOOK_THEME || 'ny_book'
-  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage'] })
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', ...(process.env.QP_NOGPU ? ['--disable-gpu', '--use-gl=swiftshader'] : [])] })
   const RN = 4
   const base = { pack_id: PACK_ONLINE, phase: 'question', round_number: RN, question_index: 0, timer_started_at: null, reveal: false }
   const urlP = `${ORIGIN}/quiz-party/#/?room=stand`, urlA = `${ORIGIN}/quiz-party/#/admin?room=stand`, urlPh = `${ORIGIN}/quiz-party/#/player?room=stand`
@@ -73,7 +74,7 @@ async function main() {
       let m = null
       for (let at = 0; at < 3 && !m; at++) { try { await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(3500); m = await page.evaluate(PROJ) } catch (e) { console.log(`  … ${THEME} ${sid} ${w}: страница упала, попытка ${at + 1}`) } }
       if (!m) { console.log(`  ? НЕ ПРОВЕРЕНО: ${THEME} ${sid} ${w}x${h} — страница падает`); await ctx.close().catch(() => {}); continue }
-      const tag = `${THEME}-proj-${sid}-${w}x${h}`; out.push({ tag, ...m })
+      const tag = `${THEME}-proj-${sid}-${w}x${h}`; out.push({ tag, ...m }); console.log(`  ${tag}: проверяем ${m.chkFs} px, «неверно» ${m.wrongFs} px`)
       await page.screenshot({ path: path.join(OUT, `${tag}.png`) }).catch(() => {})
       if (sid === 'checking' && !m.checking) fail(`${tag}: нет «ПРОВЕРЯЕМ ОТВЕТ…»`)
       if (sid !== 'checking' && m.checking) fail(`${tag}: «ПРОВЕРЯЕМ…» не на своём месте`)
@@ -112,10 +113,10 @@ async function main() {
         await api.reset(); const ts = await api.teams(4, LONG)
         const j = (team, verdict, turn = 0, text = 'Гурченко') => ({ key: '0-1', turn, team, text, verdict, reason: 'part', at: iso(Date.now() + (verdict === 'miss' ? 600000 : 0)), by: 'auto' })
         const ord = ts.map(t => t.id)
-        const melody = sid === 'maybe' ? { key: '0-1', stage: 'answering', order: ord, turn: 0, deadline: dl(), played: [], judge: j(ord[0], 'maybe'), jlog: { '0-1': [{ team: ord[0], text: 'Гурченко', verdict: 'maybe', by: 'auto' }] } }
-          : sid === 'miss' ? { key: '0-1', stage: 'answering', order: ord, turn: 0, deadline: dl(), played: [], judge: j(ord[0], 'miss', 0, 'Мадонна'), jlog: { '0-1': [{ team: ord[0], text: 'Мадонна', verdict: 'miss', by: 'auto' }] } }
-          : sid === 'passed-log' ? { key: '0-1', stage: 'passed', order: ord, turn: 1, played: [], jlog: { '0-1': [{ team: ord[0], text: 'Мадонна', verdict: 'miss', by: 'auto' }] } }
-          : { stage: 'idle', played: ['0-1'], jlog: { '0-1': [{ team: ord[0], text: 'Мадонна', verdict: 'miss', by: 'auto' }, { team: ord[1], text: 'Гурченко', verdict: 'ok', by: 'auto' }] } }
+        const melody = sid === 'maybe' ? { key: '0-1', stage: 'answering', order: ord, turn: 0, deadline: dl(), played: [], judge: j(ord[0], 'maybe'), jlog: { '0-1': [{ team: ord[0], text: 'Гурченко', verdict: 'maybe', by: 'auto', round: RN, game: GAME }] } }
+          : sid === 'miss' ? { key: '0-1', stage: 'answering', order: ord, turn: 0, deadline: dl(), played: [], judge: j(ord[0], 'miss', 0, 'Мадонна'), jlog: { '0-1': [{ team: ord[0], text: 'Мадонна', verdict: 'miss', by: 'auto', round: RN, game: GAME }] } }
+          : sid === 'passed-log' ? { key: '0-1', stage: 'passed', order: ord, turn: 1, played: [], jlog: { '0-1': [{ team: ord[0], text: 'Мадонна', verdict: 'miss', by: 'auto', round: RN, game: GAME }] } }
+          : { stage: 'idle', played: ['0-1'], jlog: { '0-1': [{ team: ord[0], text: 'Мадонна', verdict: 'miss', by: 'auto', round: RN, game: GAME }, { team: ord[1], text: 'Гурченко', verdict: 'ok', by: 'auto', round: RN, game: GAME }] } }
         await api.session({ ...base, melody })
         const rows = [{ team_id: ord[0], question_ref: 'q-mel-0-1', round_number: RN, answer_text: sid === 'maybe' ? 'Гурченко' : 'Мадонна', is_correct: sid === 'passed-log' || sid === 'idle-log' ? false : null, stake: sid === 'passed-log' || sid === 'idle-log' ? 0 : null },
           { team_id: ord[0], question_ref: 'q-mel-0-1-bid', round_number: RN, answer_text: '4' }]

@@ -66,7 +66,7 @@ describe('autoJudgeMelody: верный ответ', () => {
     expect(m.stage).toBe('reveal'); expect(m.wonTeam).toBe(A); expect(m.wonPts).toBe(2)
     expect(m.played).toContain('0-0')
     expect(m.judge).toMatchObject({ key: '0-0', turn: 0, team: A, verdict: 'ok', by: 'auto', text: 'Пинк Флойд' })
-    expect(m.jlog!['0-0']).toEqual([{ team: A, text: 'Пинк Флойд', verdict: 'ok', by: 'auto' }])
+    expect(m.jlog!['0-0']).toEqual([{ team: A, text: 'Пинк Флойд', verdict: 'ok', by: 'auto', round: 1, game: 'g1' }])
   })
   it('ставка 8 с → 1 балл; звёздная плитка ×2 удваивает', async () => {
     const { autoJudgeMelody } = await import('../melodyActions')
@@ -182,7 +182,7 @@ describe('passMelody с условием «вердикт всё ещё пром
     const { autoJudgeMelody, passMelody } = await import('../melodyActions')
     fake.set(answering()); await autoJudgeMelody(fake.get(), row(A), MAYBE, 4)
     await passMelody(fake.get(), row(A))
-    expect(fake.get().melody!.jlog!['0-0']).toEqual([{ team: A, text: 'Пинк Флойд', verdict: 'miss', by: 'host' }])
+    expect(fake.get().melody!.jlog!['0-0']).toEqual([{ team: A, text: 'Пинк Флойд', verdict: 'miss', by: 'host', round: 1, game: 'g1' }])
   })
 })
 
@@ -246,7 +246,7 @@ describe('overrideMelodyMiss: три ветки', () => {
     fake.set(answering({ stage: 'passed', turn: 1, stars: { round: 1, game: 'g1', mult: 2, keys: ['0-0'], count: 1, drawn: ['0-0'] } }))
     await overrideMelodyMiss(fake.get(), row(A, '0-0', { is_correct: false, stake: 0 }), bids)
     expect(fake.patches[0].patch.stake).toBe(4)
-    expect(fake.get().melody!.jlog!['0-0']).toEqual([{ team: A, text: 'Пинк Флойд', verdict: 'ok', by: 'host' }])
+    expect(fake.get().melody!.jlog!['0-0']).toEqual([{ team: A, text: 'Пинк Флойд', verdict: 'ok', by: 'host', round: 1, game: 'g1' }])
   })
   it('(б) устаревший снимок: стадия уже reveal у другой команды — оценка не пишется', async () => {
     const { overrideMelodyMiss } = await import('../melodyActions')
@@ -317,5 +317,55 @@ describe('без миграции 0014 (нет state_rev)', () => {
     expect(await autoJudgeMelody(gs, row(A), OK, 4)).toBe('written')
     expect(events).toEqual(['blind', 'patchAnswer'])
     expect(fake.get().melody).toMatchObject({ stage: 'reveal', wonTeam: A, wonPts: 2 })
+  })
+})
+
+describe('overrideMelodyMiss: промах ВТОРОЙ команды (10.115)', () => {
+  const bids = [bidRow(A, 4), bidRow(B, 8)]
+  it('вторая команда на стадии passed (ход ещё не ушёл) — «всё-таки верно» закрывает трек очками ½, а не пишет мимо', async () => {
+    const { autoJudgeMelody, overrideMelodyMiss } = await import('../melodyActions')
+    fake.set(answering({ stage: 'passed', turn: 1 })); await autoJudgeMelody(fake.get(), row(B), MISS, 8)
+    await overrideMelodyMiss(fake.get(), row(B), bids)
+    expect(fake.get().melody).toMatchObject({ stage: 'reveal', wonTeam: B, wonPts: 0.5 })
+    expect(fake.patches.at(-1)).toEqual({ id: row(B).id, patch: { is_correct: true, stake: 0.5 } })
+  })
+  it('автопередача успела (трек закрыт «никто не угадал») — победитель дописывается и очки ½ ставятся строке', async () => {
+    const { autoJudgeMelody, passMelody, overrideMelodyMiss } = await import('../melodyActions')
+    fake.set(answering({ stage: 'passed', turn: 1 })); await autoJudgeMelody(fake.get(), row(B), MISS, 8)
+    const stale = fake.get()
+    await passMelody(stale, row(B), { onlyIfJudge: { key: '0-0', turn: 1, team: B } })
+    expect(fake.get().melody).toMatchObject({ stage: 'reveal', wonPts: 0 })
+    await overrideMelodyMiss(stale, row(B, '0-0', { is_correct: false, stake: 0 }), bids)
+    expect(fake.get().melody).toMatchObject({ wonTeam: B, wonPts: 0.5 })
+    expect(fake.patches.at(-1)!.patch).toEqual({ is_correct: true, stake: 0.5 })
+  })
+  it('экран устарел и запись «не прошла» (skipped): состояние перечитывается и ветки идут заново', async () => {
+    const { autoJudgeMelody, overrideMelodyMiss } = await import('../melodyActions')
+    fake.set(answering({ stage: 'passed', turn: 1 })); await autoJudgeMelody(fake.get(), row(B), MISS, 8)
+    const real = fake.readSession.bind(fake)
+    let first = true
+    // первое чтение возвращает снимок «ещё ход первой команды» — запись по нему не пройдёт, второе — настоящее
+    fake.readSession = async () => (first ? (first = false, { ...answering(), state_rev: 0 } as GameState) : real())
+    await overrideMelodyMiss(answering(), row(A, '0-0', { is_correct: false, stake: 0 }), bids)
+    fake.readSession = real
+    expect(fake.get().melody).toMatchObject({ stage: 'reveal', wonTeam: A, wonPts: 2 })
+  })
+})
+
+describe('журнал привязан к раунду и игре (10.115)', () => {
+  it('строки старого раунда/другой игры не попадают в журнал нового раунда с теми же ключами треков', async () => {
+    const { autoJudgeMelody } = await import('../melodyActions')
+    const { jlogOf } = await import('../melodyJudgeFlow')
+    fake.set(answering()); await autoJudgeMelody(fake.get(), row(A), MAYBE, 4)
+    const m = fake.get().melody!
+    expect(jlogOf(m, '0-0', { round: 1, game: 'g1' })).toHaveLength(1)
+    expect(jlogOf(m, '0-0', { round: 2, game: 'g1' })).toHaveLength(0)
+    expect(jlogOf(m, '0-0', { round: 1, game: 'g2' })).toHaveLength(0)
+  })
+  it('запись без раунда/игры (старая) в журнал с областью не попадает', async () => {
+    const { jlogOf } = await import('../melodyJudgeFlow')
+    const m: MelodyState = { jlog: { '0-0': [{ team: A, text: 'x', verdict: 'miss', by: 'auto' }] } }
+    expect(jlogOf(m, '0-0', { round: 1, game: 'g1' })).toHaveLength(0)
+    expect(jlogOf(m, '0-0')).toHaveLength(1)
   })
 })

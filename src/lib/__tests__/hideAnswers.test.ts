@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { hideFromUrl, readHideFlag, setHideFlag, HIDE_KEY, HIDE_EVENT, PEEK_MS } from '../hideAnswers'
+import { hideFromUrl, readHideFlag, resetHideFlagForTests as load, setHideFlag, HIDE_KEY, HIDE_EVENT, PEEK_MS } from '../hideAnswers'
 import { roomUrl } from '../room'
 import { blitzAnswerVisible } from '../blitzState'
 
@@ -37,19 +37,33 @@ describe('hideFromUrl', () => {
 })
 
 describe('readHideFlag / setHideFlag', () => {
-  beforeEach(() => { denied = false; localStorage.clear(); setHref('#/admin?room=r') })
+  beforeEach(() => { denied = false; localStorage.clear(); setHref('#/admin?room=r'); load() })
 
   it('по умолчанию выключен', () => { expect(readHideFlag()).toBe(false) })
   it('?hide=1 включает и запоминает; адрес без параметра остаётся включённым', () => {
-    setHref('#/admin?room=r&hide=1')
+    setHref('#/admin?room=r&hide=1'); load()
     expect(readHideFlag()).toBe(true)
     expect(localStorage.getItem(HIDE_KEY)).toBe('1')
     setHref('#/admin?room=r')
     expect(readHideFlag()).toBe(true)
   })
+  it('открыли с hide=1, нажали глаз — выключено и остаётся выключенным, пока адрес не менялся (10.115)', () => {
+    setHref('#/admin?room=r&hide=1'); load()
+    expect(readHideFlag()).toBe(true)
+    setHideFlag(false)
+    expect(readHideFlag()).toBe(false)
+    setHideFlag(true)
+    expect(readHideFlag()).toBe(true)
+  })
+  it('открыли с hide=0, нажали глаз — включено', () => {
+    setHref('#/admin?room=r&hide=0'); load()
+    expect(readHideFlag()).toBe(false)
+    setHideFlag(true)
+    expect(readHideFlag()).toBe(true)
+  })
   it('?hide=0 выключает', () => {
     localStorage.setItem(HIDE_KEY, '1')
-    setHref('#/admin?room=r&hide=0')
+    setHref('#/admin?room=r&hide=0'); load()
     expect(readHideFlag()).toBe(false)
     setHref('#/admin?room=r')
     expect(readHideFlag()).toBe(false)
@@ -65,9 +79,9 @@ describe('readHideFlag / setHideFlag', () => {
   })
   it('без localStorage работает только URL', () => {
     denied = true
-    setHref('#/admin?room=r&hide=1')
+    setHref('#/admin?room=r&hide=1'); load()
     expect(readHideFlag()).toBe(true)
-    setHref('#/admin?room=r')
+    setHideFlag(false)
     expect(readHideFlag()).toBe(false)
     expect(() => setHideFlag(true)).not.toThrow()
     denied = false
@@ -75,17 +89,23 @@ describe('readHideFlag / setHideFlag', () => {
   it('подглядывание — 1,5 с', () => { expect(PEEK_MS).toBe(1500) })
 })
 
-describe('roomUrl переносит hide', () => {
-  it('hide=1 и hide=0 переносятся, без параметра — нет', () => {
-    setHref('#/admin?room=a&hide=1')
+describe('roomUrl переносит текущее значение флага', () => {
+  beforeEach(() => { denied = false; localStorage.clear(); load() })
+  it('включён — hide=1; выключен — без параметра', () => {
+    setHref('#/admin?room=a&hide=1'); load()
     expect(roomUrl('/admin', 'b')).toBe('#/admin?room=b&hide=1')
-    setHref('#/admin?room=a&hide=0')
-    expect(roomUrl('/admin', 'b')).toBe('#/admin?room=b&hide=0')
-    setHref('#/admin?room=a')
+    setHref('#/admin?room=a&hide=0'); load()
+    expect(roomUrl('/admin', 'b')).toBe('#/admin?room=b')
+    setHref('#/admin?room=a'); load()
+    expect(roomUrl('/admin', 'b')).toBe('#/admin?room=b')
+  })
+  it('после нажатия глаза переносится новое значение, а не то, что в адресе', () => {
+    setHref('#/admin?room=a&hide=1'); load()
+    setHideFlag(false)
     expect(roomUrl('/admin', 'b')).toBe('#/admin?room=b')
   })
   it('dev=1 по-прежнему переносится', () => {
-    setHref('#/admin?room=a&dev=1&hide=1')
+    setHref('#/admin?room=a&dev=1&hide=1'); load()
     expect(roomUrl('/admin', 'b')).toBe('#/admin?room=b&dev=1&hide=1')
   })
 })

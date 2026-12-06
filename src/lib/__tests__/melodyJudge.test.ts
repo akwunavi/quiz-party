@@ -374,3 +374,31 @@ describe('judgeReasonText', () => {
     }
   })
 })
+
+// ── 10.115: допуск опечатки по слову, а не по всей строке «Исполнитель — Песня» ──
+describe('judgeMelody — соседняя песня не «верно» (допуск по слову)', () => {
+  const NEIGHBOURS: [string, string][] = [
+    ['Дима Билан — Молния', 'Дима Билан — Малина'],
+    ['Филипп Киркоров — Зайка моя', 'Филипп Киркоров — Мышка моя'],
+    ['Руки Вверх — Крошка моя', 'Руки Вверх — Кошка моя'],
+    ['Guns N\' Roses — November Rain', 'Guns N\' Roses — December Rain'],
+    ['Сплин — Моё сердце', 'Сплин — Моё солнце'],
+    ['Земфира — Хочешь?', 'Земфира — Хотеть'],
+    ['Земфира — Искала', 'Земфира — Искра'],
+    ['Валерия — Часики', 'Валерий — Часики'],
+  ]
+  for (const [c, a] of NEIGHBOURS) {
+    it(`«${a}» при «${c}» — не ok`, () => {
+      expect(judgeMelody(a, { correct: c })?.verdict).not.toBe('ok')
+      expect(judgeMelody(c, { correct: a })?.verdict).not.toBe('ok')
+    })
+  }
+  it('опечатка в длинном слове при точных остальных — по-прежнему ok', () => {
+    expect(judgeMelody('Дима Билан — Невозмножно', { correct: 'Дима Билан — Невозможно' })?.verdict).toBe('ok')
+    expect(judgeMelody('Pink Floid', { correct: 'Pink Floyd' })?.verdict).toBe('ok')
+    expect(judgeMelody('Металика', { correct: 'Металлика' })?.verdict).toBe('ok')
+  })
+  it('перестановка соседних букв в слове до 7 букв — ok', () => {
+    expect(judgeMelody('Земфира — Исакла', { correct: 'Земфира — Искала' })?.verdict).toBe('ok')
+  })
+})

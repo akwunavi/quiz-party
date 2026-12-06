@@ -38,7 +38,7 @@ export function withJudge(cur: MelodyState, e: JudgeEntry): MelodyState {
   const rows = (log[e.key] ?? []).filter(r => r.team !== e.team)
   return {
     ...cur, judge: e,
-    jlog: { ...log, [e.key]: [...rows, { team: e.team, text: e.text, verdict: e.verdict, by: e.by ?? 'auto' }] },
+    jlog: { ...log, [e.key]: [...rows, { team: e.team, text: e.text, verdict: e.verdict, by: e.by ?? 'auto', round: e.round, game: e.game }] },
   }
 }
 
@@ -50,9 +50,12 @@ export function withHostJudge(cur: MelodyState, verdict: JudgeVerdict): MelodySt
   return withJudge(cur, { ...j, verdict, by: 'host' })
 }
 
-/** Записи журнала трека, которые ведущий мог бы засчитать «задним числом» (не `ok`). */
-export function jlogOf(m: MelodyState, key: string) {
-  return m.jlog?.[key] ?? []
+/** Записи журнала трека. С `scope` (раунд и игра экрана, 10.115) — только строки ЭТОГО раунда: после «ЗАВЕРШИТЬ РАУНД» старые
+ *  строки не показываются и не цепляются к одноимённому треку нового раунда (ключи `0-0` повторяются). Строка без раунда/игры
+ *  (старая запись) в журнал с `scope` не попадает. */
+export function jlogOf(m: MelodyState, key: string, scope?: { round: number; game: string }) {
+  const rows = m.jlog?.[key] ?? []
+  return scope ? rows.filter(r => r.round === scope.round && r.game === scope.game) : rows
 }
 
 /** Слова для пульта, без цитаты правильного ответа. */

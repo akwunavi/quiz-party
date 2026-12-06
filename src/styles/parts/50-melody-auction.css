@@ -59,3 +59,11 @@
 
 /* Имя · секунды · метка — на ОДНОЙ базовой линии (метка мельче секунд; при align-items:center на 3840 их линии расходились на ~11 px). Плитка команды «Книги» — не текст, её ряд не трогаем. */
 .mel-bid-row:not(:has(> .bk-tc)) { align-items: baseline; }
+
+/* Автопроверка (10.115): «ПРОВЕРЯЕМ ОТВЕТ…» и «✗ НЕВЕРНО» читает ЗАЛ — кегль не мельче строки ответа (.mel-answer: 18–30 px),
+ * на 1280 ≈ 31 px, на 1920 ≈ 46 px, на 3840 — потолок 72. «Книга» (.bk-sm-sub / штамп) задаёт размер своей единицей --u в 47-*.css. */
+.mel-points-hint.mel-checking { font-size: clamp(26px, 2.4vw, 72px); letter-spacing: .06em; line-height: 1.2; }
+.mel-wrong:not(.is-stamp) { font-size: clamp(26px, 2.4vw, 72px); line-height: 1.2; text-wrap: balance; }
+/* «Книга»: те же кегли в единицах --u (50u ≈ 30 px на 1280 и ≈ 44 px на 1920); штамп «НЕВЕРНО» — тоже крупнее, чем общий штамп 27u */
+.theme-ny_book.mel-overlay .bk-sm-in .mel-checking { font-size: calc(50 * var(--u)); line-height: 1.2; }
+.theme-ny_book.mel-overlay .bk-sm-in .mel-wrong.is-stamp { font-size: calc(46 * var(--u)) !important; padding: calc(8 * var(--u)) calc(26 * var(--u)); }

@@ -820,8 +820,8 @@ function ClassicMelodyBoard(props: BoardProps) {
               )}
               {/* автопроверка (10.114): «проверяем» — спорный ответ ждёт решения ведущего; явный промах — тот же штамп «НЕВЕРНО», ход уйдёт сам */}
               {judgeChecking && (pack.theme === 'ny_book'
-                ? <div className="bk-sm-sub">ПРОВЕРЯЕМ ОТВЕТ…</div>
-                : <div className="mel-points-hint">ПРОВЕРЯЕМ ОТВЕТ…</div>)}
+                ? <div className="bk-sm-sub mel-checking">ПРОВЕРЯЕМ ОТВЕТ…</div>
+                : <div className="mel-points-hint mel-checking">ПРОВЕРЯЕМ ОТВЕТ…</div>)}
               {(ans?.is_correct === false || judgeMiss) && (() => {
                 const passNext = (m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
                 const tail = judgeMiss

@@ -365,9 +365,12 @@ export interface MelodyState {
   /** Вердикт автопроверки по текущему ответу (10.113, пишет только CAS; сравнивать по полям, НЕ через JSON.stringify — jsonb переставляет ключи).
    *  На этапе Б2 поле только объявлено: запись/чтение — этап Б3. */
   judge?: { key: string; turn: number; team: string; text: string; verdict: JudgeVerdict; reason: JudgeReason
-    at: string; by?: 'auto' | 'host' }
-  /** Короткий журнал вердиктов по трекам раунда (для «засчитать задним числом»); чистится вместе с мешком (10.113, этап Б3). */
-  jlog?: Record<string, { team: string; text: string; verdict: JudgeVerdict; by: 'auto' | 'host' }[]>
+    at: string; by?: 'auto' | 'host'
+    /** Раунд и игра вердикта (10.115): журнал не должен «переезжать» в новый раунд с теми же ключами треков. */
+    round?: number; game?: string }
+  /** Короткий журнал вердиктов по трекам раунда (для «засчитать задним числом»); чистится вместе с мешком (10.113, этап Б3).
+   *  `round`/`game` (10.115) — к какому раунду/игре строка относится; без них (старая запись) строка не показывается. */
+  jlog?: Record<string, { team: string; text: string; verdict: JudgeVerdict; by: 'auto' | 'host'; round?: number; game?: string }[]>
   /** «Наоборот» (10.88): итог подготовки обратного звука вопроса на проекторе — пульт показывает пометку,
    *  если не получилось (тогда звук вопроса НЕ играет, оригинал не подставляется). Пишет только проектор. */
   reverse?: { qid: string; state: 'ok' | 'failed'; reason?: string }

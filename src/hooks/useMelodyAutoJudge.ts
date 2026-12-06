@@ -50,6 +50,8 @@ export function useMelodyAutoJudge(o: {
   const passMs = who === 'admin' ? ADMIN_MISS_PASS_MS : MISS_PASS_MS
   const healDelay = who === 'admin' ? ADMIN_HEAL_DELAY_MS : HEAL_DELAY_MS
   const bump = () => setRetry(n => (n < 3 ? n + 1 : n))
+  // счётчик повторов — на ОДИН ответ: сменился трек/ход/ответ — отсчёт заново (10.115)
+  useEffect(() => { setRetry(0) }, [m.key, turn, ans?.id])
 
   // 1) вердикт по ответу
   useEffect(() => {

@@ -16,22 +16,40 @@ export function hideFromUrl(href: string): boolean | null {
   return m[1] === '1'
 }
 
+// Параметр адреса применяется ОДИН раз — при первом чтении после загрузки страницы. Раньше `readHideFlag` перечитывал адрес
+// на каждый вызов, и кнопка-глаз не переключалась, пока в адресе стояло `hide=1`/`0` (10.115). Дальше — только память/хранилище.
+let urlApplied = false
+let mem = false
+/** Для тестов: «страница загружена заново». */
+export function resetHideFlagForTests(): void { urlApplied = false; mem = false }
+
+function applyUrlOnce(): void {
+  if (urlApplied) return
+  urlApplied = true
+  const fromUrl = hideFromUrl(window.location.href)
+  if (fromUrl === null) return
+  mem = fromUrl
+  try {
+    if (fromUrl) localStorage.setItem(HIDE_KEY, '1')
+    else localStorage.removeItem(HIDE_KEY)
+  } catch { /* приватный режим: останется в памяти страницы */ }
+}
+
 export function readHideFlag(): boolean {
   if (typeof window === 'undefined') return false
-  const fromUrl = hideFromUrl(window.location.href)
+  applyUrlOnce()
   try {
-    if (fromUrl === true) { localStorage.setItem(HIDE_KEY, '1'); return true }
-    if (fromUrl === false) { localStorage.removeItem(HIDE_KEY); return false }
-    return localStorage.getItem(HIDE_KEY) === '1'
-  } catch {
-    return fromUrl === true
-  }
+    const v = localStorage.getItem(HIDE_KEY)
+    if (v !== null) return v === '1'
+  } catch { return mem }
+  return mem
 }
 
 export function setHideFlag(on: boolean): void {
+  urlApplied = true; mem = on
   try {
     if (on) localStorage.setItem(HIDE_KEY, '1')
     else localStorage.setItem(HIDE_KEY, '0')
-  } catch { /* приватный режим: флаг не запомнится */ }
+  } catch { /* приватный режим: флаг не запомнится, но на странице работает */ }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(HIDE_EVENT))
 }

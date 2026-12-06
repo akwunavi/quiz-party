@@ -134,11 +134,16 @@ export function variantsOf(track: JudgeTrackLike, parts: 'any' | 'all' = 'all'):
 
 // ── вердикт ─────────────────────────────────────────────────────
 
-interface Prep { keys: string[]; ordered: string; sorted: string; flat: string; len: number }
+interface Prep { keys: string[]; rawLen: number[]; script: 'cyr' | 'lat' | 'mix' | 'none'; ordered: string; sorted: string; flat: string; len: number }
 const prep = (s: string): Prep => {
-  const keys = tokens(s).map(soundKey).filter(Boolean)
+  const toks = tokens(s)
+  const keys: string[] = [], rawLen: number[] = []
+  for (const t of toks) { const k = soundKey(t); if (k) { keys.push(k); rawLen.push(t.length) } }
   const sortedKeys = [...keys].sort()
-  return { keys, ordered: keys.join(' '), sorted: sortedKeys.join(' '), flat: keys.join(''), len: keys.join('').length }
+  const text = toks.join('')
+  const cyr = /\p{Script=Cyrillic}/u.test(text), lat = /\p{Script=Latin}/u.test(text)
+  return { keys, rawLen, script: cyr && lat ? 'mix' : cyr ? 'cyr' : lat ? 'lat' : 'none',
+    ordered: keys.join(' '), sorted: sortedKeys.join(' '), flat: keys.join(''), len: keys.join('').length }
 }
 
 const counts = (xs: string[]) => { const m = new Map<string, number>(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return m }
@@ -161,6 +166,37 @@ function subsetFuzzy(small: string[], big: string[]): boolean {
   return true
 }
 
+/** Допуск опечатки для «верно» — по ДЛИНЕ САМОГО СЛОВА варианта (как набрано, не ключ звучания), а не всей строки (иначе
+ *  соседняя песня «Молния → Малина» проходит по общему запасу). Слова до 7 букв прощают только перестановку соседних букв
+ *  (Крошка/Кошка, Валерия/Валерий — разные слова), 8–12 — 2 опечатки, дальше 3; короткие (≤4) и числа — только точно.
+ *  Ответ и вариант в РАЗНЫХ алфавитах (Beatles/Битлс) — транслит неточен, там обычный допуск по длине слова.
+ *  Всё, что проходит лишь по общему допуску строки, — maybe. */
+function wordTypoOk(x: string, y: string, rawLen: number, cross: boolean): boolean {
+  if (x === y) return true
+  if (isNum(x) || isNum(y) || y.length <= 4 || x.length <= 4) return false
+  const d = damerau(x, y)
+  if (cross) return d <= typoTolerance(Math.max(rawLen, y.length))
+  if (rawLen <= 7) return d === 1 && x.length === y.length && [...x].sort().join('') === [...y].sort().join('')
+  return d <= typoTolerance(rawLen)
+}
+/** Слова ответа попарно (любой порядок) совпадают со словами варианта в пределах `wordTypoOk`. */
+function pairedWords(a: Prep, v: Prep): boolean {
+  if (a.keys.length !== v.keys.length) return false
+  const cross = (a.script === 'cyr' && v.script === 'lat') || (a.script === 'lat' && v.script === 'cyr')
+  const used = new Array<boolean>(v.keys.length).fill(false)
+  const go = (i: number): boolean => {
+    if (i === a.keys.length) return true
+    for (let j = 0; j < v.keys.length; j++) {
+      if (used[j] || !wordTypoOk(a.keys[i], v.keys[j], v.rawLen[j], cross)) continue
+      used[j] = true
+      if (go(i + 1)) return true
+      used[j] = false
+    }
+    return false
+  }
+  return go(0)
+}
+
 const MISS: JudgeResult = { verdict: 'miss', reason: 'near' }
 const ENUM_RE = /[,;/]|\s(?:или|or)\s/iu
 
@@ -174,8 +210,8 @@ function judgeOne(a: Prep, v: Prep, rawAnswer: string): JudgeResult {
   const shortOf = (p: Prep) => p.keys.filter(k => k.length <= 4 && !isNum(k))
   const shortOk = sameMulti(shortOf(a), shortOf(v))
 
-  // ok: опечатка в допуске; короткие слова и числа — точно
-  if (numsOk && shortOk && d <= tol) return { verdict: 'ok', reason: 'typo' }
+  // ok: КАЖДОЕ слово совпало с парным в пределах допуска ЭТОГО слова; короткие слова и числа — точно
+  if (numsOk && shortOk && pairedWords(a, v)) return { verdict: 'ok', reason: 'typo' }
 
   // maybe — выбираем самую «говорящую» причину
   if (a.keys.length < v.keys.length && a.keys.some(k => k.length >= 4) && subsetFuzzy(a.keys, v.keys)) return { verdict: 'maybe', reason: 'part' }

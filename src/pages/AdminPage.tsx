@@ -51,7 +51,7 @@ import { countsByDog, raceOf, raceRef } from '../lib/bulldog/bets'
 // *Actions.ts. Своих копий этих переходов в админке нет и быть не должно.
 import { melodyClick, gradeMelody, passMelody, overrideMelodyMiss, markMelodyAfterTheFact } from '../lib/melodyActions'
 import { useMelodyAutoJudge } from '../hooks/useMelodyAutoJudge'
-import { autoMissOf, currentJudge, jlogOf, judgeStatusText, JUDGE_VERDICT_MARK, MISS_PASS_MS, missWaitMs } from '../lib/melodyJudgeFlow'
+import { autoMissOf, currentJudge, jlogOf, judgeStatusText, JUDGE_VERDICT_MARK, ADMIN_MISS_PASS_MS, missWaitMs } from '../lib/melodyJudgeFlow'
 import { judgeReasonText } from '../lib/melodyJudge'
 import { navFrom, quietStale } from '../lib/navGuard'
 import { afterBlitzFinished, blitzShownIds } from '../lib/blitzPool'
@@ -2179,10 +2179,15 @@ function JudgeLog({ m, teams, answers, gameState, keys, themes, skipTeam, openBy
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
   keys: string[]; themes?: MelodySettings['themes']; skipTeam?: string; openByDefault?: boolean
 }) {
-  const rows = keys.flatMap(k => jlogOf(m, k).filter(e => e.team !== skipTeam).map(e => ({
+  // строки журнала — только этого раунда и этой игры (10.115): ключи треков `0-0` повторяются в каждом раунде
+  const scope = { round: gameState.round_number, game: gameState.game_id }
+  const rows = keys.flatMap(k => jlogOf(m, k, scope).filter(e => e.team !== skipTeam).map(e => ({
     k, e, row: answers.find(a => a.team_id === e.team && a.question_ref === `q-mel-${k}`),
   })))
-  const todo = rows.filter(r => r.e.verdict !== 'ok' && r.row && r.row.is_correct !== true)
+  // «верно» от автомата без оценки в строке ответа (сеть упала между записью экрана и оценкой; экран уже ушёл на доску,
+  // и починка победителя на разборе не сработает) — тоже предлагается засчитать (10.115)
+  const needs = (e: { verdict: string }, row?: Answer) => !!row && row.is_correct !== true && (e.verdict !== 'ok' || row.is_correct == null)
+  const todo = rows.filter(r => needs(r.e, r.row))
   const shown = themes ? rows : todo
   if (shown.length === 0) return null
   const label = (k: string) => { const [a, b] = k.split('-').map(Number); return `${themes?.[a]?.name ?? '—'} · трек ${(b || 0) + 1}` }
@@ -2191,7 +2196,7 @@ function JudgeLog({ m, teams, answers, gameState, keys, themes, skipTeam, openBy
       <summary>{themes ? `Автопроверка по трекам (${rows.length})` : `Можно засчитать (${todo.length})`}</summary>
       {shown.map(({ k, e, row }) => {
         const t = teams.find(x => x.id === e.team)
-        const can = e.verdict !== 'ok' && !!row && row.is_correct !== true
+        const can = needs(e, row)
         return (
           <div key={`${k}-${e.team}`} className="adm-tally">
             <span>{themes ? `${label(k)} · ` : ''}<b style={{ color: t?.color }}>{t?.name ?? '—'}</b> {JUDGE_VERDICT_MARK[e.verdict]} «{e.text}»{e.by === 'host' ? ' · решил ведущий' : ''}</span>
@@ -2507,7 +2512,7 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
           <div className={`adm-audio-chip ${!jNow ? 'wait' : jNow.verdict === 'ok' ? 'ok' : jNow.verdict === 'maybe' ? 'wait' : 'bad'}`} role="status" data-testid="adm-judge-status">
             {!jNow ? 'Автопроверка: проверяем…'
               : jNow.verdict === 'miss' && jNow.by !== 'host'
-                ? <>Автопроверка: {judgeStatusText(jNow)} · ход уйдёт через <MissCountdown at={jNow.at} passMs={MISS_PASS_MS} /> с</>
+                ? <>Автопроверка: {judgeStatusText(jNow)} · ход уйдёт не позже чем через <MissCountdown at={jNow.at} passMs={ADMIN_MISS_PASS_MS} /> с</>
                 : jNow.by === 'host' ? `Решение ведущего: ${judgeStatusText(jNow)}` : `Автопроверка: ${judgeStatusText(jNow)}`}
           </div>
         )}

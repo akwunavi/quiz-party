@@ -15,6 +15,8 @@ import { bidSecFromAnswers, currentJudge, judgeMatches, withHostJudge, withJudge
 import type { JudgeResult } from './melodyJudge'
 import type { Answer, GameState, MelodyState } from '../types/quiz'
 
+const STALE_CLICK = 'Экран уже перешёл дальше — кнопка устарела'
+
 /** Слепая запись без защиты от гонки. Единственные оставшиеся вызовы —
  *  «Своя игра» (JeopardyRound.tsx, AdminPage.tsx — ServiceDrawer её ещё не
  *  использует нигде для мелодии) и осознанный жёсткий сброс между раундами
@@ -39,7 +41,7 @@ export async function updateMelody(gs: GameState | null, fn: BagFn): Promise<voi
 export async function melodyClick(gs: GameState | null, fn: BagFn): Promise<void> {
   const r = await updateMelodyBag(gs, fn)
   if (r.status === 'skipped' || r.status === 'conflict') {
-    throw new Error('Экран уже перешёл дальше — кнопка устарела')
+    throw new Error(STALE_CLICK)
   }
 }
 
@@ -69,7 +71,7 @@ export async function gradeMelody(gs: GameState, ans: Answer, correct: boolean,
     return correct ? melodyReveal(base, pts, ans.team_id) : { ...base, deadline: undefined }
   })
   if (r.status === 'skipped' || r.status === 'conflict') {
-    throw new Error('Экран уже перешёл дальше — кнопка устарела')
+    throw new Error(STALE_CLICK)
   }
   await room.patchAnswer(ans.id, { is_correct: correct, stake: appliedPts })
 }
@@ -105,7 +107,7 @@ export async function autoJudgeMelody(gs: GameState, ans: Answer, j: JudgeResult
     if (!melodyMatches(cur, { key, stage: ['answering', 'passed'], turn })) return null
     if (cur.order?.[turn] !== ans.team_id) return null
     if (judgeMatches(cur.judge, key, turn, ans.team_id)) return null
-    const entry: JudgeEntry = { key, turn, team: ans.team_id, text, verdict: j.verdict, reason: j.reason, at: serverIso(), by: 'auto' }
+    const entry: JudgeEntry = { key, turn, team: ans.team_id, text, verdict: j.verdict, reason: j.reason, at: serverIso(), by: 'auto', round: gs.round_number, game: gs.game_id }
     if (j.verdict !== 'ok') return withJudge(cur, entry)
     pts = melodyGradePoints(cur, ans.team_id, bidSec, gs.round_number, gs.game_id)
     return withJudge(melodyReveal(cur, pts, ans.team_id), entry)
@@ -143,17 +145,30 @@ export async function markMelodyAfterTheFact(a: Answer, correct: boolean, ctx: {
   await room.patchAnswer(a.id, stake != null ? { is_correct: correct, stake } : { is_correct: correct })
 }
 
-/** «✓ ВСЁ-ТАКИ ВЕРНО» после промаха (10.114). Ветка по СВЕЖЕМУ состоянию (экран мог устареть: ход уже ушёл сам):
- *  (а) трек тот же, стадия `answering` у этой команды — обычное `gradeMelody(true)`;
+/** «✓ ВСЁ-ТАКИ ВЕРНО» после промаха (10.114, 10.115). Ветка по СВЕЖЕМУ состоянию (экран мог устареть: ход уже ушёл сам):
+ *  (а) трек тот же, стадия `answering` ИЛИ `passed` и ход у этой команды (в том числе у второй, пока автопередача не
+ *  закрыла трек) — обычное `gradeMelody(true)`;
  *  (б) `passed`, ход у второй, а промахнулась первая — CAS в `reveal` с очками ПЕРВОЙ команды, потом `patchAnswer`;
- *  (в) трек уже закрыт — `markMelodyAfterTheFact` (если на экране ещё разбор без победителя, победитель дописывается). */
+ *  (в) трек уже закрыт — `markMelodyAfterTheFact` (если на экране ещё разбор без победителя, победитель дописывается).
+ *  Если запись не прошла, потому что автопередача успела раньше («skipped»), состояние перечитывается и ветки проходятся
+ *  заново (один повтор) — кнопка не должна молча умирать из-за гонки в пару секунд. */
 export async function overrideMelodyMiss(gs: GameState, ans: Answer, answers: Answer[]): Promise<void> {
-  const fresh = (await room.readSession(getRoomId())) ?? gs
+  for (let attempt = 0; ; attempt++) {
+    const fresh = (await room.readSession(getRoomId())) ?? gs
+    try {
+      return await overrideMelodyMissOnce(fresh, ans, answers)
+    } catch (e) {
+      if (attempt >= 1 || !(e instanceof Error) || e.message !== STALE_CLICK) throw e
+    }
+  }
+}
+
+async function overrideMelodyMissOnce(fresh: GameState, ans: Answer, answers: Answer[]): Promise<void> {
   const m = fresh.melody ?? {}
   const refKey = /^q-mel-(\d+-\d+)$/.exec(ans.question_ref)?.[1]
   const team = ans.team_id
   const secOf = (key: string) => bidSecFromAnswers(answers, key, team)
-  if (refKey && refKey === m.key && m.stage === 'answering' && m.order?.[m.turn ?? 0] === team) {
+  if (refKey && refKey === m.key && (m.stage === 'answering' || m.stage === 'passed') && m.order?.[m.turn ?? 0] === team) {
     return gradeMelody(fresh, ans, true, secOf(refKey))
   }
   if (refKey && refKey === m.key && m.stage === 'passed' && (m.turn ?? 0) === 1 && m.order?.[0] === team) {
@@ -165,9 +180,10 @@ export async function overrideMelodyMiss(gs: GameState, ans: Answer, answers: An
       const log = cur.jlog ?? {}
       const rows = (log[refKey] ?? []).filter(x => x.team !== team)
       return { ...melodyReveal(cur, pts, team),
-        jlog: { ...log, [refKey]: [...rows, { team, text: ans.answer_text, verdict: 'ok' as const, by: 'host' as const }] } }
+        jlog: { ...log, [refKey]: [...rows, { team, text: ans.answer_text, verdict: 'ok' as const, by: 'host' as const,
+          round: fresh.round_number, game: fresh.game_id }] } }
     }))
-    if (r.status === 'skipped' || r.status === 'conflict') throw new Error('Экран уже перешёл дальше — кнопка устарела')
+    if (r.status === 'skipped' || r.status === 'conflict') throw new Error(STALE_CLICK)
     await room.patchAnswer(ans.id, { is_correct: true, stake: pts })
     return
   }
@@ -209,7 +225,7 @@ export async function passMelody(gs: GameState, ans?: Answer,
     return melodyPass(only ? cur : withHostJudge(cur, 'miss'))
   })
   if (r.status === 'skipped' || r.status === 'conflict') {
-    throw new Error('Экран уже перешёл дальше — кнопка устарела')
+    throw new Error(STALE_CLICK)
   }
   if (markWrong && ans) {
     await room.patchAnswer(ans.id, { is_correct: false, stake: 0 })
