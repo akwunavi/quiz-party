@@ -418,22 +418,47 @@ function PackScreen({ packId, user, onBack }: {
       {adding && <AddRound packId={pack.id} nextPos={pack.rounds.length}
         onDone={created => { setAdding(false); if (created) reload() }} />}
 
+    {problems && (
+        <section className={`ed-card ed-problems${problems.length ? '' : ' ok'}`}>
+          <h4>{problems.length === 0 ? 'Проблем нет' : `Проблемы · ${problems.length}`}
+            <button type="button" className="ed-x" aria-label="Скрыть проблемы" onClick={() => setProblems(null)}><EdIcon name="close" /></button></h4>
+          {problems.length === 0 ? <div className="ed-prob-ok"><EdIcon name="check" />Проверка пройдена — проблем нет{pack.status === 'ready' ? ' (пакет готов)' : ''}.</div> : (
+            <ul className="ed-prob-list">
+              {problems.map((p, i) => (
+                <li key={i}><button type="button" className="ed-prob" disabled={p.roundIdx < 0}
+                  onClick={() => p.roundIdx >= 0 && setOpenRoundIdx(p.roundIdx)}>
+                  <EdIcon name="warn" size={18} />
+                  <span className="ed-prob-t">{p.roundIdx >= 0 && <b>Раунд {p.roundIdx + 1}{p.questionIdx !== undefined && <>, вопрос {p.questionIdx + 1}</>}: </b>}{p.text}</span>
+                  {p.roundIdx >= 0 && <EdIcon name="right" size={18} />}
+                </button></li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {view === 'settings' ? (
         <div className="ed-card ed-settings"><h4>Пакет</h4>
           <div className="ed-grid2">
-            <div className="ed-field"><label>Статус <InfoPop>«Проверить» ищет проблемы в любой момент, даже если пакет готов. «Готов» ставится, только если проблем нет.</InfoPop></label>
+            <div className="ed-field"><div className="ed-lblrow"><label>Статус</label><InfoPop>«Проверить» ищет проблемы в любой момент, даже если пакет готов. «Готов» ставится, только если проблем нет.</InfoPop></div>
               {user.role === 'owner'
                 ? <>
-                    <Seg label="Статус пакета" value={pack.status === 'draft' || pack.status === 'ready' ? pack.status : null}
+                    <Seg label="Статус пакета" value={pack.status === 'draft' || pack.status === 'ready' ? pack.status : null} disabled={isBank}
                       options={[{ v: 'draft', label: 'Черновик' }, { v: 'ready', label: 'Готов', icon: 'check' }]}
-                      onChange={v => void (v === 'draft' ? setPackStatus(pack.id, 'draft').then(reload) : runCheck())} />
-                    {pack.status !== 'draft' && pack.status !== 'ready' && <div className="ed-hint">Сейчас: {STATUS_RU[pack.status]}</div>}
+                      onChange={v => {
+                        if (v === 'ready') return void runCheck()
+                        // пакет «в игре» нельзя тихо уронить в черновик — спрашиваем
+                        if (pack.status === 'active' && !confirm('Пакет сейчас помечен «идёт игра». Перевести в черновик?')) return
+                        void setPackStatus(pack.id, 'draft').then(reload)
+                      }} />
+                    {isBank && <div className="ed-hint">Это банк вопросов — статус не меняется (иначе он перестанет быть банком).</div>}
+                    {!isBank && pack.status !== 'draft' && pack.status !== 'ready' && <div className="ed-hint">Сейчас: {STATUS_RU[pack.status]}</div>}
                     <ToolBtn icon="search" onClick={() => void runCheck()}>Проверить</ToolBtn>
                   </>
                 : <b>{STATUS_RU[pack.status]}</b>}
             </div>
             {user.role === 'owner' && (
-              <div className="ed-field"><label>Доступ <InfoPop>Приватный пакет виден только владельцам: редакторы его не увидят в списке и не откроют. Жёсткое серверное ограничение (RLS) добавим вместе со входом хоста.</InfoPop></label>
+              <div className="ed-field"><div className="ed-lblrow"><label>Доступ</label><InfoPop>Приватный пакет виден только владельцам: редакторы его не увидят в списке и не откроют. Жёсткое серверное ограничение (RLS) добавим вместе со входом хоста.</InfoPop></div>
                 <Seg label="Доступ к пакету" value={pack.is_private ? 'private' : 'editors'}
                   options={[{ v: 'editors', label: 'Для редакторов', icon: 'users' }, { v: 'private', label: 'Приватный', icon: 'lock' }]}
                   onChange={async v => { await supabase.from('packs').update({ is_private: v === 'private' }).eq('id', pack.id); reload() }} />
@@ -586,54 +611,35 @@ function PackScreen({ packId, user, onBack }: {
           </div>
         </section>
 
-        {problems && (
-          <section className={`ed-card ed-problems${problems.length ? '' : ' ok'}`}>
-            <h4>{problems.length === 0 ? 'Проблем нет' : `Проблемы · ${problems.length}`}
-              <button type="button" className="ed-x" aria-label="Скрыть проблемы" onClick={() => setProblems(null)}><EdIcon name="close" /></button></h4>
-            {problems.length === 0 ? <div className="ed-prob-ok"><EdIcon name="check" />Пакет готов — статус переключён.</div> : (
-              <ul className="ed-prob-list">
-                {problems.map((p, i) => (
-                  <li key={i}><button type="button" className="ed-prob" disabled={p.roundIdx < 0}
-                    onClick={() => p.roundIdx >= 0 && setOpenRoundIdx(p.roundIdx)}>
-                    <EdIcon name="warn" size={18} />
-                    <span className="ed-prob-t">{p.roundIdx >= 0 && <b>Раунд {p.roundIdx + 1}{p.questionIdx !== undefined && <>, вопрос {p.questionIdx + 1}</>}: </b>}{p.text}</span>
-                    {p.roundIdx >= 0 && <EdIcon name="right" size={18} />}
-                  </button></li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
         <section className="ed-card"><h4>{isBank ? 'Рубрики' : 'Раунды'} · {pack.rounds.length}
           {total > 0 && <span className="round-time" title="Сумма по раундам, без перерывов и финала">вся игра ≈ {total} мин</span>}
           <span className="ed-h4-note">нажмите на раунд, чтобы открыть</span>
         </h4>
         <div className="ed-rounds">
         {pack.rounds.map((r, i) => (
-          <div key={r.id} className="ed-row ed-round-row" role="button" tabIndex={0} aria-label={`Открыть раунд ${i + 1}: ${r.title_lines.join(' ')}`}
-            onClick={() => setOpenRoundIdx(i)} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) setOpenRoundIdx(i) }}>
-            <div className="ed-num">{i + 1}</div>
+          <div key={r.id} className="ed-row ed-round-row">
+            <button type="button" className="ed-round-open" aria-label={`Открыть раунд ${i + 1}: ${r.title_lines.join(' ')}`} onClick={() => setOpenRoundIdx(i)}>
             <div className="ed-row-main">
-              <div className="ed-row-title">{r.title_lines.join(' ') || '(без названия)'}{r.off_scoreboard && <span className="ed-warm">разогрев</span>}</div>
-              <div className="ed-row-meta">
-                {MECHANIC_NAMES[r.mechanic]}
-                {estimateRoundMinutes(r) > 0 && ` · ≈ ${estimateRoundMinutes(r)} мин`}
+                <div className="ed-row-title">{r.title_lines.join(' ') || '(без названия)'}{r.off_scoreboard && <span className="ed-warm">разогрев</span>}</div>
+                <div className="ed-row-meta">
+                  {MECHANIC_NAMES[r.mechanic]}
+                  {estimateRoundMinutes(r) > 0 && ` · ≈ ${estimateRoundMinutes(r)} мин`}
+                </div>
               </div>
-            </div>
-            <span className="ed-count" title={
-              r.mechanic === 'melody' ? 'Количество треков в раунде'
-              : r.mechanic === 'jeopardy' ? 'Количество плиток в раунде'
-              : 'Количество вопросов в раунде'}>
-              {r.mechanic === 'melody'
-                ? ((r.settings as { themes?: { tracks: unknown[] }[] }).themes ?? [])
-                    .reduce((s, th) => s + th.tracks.length, 0)
-                : r.mechanic === 'jeopardy'
-                  ? ((r.settings as { themes?: { tiles: unknown[] }[] }).themes ?? [])
-                      .reduce((s, th) => s + th.tiles.length, 0)
-                  : r.questions.filter(q => !q.hidden).length}
-            </span>
-            <div className="ed-actions" onClick={e => e.stopPropagation()}>
+              <span className="ed-count" title={
+                r.mechanic === 'melody' ? 'Количество треков в раунде'
+                : r.mechanic === 'jeopardy' ? 'Количество плиток в раунде'
+                : 'Количество вопросов в раунде'}>
+                {r.mechanic === 'melody'
+                  ? ((r.settings as { themes?: { tracks: unknown[] }[] }).themes ?? [])
+                      .reduce((s, th) => s + th.tracks.length, 0)
+                  : r.mechanic === 'jeopardy'
+                    ? ((r.settings as { themes?: { tiles: unknown[] }[] }).themes ?? [])
+                        .reduce((s, th) => s + th.tiles.length, 0)
+                    : r.questions.filter(q => !q.hidden).length}
+              </span>
+            </button>
+            <div className="ed-actions">
               <button className="ico" aria-label="Раунд выше" data-tip="Выше" disabled={i === 0 || locked}
                 onClick={async () => { await swapRounds(pack.rounds[i], pack.rounds[i - 1]); reload() }}><EdIcon name="up" /></button>
               <button className="ico" aria-label="Раунд ниже" data-tip="Ниже" disabled={i === pack.rounds.length - 1 || locked}
@@ -663,14 +669,18 @@ function AddRound({ packId, nextPos, onDone }: {
   const hint = useHint()
   useEffect(() => {
     titleRef.current?.focus()
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(false) }
-    document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k)
+    // capture + stopImmediatePropagation: Esc закрывает только верхний слой (окно), а не заодно и открытую «?» под ним
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopImmediatePropagation(); onDone(false) } }
+    document.addEventListener('keydown', k, true); return () => document.removeEventListener('keydown', k, true)
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   const create = async () => {
+    if (busy) return   // Enter/двойной клик не должны создать дубль
     if (!title.trim()) return hint.show(
       'У раунда должно быть название — оно показывается залу на заставке.', titleRef.current)
     setBusy(true)
-    try { await createRound(packId, nextPos, mechanic, title.trim()); onDone(true) } finally { setBusy(false) }
+    try { await createRound(packId, nextPos, mechanic, title.trim()); onDone(true) }
+    catch (ex) { hint.show(`Раунд не создан: ${ex instanceof Error ? ex.message : 'ошибка базы'}. Попробуйте ещё раз.`, titleRef.current) }
+    finally { setBusy(false) }
   }
   return (
     <div className="ed-modal-bd" onPointerDown={e => { if (e.target === e.currentTarget) onDone(false) }}>

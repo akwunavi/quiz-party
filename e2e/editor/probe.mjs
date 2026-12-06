@@ -45,7 +45,7 @@ export const PROBE = `(W => {
     if (!vis(e)) continue; const r = e.getBoundingClientRect(); if (Math.min(r.width, r.height) < 39.5) bad('тач-цель меньше 40', (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))
   }
   // перекрытие текстовых блоков внутри карточки: любые два видимых «листовых» элемента с текстом не пересекаются
-  const modalRoot = document.querySelector('.qm-window')   // открыто окно вопроса — страница под ним закрыта фоном, сравниваем только внутри окна
+  const modalRoot = document.querySelector('.qm-window, .ed-modal')   // открыто окно вопроса — страница под ним закрыта фоном, сравниваем только внутри окна
   const leaves = [...(modalRoot ?? document).querySelectorAll('.ed-page label, .ed-page .ed-hint, .ed-page .ed-row-title, .ed-page .ed-row-meta, .ed-page .ed-chip, .ed-page .ed-tool-h, .ed-page .ed-tool-ok, .ed-page .ed-sub, .ed-page .ed-h')].filter(vis)
   const hit = (a, o) => a.x < o.r - 1 && a.r > o.x + 1 && a.y < o.b - 1 && a.b > o.y + 1
   for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { if (leaves[i].contains(leaves[j]) || leaves[j].contains(leaves[i])) continue; if (hit(R(leaves[i]), R(leaves[j]))) bad('тексты пересекаются', leaves[i].textContent.trim().slice(0, 25) + ' × ' + leaves[j].textContent.trim().slice(0, 25)) }

@@ -89,7 +89,7 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
     }
     if (method === 'POST') {
       const list = Array.isArray(body) ? body : [body]
-      const made = list.map(b => { const row = { id: b.id ?? `${table}-${Math.random().toString(36).slice(2, 9)}`, ...b }; if (table === 'packs') { row.status ??= 'draft'; row.settings ??= {} } if (table === 'pack_questions') { row.hidden ??= false; row.media ??= { question: [] } } tbl.push(row); return row })
+      const made = list.map(b => { const row = { id: b.id ?? `${table}-${Math.random().toString(36).slice(2, 9)}`, ...b }; if (table === 'packs') { row.status ??= 'draft'; row.settings ??= {} } if (table === 'pack_questions') { row.question_text ??= ''; row.hidden ??= false; row.media ??= { question: [] } } tbl.push(row); return row })
       return route.fulfill({ status: 201, contentType: single ? 'application/vnd.pgrst.object+json' : 'application/json', body: JSON.stringify(single ? made[0] : made) })
     }
     if (method === 'PATCH') {

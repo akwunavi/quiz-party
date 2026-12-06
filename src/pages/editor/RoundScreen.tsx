@@ -6,6 +6,7 @@ import { MELODY_VOID_RULE, MELODY_TOP_RULE_AUTO, melodyTopRuleText, rulesMention
 import { generateRoundRules, mergeRules, moveRule } from '../../lib/roundRules'
 import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor, deleteRound } from '../../lib/editorApi'
 import { EdIcon, EdToolbar, Chip } from './EdUi'
+import { supabase } from '../../lib/supabase'
 import { generateCrossword, type CrosswordInput } from '../../lib/crossword'
 import { QuestionForm } from './QuestionForm'
 import { QuestionPreview } from './QuestionPreview'
@@ -80,9 +81,16 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
     setOpenQIdx(round.questions.length)
   }
   const canPreview = noQuestions || round.questions.length > 0
+  // штраф за ставки: предупреждение видно сразу при открытии раунда, а не в свёрнутых настройках (10.108)
+  const stakesWarn = round.mechanic === 'stakes_unique'
+    && (round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
+    ? stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length) : null
+  const [delErr, setDelErr] = useState('')
+  // те же условия, что у поля «Таймер на вопрос» ниже
   const summary = [
+    stakesWarn ? '⚠ штраф за ставки не начислится' : null,
     round.off_scoreboard ? 'разогрев' : null,
-    round.timer_seconds && !noQuestions && !isBlitz ? `таймер ${round.timer_seconds} с` : null,
+    round.timer_seconds && !noQuestions && !isBlitz && !isFourPics ? `таймер ${round.timer_seconds} с` : null,
     round.rules.some(r => r.trim()) ? `правил: ${round.rules.filter(r => r.trim()).length}` : null,
   ].filter(Boolean).join(' · ')
 
@@ -123,6 +131,10 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         { key: 'prev', icon: 'eye', label: 'Просмотр', hidden: !canPreview, onClick: () => setPreviewIdx(0) },
       ]} />
       {readOnlyWhy && <div className="ed-note ed-note-lock">🔒 {readOnlyWhy}</div>}
+      {stakesWarn && <div className="ed-note ed-warn-plate" role="alert">
+        <EdIcon name="warn" />
+        <span>{stakesWarn}: штраф за непоставленные ставки не начислится. Нужно столько значений в наборе, сколько вопросов,
+          без повторов (поле «Штраф за ставки» в настройках раунда).</span></div>}
 
       <div className="ed-card"><h4>Настройки раунда
         <button type="button" className="ed-set-sum" aria-expanded={setOpen} onClick={() => setSetOpen(o => !o)}>
@@ -255,7 +267,6 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
 
         {round.mechanic === 'stakes_unique' && (() => {
           const on = !!(round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
-          const problem = on ? stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length) : null
           const ruleThere = round.rules.includes(STAKES_PENALTY_RULE)
           return (
             <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Штраф за ставки</label>
@@ -270,9 +281,6 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
                 ведущий видит только предпросмотр. Работает в онлайн-игре; на бумаге баллы вносятся вручную.
                 По умолчанию выключено — старые пакеты считаются как раньше.
               </div>
-              {problem && <div className="ed-note" style={{ color: 'var(--danger, #f87171)' }}>
-                ⚠ {problem}: штраф за непоставленные ставки не начислится. Нужно столько значений в наборе, сколько вопросов,
-                без повторов.</div>}
               {on && !ruleThere && !locked && (
                 <button type="button" onClick={() => void patch({ rules: [...round.rules, STAKES_PENALTY_RULE] })}>
                   ＋ Добавить в правила раунда
@@ -316,12 +324,19 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
           <RulesEditor rules={round.rules} round={round} disabled={locked} onSave={rules => void patch({ rules })} />
         </div>
 
-        {!locked && <div className="ed-field ed-danger-zone" style={{ gridColumn: '1 / -1' }}><label>Раунд</label>
+        {!locked && user.role === 'owner' && <div className="ed-field ed-danger-zone" style={{ gridColumn: '1 / -1' }}><label>Раунд</label>
           <button type="button" className="ed-tbtn danger" onClick={async () => {
-            if (confirm(`Удалить раунд «${round.title_lines.join(' ')}» со всеми вопросами?`)) {
-              await deleteRound(round.id); onBack(); onChanged()
-            }
+            if (!confirm(`Удалить раунд «${round.title_lines.join(' ')}» со всеми вопросами?`)) return
+            setDelErr('')
+            try {
+              await deleteRound(round.id)
+              // база могла молча не удалить (нет прав — 0 строк): уходим на пакет, только если раунд правда пропал
+              const { data } = await supabase.from('pack_rounds').select('id').eq('id', round.id)
+              if (data && data.length > 0) { setDelErr('Раунд не удалён: нет прав или база не ответила. Попробуйте ещё раз.'); return }
+              onBack(); onChanged()
+            } catch (ex) { setDelErr(`Раунд не удалён: ${ex instanceof Error ? ex.message : 'ошибка базы'}`) }
           }}><EdIcon name="trash" /><span>Удалить раунд</span></button>
+          {delErr && <div className="ed-hint" style={{ color: 'var(--danger, #f87171)' }} role="alert">{delErr}</div>}
         </div>}
       </div></div></div>
 
