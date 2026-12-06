@@ -26,7 +26,7 @@ import { useBlitz, saveBlitz, saveBlitzResults } from '../lib/blitzApi'
 import {
   initBlitz, showQuestion, answerCorrect, answerWrong, skip,
   pauseForCheck, resumeAfterCheck, finishNoQuestions, pickNext,
-  remainingCount, currentTeam, toResults, MAX_ATTEMPTS, type BlitzState,
+  remainingCount, currentTeam, toResults, MAX_ATTEMPTS, blitzAnswerVisible, type BlitzState,
 } from '../lib/blitzState'
 import { blitzResults } from '../lib/blitz'
 import { hideQuestion, markPlayed } from '../lib/editorApi'
@@ -86,6 +86,8 @@ import {
 } from '../lib/anagram'
 import { serverNow } from '../lib/serverClock'
 import { TeamMark } from '../components/TeamMark'
+import { SecretAnswer } from '../components/SecretAnswer'
+import { useHideAnswers } from '../hooks/useHideAnswers'
 
 // ═══ Админка (телефон ведущего) — перенос структуры старого AdminPage ═══
 // ВЕДУЩИЙ: шапка со ссылками → строка статуса → экран по фазе →
@@ -117,6 +119,8 @@ export function AdminPage() {
   // на проекторе, хук стоит ДО ранних return: иначе число хуков между
   // рендерами меняется и React #310.
   const offline = usePackOffline(pack)
+  // Флаг «скрыть ответы» (10.112) — тоже до ранних return (React #310)
+  const [hideOn, setHideOn] = useHideAnswers()
 
   if (!gsLoading && !roomId) return <RoomPicker route="/admin" />
   if (!gameState) return <div className="cyber adm-center">// ЗАГРУЗКА…</div>
@@ -130,6 +134,9 @@ export function AdminPage() {
         <div className="adm-brand">ВЕДУЩИЙ <span style={{ opacity: .45, fontSize: 11 }}>v{VERSION}</span>{' '}
           <LinkBadge /></div>
         <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className={`adm-link adm-eye${hideOn ? ' on' : ''}`} aria-pressed={hideOn}
+            title="Скрывает правильные ответы на этом пульте, пока их не увидел зал. Это защита от случайного взгляда, а не безопасность: пакет целиком грузится на устройство и виден в DevTools; флаг помнит только это устройство и не действует на другие адреса. Подсмотреть — нажатие на плашку, 1,5 секунды."
+            onClick={() => setHideOn(!hideOn)}>{hideOn ? '🙈 СКРЫТО' : '👁 ОТВЕТЫ'}</button>
           <a className="adm-link" href="./" target="_blank" rel="noreferrer">ПРОЕКТОР ↗</a>
           <button className={`adm-link${linkCopied ? ' ok' : ''}`} onClick={() => {
             const url = `${location.origin}${location.pathname}#/player?room=${getRoomId() ?? ''}`
@@ -935,6 +942,7 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
   const q = questions[step]
   const rows = answers.filter(a => a.question_ref === `q-${q?.id}`)
   const last = gameState.round_number + 1 >= pack.rounds.length
+  const [hideOn] = useHideAnswers()
   const paperMode = pack.settings?.play_mode === 'paper'
   const showSb = !!(round.settings as { show_scoreboard_after?: boolean }).show_scoreboard_after
   const recapOn = !!(round.settings as { recap_before_answers?: boolean }).recap_before_answers
@@ -957,7 +965,8 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
         <div className="adm-brand">ОТВЕТЫ КОМАНД</div>
         <div className="adm-dim">ВОПРОС {step + 1} / {total}</div>
       </div>
-      {q && <div className="adm-correct">Верный: <b>{correctOf(q)}</b></div>}
+      {q && <div className="adm-correct">Верный:{' '}
+        <SecretAnswer revealed={!!gameState.reveal} resetKey={`a-${q.id}`}><b>{correctOf(q)}</b></SecretAnswer></div>}
 
       {/* На бумаге команды пишут на бланк, а не в телефон — ответов в базе
           на КАЖДЫЙ вопрос физически нет, только итоговый балл за раунд
@@ -974,7 +983,7 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
         // приёмом, что уже красит разбор ответов на проекторе для зала
         // (a.is_correct ?? autocheck(...), см. HostScreen.tsx:ShowAnswers).
         // Нажатие любой из кнопок — это уже РЕШЕНИЕ ведущего, а не догадка.
-        const shown = a.is_correct ?? (q ? autocheck(q.answer, a.answer_text) : null)
+        const shown = a.is_correct ?? (q && !(hideOn && !gameState.reveal) ? autocheck(q.answer, a.answer_text) : null)
         return (
           <div key={a.id} className="adm-answer" style={{
             borderLeft: `4px solid ${a.is_correct === true ? '#22c55e' : a.is_correct === false ? '#ef4444' : (team?.color ?? '#333')}`,
@@ -1083,8 +1092,10 @@ function QuestionTextOnly({ round, gameState }: {
       <div className="adm-qgame">
         <div className="adm-dim" style={{ textAlign: 'right' }}>ВОПРОС {step + 1} / {round.questions.length}</div>
         <div className="adm-qtext">{q?.question_text || '(без текста — только медиа на проекторе)'}</div>
-        {q && <div className="adm-correct">Верный: <b>{correctOf(q)}</b></div>}
-        {q?.answer_note && <div className="adm-dim" style={{ textAlign: 'right' }}>{q.answer_note}</div>}
+        {q && <div className="adm-correct">Верный:{' '}
+          <SecretAnswer revealed={!!gameState.reveal} resetKey={`q-${q.id}`}><b>{correctOf(q)}</b></SecretAnswer></div>}
+        {q?.answer_note && <div className="adm-dim" style={{ textAlign: 'right' }}>
+          <SecretAnswer revealed={!!gameState.reveal} resetKey={`n-${q.id}`}>{q.answer_note}</SecretAnswer></div>}
         {/* «Наоборот» (10.88): проектор пишет сюда итог разворота; не получилось — звук вопроса не играет вовсе */}
         {q?.media.reverse && (gameState.melody?.reverse?.qid === q.id && gameState.melody.reverse.state === 'failed'
           ? <div className="adm-audio-chip bad" role="status">⚠ «Наоборот»: звук вопроса НЕ играет — {reverseFailText(gameState.melody.reverse.reason)}. Читайте вопрос сами</div>
@@ -1921,6 +1932,7 @@ function AnagramControls({ pack, round, gameState, teams, answers }: {
   const startedAt = gameState.timer_started_at
   const endMs = startedAt ? Date.parse(startedAt) + round.timer_seconds * 1000 : NaN
   const [now, setNow] = useState(() => serverNow())
+  const [hideOn] = useHideAnswers()
   useEffect(() => {
     setNow(serverNow())
     if (!startedAt || gameState.reveal || !(serverNow() < endMs)) return
@@ -1947,7 +1959,9 @@ function AnagramControls({ pack, round, gameState, teams, answers }: {
   const rows = answers.filter(a => a.question_ref === `q-${q.id}` && a.answer_text)
     .sort((x, y) => (isoMicros(anagramAcceptedAt(x)) - isoMicros(anagramAcceptedAt(y)))
       || (x.team_id < y.team_id ? -1 : 1))
-  const winner = race ? anagramWinner(rows, phrase) : null
+  // «скрыть ответы»: до показа в зале автопроверка и победитель не подсвечиваются
+  const veil = hideOn && !gameState.reveal
+  const winner = race && !veil ? anagramWinner(rows, phrase) : null
   const noServerTime = rows.some(a => !a.accepted_at)
 
   return (
@@ -1964,7 +1978,7 @@ function AnagramControls({ pack, round, gameState, teams, answers }: {
           ? <div className="adm-empty">ответов пока нет</div>
           : rows.map(a => {
               const team = teams.find(t => t.id === a.team_id)
-              const verdict = a.is_correct ?? autocheck(q.answer, a.answer_text)
+              const verdict = a.is_correct ?? (veil ? null : autocheck(q.answer, a.answer_text))
               const ms = anagramElapsedMs(a, start.iso)
               return (
                 <div key={a.id} className={`adm-an-row${winner === a.team_id ? ' win' : ''}`}
@@ -2081,7 +2095,9 @@ function JeopardyControls({ round, gameState, onBack, onFinish }: {
           {String(left).padStart(2, '0')}
         </div>
         <div className="adm-correct" style={{ textAlign: 'center' }}>
-          Верный ответ: <b>{at.tile.correct || '—'}</b>
+          Верный ответ:{' '}
+          <SecretAnswer revealed={!!gameState.melody?.jp?.answer} resetKey={`jp-${flat}`}>
+            <b>{at.tile.correct || '—'}</b></SecretAnswer>
         </div>
         {rows.length === 0 && <div className="adm-dim">ждём ответы…</div>}
         {rows.map((a, pos) => {
@@ -2357,7 +2373,8 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
     <div className="adm-blitz">
       <div className="adm-dim">{trackLine}</div>
       {audioLine}
-      {trackCorrect && <div className="adm-correct" style={{ textAlign: 'center' }}>Ответ: <b>{trackCorrect}</b></div>}
+      {trackCorrect && <div className="adm-correct" style={{ textAlign: 'center' }}>Ответ:{' '}
+        <SecretAnswer revealed={m.stage === 'reveal'} resetKey={`mel-${m.key}`}><b>{trackCorrect}</b></SecretAnswer></div>}
 
       {/* рулетка и секунда трека — короткие автошаги, доступного действия
           нет ни здесь, ни на проекторе: экран сменится сам */}
@@ -2504,7 +2521,8 @@ function RevealControls({ pack, round, gameState, isLast, onFinish }: {
     return (
       <div className="adm-blitz">
         <div className="adm-dim">РАЗБОР ОТВЕТА</div>
-        <div className="adm-correct">{q.answer.mode === 'crossword_word' ? q.answer.word : '—'}</div>
+        <div className="adm-correct">
+          <SecretAnswer revealed resetKey={`rv-${q.id}`}>{q.answer.mode === 'crossword_word' ? q.answer.word : '—'}</SecretAnswer></div>
         {rows.map(a => {
           const team = teams.find(t => t.id === a.team_id)
           return (
@@ -2700,7 +2718,9 @@ function BlitzControls({ pack, round, gameState, onFinished }: {
         <>
           {/* Верный ответ у ведущего перед глазами: он и решает спорные */}
           <div className="adm-bz-q">{q?.question_text}</div>
-          <div className="adm-bz-answer">ответ: <b>{displayAnswerText(q)}</b></div>
+          <div className="adm-bz-answer">ответ:{' '}
+            <SecretAnswer revealed={blitzAnswerVisible(cur)} resetKey={`bz-${cur.questionId}`}>
+              <b>{displayAnswerText(q)}</b></SecretAnswer></div>
           {/* Что реально прислала команда — раньше не показывалось вообще,
               хотя текст уже лежит в cur.lastAnswer: ведущий решал «верно/
               неверно» вслепую, глядя только на правильный ответ. */}

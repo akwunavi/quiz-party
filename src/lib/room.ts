@@ -12,7 +12,10 @@ export function roomUrl(route: string, roomId: string): string {
   // в том числе dev=1. Флаг переносим явно; сам режим при этом ещё и
   // запоминается в localStorage (см. devSeed.isDevMode).
   const dev = window.location.href.includes('dev=1') ? '&dev=1' : ''
-  return `#${route}?room=${roomId}${dev}`
+  // hide=1/0 («скрыть ответы» на пульте, 10.112) переносится так же
+  const hm = /[?&#]hide=([01])(?![0-9A-Za-z])/.exec(window.location.href)
+  const hide = hm ? `&hide=${hm[1]}` : ''
+  return `#${route}?room=${roomId}${dev}${hide}`
 }
 
 export function rememberRoom(id: string) { localStorage.setItem('qp-room', id) }
