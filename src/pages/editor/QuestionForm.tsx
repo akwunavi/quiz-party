@@ -84,7 +84,7 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
           <div className="ed-h">Вопрос {qIdx + 1}</div>
           <div className="ed-sub">{round.title_lines.join(' ')}</div>
         </div>
-        {onPreview && <button className="ico" data-tip="Предпросмотр на весь экран"
+        {onPreview && <button className="ico" aria-label="Предпросмотр на весь экран"
           onClick={onPreview}>👁‍🗨</button>}
       </div>
       {errors.length > 0 && (

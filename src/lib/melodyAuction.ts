@@ -28,6 +28,14 @@ export const MELODY_POINTS_LINE = '2 и 4 с — 2 балла · 6, 8, 10 с —
 export const MELODY_VOID_RULE = 'Совпавшие ставки гасятся: первой играет самая маленькая несовпавшая ставка, остальные — по величине, при равных — кто раньше поставил.'
 export const MELODY_TOP_RULE = (n: number): string =>
   `Топ-ставки (2 и 4 с): не больше ${n} за раунд на команду, потом — минимум 6 с.`
+/** «Авто» (⌈треков ÷ команд⌉): число зависит от числа команд в игре, в правилах его не называем (остаток видно на телефоне). */
+export const MELODY_TOP_RULE_AUTO = 'Топ-ставки (2 и 4 с): у каждой команды их немного за раунд (остаток — на телефоне), потом — минимум 6 с.'
+/** Строка правила про топ-ставки для настройки раунда: число или 'auto'; выключено — null. */
+export function melodyTopRuleText(topLimit: unknown): string | null {
+  if (topLimit === 'auto') return MELODY_TOP_RULE_AUTO
+  const n = Math.floor(Number(topLimit))
+  return Number.isFinite(n) && n > 0 ? MELODY_TOP_RULE(n) : null
+}
 
 /** Есть ли в правилах раунда строка про топ-ставки / гашение — ОДНА проверка на редактор («✓ уже есть») и валидацию (10.97). */
 export const MELODY_TOP_RULE_RE = /топ-ставк|2 и 4 сек/i

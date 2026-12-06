@@ -2,7 +2,8 @@ import { canEditPack, whyReadOnly } from '../../lib/packRights'
 import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { metaLine } from '../../lib/packLoader'
-import { MELODY_VOID_RULE, rulesMentionTop, rulesMentionVoid } from '../../lib/melodyAuction'
+import { MELODY_VOID_RULE, MELODY_TOP_RULE_AUTO, melodyTopRuleText, rulesMentionTop, rulesMentionVoid } from '../../lib/melodyAuction'
+import { generateRoundRules, mergeRules, moveRule } from '../../lib/roundRules'
 import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor } from '../../lib/editorApi'
 import { generateCrossword, type CrosswordInput } from '../../lib/crossword'
 import { QuestionForm } from './QuestionForm'
@@ -13,6 +14,7 @@ import { MediaSlot } from './QuestionForm'
 import type { CrosswordGrid, JeopardyTheme } from '../../types/quiz'
 import { swapQuestions } from '../../lib/editorApi'
 import { NumField } from './NumField'
+import { moveTrack, nudgeTrack, moveTrackToTheme, swapTiles, nudgeTile, type Pos } from '../../lib/trackMove'
 import { BankPicker, BankSend } from './BankPicker'
 import { returnUnplayedBlitz, takeBlitzFromBank, blitzBankCount, blitzPlayedCount } from '../../lib/blitzPool'
 import { AiRoundReview } from './AiReview'
@@ -287,7 +289,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         </div>
 
         <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Правила раунда</label>
-          <RulesEditor rules={round.rules} disabled={locked} onSave={rules => void patch({ rules })} />
+          <RulesEditor rules={round.rules} round={round} disabled={locked} onSave={rules => void patch({ rules })} />
         </div>
       </div></div>
 
@@ -296,8 +298,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
           а не из строки вопроса (см. QuestionPreview.tsx — маршрутизация
           по round.mechanic, HANDOFF.md). */}
       {noQuestions && (
-        <button className="ico" data-tip="Предпросмотр" style={{ marginBottom: 10 }}
-          onClick={() => setPreviewIdx(0)}>👁‍🗨 Предпросмотр</button>
+        <button className="ico ed-prev-btn" aria-label="Предпросмотр" onClick={() => setPreviewIdx(0)}>👁‍🗨</button>
       )}
       {round.mechanic === 'crossword' &&
         <CrosswordEditor round={round} locked={locked} onChanged={onChanged} />}
@@ -360,7 +361,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
                     await swapQuestions(q, round.questions[i + 1]); onChanged()
                   }}>↓</button>
               </>}
-              <button className="ico" data-tip="Предпросмотр" onClick={() => setPreviewIdx(i)}>👁‍🗨</button>
+              <button className="ico" aria-label="Предпросмотр" onClick={() => setPreviewIdx(i)}>👁‍🗨</button>
               {!q.hidden && <button className="ico" data-tip="Редактировать"
                 onClick={() => setOpenQIdx(i)}>✏️</button>}
               {!locked && (q.hidden
@@ -401,11 +402,15 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   )
 }
 
-function RulesEditor({ rules, onSave, disabled }: {
-  rules: string[]; onSave: (r: string[]) => void; disabled: boolean
+function RulesEditor({ rules, round, onSave, disabled }: {
+  rules: string[]; round: LoadedRound; onSave: (r: string[]) => void; disabled: boolean
 }) {
   const [items, setItems] = useState(rules)
   const [dirty, setDirty] = useState(false)
+  const [ask, setAsk] = useState(false)          // «заменить / дописать» при непустых ручных строках
+  const [note, setNote] = useState('')
+  const dragFrom = useRef<number | null>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
   // правила могли измениться снаружи (кнопка «＋ Добавить в правила раунда»): без
   // правок — просто берём новые; с несохранёнными правками — дописываем только
   // новые строки, ничего из набранного не теряя (раньше помогал key и сбрасывал всё)
@@ -417,21 +422,50 @@ function RulesEditor({ rules, onSave, disabled }: {
     const fresh = rules.filter(r => !prev.includes(r))       // появилось снаружи именно сейчас
     if (fresh.length) setItems(cur => [...cur, ...fresh.filter(r => !cur.includes(r))])
   }, [rulesKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const edit = (next: string[]) => { setItems(next); setDirty(true) }
+  const generated = generateRoundRules(round)
+  const hasManual = items.some(r => r.trim())
+  const generate = (mode: 'replace' | 'append' | 'auto') => {
+    setAsk(false)
+    if (generated.length === 0) { setNote('Для этой механики нечего собрать автоматически — напишите правила вручную.'); return }
+    const m = mode === 'auto' ? 'replace' : mode
+    const next = mergeRules(items, generated, m)
+    const added = m === 'replace' ? next.length : next.length - items.filter(r => r.trim()).length
+    edit(next)
+    setNote(m === 'replace' ? `Правила собраны заново (${next.length}). Проверьте и нажмите «Сохранить правила».` : added > 0 ? `Дописано строк: ${added}. Проверьте и нажмите «Сохранить правила».` : 'Всё уже есть в ваших правилах — ничего не дописано.')
+  }
   return (
-    <div>
+    <div className="rules-ed">
       {items.map((r, i) => (
-        <div key={i} style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
-          <input value={r} disabled={disabled} style={{ flex: 1, padding: 4 }}
-            onChange={e => { const c = [...items]; c[i] = e.target.value; setItems(c); setDirty(true) }} />
-          <button disabled={disabled}
-            onClick={() => { setItems(items.filter((_, j) => j !== i)); setDirty(true) }}>✕</button>
+        <div key={i} className={`rules-row${dropAt === i ? ' drop' : ''}`}
+          onDragOver={e => { if (dragFrom.current !== null && !disabled) { e.preventDefault(); setDropAt(i) } }}
+          onDrop={e => { e.preventDefault(); const f = dragFrom.current; dragFrom.current = null; setDropAt(null); if (f !== null && !disabled) edit(moveRule(items, f, i)) }}>
+          <span className="ed-drag" draggable={!disabled} title="Перетащить строку" aria-label="Перетащить строку"
+            onDragStart={e => { dragFrom.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)) }}
+            onDragEnd={() => { dragFrom.current = null; setDropAt(null) }}>⠿</span>
+          <input value={r} disabled={disabled} className="rules-input"
+            onChange={e => { const c = [...items]; c[i] = e.target.value; edit(c) }} />
+          <span className="mel-track-ops">
+            <button className="ico" aria-label="Строка выше" disabled={disabled || i === 0} onClick={() => edit(moveRule(items, i, i - 1))}>↑</button>
+            <button className="ico" aria-label="Строка ниже" disabled={disabled || i === items.length - 1} onClick={() => edit(moveRule(items, i, i + 1))}>↓</button>
+            <button className="ico danger" aria-label="Удалить строку" disabled={disabled}
+              onClick={() => edit(items.filter((_, j) => j !== i))}>✕</button>
+          </span>
         </div>
       ))}
       {!disabled && <>
-        <button title="Добавить правило" onClick={() => { setItems([...items, '']); setDirty(true) }}>＋</button>
-        {dirty && <button title="Сохранить правила"
-          onClick={() => { onSave(items.filter(s => s.trim())); setDirty(false) }}
-          style={{ marginLeft: 6 }}>Сохранить правила</button>}
+        <div className="rules-actions">
+          <button title="Добавить правило" onClick={() => edit([...items, ''])}>＋ Строка</button>
+          <button title="Собрать правила из настроек раунда" onClick={() => hasManual ? setAsk(true) : generate('auto')}>✨ Сгенерировать правила</button>
+          {dirty && <button title="Сохранить правила" onClick={() => { onSave(items.filter(s => s.trim())); setDirty(false); setNote('') }}>Сохранить правила</button>}
+        </div>
+        {ask && <div className="rules-ask" role="group" aria-label="Что делать с уже написанными правилами">
+          <span>В раунде уже есть правила ({items.filter(r => r.trim()).length}). Что сделать?</span>
+          <button onClick={() => generate('replace')}>Заменить все</button>
+          <button onClick={() => generate('append')}>Дописать недостающие</button>
+          <button className="ghost" onClick={() => setAsk(false)}>Отмена</button>
+        </div>}
+        {note && <div className="ed-hint">{note}</div>}
       </>}
     </div>
   )
@@ -528,6 +562,8 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
   const settings = round.settings as { themes: JeopardyTheme[] }
   const [themes, setThemes] = useState<JeopardyTheme[]>(settings.themes ?? [])
   const [dirty, setDirty] = useState(false)
+  const jDrag = useRef<Pos | null>(null)
+  const [jDrop, setJDrop] = useState<Pos | null>(null)
   const VALUES = [0.5, 1, 1.5, 2]
 
   const upd = (fn: (t: JeopardyTheme[]) => JeopardyTheme[]) => {
@@ -549,41 +585,56 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
       Аудио загружай кнопкой в строке плитки — файл уходит в Storage (не в Codespace).
       {themes.map((t, ti) => (
         <div key={ti} style={{ margin: '8px 0', padding: 8, background: 'var(--panel2)', borderRadius: 6 }}>
-          <input value={t.name} placeholder={`Тема ${ti + 1}`} disabled={locked}
-            onChange={e => upd(ts => ts.map((x, i) => i === ti ? { ...x, name: e.target.value } : x))}
-            style={{ padding: 4, fontWeight: 700 }} />
-          <button disabled={locked} onClick={() => upd(ts => ts.filter((_, i) => i !== ti))}>✕ тему</button>
+          <div className="mel-theme-head">
+            <input value={t.name} placeholder={`Тема ${ti + 1}`} disabled={locked}
+              onChange={e => upd(ts => ts.map((x, i) => i === ti ? { ...x, name: e.target.value } : x))}
+              style={{ padding: 4, fontWeight: 700 }} />
+            <button disabled={locked} onClick={() => upd(ts => ts.filter((_, i) => i !== ti))}>✕ тему</button>
+          </div>
           <div className="ed-field" style={{ marginTop: 6 }}>
             <input value={t.hint ?? ''} placeholder="Подсказка к теме (на проекторе)" disabled={locked}
-              style={{ width: '100%', padding: 4 }}
+              style={{ width: '100%', padding: 4, boxSizing: 'border-box' }}
               onChange={e => upd(ts => ts.map((x, i) =>
                 i === ti ? { ...x, hint: e.target.value || undefined } : x))} />
             <div className="ed-hint">Строка под названием темы: поясняет, о чём она</div>
           </div>
-          <table style={{ marginTop: 4, fontSize: 13 }}>
-            <tbody>
-              {t.tiles.map((tile, i) => (
-                <tr key={i}>
-                  <td><b>{tile.value}</b></td>
-                  {/* Файл уходит в хранилище СРАЗУ, а ссылка на него раньше
-                      сохранялась только по кнопке «Сохранить темы». Если её
-                      не нажать, файл остаётся в хранилище «ничей», а плитка
-                      продолжает ссылаться на старый (уже удалённый) путь.
-                      Поэтому медиа сохраняем немедленно. */}
-                  <td><MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
-                    paths={tile.audio ? [tile.audio] : []}
-                    onChange={paths => void saveThemes(ts => ts.map((x, xi) => xi === ti ? {
-                      ...x, tiles: x.tiles.map((tl, tli) => tli === i ? { ...tl, audio: paths[0] ?? '' } : tl),
-                    } : x))} /></td>
-                  <td><input value={tile.correct} placeholder="ответ" disabled={locked}
-                    style={{ width: 180, padding: 3 }}
-                    onChange={e => upd(ts => ts.map((x, xi) => xi === ti ? {
-                      ...x, tiles: x.tiles.map((tl, tli) => tli === i ? { ...tl, correct: e.target.value } : tl),
-                    } : x))} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="jp-ed-tiles">
+            {t.tiles.map((tile, i) => (
+              <div key={i} className={`jp-ed-tile${jDrop && jDrop.ti === ti && jDrop.i === i ? ' drop' : ''}`}
+                onDragOver={e => { if (jDrag.current && !locked) { e.preventDefault(); setJDrop({ ti, i }) } }}
+                onDrop={e => { e.preventDefault(); const f = jDrag.current; jDrag.current = null; setJDrop(null); if (f && !locked) upd(ts => swapTiles(ts, f, { ti, i })) }}>
+                <span className="ed-drag" draggable={!locked} title="Перетащить плитку на другую (содержимое меняется местами, цена остаётся)" aria-label="Перетащить плитку"
+                  onDragStart={e => { jDrag.current = { ti, i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `${ti}-${i}`) }}
+                  onDragEnd={() => { jDrag.current = null; setJDrop(null) }}>⠿</span>
+                <b className="jp-ed-val">{tile.value}</b>
+                {/* Файл уходит в хранилище СРАЗУ, а ссылка на него раньше
+                    сохранялась только по кнопке «Сохранить темы». Если её
+                    не нажать, файл остаётся в хранилище «ничей», а плитка
+                    продолжает ссылаться на старый (уже удалённый) путь.
+                    Поэтому медиа сохраняем немедленно. */}
+                <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
+                  paths={tile.audio ? [tile.audio] : []}
+                  onChange={paths => void saveThemes(ts => ts.map((x, xi) => xi === ti ? {
+                    ...x, tiles: x.tiles.map((tl, tli) => tli === i ? { ...tl, audio: paths[0] ?? '' } : tl),
+                  } : x))} />
+                <input className="jp-ed-answer" value={tile.correct} placeholder="ответ" disabled={locked}
+                  onChange={e => upd(ts => ts.map((x, xi) => xi === ti ? {
+                    ...x, tiles: x.tiles.map((tl, tli) => tli === i ? { ...tl, correct: e.target.value } : tl),
+                  } : x))} />
+                <span className="mel-track-ops">
+                  <button className="ico" aria-label="Плитка выше" data-tip="Выше (обмен с соседней)" disabled={locked || (ti === 0 && i === 0)}
+                    onClick={() => upd(ts => nudgeTile(ts, { ti, i }, -1))}>↑</button>
+                  <button className="ico" aria-label="Плитка ниже" data-tip="Ниже (обмен с соседней)" disabled={locked || (ti === themes.length - 1 && i === t.tiles.length - 1)}
+                    onClick={() => upd(ts => nudgeTile(ts, { ti, i }, 1))}>↓</button>
+                  {themes.length > 1 && <select className="mel-track-to" aria-label="Обменять с плиткой той же цены в теме" value="" disabled={locked}
+                    onChange={e => { const to = Number(e.target.value); if (!Number.isNaN(to) && e.target.value !== '') upd(ts => swapTiles(ts, { ti, i }, { ti: to, i: Math.min(i, ts[to].tiles.length - 1) })) }}>
+                    <option value="">⇄ тема…</option>
+                    {themes.map((x, xi) => xi === ti ? null : <option key={xi} value={xi}>{x.name || `Тема ${xi + 1}`}</option>)}
+                  </select>}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       ))}
       {!locked && <>
@@ -755,6 +806,8 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
     starCount?: number; starMult?: number; topLimit?: number | 'auto'; voidTies?: boolean }
   const [themes, setThemes] = useState(s.themes ?? [])
   const [dirty, setDirty] = useState(false)
+  const dragRef = useRef<Pos | null>(null)
+  const [dropAt, setDropAt] = useState<Pos | null>(null)
   const upd = (fn: (t: typeof themes) => typeof themes) => { setThemes(fn); setDirty(true) }
   /** То же, что upd, но с немедленной записью — для медиа (см. «Свою игру»). */
   const saveTracks = async (fn: (t: typeof themes) => typeof themes) => {
@@ -768,9 +821,7 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
   const totalTracks = themes.reduce((n, t) => n + t.tracks.length, 0)
   const topValue = s.topLimit === 'auto' ? 'auto' : String(Math.max(0, Math.floor(Number(s.topLimit)) || 0))
   // строки правил для зала: добавляются кнопкой в список правил раунда (ведущий читает их вслух на заставке)
-  const topRuleLine = s.topLimit === 'auto'
-    ? 'Топ-ставки: 2 и 4 секунды дают 2 балла, но у каждой команды их немного за раунд (остаток — на телефоне); когда кончатся — минимум 6 секунд.'
-    : `Топ-ставки: 2 и 4 секунды дают 2 балла, но у каждой команды их не больше ${topValue} за раунд; когда кончатся — минимум 6 секунд.`
+  const topRuleLine = melodyTopRuleText(s.topLimit) ?? MELODY_TOP_RULE_AUTO
   const addRule = (line: string) => void updateRound(round.id, { rules: [...round.rules, line] }).then(onChanged)
 
   return (
@@ -864,14 +915,19 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
 
       {themes.map((t, ti) => (
         <div key={ti} style={{ margin: '10px 0', padding: 10, background: 'var(--panel2)', borderRadius: 8 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="mel-theme-head">
             <input value={t.name} placeholder={`Тема ${ti + 1}`} disabled={locked} style={{ fontWeight: 700 }}
               onChange={e => upd(ts => ts.map((x, i) => i === ti ? { ...x, name: e.target.value } : x))} />
             <button className="ico danger" data-tip="Удалить тему" disabled={locked}
               onClick={() => upd(ts => ts.filter((_, i) => i !== ti))}>🗑</button>
           </div>
           {t.tracks.map((tr, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+            <div key={i} className={`mel-track-row${dropAt && dropAt.ti === ti && dropAt.i === i ? ' drop' : ''}`}
+              onDragOver={e => { if (dragRef.current && !locked) { e.preventDefault(); setDropAt({ ti, i }) } }}
+              onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f && !locked) upd(ts => moveTrack(ts, f, { ti, i })) }}>
+              <span className="ed-drag" draggable={!locked} title="Перетащить трек (в другую строку или тему)" aria-label="Перетащить трек"
+                onDragStart={e => { dragRef.current = { ti, i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `${ti}-${i}`) }}
+                onDragEnd={() => { dragRef.current = null; setDropAt(null) }}>⠿</span>
               <span className="ed-num">{i + 1}</span>
               {/* медиа сохраняется сразу: файл уже в хранилище */}
               <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
@@ -879,16 +935,29 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
                 onChange={paths => void saveTracks(ts => ts.map((x, xi) => xi === ti ? {
                   ...x, tracks: x.tracks.map((y, yi) => yi === i ? { ...y, audio: paths[0] ?? '' } : y),
                 } : x))} />
-              <input value={tr.correct} placeholder="правильный ответ" disabled={locked} style={{ flex: 1 }}
+              <input className="mel-track-answer" value={tr.correct} placeholder="правильный ответ" disabled={locked}
                 onChange={e => upd(ts => ts.map((x, xi) => xi === ti ? {
                   ...x, tracks: x.tracks.map((y, yi) => yi === i ? { ...y, correct: e.target.value } : y),
                 } : x))} />
-              <button className="ico danger" data-tip="Удалить трек" disabled={locked}
-                onClick={() => upd(ts => ts.map((x, xi) => xi === ti
-                  ? { ...x, tracks: x.tracks.filter((_, yi) => yi !== i) } : x))}>🗑</button>
+              <span className="mel-track-ops">
+                <button className="ico" aria-label="Трек выше" data-tip="Выше (с края темы — в предыдущую)" disabled={locked || (ti === 0 && i === 0)}
+                  onClick={() => upd(ts => nudgeTrack(ts, { ti, i }, -1))}>↑</button>
+                <button className="ico" aria-label="Трек ниже" data-tip="Ниже (с края темы — в следующую)" disabled={locked || (ti === themes.length - 1 && i === t.tracks.length - 1)}
+                  onClick={() => upd(ts => nudgeTrack(ts, { ti, i }, 1))}>↓</button>
+                {themes.length > 1 && <select className="mel-track-to" aria-label="Перенести трек в тему" value="" disabled={locked}
+                  onChange={e => { const to = Number(e.target.value); if (!Number.isNaN(to)) upd(ts => moveTrackToTheme(ts, { ti, i }, to)) }}>
+                  <option value="">в тему…</option>
+                  {themes.map((x, xi) => xi === ti ? null : <option key={xi} value={xi}>{x.name || `Тема ${xi + 1}`}</option>)}
+                </select>}
+                <button className="ico danger" data-tip="Удалить трек" aria-label="Удалить трек" disabled={locked}
+                  onClick={() => upd(ts => ts.map((x, xi) => xi === ti
+                    ? { ...x, tracks: x.tracks.filter((_, yi) => yi !== i) } : x))}>🗑</button>
+              </span>
             </div>
           ))}
           {!locked && <button className="mel-add-track"
+            onDragOver={e => { if (dragRef.current) e.preventDefault() }}
+            onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f) upd(ts => moveTrack(ts, f, { ti, i: ts[ti].tracks.length })) }}
             onClick={() => upd(ts => ts.map((x, i) => i === ti
               ? { ...x, tracks: [...x.tracks, { audio: '', correct: '' }] } : x))}>+ Трек в эту тему</button>}
         </div>

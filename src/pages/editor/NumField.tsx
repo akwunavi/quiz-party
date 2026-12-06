@@ -8,6 +8,27 @@
 // только когда поле не редактируется — иначе оно затирало бы набранное.
 import { useEffect, useRef, useState } from 'react'
 
+/** Черновик → число для записи: null — разбор не удался (вернуть прежнее). Зажим в min/max и округление. */
+export function parseNumDraft(draft: string, min?: number, max?: number): number | null {
+  const raw = draft.trim().replace(',', '.')
+  let n = Number(raw)
+  if (raw === '' || Number.isNaN(n)) return null
+  if (min != null) n = Math.max(min, n)
+  if (max != null) n = Math.min(max, n)
+  return Math.round(n)
+}
+
+/** Шаг стрелкой: от черновика (пустой/мусор — от сохранённого значения; ноль — это ноль, а не «пусто»), с зажимом в min/max —
+ *  раньше «−» от 0 показывал «-1» в поле до потери фокуса (10.98). */
+export function stepNumDraft(draft: string, value: number, dir: 1 | -1, step: number, min?: number, max?: number): number {
+  const d = Number(draft.trim().replace(',', '.'))
+  const cur = draft.trim() === '' || Number.isNaN(d) ? value : d
+  let next = cur + dir * step
+  if (min != null) next = Math.max(min, next)
+  if (max != null) next = Math.min(max, next)
+  return next
+}
+
 export function NumField({ value, onCommit, min, max, disabled, suffix, width }: {
   value: number
   onCommit: (v: number) => void
@@ -26,12 +47,8 @@ export function NumField({ value, onCommit, min, max, disabled, suffix, width }:
 
   const commit = () => {
     editing.current = false
-    const raw = draft.trim().replace(',', '.')
-    let n = Number(raw)
-    if (raw === '' || Number.isNaN(n)) { setDraft(String(value)); return }
-    if (min != null) n = Math.max(min, n)
-    if (max != null) n = Math.min(max, n)
-    n = Math.round(n)
+    const n = parseNumDraft(draft, min, max)
+    if (n === null) { setDraft(String(value)); return }
     setDraft(String(n))
     if (n !== value) onCommit(n)
   }
@@ -54,10 +71,8 @@ export function NumField({ value, onCommit, min, max, disabled, suffix, width }:
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault()
             const step = e.shiftKey ? 10 : 1
-            const cur = Number(draft) || value
-            const next = e.key === 'ArrowUp' ? cur + step : cur - step
             editing.current = true
-            setDraft(String(next))
+            setDraft(String(stepNumDraft(draft, value, e.key === 'ArrowUp' ? 1 : -1, step, min, max)))
           }
         }} />
       {suffix && <span className="num-suffix">{suffix}</span>}
