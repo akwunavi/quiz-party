@@ -48,7 +48,7 @@ export function previewTeams(n = 4): Team[] {
  *  (шаг 8 плана) + служебный ключ, который передаётся в `previewGameState`.
  *  Непустой список для КАЖДОЙ механики — забытая здесь новая механика
  *  ловится тестом `previewState.test.ts`. */
-export function previewStages(mech: MechanicKey): { key: string; label: string }[] {
+export function previewStages(mech: MechanicKey, settings?: unknown): { key: string; label: string }[] {
   switch (mech) {
     case 'four_pics':
       return [
@@ -63,7 +63,9 @@ export function previewStages(mech: MechanicKey): { key: string; label: string }
         { key: 'tile', label: 'Плитка' },
         { key: 'answer', label: 'С ответом' },
       ]
-    case 'melody':
+    case 'melody': {
+      // 10.113: «Проверка ответа» — только когда в раунде включена автопроверка (иначе такой стадии в игре нет)
+      const judge = (settings as MelodySettings | undefined)?.autoJudge ? [{ key: 'answering-check', label: 'Проверка ответа' }] : []
       return [
         { key: 'board', label: 'Доска' },
         { key: 'listen', label: 'Слушаем' },
@@ -71,9 +73,11 @@ export function previewStages(mech: MechanicKey): { key: string; label: string }
         { key: 'bids', label: 'Показ ставок' },
         { key: 'snippet', label: 'Отрывок' },
         { key: 'answering', label: 'Ответ' },
+        ...judge,
         { key: 'reveal', label: 'Разбор' },
         { key: 'reveal-miss', label: 'Никто не угадал' },
       ]
+    }
     case 'anagram':
       return [
         { key: 'question', label: 'Вопрос' },
@@ -114,6 +118,10 @@ export function previewAnswers(round: LoadedRound, qIndex: number, stage: string
   // «Угадай мелодию», показ ставок (10.91): строки ставок команд — без них экран нарисовал бы «— сек»
   if (round.mechanic === 'melody' && stage === 'bids') {
     return teams.slice(0, 4).map((_, i) => mk('q-mel-0-0-bid', String([4, 2, 8, 8][i]), i))
+  }
+  // «Угадай мелодию», «Проверка ответа» (10.113): ответ первой команды уже пришёл, вердикт — «сомнительно»
+  if (round.mechanic === 'melody' && stage === 'answering-check') {
+    return [mk('q-mel-0-0', 'ПРЕДПРОСМОТР ОТВЕТА', 0)]
   }
   // «Скрэмбл», разбор: две команды с верной фразой (разное время — чтобы
   // было видно победителя гонки и «ЗА 00:07.482»), одна с неверной.
@@ -228,13 +236,16 @@ function previewMelody(round: LoadedRound, qid: string | undefined, stage?: stri
         capped: topN > 0 ? [teams[1].id] : [], void: voidTies ? [teams[2].id, teams[3].id] : [] },
     } : {}
     return {
-      key: '0-0', stage: (stage === 'reveal-miss' ? 'reveal' : stage) as MelodyState['stage'],
+      key: '0-0', stage: (stage === 'reveal-miss' ? 'reveal' : stage === 'answering-check' ? 'answering' : stage) as MelodyState['stage'],
       order: [teams[0].id, teams[1].id], turn: 0, snippetSec: 5, startSec: 0, played: [],
       deadline: new Date(serverNow() + 10_000).toISOString(),
       ...bidsLot,
       ...(stage === 'reveal' ? { wonPts: 2, wonTeam: teams[0].id } : {}),
       // 9.76: разбор без победителя — тот же экран, «Никто не угадал»
       ...(stage === 'reveal-miss' ? { wonPts: 0, deadline: undefined } : {}),
+      // 10.113: вердикт автопроверки «сомнительно» (в предпросмотре ничего не пишется; экран его рисует с этапа Б3)
+      ...(stage === 'answering-check' ? { judge: { key: '0-0', turn: 0, team: teams[0].id, text: 'ПРЕДПРОСМОТР ОТВЕТА',
+        verdict: 'maybe' as const, reason: 'near' as const, at: new Date(serverNow()).toISOString() } } : {}),
     }
   }
   return {}

@@ -174,6 +174,10 @@ export interface MelodySettings {
   topLimit4?: number | 'auto'
   /** Одинаковые ставки гасятся: первой играет самая маленькая НЕсовпавшая; нет — выключено (как раньше). */
   voidTies?: boolean
+  /** Автопроверка ответов с телефонов (10.113, lib/melodyJudge.ts): нет = выключена (старые пакеты играют как раньше). */
+  autoJudge?: boolean
+  /** Что считать верным при «Исполнитель — Песня»: 'all' (по умолчанию) — нужно всё, часть уходит в «сомнительно»; 'any' — достаточно одной части. */
+  judgeParts?: 'any' | 'all'
 }
 export interface RaceSettings {
   dogs?: string[]               // клички 5 бульдогов
@@ -200,7 +204,8 @@ export type JudgeVerdict = 'ok' | 'maybe' | 'miss'
 export type JudgeReason = 'exact' | 'typo' | 'part' | 'near' | 'many' | 'short'
 export interface MelodyTheme {
   name: string
-  tracks: { audio: string; correct: string }[]
+  /** `accept` — «принимаем также» (10.113): другие верные написания; на экраны не выводится, на проекторе остаётся `correct`. */
+  tracks: { audio: string; correct: string; accept?: string[] }[]
 }
 export type MechanicSettings =
   | StandardSettings | TestStopSettings | StakesSettings
@@ -357,6 +362,12 @@ export interface MelodyState {
   /** Итоги закрытия ставок по трекам (10.97): очередь и засчитанные секунды, ПЕРЕЖИВАЮТ смену трека (`lot`/`order` на новом треке
    *  чистятся). Нужны «верно» из общего разбора, когда экран уже на другом треке: кто был первым, кто вторым (½). Пишет `applyAuction`. */
   res?: Record<string, { order: string[]; eff: Record<string, number> }>
+  /** Вердикт автопроверки по текущему ответу (10.113, пишет только CAS; сравнивать по полям, НЕ через JSON.stringify — jsonb переставляет ключи).
+   *  На этапе Б2 поле только объявлено: запись/чтение — этап Б3. */
+  judge?: { key: string; turn: number; team: string; text: string; verdict: JudgeVerdict; reason: JudgeReason
+    at: string; by?: 'auto' | 'host' }
+  /** Короткий журнал вердиктов по трекам раунда (для «засчитать задним числом»); чистится вместе с мешком (10.113, этап Б3). */
+  jlog?: Record<string, { team: string; text: string; verdict: JudgeVerdict; by: 'auto' | 'host' }[]>
   /** «Наоборот» (10.88): итог подготовки обратного звука вопроса на проекторе — пульт показывает пометку,
    *  если не получилось (тогда звук вопроса НЕ играет, оригинал не подставляется). Пишет только проектор. */
   reverse?: { qid: string; state: 'ok' | 'failed'; reason?: string }

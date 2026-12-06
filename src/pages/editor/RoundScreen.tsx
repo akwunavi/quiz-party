@@ -20,6 +20,7 @@ import { moveTrack, nudgeTrack, moveTrackToTheme, swapTiles, nudgeTile, type Pos
 import { BankPicker, BankSend } from './BankPicker'
 import { returnUnplayedBlitz, takeBlitzFromBank, blitzBankCount, blitzPlayedCount } from '../../lib/blitzPool'
 import { AiRoundReview } from './AiReview'
+import { MelodyVariants } from './MelodyVariants'
 import { estimateRoundMinutes } from '../../lib/duration'
 import { useHint, Hint } from '../../components/Hint'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions, STAKES_PENALTY_RULE } from '../../lib/stakesPenalty'
@@ -864,10 +865,13 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
   /** «Настройки» тулбара открыты: тайминги/звёзды/ставки мелодии показываются вместе с общими настройками раунда */
   setOpen: boolean
 }) {
-  const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
+  const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string; accept?: string[] }[] }[]
     spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number
-    starCount?: number; starMult?: number; topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean }
+    starCount?: number; starMult?: number; topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean
+    autoJudge?: boolean; judgeParts?: 'any' | 'all' }
   const [themes, setThemes] = useState(s.themes ?? [])
+  const [openVars, setOpenVars] = useState<Set<string>>(() => new Set())   // «варианты» раскрыты у этих треков (позиционный ключ «тема-трек»)
+  const toggleVars = (k: string) => setOpenVars(o => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const themesRef = useRef(themes)         // свежий список: см. JeopardyEditor (10.103)
   const roundRef = useRef(round); roundRef.current = round
   const saveChain = useRef<Promise<unknown>>(Promise.resolve())
@@ -970,6 +974,22 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
             ? <span className="ed-hintline wide">✓ уже есть в правилах раунда</span>
             : <button type="button" className="ed-btn wide" onClick={() => addRule(MELODY_VOID_RULE)}><EdIcon name="plus" /><span>В правила раунда</span></button>)}
         </Group>
+        <Group title="Автопроверка ответов">
+          <Field plain wide help={<>Команды отвечают с телефонов, а проверяет сама игра: регистр, «ё», порядок слов, опечатки в длинных словах и латиница/кириллица
+            (Pink = Пинк) не мешают. Точное совпадение засчитывается сразу, сомнительное ведущий решает одной кнопкой, явный промах — «неверно».
+            Варианты ответа задаются у каждого трека кнопкой «варианты». По умолчанию выключено — игра идёт, как раньше.</>} helpTitle="Автопроверка"
+            label={<label className="ed-chk"><input type="checkbox" checked={!!s.autoJudge} disabled={locked} data-testid="ed-autojudge"
+              onChange={e => setNum({ autoJudge: e.target.checked })} /><span>Автопроверка ответов с телефонов</span></label>} />
+          {!!s.autoJudge && (
+            <Field label="Засчитывать часть ответа" wide
+              help="Если ответ трека — «Исполнитель — Песня»: «целиком» — нужны обе части, одна часть уходит ведущему как сомнительная; «любую часть» — достаточно исполнителя или названия."
+              helpTitle="Часть ответа">
+              <select value={s.judgeParts === 'any' ? 'any' : 'all'} disabled={locked} aria-label="Засчитывать часть ответа" data-testid="ed-judgeparts"
+                onChange={e => setNum({ judgeParts: e.target.value })}>
+                <option value="all">Только целиком</option>
+                <option value="any">Любую часть</option>
+              </select></Field>)}
+        </Group>
       </div>
     </section>
 
@@ -1001,7 +1021,8 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
           </div>
           <div className="ed-tracks">
           {t.tracks.map((tr, i) => (
-            <div key={i} className={`mel-track-row ed-trow${dropAt && dropAt.ti === ti && dropAt.i === i ? ' drop' : ''}`}
+            <div key={i} className="ed-trwrap">
+            <div className={`mel-track-row ed-trow${dropAt && dropAt.ti === ti && dropAt.i === i ? ' drop' : ''}`}
               onDragOver={e => { if (dragRef.current && !locked) { e.preventDefault(); setDropAt({ ti, i }) } }}
               onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f) mv(ts => moveTrack(ts, f, { ti, i })) }}>
               <span className="ed-drag ed-grip hide-m" draggable={canMove} title="Перетащить трек (в другую строку или тему)" aria-label="Перетащить трек"
@@ -1019,6 +1040,11 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
                   ...x, tracks: x.tracks.map((y, yi) => yi === i ? { ...y, correct: e.target.value } : y),
                 } : x))} />
               <span className="mel-track-ops ed-rowacts">
+                <button type="button" className={`ico ed-ib ed-vbtn${openVars.has(`${ti}-${i}`) ? ' on' : ''}${(tr.accept?.length ?? 0) ? ' has-n' : ''}`}
+                  aria-label={`Варианты ответа: ${tr.accept?.length ?? 0}`} aria-expanded={openVars.has(`${ti}-${i}`)}
+                  data-tip={`Варианты ответа (${tr.accept?.length ?? 0})`} data-testid={`ed-vbtn-${ti}-${i}`}
+                  onClick={() => toggleVars(`${ti}-${i}`)}><EdIcon name="variants" size={18} />
+                  {(tr.accept?.length ?? 0) > 0 && <i className="ed-ib-n">{tr.accept!.length}</i>}</button>
                 <IconBtn icon="up" label="Трек выше" disabled={!canMove || (ti === 0 && i === 0)}
                   onClick={() => mv(ts => nudgeTrack(ts, { ti, i }, -1))} />
                 <IconBtn icon="down" label="Трек ниже" disabled={!canMove || (ti === themes.length - 1 && i === t.tracks.length - 1)}
@@ -1030,6 +1056,16 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
                   onClick={() => upd(ts => ts.map((x, xi) => xi === ti
                     ? { ...x, tracks: x.tracks.filter((_, yi) => yi !== i) } : x))} />
               </span>
+            </div>
+            {openVars.has(`${ti}-${i}`) && (
+              <MelodyVariants trackNo={i + 1} correct={tr.correct} accept={tr.accept ?? []} parts={s.judgeParts === 'any' ? 'any' : 'all'} locked={locked}
+                onAccept={next => upd(ts => ts.map((x, xi) => xi === ti ? {
+                  ...x, tracks: x.tracks.map((y, yi) => {
+                    if (yi !== i) return y
+                    const { accept: _drop, ...rest } = y; void _drop
+                    return next.length ? { ...rest, accept: next } : rest
+                  }),
+                } : x))} />)}
             </div>
           ))}
           </div>
