@@ -4,7 +4,8 @@ import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { metaLine } from '../../lib/packLoader'
 import { MELODY_VOID_RULE, MELODY_TOP_RULE_AUTO, melodyTopRuleText, rulesMentionTop, rulesMentionVoid } from '../../lib/melodyAuction'
 import { generateRoundRules, mergeRules, moveRule } from '../../lib/roundRules'
-import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor } from '../../lib/editorApi'
+import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor, deleteRound } from '../../lib/editorApi'
+import { EdIcon, EdToolbar, Chip } from './EdUi'
 import { generateCrossword, type CrosswordInput } from '../../lib/crossword'
 import { QuestionForm } from './QuestionForm'
 import { QuestionPreview } from './QuestionPreview'
@@ -46,6 +47,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   const [openQIdx, setOpenQIdx] = useState<number | null>(null)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
   const [bankOpen, setBankOpen] = useState(false)
+  const [setOpen, setSetOpen] = useState(false)   // настройки раунда: по умолчанию свёрнуты (10.105); блок остаётся в DOM — несохранённые правила не теряются
   const [sendIdx, setSendIdx] = useState<number | null>(null)
   const isBank = pack.status === 'bank'
   const backdropDown = useRef(false)
@@ -72,8 +74,20 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
     await updateRound(round.id, p); onChanged()
   }
 
+  const addQuestion = async () => {
+    await createQuestion(round.id, defaultModeFor(round.mechanic))
+    onChanged()
+    setOpenQIdx(round.questions.length)
+  }
+  const canPreview = noQuestions || round.questions.length > 0
+  const summary = [
+    round.off_scoreboard ? 'разогрев' : null,
+    round.timer_seconds && !noQuestions && !isBlitz ? `таймер ${round.timer_seconds} с` : null,
+    round.rules.some(r => r.trim()) ? `правил: ${round.rules.filter(r => r.trim()).length}` : null,
+  ].filter(Boolean).join(' · ')
+
   return (
-    <div>
+    <div className="ed-round-page">
       {openQIdx !== null && round.questions[openQIdx] && (
         <div className="qm-backdrop"
           onMouseDown={e => { backdropDown.current = e.target === e.currentTarget }}
@@ -95,16 +109,26 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
           canEdit={!readOnlyWhy} whyReadOnly={readOnlyWhy} onSaved={onChanged}
           onClose={() => setPreviewIdx(null)} />
       )}
-      <div className="ed-crumb">
-        <button className="ico" data-tip="К пакету" onClick={onBack}>←</button>
-        <div>
+      <div className="ed-hd ed-hd-round">
+        <button className="ico ed-hd-back" aria-label="К пакету" data-tip="К пакету" onClick={onBack}><EdIcon name="back" /></button>
+        <Chip tone="accent">{MECHANIC_NAMES[round.mechanic]}</Chip>
+        <div className="ed-hd-t">
           <div className="ed-h">Раунд {roundIdx + 1} · {round.title_lines.join(' ') || 'без названия'}</div>
-          <div className="ed-sub">{MECHANIC_NAMES[round.mechanic]}</div>
         </div>
+        {canPreview && <button className="ico ed-hd-eye" aria-label="Просмотр" data-tip="Просмотр" onClick={() => setPreviewIdx(0)}><EdIcon name="eye" /></button>}
       </div>
+      <EdToolbar label="Действия раунда" items={[
+        { key: 'add', icon: 'plus', label: 'Добавить вопрос', short: 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
+        { key: 'set', icon: 'sliders', label: 'Настройки', active: setOpen, onClick: () => setSetOpen(o => !o) },
+        { key: 'prev', icon: 'eye', label: 'Просмотр', hidden: !canPreview, onClick: () => setPreviewIdx(0) },
+      ]} />
       {readOnlyWhy && <div className="ed-note ed-note-lock">🔒 {readOnlyWhy}</div>}
 
-      <div className="ed-card"><h4>Настройки раунда</h4><div className="ed-grid2">
+      <div className="ed-card"><h4>Настройки раунда
+        <button type="button" className="ed-set-sum" aria-expanded={setOpen} onClick={() => setSetOpen(o => !o)}>
+          <span>{summary || 'по умолчанию'}</span><EdIcon name={setOpen ? 'up' : 'down'} size={18} />
+        </button></h4>
+      <div hidden={!setOpen}><div className="ed-grid2">
         {round.mechanic === 'melody' &&
           <div className="ed-hint" style={{ gridColumn: '1 / -1' }}>
             В этом раунде контент задаётся темами и треками ниже — блок вопросов и
@@ -291,15 +315,20 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Правила раунда</label>
           <RulesEditor rules={round.rules} round={round} disabled={locked} onSave={rules => void patch({ rules })} />
         </div>
-      </div></div>
+
+        {!locked && <div className="ed-field ed-danger-zone" style={{ gridColumn: '1 / -1' }}><label>Раунд</label>
+          <button type="button" className="ed-tbtn danger" onClick={async () => {
+            if (confirm(`Удалить раунд «${round.title_lines.join(' ')}» со всеми вопросами?`)) {
+              await deleteRound(round.id); onBack(); onChanged()
+            }
+          }}><EdIcon name="trash" /><span>Удалить раунд</span></button>
+        </div>}
+      </div></div></div>
 
       {/* Доска/тема задаётся настройками раунда целиком — своего списка
           вопросов нет, поэтому предпросмотр открывается отдельной кнопкой,
           а не из строки вопроса (см. QuestionPreview.tsx — маршрутизация
           по round.mechanic, HANDOFF.md). */}
-      {noQuestions && (
-        <button className="ico ed-prev-btn" aria-label="Предпросмотр" onClick={() => setPreviewIdx(0)}>👁‍🗨</button>
-      )}
       {round.mechanic === 'crossword' &&
         <CrosswordEditor round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'jeopardy' &&
@@ -381,11 +410,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         {round.questions.filter(q => !q.hidden).length > 0 && <AiRoundReview round={round} />}
         {!locked && (
           <div className="ed-addrow ed-qadd">
-            <button onClick={async () => {
-              await createQuestion(round.id, defaultModeFor(round.mechanic))
-              onChanged()
-              setOpenQIdx(round.questions.length)
-            }}>+ Добавить вопрос</button>
+            <button onClick={() => void addQuestion()}>+ Добавить вопрос</button>
             <button onClick={() => setBankOpen(true)}>📚 Взять из банка</button>
           </div>
         )}

@@ -6,7 +6,7 @@ import { listPacks, loadPack, type LoadedPack } from '../../lib/packLoader'
 import { estimateRoundMinutes } from '../../lib/duration'
 import {
   createPack, renamePack, setPackStatus, setPackTheme, setPackSettings, duplicatePack,
-  createRound, swapRounds, deleteRound,
+  createRound, swapRounds,
   getOrCreateBank, exportPackJson, exportPackCsv, fetchPackGameData, listPackPlays,
 } from '../../lib/editorApi'
 import { MediaSlot } from './QuestionForm'
@@ -638,13 +638,6 @@ function PackScreen({ packId, user, onBack }: {
                 onClick={async () => { await swapRounds(pack.rounds[i], pack.rounds[i - 1]); reload() }}><EdIcon name="up" /></button>
               <button className="ico" aria-label="Раунд ниже" data-tip="Ниже" disabled={i === pack.rounds.length - 1 || locked}
                 onClick={async () => { await swapRounds(pack.rounds[i], pack.rounds[i + 1]); reload() }}><EdIcon name="down" /></button>
-              {!locked &&
-                <button className="ico danger" aria-label="Удалить раунд" data-tip="Удалить раунд"
-                  onClick={async () => {
-                    if (confirm(`Удалить раунд «${r.title_lines.join(' ')}» со всеми вопросами?`)) {
-                      await deleteRound(r.id); reload()
-                    }
-                  }}><EdIcon name="trash" /></button>}
             </div>
           </div>
         ))}
