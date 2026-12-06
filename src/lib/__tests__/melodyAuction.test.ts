@@ -4,6 +4,7 @@ import {
   MELODY_BIDS, TOP_BIDS, TOP_FLOOR, normalizeBid, topLimitAuto, resolveTopLimit, topFor, topSpentBefore, topLeft,
   topButtonState, withTopOnStart, setTopLimit, melodyAuction, applyAuction, effSec, isTopBid, type BidRow, type AuctionCtx,
 } from '../melodyAuction'
+import { melodyStakeOnMark } from '../melodyAuction'
 import { melodyOrderFromBids, melodyBidSec, melodyPlaySnippetIfFresh, melodySpin, melodyPick, melodySpinSeed } from '../melody'
 import type { MelodyState } from '../../types/quiz'
 
@@ -418,5 +419,31 @@ describe('applyAuction: закрытие приёма и пересборка', 
     const closed = applyAuction(bidding, ctx([bid('A', 6)]), 'close')!
     expect(melodySpin(closed, '0-1', 3, 5, 30).lot).toBeUndefined()
     expect(melodyPick(closed, '0-1', 30).lot).toBeUndefined()
+  })
+})
+
+describe('melodyStakeOnMark: «верно» из общего разбора', () => {
+  const lot = { key: '0-1', openAt: OPEN, eff: { A: 6, B: 2 }, raw: { A: 2, B: 2 }, capped: ['A'], void: [] as string[] }
+  const mel = (over: Partial<MelodyState> = {}): MelodyState => ({ key: '0-1', stage: 'bids', order: ['B', 'A'], turn: 0, lot, ...over })
+  const mark = (team: string, m: MelodyState, o: { stake?: number | null; bid?: number | null; ref?: string } = {}) =>
+    melodyStakeOnMark({ ref: o.ref ?? 'q-mel-0-1', teamId: team, stake: o.stake ?? null, bidSeconds: o.bid ?? null, melody: m, round: 1, game: 'g' })
+  it('перезаписывает stake: 0 от passMelody', () => { expect(mark('B', mel(), { stake: 0 })).toBe(2) })
+  it('stake > 0 не трогает', () => { expect(mark('B', mel(), { stake: 2 })).toBeNull() })
+  it('вторая команда — ½; урезанная топ-ставка (6 с) — 1 балл', () => {
+    expect(mark('A', mel({ order: ['A', 'B'] }))).toBe(1)                 // первая, но 2→6: 1 балл
+    expect(mark('A', mel(), { bid: 2 })).toBe(0.5)                         // вторая в очереди — ½ (секунды из лота не важны)
+  })
+  it('звёздная плитка умножает; выпавшая — только из keys', () => {
+    const st = { stars: { round: 1, game: 'g', mult: 2 as const, count: 1, keys: ['0-1'], drawn: ['0-1'] } }
+    expect(mark('B', mel(st))).toBe(4)
+    expect(mark('A', mel({ ...st, order: ['B', 'A'] }))).toBe(1)           // ½ × 2
+  })
+  it('нет лота — по сырой ставке из заявки, как раньше (3 с → 2 балла, 8 с → 1)', () => {
+    expect(mark('B', mel({ lot: undefined, order: undefined }), { bid: 3 })).toBe(2)
+    expect(mark('B', mel({ lot: undefined, order: undefined }), { bid: 8 })).toBe(1)
+  })
+  it('не трек и не заявка — null', () => {
+    expect(mark('B', mel(), { ref: 'q-abc' })).toBeNull()
+    expect(mark('B', mel(), { ref: 'q-mel-0-1-bid' })).toBeNull()
   })
 })

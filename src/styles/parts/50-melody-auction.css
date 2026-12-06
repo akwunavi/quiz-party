@@ -1,0 +1,56 @@
+/* ═══ 50: «Угадай мелодию» — топ-ставки и гашение одинаковых ставок (10.91) ═══
+ * Разметка (MelodyRound.tsx / forest/stage2/Melody.tsx):
+ *   .mel-points-hint.mel-rule          — строка правила на приёме ставок (под строкой очков)
+ *   .mel-bid-row > b.mel-capped        — «<s>2</s> 6 сек»: топ-ставка сверх лимита засчитана как 6
+ *   .mel-bid-row > .mel-void-tag       — «СОВПАЛА» (третья колонка, как «ИГРАЕТ»)
+ *   .mel-void-note                     — баннер под списком: почему первой играет не самая маленькая ставка
+ * Колонка метки — фиксированной ширины: «ИГРАЕТ» и «СОВПАЛА» разной длины иначе сдвигали бы секунды по рядам.
+ * Анимаций нет — правила prefers-reduced-motion не нужны. Цвета — токены темы. */
+.mel-bid-row > :last-child { min-width: 84px; text-align: right; }   /* px, не em: пустая заглушка в ряду без метки наследует крупный кегль строки и была бы шире метки */
+.mel-void-tag { font-family: var(--font-mono); font-size: 11px; letter-spacing: .2em; color: var(--dim); }
+.mel-bid-row b.mel-capped s { opacity: .55; text-decoration-thickness: .12em; margin-right: .15em; }
+.mel-void-note { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; line-height: 1.35;
+  color: var(--accent2, var(--answer)); text-align: center; text-wrap: balance; }
+.mel-points-hint.mel-rule { opacity: .85; text-wrap: balance; }
+.theme-potter .mel-void-tag, .theme-potter .mel-void-note { color: var(--mg-brass-bright, #f3dfa8); }
+
+/* «Книга»: свиток — шрифты как у метки «ИГРАЕТ»; вес селекторов не ниже соседних правил 47-ny-book-scroll-modal */
+.theme-ny_book.mel-overlay .bk-sm-in .mel-bid-row > :last-child { min-width: calc(150 * var(--u)); }
+.theme-ny_book.mel-overlay .bk-sm-in .mel-void-tag { font: 700 calc(18 * var(--u)) var(--bk-display); letter-spacing: .16em; color: var(--ink-soft); }
+.theme-ny_book.mel-overlay .bk-sm-in .mel-void-note { margin: 0; font: 500 calc(24 * var(--u)) / 1.25 var(--bk-name); letter-spacing: .02em; text-transform: none; color: var(--ink-soft); text-wrap: balance; }
+.theme-ny_book.mel-overlay .bk-sm-in .mel-bid-row b.mel-capped s { color: var(--ink-soft); }
+
+/* «Тёплый дом» */
+.theme-ny_home .mel-void-tag, .theme-ny_home .mel-void-note { color: var(--muted); }
+
+/* «Волшебный лес»: плашки ставок — свой шрифт и палитра */
+.ml2-bid .tag.mel-void-tag { background: none; color: #cfeee4; box-shadow: inset 0 0 0 2px rgba(207, 238, 228, .55); font-size: 22px; letter-spacing: 0; }
+.ml2-bid b.mel-capped s { opacity: .55; margin-right: .15em; }
+.ml2-hint.mel-void-note { font-size: 24px; font-family: inherit; letter-spacing: 0; color: #ffe2a8; text-align: left; }
+.ml2-hint.ml2-rule { font-size: 24px; opacity: .9; }
+
+/* «Книга»: строка «Звёздная плитка: все баллы ×N» — золото на пергаменте не читается, берём красные чернила свитка */
+.theme-ny_book.mel-overlay .bk-sm-in .mel-star-note { margin: 0; font: 700 calc(22 * var(--u)) var(--bk-display); letter-spacing: .1em; color: var(--bk-red); }
+
+/* ── Телефон: пять ставок 10 · 8 · 6 · 4 · 2 в один ряд (влезает в 360 px), метка «ТОП» под 2 и 4 ──
+ * Строка метки есть у всех пяти кнопок (пустая у не-топ) — числа стоят на одной линии. Кончившаяся топ-ставка: кнопка ЖИВАЯ
+ * (без disabled) — нажатие даёт подсказку, чего не хватает; вид — приглушённая и с зачёркнутым числом. Вес селектора не ниже
+ * соседних правил «Книги» (`.theme-ny_book .mel-keys button`, 46-ny-book-player.css). */
+.mel-keys { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mel-keys button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
+  padding: 12px 0 6px; min-height: 64px; line-height: 1; min-width: 0; }
+.mel-keys button .mk-v { display: block; line-height: 1; }
+.mel-keys button .mk-top { display: block; height: 10px; font: 700 9px / 10px var(--font-mono); letter-spacing: .08em; opacity: .85; text-transform: uppercase; }
+.mel-keys button.spent { opacity: .5; }
+.mel-keys button.spent .mk-v { text-decoration: line-through; text-decoration-thickness: .08em; }
+.theme-ny_book .mel-keys button .mk-top { font: 700 10px / 10px var(--bk-display); letter-spacing: .1em; }
+.theme-ny_book .mel-keys button .mk-v { font: inherit; }
+.mel-top-left { font-weight: 700; }
+.mel-note-me { text-wrap: balance; margin-top: .4em; }
+
+/* Лес: третья колонка («ИГРАЕТ»/«СОВПАЛА»/пусто) — фиксированной ширины, иначе секунды в рядах без метки уезжали вправо (10.92) */
+.ml2.st-bids .ml2-bid { grid-template-columns: minmax(0, 1fr) auto 190px; align-items: baseline; }
+.ml2.st-bids .ml2-bid > :last-child { justify-self: end; }
+
+/* Имя · секунды · метка — на ОДНОЙ базовой линии (метка мельче секунд; при align-items:center на 3840 их линии расходились на ~11 px). Плитка команды «Книги» — не текст, её ряд не трогаем. */
+.mel-bid-row:not(:has(> .bk-tc)) { align-items: baseline; }

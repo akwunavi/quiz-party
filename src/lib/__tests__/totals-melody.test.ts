@@ -61,3 +61,15 @@ describe('балл спасается ставкой, если stake не про
     expect(computeTotals(pack, [team], [bid('0-3', 3), mel('0-3', true, 0.5)]).get('t1')).toBe(0.5)
   })
 })
+
+describe('10.91: старые игры с ставками 3/5/7/9 и новые 2/4/6/8/10 считаются по одним правилам', () => {
+  it('без stake очки из секунд заявки: 3 и 5 → 2 балла, 7 и 9 → 1; новые 2/4 → 2, 6/8/10 → 1', () => {
+    const rows = (sec: number) => computeTotals(pack, [team], [{ ...mel('0-0', true, null), }, bid('0-0', sec)]).get('t1')
+    // totals берёт баллы из stake; пустой stake — из `bidSeconds` заявки (scoreMelody), заявка читается из -bid
+    for (const [sec, want] of [[3, 2], [5, 2], [7, 1], [9, 1], [2, 2], [4, 2], [6, 1], [8, 1], [10, 1]] as const) expect(rows(sec), `${sec} с`).toBe(want)
+  })
+  it('готовые очки в stake (урезанная топ-ставка = 1, звезда ×2 = 2) суммируются как есть', () => {
+    expect(computeTotals(pack, [team], [bid('0-0', 2), mel('0-0', true, 1), bid('0-1', 4), mel('0-1', true, 4)]).get('t1')).toBe(5)
+  })
+})
+

@@ -15,7 +15,8 @@
 import type { MelodyState } from '../types/quiz'
 import { melodyIdle, melodyOrderFromBids, melodySpinSeed } from './melody'
 import { isoMicros } from './anagram'
-import { drawStarOnClose } from './melodyStars'
+import { drawStarOnClose, starMultFor, starPoints } from './melodyStars'
+import { melodyPointsFor } from './scoring'
 
 export const MELODY_BIDS = [10, 8, 6, 4, 2] as const
 export const TOP_BIDS = [2, 4] as const
@@ -237,4 +238,53 @@ export function effSec(cur: MelodyState, bids: { team_id: string; answer_text: s
   if (!teamId) return 0
   if (cur.lot && cur.lot.key === cur.key && cur.lot.eff[teamId] !== undefined) return cur.lot.eff[teamId]
   return Number(bids.find(b => b.team_id === teamId)?.answer_text) || 0
+}
+
+/** Что показать в строке ставки команды: засчитанные секунды, «было» (если урезана до 6), совпала ли (погашена). */
+export function bidView(m: MelodyState, bids: { team_id: string; answer_text: string }[], teamId: string): {
+  sec: number | null; was: number | null; void: boolean
+} {
+  const lot = m.lot && m.lot.key === m.key ? m.lot : null
+  const eff = lot?.eff[teamId]
+  if (lot && eff !== undefined) {
+    return { sec: eff, was: lot.capped.includes(teamId) ? (lot.raw[teamId] ?? null) : null, void: lot.void.includes(teamId) }
+  }
+  return { sec: Number(bids.find(b => b.team_id === teamId)?.answer_text) || null, was: null, void: false }
+}
+
+/** Строки правил на экране приёма ставок (только включённые правила). */
+export function melodyRuleLines(topN: number, voidTies: boolean): string[] {
+  const out: string[] = []
+  if (topN > 0) out.push(MELODY_TOP_RULE(topN))
+  if (voidTies) out.push(MELODY_VOID_RULE)
+  return out
+}
+
+/** Баннер на экране «ставки»: поясняет, почему первой играет не самая маленькая ставка. null — пояснять нечего. */
+export function melodyVoidNote(m: MelodyState): string | null {
+  const lot = m.lot && m.lot.key === m.key ? m.lot : null
+  if (!lot || lot.void.length === 0) return null
+  return lot.noUnique
+    ? 'Все ставки совпали и погашены — первой играет самая маленькая, из равных — самая ранняя.'
+    : 'Совпавшие ставки погашены — первой играет самая маленькая из несовпавших.'
+}
+
+/** Отметка «верно» на строке трека `q-mel-<ключ>` из ОБЩЕГО разбора (не из окна трека), 10.91 (было `starStakeOnMark`, 10.88).
+ *  Раньше stake оставался пустым, и `scoreMelody` пересчитывал очки из СЫРОЙ ставки без звезды, без урезания топ-ставки и без ½
+ *  второй команды; а `passMelody` писал `stake: 0`, и «верно» из разбора не поднимало его. Теперь «верно» ВСЕГДА пишет готовые
+ *  очки: засчитанные секунды из лота (иначе сырая ставка) → очки первой/второй команды → множитель выпавшей звезды.
+ *  `stake > 0` не трогаем (уже посчитано в окне трека, повтор не умножает умноженное). `null` — это не трек. */
+export function melodyStakeOnMark(o: {
+  ref: string; teamId: string; stake: number | null | undefined; bidSeconds: number | null
+  melody: MelodyState; round: number; game: string
+}): number | null {
+  const mm = /^q-mel-(\d+-\d+)$/.exec(o.ref)
+  if (!mm || (o.stake ?? 0) > 0) return null
+  const key = mm[1]
+  const m = o.melody
+  const sec = (m.lot && m.lot.key === key ? m.lot.eff[o.teamId] : undefined) ?? o.bidSeconds
+  // чей ход: пока состояние на этом же треке и очередь есть — вторая команда получает ½; иначе (трек уже ушёл) — как первая
+  const second = m.key === key && (m.order?.length ?? 0) > 1 && m.order?.[0] !== o.teamId && m.order?.includes(o.teamId)
+  const base = second ? 0.5 : melodyPointsFor(sec && sec > 0 ? sec : null)
+  return starPoints(base, starMultFor(m, o.round, o.game, key))
 }

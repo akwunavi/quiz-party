@@ -15,6 +15,7 @@ import { S1Screen } from '../stage1/common'
 import type { Rect } from '../stage1/env'
 import { fmtVal, balla, lenCls } from './fmt'
 import { listDensity, melBellPos, type MelCol } from './layout'
+import { MELODY_POINTS_LINE } from '../../lib/melodyAuction'
 
 /** Стадии сцены — те же, что в лаборатории; `idle` — доска (в том числе «всё отыграно»). */
 export type MelView = 'idle' | 'spinning' | 'listen' | 'bidding' | 'bids' | 'snippet' | 'answering' | 'wrong' | 'passed' | 'reveal' | 'miss' | 'back'
@@ -196,7 +197,13 @@ export type MelPanelData = {
   /** ставки идут: все команды по алфавиту, принята ли ставка (сами секунды до конца ставок не показываются) */
   bidding?: { team: MelTeamV; has: boolean }[]
   /** ставки собраны: очередь (первая — играет) */
-  bids?: { team: MelTeamV; sec: number | null }[]
+  bids?: { team: MelTeamV; sec: number | null; was?: number | null; void?: boolean }[]
+  /** строки правил на приёме ставок (топ-лимит, гашение) */
+  rules?: string[]
+  /** пояснение, почему первой играет не самая маленькая ставка */
+  voidNote?: string | null
+  /** множитель звёздной плитки на экране ставок (0 — нет) */
+  starNote?: number
   /** чей ход и ставка (секунд) */
   cur?: MelTeamV | null
   bidSec?: number
@@ -224,14 +231,17 @@ export function MelPanel({ view, d }: { view: MelView; d: MelPanelData }) {
       {view === 'listen' && <div className="ml2-big">Слушаем 1 секунду…</div>}
       {view === 'bidding' && <>
         <div className="ml2-big">За сколько секунд угадаете?</div>
-        <div className="ml2-hint">2–5 сек → 2 балла · 6–10 сек → 1 балл · передача хода → 0,5 балла</div>
+        <div className="ml2-hint">{MELODY_POINTS_LINE}</div>
+        {(d.rules ?? []).map(l => <div key={l} className="ml2-hint ml2-rule">{l}</div>)}
         {/* ставки идут — две колонки уже в утверждённой композиции; больше 12 команд — плотнее */}
         <div className={`ml2-bids${(d.bidding?.length ?? 0) > 12 ? ' d2' : ''}`}>{(d.bidding ?? []).map(({ team: t, has }) => <div key={t.id} className="ml2-bid"><span className="nm" style={{ color: t.color }}>{t.name}</span>{has ? <b className="st ok">ставка принята ✓</b> : <b className="wait">…</b>}</div>)}</div>
       </>}
       {view === 'bids' && <>
         <div className="ml2-sub">Ставки команд</div>
-        <div className={`ml2-bids${listDensity(d.bids?.length ?? 0)}`}>{(d.bids ?? []).map((b, k) => <div key={b.team.id} className={`ml2-bid${k === 0 ? ' win' : ''}`}><span className="nm" style={{ color: b.team.color }}>{b.team.name}</span><b>{b.sec != null ? `${b.sec} сек` : '—'}</b>{k === 0 && <span className="tag">играет</span>}</div>)}</div>
+        <div className={`ml2-bids${listDensity(d.bids?.length ?? 0)}`}>{(d.bids ?? []).map((b, k) => <div key={b.team.id} className={`ml2-bid${k === 0 ? ' win' : ''}`}><span className="nm" style={{ color: b.team.color }}>{b.team.name}</span><b className={b.was ? 'mel-capped' : undefined}>{b.was ? <><s>{b.was}</s> {b.sec} сек</> : b.sec != null ? `${b.sec} сек` : '—'}</b>{k === 0 ? <span className="tag">играет</span> : b.void ? <span className="tag mel-void-tag">совпала</span> : <span />}</div>)}</div>
         {(d.bids ?? []).length === 0 && <div className="ml2-hint">ставок нет</div>}
+        {d.voidNote && <div className="ml2-hint mel-void-note">{d.voidNote}</div>}
+        {!!d.starNote && <div className="ml2-hint">★ Звёздная плитка: все баллы ×{d.starNote}</div>}
       </>}
       {view === 'snippet' && <div className="ml2-big" style={{ color: first?.color }}>{first?.name ?? '—'} · играет {d.bidSec} сек</div>}
       {(view === 'answering' || view === 'wrong') && <>
