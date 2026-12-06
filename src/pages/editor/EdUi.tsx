@@ -1,0 +1,120 @@
+// ═══ Общие кирпичи нового дизайна редактора (10.104): иконки, тулбар, «?»-поповер, сегменты ═══
+// Макеты: docs-dev/mockups/editor-2026-12/. Только экран редактора — игровые экраны эти компоненты не используют.
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+
+const P: Record<string, string> = {
+  plus: 'M12 5v14M5 12h14',
+  pack: 'M5 4h14v16H5zM5 10h14',
+  sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4M7 15v4',
+  eye: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 100 5.6 2.8 2.8 0 000-5.6z',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  right: 'M9 6l6 6-6 6',
+  close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  warn: 'M12 4l9 16H3zM12 10v4.5M12 17.2v.3',
+  play: 'M7 5l12 7-12 7z',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3',
+  users: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 2.7-5 6-5s6 2 6 5M16 6a2.6 2.6 0 010 5M18 14c1.8.6 3 2.2 3 5',
+  download: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  broom: 'M14 4l6 6M12 8l4 4M4 20l5-9 4 4-9 5zM8 16l2 2',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21',
+  help: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17v.2',
+  back: 'M10 6l-6 6 6 6M4 12h16',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  note: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  save: 'M5 4h12l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+}
+
+/** Иконка 20×20 (stroke = currentColor); `aria-hidden` — смысл несёт подпись/aria-label кнопки. */
+export function EdIcon({ name, size = 20 }: { name: keyof typeof P | string; size?: number }) {
+  return (
+    <svg className="ed-ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={P[name] ?? P.dots} />
+    </svg>
+  )
+}
+
+export type ToolbarItem = {
+  key: string; icon: string; label: string
+  /** короткая подпись для узкого экрана (на 360: «Раунд» вместо «Добавить раунд») */
+  short?: string
+  active?: boolean; disabled?: boolean; hidden?: boolean
+  onClick: () => void
+}
+
+/** Единый тулбар: на широком экране — под шапкой, на узком — липкий снизу (CSS `52-editor-redesign.css`).
+ *  Иконка слева, подпись справа В ОДНУ строку; все кнопки одной высоты, ряд делит ширину поровну. */
+export function EdToolbar({ items, label = 'Действия' }: { items: ToolbarItem[]; label?: string }) {
+  const vis = items.filter(i => !i.hidden)
+  return (
+    <nav className="ed-tb" aria-label={label} style={{ '--n': vis.length } as CSSProperties}>
+      {vis.map(i => (
+        <button key={i.key} type="button" className={`ed-tb-btn${i.active ? ' on' : ''}`} disabled={i.disabled}
+          aria-pressed={i.active === undefined ? undefined : i.active} aria-label={i.label} data-tip={i.label} onClick={i.onClick}>
+          <EdIcon name={i.icon} />
+          <span className="ed-tb-l">
+            <span className="ed-tb-full">{i.label}</span>
+            <span className="ed-tb-short">{i.short ?? i.label}</span>
+          </span>
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+/** Подсказка «?»: открывается ПО КЛИКУ (не по наведению) и раскрывается строкой ПРЯМО В ПОТОКЕ под заголовком, сдвигая
+ *  содержимое вниз, — ни на что не наезжает (замечание ведущего: поповер лежал поверх текста). Esc / повторный клик — закрыть. */
+export function InfoPop({ title, children }: { title?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [open])
+  return (
+    <>
+      <button type="button" className="ed-help" aria-label={title ? `Пояснение: ${title}` : 'Пояснение'} aria-expanded={open}
+        onClick={e => { e.preventDefault(); setOpen(o => !o) }}><EdIcon name="help" size={18} /></button>
+      {open && <span className="ed-pop" role="note">{title && <b>{title}</b>}{children}</span>}
+    </>
+  )
+}
+
+/** Сегментированный переключатель (2–4 варианта): поровну в ряд, активный подсвечен. */
+export function Seg<T extends string>({ value, options, onChange, disabled, label }: {
+  value: T | null; options: { v: T; label: string; icon?: string }[]; onChange: (v: T) => void; disabled?: boolean; label: string
+}) {
+  return (
+    <div className="ed-seg" role="group" aria-label={label} style={{ '--n': options.length } as CSSProperties}>
+      {options.map(o => (
+        <button key={o.v} type="button" className={value === o.v ? 'on' : ''} aria-pressed={value === o.v} disabled={disabled}
+          onClick={() => { if (value !== o.v) onChange(o.v) }}>
+          {o.icon && <EdIcon name={o.icon} size={18} />}<span>{o.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Кнопка-действие с иконкой слева и подписью справа в одну строку (панели выгрузки/обслуживания, настройки). */
+export function ToolBtn({ icon, children, onClick, disabled, tone, title }: {
+  icon: string; children: ReactNode; onClick?: () => void; disabled?: boolean; tone?: 'danger' | 'warn'; title?: string
+}) {
+  return (
+    <button type="button" className={`ed-tbtn${tone ? ` ${tone}` : ''}`} disabled={disabled} onClick={onClick} title={title}>
+      <EdIcon name={icon} /><span>{children}</span>
+    </button>
+  )
+}
+
+/** Чип со значением (сводка пакета/раунда). */
+export function Chip({ children, tone }: { children: ReactNode; tone?: 'ok' | 'accent' | 'amber' | 'warn' }) {
+  return <span className={`ed-chip${tone ? ` ${tone}` : ''}`}>{children}</span>
+}
