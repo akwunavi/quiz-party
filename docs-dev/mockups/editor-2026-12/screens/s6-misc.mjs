@@ -1,21 +1,21 @@
 import { I, ib, btn, help, menu, fld, text, sel, chk, seg, pill, note, fchip, acc, topbar, num, vsw, vp, mockctl, bar } from '../lib.mjs'
 
-// ── Предпросмотр ──
+// ── Просмотр ──
 const STAGES = {
   std: ['Вопрос'], four: ['Фаза 1', 'Фаза 2', 'Фаза 3', 'Разбор'], jp: ['Доска', 'Плитка', 'С ответом'],
   mel: ['Доска', 'Слушаем', 'Ставки', 'Показ ставок', 'Отрывок', 'Ответ', 'Разбор', 'Никто не угадал'], ana: ['Вопрос', 'Подсказки', 'Ответ'], race: ['Ставки', 'Забег', 'Финиш'],
 }
 const stagePills = (k) => `<span class="seg stages" role="group" aria-label="Стадия экрана">${STAGES[k].map((t, i) => `<button type="button" class="${i === 0 ? 'on' : ''}">${t}</button>`).join('')}</span>`
 const preview = {
-  id: 'preview', group: 'Прочее', title: 'Предпросмотр', sub: 'экран зала по стадиям + «Компоновка»',
+  id: 'preview', group: 'Прочее', title: 'Просмотр', sub: 'экран зала по стадиям + «Компоновка»',
   body: () => `<div style="background:#000;min-height:560px;display:flex;flex-direction:column">
     <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;flex-wrap:wrap">
       ${stagePills('mel')}
       ${btn('Компоновка', { icon: 'layout', tip: 'Ручная раскладка экрана вопроса и ответа (если тема её поддерживает)' })}
-      <span style="flex:1"></span>${ib('x', 'Закрыть предпросмотр', { d: true, r: true })}</div>
+      <span style="flex:1"></span>${ib('x', 'Закрыть просмотр', { d: true, r: true })}</div>
     <div style="padding:6px 14px 14px;flex:1;display:flex;align-items:center"><div class="pvstage" style="width:100%"><div class="tm">30</div><div class="q">Какой город называют «Северной Венецией»?</div><div class="ha"><span>← Назад</span><span>Дальше →</span></div></div></div>
     <div style="padding:0 14px 14px"><div class="card"><div class="ch"><h4>Стадии по механикам</h4>${help('Сверху показаны стадии «Угадай мелодию». У остальных механик набор стадий свой — переключатель стадий строится по механике раунда автоматически.', 'Стадии')}</div><div class="stl-list">${Object.entries({ std: 'Обычные, блиц, 120 секунд', four: '3 попытки', jp: 'Своя игра', mel: 'Угадай мелодию', ana: 'Скрэмбл', race: 'Скачки' }).map(([k, n]) => `<div class="stl"><b>${n}</b><span>${STAGES[k].join(' · ')}</span></div>`).join('')}</div></div></div></div>`,
-  changes: ['Предпросмотр остаётся полноэкранным и использует ТЕ ЖЕ компоненты, что проектор (как в коде). Меняется только панель управления: стадии — компактный сегмент-переключатель одной строкой (на 360 — переносится кнопками 40 px), «Компоновка» и ✕ — рядом; список стадий по механикам — справочной карточкой под экраном.', 'Кнопки ведущего на экране видны, но неактивны (как сейчас) — пометка «заморожены» не нужна.'],
+  changes: ['Просмотр остаётся полноэкранным и использует ТЕ ЖЕ компоненты, что проектор (как в коде). Меняется только панель управления: стадии — компактный сегмент-переключатель одной строкой (на 360 — переносится кнопками 40 px), «Компоновка» и ✕ — рядом; список стадий по механикам — справочной карточкой под экраном.', 'Кнопки ведущего на экране видны, но неактивны (как сейчас) — пометка «заморожены» не нужна.'],
   map: [['Стадии по механике (Доска, Слушаем, Ставки, Показ ставок, Отрывок, Ответ, Разбор…)', 'сегмент-переключатель вверху'], ['Компоновка', 'кнопка рядом со стадиями'], ['Закрыть', '✕ справа'], ['Блиц, 120 секунд, обычные: одна стадия', 'переключатель скрывается']],
 }
 
@@ -70,9 +70,9 @@ const ai = {
 }
 
 // ── Инструменты пакета ──
-const tool = (ic, t, d, act) => `<div class="row" style="cursor:default"><span style="color:var(--lbl)">${I(ic)}</span><div class="rowm"><div class="tt" style="font:600 14px 'Inter'">${t}</div><div class="mt" style="white-space:normal">${d}</div></div><span class="rowacts">${act}</span></div>`
+const tool = (ic, t, d, act) => `<div class="row flex" style="cursor:default"><span style="color:var(--lbl)">${I(ic)}</span><div class="rowm"><div class="tt" style="font:600 14px 'Inter'">${t}</div><div class="mt" style="white-space:normal">${d}</div></div><span class="rowacts">${act}</span></div>`
 const tools = {
-  id: 'tools', group: 'Прочее', title: 'Выгрузка и обслуживание', sub: 'Excel, PPTX, мусор в хранилище',
+  id: 'tools', group: 'Прочее', title: 'Выгрузка и мусор · панель', sub: 'открывается из «Настройки» пакета · состояния',
   body: () => `<div class="modalwrap"><div class="window narrow"><div class="whead"><div class="t"><div class="h">Выгрузка и обслуживание</div><div class="s">пакет «Пятничный квиз» · медиа 412 МБ</div></div>${ib('x', 'Закрыть', { d: true, r: true })}</div>
     <div class="wbody one" style="gap:8px">
     <div class="mockctl"><b>Демонстрация состояния</b>${vsw('tl', [['idle', 'в покое'], ['busy', 'идёт'], ['found', 'найдены лишние'], ['err', 'ошибка']], 'idle')}</div>

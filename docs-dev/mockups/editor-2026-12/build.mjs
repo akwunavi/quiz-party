@@ -44,8 +44,14 @@ const MOCK_JS = `
     if (r.left + dx < f.left + m) dx = (f.left + m) - r.left;
     if (dx) pop.style.transform = 'translateX(' + (dx / k) + 'px)';
   }
+  /* тулбар: «Настройки» раскрывает блок настроек, «Список» сворачивает; «Просмотр» и экраны пакета — переходы между макетами */
+  function syncTb(fr){
+    var sb = fr.querySelector('details.setbox'); if(!sb) return;
+    fr.querySelectorAll('.tb[data-act="settings"]').forEach(function(b){ b.classList.toggle('on', sb.open); });
+    fr.querySelectorAll('.tb[data-act="list"]').forEach(function(b){ b.classList.toggle('on', !sb.open); });
+  }
   window.mockInit = function(fr){
-    sw(fr);
+    sw(fr); syncTb(fr);
     if(!fr.__m){ fr.__m = 1;
       fr.addEventListener('click', function(e){
         fr.querySelectorAll('details.menu[open], details.help[open]').forEach(function(d){ if(!d.contains(e.target)) d.open = false; });
@@ -57,7 +63,14 @@ const MOCK_JS = `
       fr.addEventListener('mouseover', function(e){ var t = e.target.closest && e.target.closest('[data-tip]'); if(!t) return;
         t.classList.remove('tip-r','tip-l'); var f = fr.getBoundingClientRect(), r = t.getBoundingClientRect(), k = f.width / fr.offsetWidth || 1, half = 135 * k;
         if (r.left + r.width / 2 + half > f.right) t.classList.add('tip-r'); else if (r.left + r.width / 2 - half < f.left) t.classList.add('tip-l'); });
-      fr.addEventListener('toggle', function(e){ var d = e.target; if(d.open && d.matches && d.matches('details.menu, details.help')) clamp(fr, d); }, true);
+      fr.addEventListener('click', function(e){
+        var b = e.target.closest('.tb'); if(!b) return; var sb = fr.querySelector('details.setbox');
+        if (b.dataset.go && window.GOTO) { window.GOTO(b.dataset.go); return; }
+        if (b.dataset.act === 'settings' && sb) { sb.open = true; syncTb(fr); sb.scrollIntoView({ block: 'nearest' }); }
+        if (b.dataset.act === 'list' && sb) { sb.open = false; syncTb(fr); }
+      });
+      fr.addEventListener('click', function(e){ var g = e.target.closest('.goslides'); if(g && window.GOTO) window.GOTO('slides'); var t = e.target.closest('.gotools'); if(t && window.GOTO) window.GOTO('tools'); });
+      fr.addEventListener('toggle', function(e){ var d = e.target; if(d.matches && d.matches('details.setbox')) syncTb(fr); if(d.open && d.matches && d.matches('details.menu, details.help')) clamp(fr, d); }, true);
     }
   };
 })();`
@@ -154,6 +167,7 @@ function layout(){
 $('#wtg').addEventListener('click',function(e){var b=e.target.closest('button'); if(b){mode=b.dataset.m; go(cur.id)}});
 $('#phtg').addEventListener('click',function(e){var b=e.target.closest('button'); if(b){ph=b.dataset.m; go(cur.id)}});
 addEventListener('resize',function(){ if(cur) layout() });
+window.GOTO=function(id){ go(id); window.scrollTo(0,0); };
 build(); go((location.hash||'').slice(1)||META[0].id);
 `
 const gallery = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Макеты редактора</title>${FONTS}<style>${css}${GAL_CSS}</style></head><body>${symbols()}

@@ -36,6 +36,8 @@ const IN_PAGE = async ({ phone }) => {
   spread('поля сетки пакета', [...fr.querySelectorAll('.sgrid select, .sgrid input[type=text], .sgrid .fchip')])
   spread('кнопки .ib', [...fr.querySelectorAll('.ib:not(.xs):not(.sm)')])
   spread('строки раундов', [...fr.querySelectorAll('.rgrid > .row')])
+  spread('кнопки тулбара', [...fr.querySelectorAll('.tbar .tb')])
+  spread('↑↓ строк', [...fr.querySelectorAll('.ud .ib, .rowacts .ib')])
   spread('плитки-буквы', [...fr.querySelectorAll('button.tile')])
   // всплывающие окна
   const dets = [...fr.querySelectorAll('details.menu, details.help')].filter(vis)
@@ -72,6 +74,13 @@ const IN_PAGE = async ({ phone }) => {
       await p.evaluate((st) => { if (st.kind === 'sw') document.querySelector(`#stage [data-vsw="${st.name}"] button[data-v="${st.v}"]`).click(); else { const sl = document.querySelector(`#stage select[data-vsel="${st.name}"]`); sl.value = st.v; sl.dispatchEvent(new Event('change')) } }, st)
       merge(acc, await p.evaluate(IN_PAGE, { phone: vw < 900 }), `${st.name}=${st.v}`)
     }
+    // блок «Настройки» свёрнут по умолчанию — замеряем и в раскрытом виде (в том числе во всех состояниях переключателей)
+    const hasSet = await p.evaluate(() => { const d = document.querySelector('#stage details.setbox'); if (d) d.open = true; return !!d })
+    if (hasSet) { acc.setbox = 1; merge(acc, await p.evaluate(IN_PAGE, { phone: vw < 900 }), 'настройки раскрыты')
+      for (const st of states) {
+        await p.evaluate((st) => { if (st.kind === 'sw') document.querySelector(`#stage [data-vsw="${st.name}"] button[data-v="${st.v}"]`).click(); else { const sl = document.querySelector(`#stage select[data-vsel="${st.name}"]`); sl.value = st.v; sl.dispatchEvent(new Event('change')) } }, st)
+        merge(acc, await p.evaluate(IN_PAGE, { phone: vw < 900 }), `настройки раскрыты, ${st.name}=${st.v}`)
+      } }
     await p.close(); return acc
   }
   const meta = await (async () => { const p = await b.newPage(); await p.goto(URL); const m = await p.evaluate(() => META.map(x => x.id)); await p.close(); return m })()
