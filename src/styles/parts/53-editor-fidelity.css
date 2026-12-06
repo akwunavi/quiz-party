@@ -378,3 +378,152 @@
   .ed-page .ed-vtest input { flex: 1 1 100%; }
 }
 
+
+/* ═══ ШИРОКИЕ ЭКРАНЫ (10.116): ≥1600 px контент растёт до 1800 px, типографика и размеры плавно масштабируются от ширины окна ═══
+   Единица `--u` = 1 px на 1600 px окна и растёт до 1.3 px к ~2000 px (1920 → 1.24); все размеры ниже записаны как «N × --u» (база = размеры макета на 1440).
+   Макеты приняты на 1440 — этот блок на ≤1599 не действует вообще. Число колонок раундов: 1440 → 3, ≥1800 → 4, 360 → 1 (≤720 правят выше).
+   Файл-источник правил: «N u» → calc(N * var(--u)). Тач-цели на ≥1600 всегда ≥ 40 px (36 × 1.08 и больше). */
+@media (min-width: 1600px) {
+  .ed-page, .ed-modal-bd, .qm-backdrop { --u: clamp(1px, calc(1px + (100vw - 1600px) * 0.00075), 1.3px); --ed-w: clamp(1440px, 94vw, 1800px); }
+  .ed-page .ed-main { max-width: var(--ed-w); padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u)); gap: calc(14 * var(--u)); }
+  .ed-page .ed-hd, .ed-page .ed-tb { padding-left: max(calc(24 * var(--u)), calc((100% - var(--ed-w)) / 2 + calc(24 * var(--u)))); padding-right: max(calc(24 * var(--u)), calc((100% - var(--ed-w)) / 2 + calc(24 * var(--u)))); }
+  /* шапка */
+  .ed-page .ed-hd { min-height: calc(56 * var(--u)); gap: calc(10 * var(--u)); padding-top: calc(10 * var(--u)); padding-bottom: calc(10 * var(--u)); }
+  .ed-page .ed-hd .ed-h { font: 700 calc(21 * var(--u))/1.15 Rajdhani, sans-serif; }
+  .ed-page .ed-hd .ed-sub { font-size: calc(11 * var(--u)); }
+  .ed-page .ed-who { font-size: calc(12 * var(--u)); gap: calc(6 * var(--u)); }
+  .ed-page .ed-hd-acts { gap: calc(6 * var(--u)); }
+  .ed-page .ed-hd-back, .ed-page .ed-ib { width: calc(36 * var(--u)); height: calc(36 * var(--u)); border-radius: calc(8 * var(--u)); }
+  .ed-page .ed-hd-eye { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+  /* иконки svg: размеры из атрибутов (14/16/18/20/24) растут вместе с u */
+  .ed-page svg.ed-ic[width="14"] { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+  .ed-page svg.ed-ic[width="16"] { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
+  .ed-page svg.ed-ic[width="18"] { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  .ed-page svg.ed-ic[width="20"] { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+  .ed-page svg.ed-ic[width="24"] { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  .ed-page .ed-tb-btn .ed-ic { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  /* тулбар */
+  .ed-page .ed-tb { top: calc(56 * var(--u)); padding-top: calc(8 * var(--u)); padding-bottom: calc(8 * var(--u)); gap: calc(6 * var(--u)); }
+  .ed-page .ed-tb-btn { height: calc(40 * var(--u)); padding: 0 calc(16 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(14 * var(--u)); }
+  /* кнопки */
+  .ed-page .ed-btn, .ed-page button.ed-tbtn { height: calc(40 * var(--u)); padding: 0 calc(16 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(14 * var(--u)); }
+  .ed-page .ed-seg button { height: calc(38 * var(--u)); font-size: calc(13.5 * var(--u)); padding: 0 calc(14 * var(--u)); }
+  .ed-page .ed-seg { border-radius: calc(10 * var(--u)); }
+  .ed-page button.ed-help { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+  .ed-page .ed-l button.ed-help, .ed-page .ed-vars-h button.ed-help { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  /* карточки */
+  .ed-page .ed-card { padding: calc(14 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); }
+  .ed-page .ed-ch { gap: calc(8 * var(--u)) calc(10 * var(--u)); margin: -2u 0 calc(12 * var(--u)); min-height: calc(30 * var(--u)); }
+  .ed-page .ed-ch h4, .ed-page .ed-card > h4 { font-size: calc(13 * var(--u)); }
+  .ed-page .ed-cnt { font-size: calc(13 * var(--u)); padding: calc(2 * var(--u)) calc(9 * var(--u)); }
+  .ed-page .ed-hintline { font-size: calc(12.5 * var(--u)); }
+  .ed-page .ed-pill, .ed-page .ed-mt .pack-status { font-size: calc(12.5 * var(--u)); padding: calc(2 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-chip, .ed-page .ed-hd-round .ed-chip { font-size: calc(12.5 * var(--u)); padding: calc(3 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-chips { gap: calc(8 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-note { font-size: calc(13.5 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-pop { font-size: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)); }
+  .ed-page .ed-tool-h { font-size: calc(14 * var(--u)); }
+  .ed-page .ed-tool-b { grid-template-columns: repeat(auto-fill, minmax(calc(270 * var(--u)), 1fr)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-tool-ok { font-size: calc(15 * var(--u)); min-height: calc(40 * var(--u)); }
+  .ed-page .ed-tool-note { font-size: calc(13.5 * var(--u)); }
+  .ed-page .ed-expo .ed-tool-ok { min-height: calc(40 * var(--u)); }
+  .ed-page .ed-tools { gap: calc(16 * var(--u)); }
+  /* проблемы */
+  .ed-page button.ed-prob { font-size: calc(14.5 * var(--u)); min-height: calc(44 * var(--u)); padding: calc(6 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-problems .ed-x { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+  /* строки списка пакетов и раундов */
+  .ed-page .ed-list-rows { gap: calc(8 * var(--u)); }
+  .ed-page .ed-round-row, .ed-page .ed-pack-row { min-height: calc(54 * var(--u)); padding: calc(8 * var(--u)) calc(10 * var(--u)); gap: calc(8 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-rounds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--u)) calc(12 * var(--u)); }
+  .ed-page .ed-pack-row .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); border-radius: calc(9 * var(--u)); }
+  .ed-page .ed-round-row .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); border-radius: calc(9 * var(--u)); }
+  /* название раунда уступает место значкам: бейдж «разогрев» уходит под название, а не съедает его до «Не…» */
+  .ed-page .ed-round-row .ed-tt { flex-wrap: wrap; row-gap: 2px; }
+  .ed-page .ed-rounds { grid-auto-rows: 1fr; }
+  .ed-page button.ed-round-open, .ed-page button.ed-row-open { gap: calc(10 * var(--u)); min-height: calc(44 * var(--u)); }
+  .ed-page .ed-rowm { gap: calc(3 * var(--u)); }
+  .ed-page .ed-tt { font: 700 calc(18 * var(--u))/1.2 Rajdhani, sans-serif; gap: calc(8 * var(--u)); }
+  .ed-page .ed-mt { font-size: calc(12.5 * var(--u)); gap: calc(8 * var(--u)); }
+  .ed-page .ed-no { font-size: calc(14 * var(--u)); min-width: calc(24 * var(--u)); }
+  .ed-page .ed-round-row .ed-no { font-size: calc(16 * var(--u)); min-width: calc(26 * var(--u)); }
+  .ed-page .ed-round-row .ed-mt { font-size: calc(12 * var(--u)); gap: 0 calc(6 * var(--u)); flex-wrap: wrap; white-space: normal; overflow: visible; }
+  .ed-page .ed-round-row .ed-tt { font-size: calc(17.5 * var(--u)); }
+  .ed-page .ed-round-row .ed-count { font-size: calc(13 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)); }
+  .ed-page .ed-warm { font-size: calc(12 * var(--u)); padding: calc(2 * var(--u)) calc(9 * var(--u)); }
+  .ed-page .ed-rowacts { gap: calc(4 * var(--u)); }
+  .ed-page .ed-menu-pop { min-width: calc(250 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-mi { font-size: calc(14 * var(--u)); min-height: calc(42 * var(--u)); padding: calc(8 * var(--u)) calc(12 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-newpack-row { gap: calc(10 * var(--u)); }
+  .ed-page .ed-newpack-row input { height: calc(40 * var(--u)); font-size: calc(15 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); }
+  .ed-page .ed-empty { font-size: calc(15 * var(--u)); padding: calc(38 * var(--u)) calc(16 * var(--u)); }
+  /* настройки пакета / раунда */
+  .ed-page .ed-settings { padding: calc(16 * var(--u)) calc(18 * var(--u)) calc(20 * var(--u)); }
+  .ed-page .ed-setgrid { gap: calc(24 * var(--u)) calc(32 * var(--u)); }
+  .ed-page .ed-gt { font-size: calc(13 * var(--u)); min-height: calc(34 * var(--u)); margin-bottom: calc(12 * var(--u)); }
+  .ed-page .ed-ab { grid-template-columns: repeat(auto-fill, minmax(calc(150 * var(--u)), 1fr)); gap: calc(12 * var(--u)) calc(14 * var(--u)); }
+  .ed-page .ed-l { font-size: calc(12 * var(--u)); min-height: calc(24 * var(--u)); }
+  .ed-page .ed-fld { gap: calc(5 * var(--u)); }
+  .ed-page .ed-fld select, .ed-page .ed-fld input:not([type=checkbox]):not([type=file]) { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); }
+  .ed-page .ed-chk { font-size: calc(14 * var(--u)); min-height: calc(36 * var(--u)); gap: calc(9 * var(--u)); }
+  .ed-page .ed-chk input { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  .ed-page .ed-l.plain { font-size: calc(14 * var(--u)); min-height: calc(36 * var(--u)); }
+  .ed-page .ed-check-ok { font-size: calc(13.5 * var(--u)); }
+  .ed-page button.ed-check-bad { font-size: calc(13.5 * var(--u)); min-height: calc(36 * var(--u)); }
+  .ed-page .ed-set-t { font-size: calc(13 * var(--u)); }
+  .ed-page .ed-set-s { font-size: calc(14 * var(--u)); }
+  .ed-page button.ed-set-sum, .ed-page .ed-card > h4 button.ed-set-sum { min-height: calc(52 * var(--u)); padding: calc(8 * var(--u)) calc(16 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-setgrid-round { grid-template-columns: repeat(auto-fit, minmax(calc(290 * var(--u)), 1fr)); }
+  .ed-page .ed-setgrid-round .ed-fld input[type=text], .ed-page .ed-setgrid-round .ed-fld .num-field input { height: calc(40 * var(--u)); }
+  .ed-page .ed-music .ed-ab { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ed-page .media-slot-compact label.ed-ibtn, .ed-page .media-slot-compact button.ed-ibtn,
+  .ed-media-add label.ed-ibtn, .media-slot button.ed-ibtn { width: calc(40 * var(--u)); height: calc(40 * var(--u)); min-width: calc(40 * var(--u)); min-height: calc(40 * var(--u)); }
+  /* вопросы раунда */
+  .ed-page .ed-qrow { min-height: calc(58 * var(--u)); padding: calc(8 * var(--u)) calc(12 * var(--u)); gap: calc(10 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-tx { font-size: calc(15 * var(--u)); }
+  .ed-page .ed-achip { font-size: calc(13 * var(--u)); padding: calc(2 * var(--u)) calc(10 * var(--u)); max-width: calc(260 * var(--u)); }
+  .ed-page .ai-title { font-size: calc(13 * var(--u)); }
+  .ed-page .ai-sub { font-size: calc(13 * var(--u)); }
+  .ed-page .ed-rrow { min-height: calc(48 * var(--u)); padding: calc(5 * var(--u)) calc(8 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-rrow .rules-input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-rules-list { gap: calc(4 * var(--u)); }
+  .ed-page .ed-grip { width: calc(20 * var(--u)); }
+  .ed-page .rules-ask { font-size: calc(14 * var(--u)); }
+  /* темы мелодии / «Своей игры» */
+  .ed-page .ed-themes { grid-template-columns: repeat(auto-fit, minmax(calc(500 * var(--u)), 1fr)); gap: calc(12 * var(--u)); }
+  .ed-page .ed-tcard { padding: calc(10 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-thead { gap: calc(8 * var(--u)); margin-bottom: calc(8 * var(--u)); }
+  .ed-page .ed-thead input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-thint { height: calc(38 * var(--u)); font-size: calc(14 * var(--u)); }
+  .ed-page .ed-trow { min-height: calc(48 * var(--u)); gap: calc(10 * var(--u)); padding: calc(5 * var(--u)) calc(8 * var(--u)); }
+  .ed-page .ed-val { font-size: calc(14 * var(--u)); min-width: calc(38 * var(--u)); }
+  .ed-page .ed-trow .ed-ans, .ed-page .ed-trow .rules-input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page button.ed-addb { height: calc(38 * var(--u)); font-size: calc(14 * var(--u)); }
+  .ed-page .ed-drophint, .ed-page .ed-themes-card > .ed-hint { font-size: calc(12.5 * var(--u)); }
+  .ed-page .ed-melset .ed-grid2 { grid-template-columns: repeat(auto-fit, minmax(calc(270 * var(--u)), 1fr)); gap: calc(14 * var(--u)) calc(26 * var(--u)); }
+  .ed-page .ed-melset .ed-field > label { font-size: calc(12 * var(--u)); }
+  .ed-page .ed-melset .ed-field > label.ed-check { font-size: calc(14 * var(--u)); }
+  .ed-page .ed-melset .ed-field select, .ed-page .ed-melset .ed-field input:not([type=checkbox]):not([type=file]) { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-melset .ed-hint { font-size: calc(12.5 * var(--u)); }
+  .ed-page .ed-vars { padding: calc(12 * var(--u)) calc(14 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-vchip, .ed-page .ed-vsug { font-size: calc(14 * var(--u)); min-height: calc(34 * var(--u)); }
+  .ed-page .ed-vsug { line-height: calc(34 * var(--u)); }
+  .ed-page .ed-vchip button.ed-vx { width: calc(32 * var(--u)); height: calc(32 * var(--u)); }
+  .ed-page .ed-vadd input, .ed-page .ed-vtest input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-vars-t, .ed-page .ed-vtest-l { font-size: calc(12 * var(--u)); }
+  /* форма вопроса (окно) */
+  .qm-window { width: min(var(--ed-w), 98vw); }
+  .qm-window .qm-head { padding: calc(18 * var(--u)) calc(26 * var(--u)); }
+  .qm-window .qm-body { padding: calc(24 * var(--u)) calc(26 * var(--u)); gap: calc(38 * var(--u)); font-size: calc(15 * var(--u)); }
+  .qm-window .qm-foot { padding: calc(16 * var(--u)) calc(26 * var(--u)); }
+  .qm-window .qm-foot button { font-size: calc(15 * var(--u)); padding: calc(12 * var(--u)) calc(28 * var(--u)); }
+  .qm-window input:not([type=checkbox]):not([type=file]), .qm-window select, .qm-window textarea { font-size: calc(15 * var(--u)); }
+  .qm-window input:not([type=checkbox]):not([type=file]), .qm-window select { min-height: calc(40 * var(--u)); }
+  .ed-page .ed-q-lbl, .qm-window .ed-q-lbl { font-size: calc(12 * var(--u)); }
+  .ed-page .ed-q-lbl-s, .qm-window .ed-q-lbl-s { font-size: calc(12 * var(--u)); }
+  .qm-window .ed-hint { font-size: calc(13 * var(--u)); }
+  /* окно «Добавить раунд» */
+  .ed-modal { width: min(540px, 100%); padding: 22px; font-size: calc(15 * var(--u)); }
+}
+@media (min-width: 1800px) {
+  .ed-page .ed-rounds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
