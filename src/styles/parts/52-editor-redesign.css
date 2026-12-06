@@ -152,3 +152,4 @@
 .ed-media-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .media-chip .media-name { flex: 1 1 auto; min-width: 0; }
 .media-chip .media-del { flex: 0 0 auto; }
+.ed-page .ed-card:has(> div[hidden]) > h4 { margin-bottom: 0; }
