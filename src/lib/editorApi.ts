@@ -97,7 +97,7 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
     : mechanic === 'race'
       ? { dogs: ['Фрэнк', 'Зефир', 'Рокки', 'Пупс', 'Луна'], betSec: 30, courseSec: 42 }
     : mechanic === 'melody'
-      ? { themes: [], spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10 }
+      ? { themes: [], spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, topLimit: 'auto', voidTies: true }   // 10.91: новые раунды — топ-ставки «авто» + гашение; старые не меняются
     : mechanic === 'blitz'
       ? { teamSeconds: 60, timeoutPenalty: 10 }
     : mechanic === 'anagram'

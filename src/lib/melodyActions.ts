@@ -58,8 +58,11 @@ export async function gradeMelody(gs: GameState, ans: Answer, correct: boolean,
     // «Звёздная» плитка (10.88): множитель берётся из СВЕЖЕГО cur и применяется к БАЗОВЫМ очкам — повтор
     // CAS-попытки пересчитывает с нуля, а не умножает уже умноженное. Умножается весь выигрыш плитки, в том
     // числе ½ второй команды. В `stake` уходит готовое число, `totals.ts` про звёзды не знает.
+    // 10.91: секунды — из лота СВЕЖЕГО cur (засчитанные: топ-ставка сверх лимита = 6), а не из локальных ставок экрана,
+    // которые могли устареть; лота нет (правила выключены / старая игра) — переданная ставка, как раньше
+    const sec = cur.lot && cur.lot.key === cur.key && cur.lot.eff[ans.team_id] !== undefined ? cur.lot.eff[ans.team_id] : bidSec
     const pts = correct
-      ? starPoints(melodyPoints(bidSec, (cur.turn ?? 0) === 0), starMultFor(cur, gs.round_number, gs.game_id, cur.key))
+      ? starPoints(melodyPoints(sec, (cur.turn ?? 0) === 0), starMultFor(cur, gs.round_number, gs.game_id, cur.key))
       : 0
     appliedPts = pts
     // верно — показываем результат и кто забрал; неверно — просто снимаем

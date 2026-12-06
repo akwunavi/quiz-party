@@ -5,6 +5,10 @@
   font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 19px; }
 .pl-round { font-family: var(--font-mono); font-size: 12px; letter-spacing: .2em; color: var(--muted); }
 .pl-root { overflow-x: clip; }
+/* 10.91: вырез. Верх — шапка (в «Книге» свой расчёт --pl-safe-t в 46-…, он тяжелее по селектору), бока и низ — корень экрана
+   (фон у него не свой — его рисует корень темы, поэтому отступ не оставляет «дыр»). В обычном окне env() = 0. */
+.pl-header { padding-top: calc(12px + env(safe-area-inset-top)); }
+.pl-root { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
 /* Кроссворд игрока (HANDOFF §3ex): панель приклеена к верху окна — клавиатура и скролл к полю ввода её не уводят;
    высоту задаёт компонент от visualViewport, внутри — своя прокрутка (панорама) и зум. */
 .pl-crossword { position: sticky; top: 0; z-index: 6; padding: 6px 8px; border-bottom: 1px solid var(--dim);

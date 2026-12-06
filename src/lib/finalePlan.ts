@@ -199,14 +199,18 @@ export function buildFinalePlan(inp: FinaleInput): FinalePlan {
   }
   steps.push({ kind: 'table' })
 
-  // таблица «разбивка по раундам»: колонки — зачётные раунды, лучший раунд команды отмечен (все равные максимуму, если он > 0)
+  // таблица «разбивка по раундам»: колонки — зачётные раунды, победитель раунда (максимум в колонке) отмечен (все равные максимуму, если он > 0)
   const cols = scoredIdx.map(idx => ({ idx, num: inp.rounds[idx].num, title: inp.rounds[idx].title }))
   const rows: TableRow[] = finalOrder.map(id => {
     const parts = scoredIdx.map(i => rs(id, i))
     const drift = (total.get(id) ?? 0) - parts.reduce((a, b) => a + b, 0)
     if (Math.abs(drift) > EPS && parts.length) parts[parts.length - 1] += drift
-    const mx = Math.max(0, ...parts)
-    return { id, parts, best: parts.map(v => mx > 0 && Math.abs(v - mx) < EPS), total: total.get(id) ?? 0, place: place.get(id) ?? 0 }
+    return { id, parts, best: parts.map(() => false), total: total.get(id) ?? 0, place: place.get(id) ?? 0 }
+  })
+  // подсветка = победитель РАУНДА (максимум в колонке среди команд, если он > 0; равные максимуму подсвечены все)
+  cols.forEach((_, ci) => {
+    const mx = Math.max(0, ...rows.map(r => r.parts[ci]))
+    if (mx > 0) rows.forEach(r => { r.best[ci] = Math.abs(r.parts[ci] - mx) < EPS })
   })
 
   return {

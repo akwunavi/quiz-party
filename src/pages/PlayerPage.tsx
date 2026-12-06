@@ -18,7 +18,7 @@ import { supabase } from '../lib/supabase'
 import { isLocalMode } from '../lib/transport/mode'
 import { room } from '../lib/transport'
 import { uuid } from '../lib/uuid'
-import type { AnswerSpec, Team, CrosswordGrid, Answer, JeopardyTheme, RaceSettings } from '../types/quiz'
+import type { AnswerSpec, Team, CrosswordGrid, Answer, JeopardyTheme, RaceSettings, MelodySettings } from '../types/quiz'
 import { revealPointsFor } from '../lib/scoring'
 import { revealFormState, revealSentPhase } from '../lib/reveal'
 import { spendsEdit } from '../lib/edits'
@@ -38,7 +38,8 @@ import { Hint, useHint } from '../components/Hint'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
-import { starMultFor, starPoints } from '../lib/melodyStars'
+import { starMultFor, starPoints, starVisible } from '../lib/melodyStars'
+import { MELODY_BIDS, isTopBid, topFor, topLeft, topButtonState, normalizeBid, effSec } from '../lib/melodyAuction'
 import { melodyPoints } from '../lib/melody'
 import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
@@ -166,7 +167,7 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
     return <RacePlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'melody')
-    return <MelodyPlayer team={team} gameState={gameState}
+    return <MelodyPlayer team={team} gameState={gameState} voidTies={!!(round.settings as MelodySettings).voidTies}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'four_pics')
     return <RevealPlayer team={team} gameState={gameState} round={round}
@@ -586,8 +587,8 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
 }
 
 /** «Угадай мелодию» у игрока: понятное состояние на каждой стадии. */
-function MelodyPlayer({ team, gameState, roundLabel }: {
-  team: Team; roundLabel: string
+function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
+  team: Team; roundLabel: string; voidTies: boolean
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
   const m = gameState.melody ?? {}
@@ -596,6 +597,23 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
   const [sent, setSent] = useState<string | null>(null)
   // сбрасываем поля только при СМЕНЕ ТРЕКА (иначе ответ стирался при переходе стадии)
   useEffect(() => { setBid(null); setDraft(''); setSent(null) }, [m.key])
+  // 10.91: хуки ниже — БЕЗУСЛОВНО (React #310); `useAnswers(null)` не опрашивает. Своя строка ставки читается с сервера:
+  // после перезагрузки страницы выбранная ставка не пропадает, а со второго телефона команды — подхватывается
+  const hint = useHint()
+  const bidRef = `q-mel-${m.key}-bid`
+  const stageNow = m.stage ?? 'idle'
+  const myRows = useAnswers((stageNow === 'bidding' || stageNow === 'bids') ? gameState.game_id : null, gameState.round_number, 2000, team.id)
+  const bidSetAt = useRef(0)
+  const serverRow = myRows.find(a => a.question_ref === bidRef)
+  const serverBid = serverRow ? normalizeBid(serverRow.answer_text) ?? undefined : undefined
+  const myBid = resolveStake({
+    local: bid ?? undefined, server: serverBid, pending: hasPending(team.id, bidRef),
+    localAt: bidSetAt.current || undefined, serverAt: serverRow ? new Date(serverRow.updated_at).getTime() : undefined,
+  })
+  // ставки закрыты — отложенная в очереди ставка уже не нужна (она бы дописалась после закрытия приёма)
+  useEffect(() => {
+    if (m.key && ['snippet', 'answering', 'passed', 'reveal', 'done'].includes(stageNow)) dropPending(team.id, bidRef)
+  }, [stageNow, m.key, team.id, bidRef])
 
   const send = (ref: string, text: string) => void enqueueAnswer({
     team_id: team.id, game_id: gameState.game_id, question_ref: ref,
@@ -603,7 +621,11 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
   })
 
   const stage = m.stage ?? 'idle'
-  const mult = starMultFor(m, gameState.round_number, gameState.game_id, m.key)   // «звёздная плитка» ×N (10.88)
+  // «звёздная плитка» ×N (10.88); с 10.91 видна только после закрытия ставок
+  const mult = starVisible(m, gameState.round_number, gameState.game_id, m.key) ? starMultFor(m, gameState.round_number, gameState.game_id, m.key) : 1
+  const top = topFor(m, gameState.round_number, gameState.game_id)
+  const lot = m.lot && m.lot.key === m.key ? m.lot : null
+  const myEff = effSec(m, [], team.id) || (Number(myBid) || 10)
   const myTurn = m.order?.[m.turn ?? 0] === team.id
   // моя команда уже играла этот трек и провалила ход
   const myIdx = m.order?.indexOf(team.id) ?? -1
@@ -635,29 +657,47 @@ function MelodyPlayer({ team, gameState, roundLabel }: {
             <div className="pl-card"><div className="pl-qlabel">ЗА СКОЛЬКО СЕКУНД УГАДАЕТЕ?</div>
               <div className="pl-card-body">
                 <div className="mel-keys">
-                  {[2,3,4,5,6,7,8,9,10].map(v => (
-                    <button key={v} className={bid === v ? 'sel' : ''}
-                      onClick={() => { setBid(v); send(`q-mel-${m.key}-bid`, String(v)) }}>{v}</button>
-                  ))}
+                  {MELODY_BIDS.map(v => {
+                    const st = topButtonState(top, team.id, m.key, v)
+                    return (
+                      <button key={v} className={`${myBid === v ? 'sel' : ''}${st === 'spent' ? ' spent' : ''}`}
+                        aria-disabled={st === 'spent' || undefined}
+                        onClick={() => {
+                          // не disabled: серая кнопка молчит — вместо неё подсказка, чего не хватает
+                          if (st === 'spent') return hint.show(`Топ-ставки кончились (${top?.n} из ${top?.n}) — ставьте 6 секунд или больше`)
+                          setBid(v); bidSetAt.current = serverNow(); send(bidRef, String(v))
+                        }}>
+                        <span className="mk-v">{v}</span>
+                        <small className="mk-top">{isTopBid(v) && top && top.n > 0 ? 'ТОП' : ''}</small>
+                      </button>
+                    )
+                  })}
                 </div>
-                <div className="mel-points-hint">2–5 сек → 2 балла · 6–10 сек → 1 балл</div>
-                {mult > 1 && <div className="mel-star-note"><MelStar mult={mult} /> Звёздная плитка: все баллы ×{mult}</div>}
-                {bid && <div className="pl-sent">Ставка отправлена: {bid} сек · можно изменить</div>}
+                <Hint text={hint.text} />
+                <div className="mel-points-hint">2 и 4 сек → 2 балла · 6, 8, 10 сек → 1 балл</div>
+                {top && top.n > 0 && <div className="mel-points-hint mel-top-left">Топ-ставок осталось: {topLeft(top, team.id, m.key)} из {top.n}{voidTies ? ' · совпавшие ставки гасятся' : ''}</div>}
+                {(!top || top.n <= 0) && voidTies && <div className="mel-points-hint">Совпавшие ставки гасятся</div>}
+                {myBid && <div className="pl-sent">Ставка отправлена: {myBid} сек · можно изменить</div>}
               </div>
             </div>
           )}
 
-          {stage === 'bids' && (myTurn
-            ? <Wait text="ВЫ ИГРАЕТЕ!" sub="Ждите включения музыки" />
-            : alreadyFailed
-              ? <Wait text="ВЫ НЕ УГАДАЛИ" sub="Ждём другую команду" />
-              : <Wait text="ЖДЁМ ДРУГУЮ КОМАНДУ" sub="Ход достанется следующей команде по ставке" />)}
+          {stage === 'bids' && (<>
+            {myTurn
+              ? <Wait text="ВЫ ИГРАЕТЕ!" sub="Ждите включения музыки" />
+              : alreadyFailed
+                ? <Wait text="ВЫ НЕ УГАДАЛИ" sub="Ждём другую команду" />
+                : <Wait text="ЖДЁМ ДРУГУЮ КОМАНДУ" sub="Ход достанется следующей команде по ставке" />}
+            {lot?.capped.includes(team.id) && <div className="mel-points-hint mel-note-me">Ваша ставка {lot.raw[team.id]} с засчитана как {lot.eff[team.id]} с — топ-ставки кончились</div>}
+            {lot?.void.includes(team.id) && <div className="mel-points-hint mel-note-me">Ваша ставка совпала с другой командой — ход достанется по скорости</div>}
+            {mult > 1 && <div className="mel-star-note"><MelStar mult={mult} /> Звёздная плитка: все баллы ×{mult}</div>}
+          </>)}
 
           {(stage === 'snippet' || stage === 'answering' || stage === 'passed') && (myTurn ? (
             <div className="pl-card">
               <div className="pl-qlabel">ВАШ ХОД — НАЗОВИТЕ ТРЕК</div>
               <div className="mel-points-hint">
-                {m.turn === 0 ? `за верный ответ — ${starPoints(melodyPoints(Number(bid) || 10, true), mult)} балла`
+                {m.turn === 0 ? `за верный ответ — ${starPoints(melodyPoints(myEff, true), mult)} балла`
                   : `за верный ответ — ${starPoints(0.5, mult)} балла`}{mult > 1 && ` · ★ ×${mult}`}
               </div>
               <div className="pl-card-body">

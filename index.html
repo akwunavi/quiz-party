@@ -2,7 +2,10 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: страница рисуется и под вырезом (челка/статус-бар); отступы контента — env(safe-area-inset-*) в CSS (10.91) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Цвет статус-бара/адресной строки. Здесь — тёмный по умолчанию (админка/вход), тема игры переписывает его из ThemeLayer (lib/pageChrome.ts) -->
+    <meta name="theme-color" content="#070b12" />
     <title>Quiz Party</title>
     <!-- Шрифты Cinzel Decorative/Cormorant Garamond — теперь локально,
          через src/styles/parts/00-fonts.css (8.66), не отсюда. -->

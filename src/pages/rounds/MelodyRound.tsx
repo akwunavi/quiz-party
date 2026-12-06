@@ -33,7 +33,7 @@ import { mediaUrl } from '../../lib/media'
 import { updateMelody, melodyClick, gradeMelody, passMelody } from '../../lib/melodyActions'
 import {
   melodySpin, melodyPick, melodyPlaySnippetIfFresh, melodyAcceptAnswer, melodyRevealMiss, melodyPass, melodySpinPath, melodySpinAt, melodySpinSeed,
-  melodyToBoard, melodyIdle, melodyFree, guardMelody, melodyOrderFromBids, melodyBidSec,
+  melodyToBoard, melodyIdle, melodyFree, melodyKeys, guardMelody, melodyBidSec,
   melodyEmergencyClose, MELODY_MAX_BID_SEC, melodyStageMaxSec, melodyRebaseDeadline,
 } from '../../lib/melody'
 import { useAudioUnlock } from '../../components/AudioGate'
@@ -49,7 +49,8 @@ import { MelodyScene, MelPanel, melBuild, MEL_STAGE, type MelView, type MelPanel
 import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
 import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue, cueStageId, cueFirstSeenAt } from '../../lib/melodyCue'
-import { starsOn, starMultFor, starPoints, withStarsOnStart } from '../../lib/melodyStars'
+import { starsOn, starMultFor, starPoints, starVisible, withStarsOnStart } from '../../lib/melodyStars'
+import { applyAuction, withTopOnStart, resolveTopLimit, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE, type AuctionCtx } from '../../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../../hooks/useEnsureMelodyStars'
 import { serverNow } from '../../lib/serverClock'
 
@@ -142,8 +143,12 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   // «Звёздные плитки» (10.88): выбор — один раз при входе на доску; в раундах со звёздами ручного выбора нет
   useEnsureMelodyStars(gameState, s, !preview)
   const starsActive = starsOn(m, gameState.round_number, gameState.game_id, s.starCount)
-  const starOf = (key: string) => { const k = starMultFor(m, gameState.round_number, gameState.game_id, key); return k > 1 ? k : 0 }
-  const curMult = starMultFor(m, gameState.round_number, gameState.game_id, m.key)
+  // Звезда видна только после закрытия ставок (10.91): на доске/рулетке/приёме её нет, у сыгранных — есть
+  const starOf = (key: string) => {
+    if (!starVisible(m, gameState.round_number, gameState.game_id, key)) return 0
+    const k = starMultFor(m, gameState.round_number, gameState.game_id, key); return k > 1 ? k : 0
+  }
+  const curMult = starOf(m.key ?? '')
   const bgMusic = (round.settings as { bg_music?: string }).bg_music ?? pack.settings?.bg_music
   const [now, setNow] = useState(serverNow())
   useEffect(() => { const t = setInterval(() => setNow(serverNow()), 200); return () => clearInterval(t) }, [])
@@ -200,16 +205,23 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   // защищён вовсе). Теперь условие проверяется CAS-записью на СВЕЖЕМ
   // состоянии (guardMelody) — работает одинаково для обоих экранов,
   // отдельный ref не нужен.
+  // 10.91: разбор ставок — `applyAuction` (топ-ставки, гашение одинаковых, скорость); пересборка идемпотентна.
+  // игра в баре на бумаге: ставок с телефонов нет — правила ставок не действуют (10.91)
+  const paper = pack.settings?.play_mode === 'paper'
+  const auctionCtx = (): AuctionCtx => ({
+    bids, teamIds: teams.map(t => t.id), round: gameState.round_number, game: gameState.game_id,
+    topN: paper ? 0 : resolveTopLimit(s.topLimit, melodyKeys(themes).length, teams.length), voidTies: !paper && !!s.voidTies,
+    bidSec: s.bidSec ?? 10, allKeys: melodyKeys(themes),
+  })
   useEffect(() => {
     if (preview || m.stage !== 'bids') return
-    const order = melodyOrderFromBids(bids, teams.map(t => t.id))
-    if (JSON.stringify(order) === JSON.stringify(m.order)) return
+    if (applyAuction(m, auctionCtx(), 'rebuild') === null) return
     void updateMelody(gameState, guardMelody(
       { key: m.key, stage: 'bids' },
-      cur => (JSON.stringify(cur.order) === JSON.stringify(order) ? null : { ...cur, order, turn: 0 }),
+      cur => applyAuction(cur, auctionCtx(), 'rebuild'),
     ))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, m.stage, bids.map(b => `${b.team_id}:${b.answer_text}`).join('|')])
+  }, [preview, m.stage, bids.map(b => `${b.team_id}:${b.answer_text}:${b.accepted_at ?? b.updated_at}`).join('|')])
 
   // ── snippet: интервал играет от РЕАЛЬНОГО старта звука ровно bid секунд ──
   // Сторож стадии snippet. Переход был завязан ТОЛЬКО на событие окончания
@@ -291,10 +303,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     } else if (m.stage === 'bidding') {
       void updateMelody(gameState, guardMelody(
         { key: m.key, stage: 'bidding' },
-        cur => ({
-          ...cur, stage: 'bids', order: melodyOrderFromBids(bids, teams.map(t => t.id)),
-          turn: 0, deadline: undefined,
-        }),
+        cur => applyAuction(cur, auctionCtx(), 'close'),
       ))
     } else if (m.stage === 'answering' || m.stage === 'passed') {
       // Время на ответ вышло. Дальше два разных случая, и раньше они были
@@ -546,6 +555,12 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   // поэтому здесь — предупреждение в консоль; сама кнопка не виснет.
   const click = (fn: () => Promise<void>) => { void fn().catch(err => console.warn(err instanceof Error ? err.message : err)) }
 
+  /** Счётчик топ-ставок раунда пишется вместе со стартом трека (10.91). */
+  const topStart = (_cur: MelodyState) => ({
+    round: gameState.round_number, game: gameState.game_id,
+    limit: paper ? 0 : resolveTopLimit(s.topLimit, melodyKeys(themes).length, teams.length),
+  })
+
   /** Открыть выбранную плитку без рулетки. */
   const pickManually = (key: string) => {
     setManualPick(false)
@@ -553,7 +568,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     click(() => melodyClick(gameState, cur => (
       melodyIdle(cur) && !(cur.played ?? []).includes(key)
         && !starsOn(cur, gameState.round_number, gameState.game_id, s.starCount)     // со звёздами выбирает только рулетка
-        ? melodyPick(cur, key, s.trackSec ?? 30) : null
+        ? withTopOnStart(cur, melodyPick(cur, key, s.trackSec ?? 30), topStart(cur)) : null
     )))
   }
 
@@ -568,8 +583,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       const free = melodyFree(themes, cur.played ?? [])
       const target = free.includes(initialTarget) ? initialTarget : free[Math.floor(Math.random() * free.length)]
       if (!target) return null
-      return withStarsOnStart(cur, melodySpin(cur, target, free.length, s.spinSec ?? 5, s.trackSec ?? 30), {
-        round: gameState.round_number, game: gameState.game_id, allKeys: free, count: s.starCount, mult: s.starMult })
+      return withTopOnStart(cur, withStarsOnStart(cur, melodySpin(cur, target, free.length, s.spinSec ?? 5, s.trackSec ?? 30), {
+        round: gameState.round_number, game: gameState.game_id, allKeys: melodyKeys(themes), count: s.starCount, mult: s.starMult }), topStart(cur))
     }))
   }
 
@@ -583,8 +598,13 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (!ans) return
     await gradeMelody(gameState, ans, correct, bidSec)
   }
+  const ruleLines = paper ? [] : melodyRuleLines(
+    m.top && m.top.round === gameState.round_number && m.top.game === gameState.game_id ? m.top.n
+      : resolveTopLimit(s.topLimit, melodyKeys(themes).length, teams.length), !!s.voidTies)
+  const voidNote = melodyVoidNote(m)
   return { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, loadState, manualPick, setManualPick,
-    freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade, starsActive, starOf, curMult }
+    freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade, starsActive, starOf, curMult,
+    ruleLines, voidNote }
 }
 
 const EmptyMelody = () => (
@@ -598,7 +618,7 @@ function ClassicMelodyBoard(props: BoardProps) {
   const { pack, gameState, preview } = props
   const { s, themes, m, teams, played, deadline, left, total, ti, i, track, bids, manualPick, setManualPick,
     freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade,
-    starsActive, starOf, curMult } = useMelodyBoard(props)
+    starsActive, starOf, curMult, ruleLines, voidNote } = useMelodyBoard(props)
   if (themes.length === 0) return <EmptyMelody />
 
   return (
@@ -666,9 +686,8 @@ function ClassicMelodyBoard(props: BoardProps) {
 
             {m.stage === 'bidding' && (<>
               <div className="mel-big">ЗА СКОЛЬКО СЕКУНД УГАДАЕТЕ?</div>
-              <div className="mel-points-hint">2–5 сек → 2 балла · 6–10 сек → 1 балл ·
-                передача хода → 0.5 балла</div>
-              {curMult > 1 && <div className="mel-star-note"><MelStar mult={curMult} /> Звёздная плитка: все баллы ×{curMult}</div>}
+              <div className="mel-points-hint">{MELODY_POINTS_LINE}</div>
+              {ruleLines.map(l => <div key={l} className="mel-points-hint mel-rule">{l}</div>)}
               <div className="mel-bids">
                 {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => {
                   const b = bids.find(x => x.team_id === t.id)
@@ -681,20 +700,23 @@ function ClassicMelodyBoard(props: BoardProps) {
 
             {m.stage === 'bids' && (<>
               <div className="mono-tag">СТАВКИ КОМАНД</div>
+              {curMult > 1 && <div className="mel-star-note"><MelStar mult={curMult} /> Звёздная плитка: все баллы ×{curMult}</div>}
               <div className="mel-bids">
                 {(m.order ?? []).map((id, pos) => {
                   const t = teams.find(x => x.id === id)
-                  const b = bids.find(x => x.team_id === id)
+                  const bv = bidView(m, bids, id)
                   return (
                     <div key={id} className={`mel-bid-row${pos === 0 ? ' win' : ''}`}>
                       {pack.theme === 'ny_book' ? <BookTeamCard name={t?.name ?? '—'} icon={t?.icon} color={t?.color} ch={bidCardHeight((m.order ?? []).length)} /> : <span style={{ color: t?.color }}>{t?.name}</span>}
-                      <b>{b?.answer_text} сек</b>
-                      {pos === 0 ? <span className="mel-win-tag">ИГРАЕТ</span> : <span />}
+                      <b className={bv.was ? 'mel-capped' : undefined}>{bv.was ? <><s>{bv.was}</s> {bv.sec} сек</> : `${bv.sec ?? '—'} сек`}</b>
+                      {pos === 0 ? <span className="mel-win-tag">ИГРАЕТ</span>
+                        : bv.void ? <span className="mel-void-tag">СОВПАЛА</span> : <span />}
                     </div>
                   )
                 })}
                 {(m.order ?? []).length === 0 && <div style={{ opacity: .6 }}>ставок нет</div>}
               </div>
+              {voidNote && <div className="mel-void-note">{voidNote}</div>}
               {!preview && <div className="mel-actions">
                 {/* 9.61: CAS + guardMelody защищает от отката «эффект
                     пересборки order прилетел ПОСЛЕ клика» на ОБОИХ экранах
@@ -963,7 +985,7 @@ const WRONG_PASS = '✗ Неверно · ответ не раскрываем �
 function ForestMelodyBoard(props: BoardProps) {
   const { pack, round, gameState } = props
   const b = useMelodyBoard(props)
-  const { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, idle, currentTeam, bidSec, ans, starsActive, starOf, curMult } = b
+  const { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, idle, currentTeam, bidSec, ans, starsActive, starOf, curMult, ruleLines, voidNote } = b
   const layout = useMemo(() => melLayout(themes.map(t => t.tracks.length)), [themes])
   const spinTotalMs = m.spinMs ?? Math.min(s.spinSec ?? 5, 8) * 1000
   const { highlighted: hot, landed } = useMelodySpin(themes, played, m.stage === 'spinning', m.key, deadline, spinTotalMs)
@@ -1023,12 +1045,13 @@ function ForestMelodyBoard(props: BoardProps) {
   const timer = deadline && m.stage !== 'listen' && !wrongView ? { n: left, total: Math.max(full, left, 1), seeds: m.stage === 'answering' ? 30 : 10 } : null
   const firstId = m.order?.[0]
   const firstAns = answers.find(a => a.question_ref === `q-mel-${m.key}` && a.team_id === firstId)
-  const firstBid = Number(bids.find(x => x.team_id === firstId)?.answer_text) || 0
+  const firstBid = bidView(m, bids, firstId ?? '').sec ?? 0
   const pass = (m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
   const d: MelPanelData = {
     themeName: themes[ti]?.name ?? '', trackNo: i + 1, timer,
     bidding: [...teams].sort((a, c) => a.name.localeCompare(c.name)).map(t => ({ team: { id: t.id, name: t.name, color: t.color }, has: bids.some(x => x.team_id === t.id) })),
-    bids: (m.order ?? []).map(id => { const bb = bids.find(x => x.team_id === id); return { team: tv(id) ?? { id, name: '—' }, sec: bb ? Number(bb.answer_text) || null : null } }),
+    bids: (m.order ?? []).map(id => { const bv = bidView(m, bids, id); return { team: tv(id) ?? { id, name: '—' }, sec: bv.sec, was: bv.was, void: bv.void } }),
+    rules: ruleLines, voidNote, starNote: curMult > 1 ? curMult : 0,
     cur: wrongView ? tv(firstId) : currentTeam ? { id: currentTeam.id, name: currentTeam.name, color: currentTeam.color } : tv(m.order?.[m.turn ?? 0]),
     bidSec: wrongView ? firstBid : bidSec,
     winPts: starPoints(melodyPoints(wrongView ? firstBid : bidSec, true), curMult),

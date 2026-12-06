@@ -3,6 +3,8 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { height: 100%; }
+/* 10.91: фон страницы под вырезом/за краем прокрутки. Раньше не было — светлая полоса сверху на телефоне. --chrome-bg пишет lib/pageChrome.ts по теме */
+html { background-color: var(--chrome-bg, #070b12); }
 body { -webkit-font-smoothing: antialiased; font-family: 'Inter', sans-serif; }
 
 :root {

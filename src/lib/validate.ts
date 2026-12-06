@@ -1,6 +1,7 @@
 // ═══ Валидатор готовности пакета (ТЗ п.8) ═══
 import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
+import { rulesMentionTop, rulesMentionVoid } from './melodyAuction'
 import { rebusRuleHolds } from './answerCheck'
 import { anagramTemplate, anagramOrderValid } from './anagram'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions } from './stakesPenalty'
@@ -34,7 +35,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
     || round.mechanic === 'crossword' || round.mechanic === 'race'
     if (!noQuestions && round.questions.length === 0)
       problems.push({ roundIdx: ri, text: 'Нет вопросов' })
-    if (round.mechanic === 'melody') validateMelody(round, ri, problems)
+    if (round.mechanic === 'melody') validateMelody(round, ri, problems, pack.settings?.play_mode === 'paper')
     if (round.title_lines.length === 0 || !round.title_lines.join('').trim())
       problems.push({ roundIdx: ri, text: 'Нет заголовка раунда' })
     if (round.rules.length === 0)
@@ -155,9 +156,21 @@ function validateCrossword(round: LoadedRound, ri: number, out: Problem[]) {
     out.push({ roundIdx: ri, text: `Кроссворд: слов ${n}, должно быть 6–10` })
 }
 
-function validateMelody(round: LoadedRound, ri: number, out: Problem[]) {
-  const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[] }
+function validateMelody(round: LoadedRound, ri: number, out: Problem[], paper = false) {
+  const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
+    topLimit?: number | 'auto'; voidTies?: boolean }
   const themes = s.themes ?? []
+  // 10.91: топ-ставки и гашение одинаковых ставок
+  const total = themes.reduce((n, t) => n + t.tracks.length, 0)
+  const topOn = s.topLimit === 'auto' || Number(s.topLimit) > 0
+  if (typeof s.topLimit === 'number' && s.topLimit > total && total > 0)
+    out.push({ roundIdx: ri, text: `Мелодия: топ-ставок на команду ${s.topLimit}, а треков ${total} — лимит никогда не сработает` })
+  if (paper && (topOn || s.voidTies))
+    out.push({ roundIdx: ri, text: 'Мелодия: топ-ставки и гашение ставок на бумаге не действуют — ставки идут с телефонов' })
+  if (topOn && !rulesMentionTop(round.rules))
+    out.push({ roundIdx: ri, text: 'Мелодия: топ-ставки включены, а в правилах раунда про них нет — зал не поймёт, почему 2 сек «кончились»' })
+  if (s.voidTies && !rulesMentionVoid(round.rules))
+    out.push({ roundIdx: ri, text: 'Мелодия: гашение ставок включено, а в правилах раунда про него нет' })
   if (themes.length === 0) out.push({ roundIdx: ri, text: 'Мелодия: нет тем' })
   themes.forEach((t, ti) => {
     if (!t.name.trim()) out.push({ roundIdx: ri, text: `Мелодия: тема ${ti + 1} без названия` })

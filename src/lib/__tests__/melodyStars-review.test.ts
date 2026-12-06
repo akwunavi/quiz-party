@@ -1,15 +1,16 @@
 // Ревью 10.88: «верно» из общего разбора на звёздной плитке; звёзды до первого трека; одна формула очков.
 import { describe, it, expect } from 'vitest'
-import { starStakeOnMark, withStarsOnStart, ensureStars } from '../melodyStars'
+import { withStarsOnStart, ensureStars } from '../melodyStars'
+import { melodyStakeOnMark } from '../melodyAuction'
 import { melodySpin, melodyPoints } from '../melody'
 import { scoreMelody, melodyPointsFor } from '../scoring'
 import type { MelodyState } from '../../types/quiz'
 
 const stars = (mult: 2 | 3, keys: string[]): MelodyState => ({ stars: { round: 1, game: 'g', mult, keys } })
-const mark = (ref: string, m: MelodyState, o: { stake?: number | null; bid?: number | null } = {}) =>
-  starStakeOnMark({ ref, stake: o.stake ?? null, bidSeconds: o.bid ?? null, melody: m, round: 1, game: 'g' })
+const mark = (ref: string, m: MelodyState, o: { stake?: number | null; bid?: number | null; team?: string } = {}) =>
+  melodyStakeOnMark({ ref, teamId: o.team ?? 't1', stake: o.stake ?? null, bidSeconds: o.bid ?? null, melody: m, round: 1, game: 'g' })
 
-describe('starStakeOnMark: отметка «верно» из общего разбора', () => {
+describe('melodyStakeOnMark: отметка «верно» из общего разбора (звёздная плитка)', () => {
   it('звёздная плитка ×2, ставка 3 с → в stake 4; scoreMelody с этим stake даёт ×2, без него — ×1', () => {
     const m = stars(2, ['0-1'])
     const stake = mark('q-mel-0-1', m, { bid: 3 })
@@ -21,11 +22,9 @@ describe('starStakeOnMark: отметка «верно» из общего ра�
   it('без ставки заявки (null) — как у scoreMelody: 1 балл × множитель', () => {
     expect(mark('q-mel-0-1', stars(2, ['0-1']))).toBe(2 * melodyPointsFor(null))
   })
-  it('обычная плитка, чужой раунд/игра, не трек, строка заявки, уже есть stake — ничего не дописываем', () => {
+  it('чужой раунд/игра, не трек, строка заявки, уже есть stake > 0 — ничего не дописываем', () => {
     const m = stars(2, ['0-1'])
-    expect(mark('q-mel-0-0', m, { bid: 3 })).toBeNull()
-    expect(starStakeOnMark({ ref: 'q-mel-0-1', stake: null, bidSeconds: 3, melody: m, round: 2, game: 'g' })).toBeNull()
-    expect(starStakeOnMark({ ref: 'q-mel-0-1', stake: null, bidSeconds: 3, melody: m, round: 1, game: 'other' })).toBeNull()
+    expect(melodyStakeOnMark({ ref: 'q-mel-0-1', teamId: 't', stake: null, bidSeconds: 3, melody: m, round: 2, game: 'g' })).toBe(2)   // без звезды — обычные очки
     expect(mark('q-abc', m)).toBeNull()
     expect(mark('q-mel-0-1-bid', m)).toBeNull()
     expect(mark('q-mel-0-1', m, { stake: 4 })).toBeNull()          // повтор не пересчитывает уже умноженное
@@ -34,12 +33,13 @@ describe('starStakeOnMark: отметка «верно» из общего ра�
 
 describe('withStarsOnStart: старт раньше первой записи звёзд', () => {
   const all = ['0-0', '0-1', '1-0', '1-1']
-  const o = { round: 1, game: 'g', allKeys: all, count: 2, mult: 3, rnd: () => 0 }
+  const o = { round: 1, game: 'g', allKeys: all, count: 2, mult: 3 }
   it('дописывает звёзды в ту же запись, что и рулетку', () => {
     const cur: MelodyState = {}
     const next = withStarsOnStart(cur, melodySpin(cur, '0-0', 4, 5, 30), o)!
     expect(next.stage).toBe('spinning')
-    expect(next.stars?.keys).toHaveLength(2)
+    expect(next.stars?.count).toBe(2)          // с 10.91 набор не выбирается заранее
+    expect(next.stars?.keys).toEqual([])
     expect(next.stars?.mult).toBe(3)
   })
   it('уже записанные звёзды не трогает; null остаётся null; 0 звёзд — ничего', () => {

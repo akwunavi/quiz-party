@@ -22,6 +22,7 @@
 import type { MelodyState } from '../types/quiz'
 import { serverNow } from './serverClock'
 import { MELODY_LISTEN_SEC } from './melodyCue'
+import { melodyPointsFor } from './scoring'
 
 /** Дедлайн через N секунд в том же формате, что читают все экраны. */
 export const melodyDeadline = (sec: number, now = serverNow()) =>
@@ -80,7 +81,7 @@ export function melodyIdle(m: MelodyState): boolean {
 export function melodySpin(m: MelodyState, key: string, freeCount: number,
   spinSec: number, trackSec: number, now = serverNow()): MelodyState {
   const startSec = melodyRandomStart(melodyPreviewCeiling(trackSec))
-  const base = { ...m, key, order: undefined, turn: 0, chooser: undefined, startSec }
+  const base = { ...m, key, order: undefined, lot: undefined, turn: 0, chooser: undefined, startSec }
   if (freeCount <= 1) return { ...base, stage: 'listen', deadline: melodyDeadline(MELODY_LISTEN_SEC, now) }
   const sec = Math.min(spinSec, 8)
   return { ...base, stage: 'spinning', spinMs: sec * 1000, deadline: melodyDeadline(sec, now) }
@@ -95,7 +96,7 @@ export function melodyPick(m: MelodyState, key: string, trackSec: number,
   const startSec = melodyRandomStart(melodyPreviewCeiling(trackSec))
   return {
     ...m, key, startSec, stage: 'listen', deadline: melodyDeadline(MELODY_LISTEN_SEC, now),
-    order: undefined, turn: 0, chooser: undefined,
+    order: undefined, lot: undefined, turn: 0, chooser: undefined,
   }
 }
 
@@ -231,7 +232,7 @@ export function melodyToBoard(m: MelodyState): MelodyState {
  *  (ход передан) всегда 0.5. Формула одна на проектор и на пульт. */
 export function melodyPoints(bidSec: number, first: boolean): number {
   if (!first) return 0.5
-  return bidSec <= 5 ? 2 : 1
+  return melodyPointsFor(bidSec)   // одна формула с подсчётом (scoring.ts): нет ставки / 0 → 1 балл, а не 2
 }
 
 // ═══ 9.61 (HANDOFF §3bw): условные переходы для CAS-записи (lib/sessionBag.ts) ═══
@@ -297,6 +298,9 @@ export function melodyBidSec(
   bids: { team_id: string; answer_text: string }[], cur: MelodyState,
 ): number {
   const currentId = cur.order?.[cur.turn ?? 0]
+  // 10.91: если приём закрыт с правилами (топ-ставки/гашение) — секунды из лота (засчитанные, не сырые)
+  const lotSec = currentId && cur.lot && cur.lot.key === cur.key ? cur.lot.eff[currentId] : undefined
+  if (lotSec !== undefined) return lotSec
   return Number(bids.find(b => b.team_id === currentId)?.answer_text) || 0
 }
 
@@ -313,7 +317,9 @@ export function melodyPlaySnippetIfFresh(
   cur: MelodyState, bids: { team_id: string; answer_text: string }[],
 ): MelodyState | null {
   const leader = cur.order?.[cur.turn ?? 0]
-  if (leader && !bids.some(b => b.team_id === leader)) return null
+  // с лотом (10.91) секунды уже записаны в самом состоянии — локальные `bids` для них не нужны
+  const inLot = !!leader && !!cur.lot && cur.lot.key === cur.key && cur.lot.eff[leader] !== undefined
+  if (leader && !inLot && !bids.some(b => b.team_id === leader)) return null
   return melodyPlaySnippet(cur, melodyBidSec(bids, cur))
 }
 

@@ -234,12 +234,14 @@ describe('finalePlan: подписи над полосами (10.86)', () => {
 })
 
 describe('finalePlan: таблица разбивки', () => {
-  it('лучший раунд команды отмечен, колонки — только зачётные раунды, итог — из рейтинга', () => {
+  it('подсвечен победитель каждого раунда (максимум в колонке), колонки — только зачётные раунды, итог — из рейтинга', () => {
     const p = buildFinalePlan(input(S9, { board: [5], off: [8] }))
     expect(p.table.cols).toHaveLength(8)
-    const r0 = p.table.rows.find(r => r.id === 't0')!
-    expect(r0.best[5]).toBe(true)   // 9 — лучший у t0
-    expect(r0.best.filter(Boolean)).toHaveLength(1)
+    p.table.cols.forEach((_, ci) => {
+      const mx = Math.max(0, ...p.table.rows.map(r => r.parts[ci]))
+      for (const r of p.table.rows) expect(r.best[ci]).toBe(mx > 0 && Math.abs(r.parts[ci] - mx) < 1e-9)
+    })
+    expect(p.table.rows.some(r => r.best.some(Boolean))).toBe(true)
     expect(p.table.rows[0].id).toBe(p.finalOrder[0])
   })
 })

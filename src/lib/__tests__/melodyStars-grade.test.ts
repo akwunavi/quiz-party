@@ -80,6 +80,17 @@ describe('gradeMelody: звёздная плитка', () => {
     expect(fake.patchAnswerCalls[0].patch.stake).toBe(1.5)
   })
 
+  it('секунды берутся из лота свежего cur: урезанная 2→6 даёт 1 балл, а устаревший bidSec экрана игнорируется (10.91)', async () => {
+    const { gradeMelody } = await import('../melodyActions')
+    const lot = { key: '0-0', openAt: 't', eff: { 'team-a': 6 }, raw: { 'team-a': 2 }, capped: ['team-a'], void: [] as string[] }
+    fake.set(answeringState({ lot, stars: undefined }))
+    await gradeMelody(fake.get(), ans(), true, 2)
+    expect(fake.patchAnswerCalls[0].patch.stake).toBe(1)
+    fake.reset(); fake.set(answeringState({ lot }))                           // со звездой ×2 → 2
+    await gradeMelody(fake.get(), ans(), true, 2)
+    expect(fake.patchAnswerCalls[0].patch.stake).toBe(2)
+  })
+
   it('обычная плитка в раунде со звёздами — без множителя', async () => {
     const { gradeMelody } = await import('../melodyActions')
     fake.set(answeringState({ key: '0-1' }))
