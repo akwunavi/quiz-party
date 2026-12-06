@@ -130,3 +130,25 @@
   .ed-page .ed-tb:has(.ed-tb-btn[aria-label="Просмотр"]) { display: flex; }
   .ed-page .ed-tb:has(.ed-tb-btn[aria-label="Просмотр"]) .ed-tb-btn { flex: 1 1 0; }
 }
+
+/* ═══ блок медиа (10.106): единая сетка, кнопки-иконки 40 px, миниатюра + имя + «убрать» в одну строку ═══ */
+.ed-page .ed-media-row, .qm-window .ed-media-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.ed-media-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ed-media-add > .media-link { flex: 1 1 100%; order: 3; }
+.ed-media-busy { font-size: 13px; color: var(--muted); }
+.ed-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-media-add label.ed-ibtn, .media-slot button.ed-ibtn { position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 10px; cursor: pointer; background: var(--panel2); border: 1px solid var(--ed-line); color: inherit; }
+.media-slot button.ed-ibtn.ed-ibtn-txt { width: auto; padding: 0 14px; font-size: 14px; white-space: nowrap; }
+.ed-media-add label.ed-ibtn:hover, .media-slot button.ed-ibtn:hover { border-color: var(--neon); }
+.ed-media-add label.ed-ibtn.is-busy { opacity: .5; cursor: progress; }
+.ed-media-add label.ed-ibtn:focus-within { outline: 2px solid var(--neon); outline-offset: 2px; }
+.ed-file-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.ed-media-link-row { display: flex; gap: 8px; align-items: center; }
+.ed-media-link-row input { flex: 1 1 auto; min-width: 0; height: 40px; font-size: 14px; }
+.ed-media-link { display: flex; flex-direction: column; gap: 4px; }
+.ed-page .media-chip, .qm-window .media-chip { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 4px 4px 4px 6px !important; background: var(--panel2); border: 1px solid var(--ed-line); border-radius: 10px; font-size: 13px !important; }
+.ed-media-thumb { flex: 0 0 40px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; overflow: hidden; background: #08111f; }
+.ed-media-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-chip .media-name { flex: 1 1 auto; min-width: 0; }
+.media-chip .media-del { flex: 0 0 auto; }
