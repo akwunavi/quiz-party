@@ -205,7 +205,7 @@ function AnswerEditor({ spec, onChange, imgs, mechanic }: {
   switch (spec.mode) {
     case 'free_text': return (
       <div>
-        <label>Правильный ответ <span style={{ opacity: .5 }}>(доп. принимаемые варианты — через « / », на экране покажется первый)</span></label>
+        <label className="ed-q-lbl">Правильный ответ <span className="ed-q-lbl-s">варианты через « / », на экране первый</span></label>
         <input value={spec.correct} style={{ width: '100%', padding: 6 }}
           onChange={e => onChange({ ...spec, correct: e.target.value, display: e.target.value.split('/')[0].trim() })} />
       </div>
@@ -565,7 +565,7 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
   useEffect(() => () => { if (busyRef.current) { busyRef.current = false; onBusyRef.current?.(false) } }, [])
   return (
     <div className={`media-slot${compact ? ' media-slot-compact' : ''}`} style={compact ? undefined : { margin: '8px 0' }}>
-      {!compact && <label><b>{label}</b></label>}
+      {!compact && <label className="ed-q-lbl">{label}</label>}
       <div className="media-slot-row ed-media-row">
         {paths.length < max && (
           <div className="ed-media-add">

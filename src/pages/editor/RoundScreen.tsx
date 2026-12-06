@@ -294,15 +294,15 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
       {round.mechanic === 'jeopardy' &&
         <JeopardyEditor pack={pack} round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'sprint' &&
-        <SprintEditor round={round} locked={locked} onChanged={onChanged} />}
+        <SprintEditor setOpen={setOpen} round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'melody' &&
         <MelodyEditor pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} />}
       {round.mechanic === 'race' &&
-        <RaceEditor pack={pack} round={round} locked={locked} onChanged={onChanged} />}
+        <RaceEditor setOpen={setOpen} pack={pack} round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'four_pics' &&
-        <RevealEditor round={round} locked={locked} onChanged={onChanged} />}
+        <RevealEditor setOpen={setOpen} round={round} locked={locked} onChanged={onChanged} />}
       {isAnagram &&
-        <AnagramEditor pack={pack} round={round} locked={locked} onChanged={onChanged} />}
+        <AnagramEditor setOpen={setOpen} pack={pack} round={round} locked={locked} onChanged={onChanged} />}
 
       {!noQuestions && <>
         <section className="ed-card"><div className="ed-ch"><h4>Вопросы · {round.questions.filter(q => !q.hidden).length}</h4>
@@ -678,15 +678,17 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
 
 
 // ── «120 секунд»: баллы и паузы ──
-function SprintEditor({ round, locked, onChanged }: {
+function SprintEditor({ round, locked, onChanged, setOpen }: {
   round: LoadedRound; locked: boolean; onChanged: () => void
+  /** карточка — часть настроек раунда: видна, когда «Настройки» тулбара открыты */
+  setOpen: boolean
 }) {
   const s = round.settings as { pointsPerQuestion?: number; allCorrectBonus?: number
     startDelaySec?: number; afterTimerSec?: number }
   const set = (patch: Record<string, number>) =>
     void updateRound(round.id, { settings: { ...round.settings, ...patch } as never }).then(onChanged)
   return (
-    <div className="ed-card"><h4>«120 секунд»</h4>
+    <div className="ed-card ed-melset" hidden={!setOpen}><h4>«120 секунд»</h4>
       <div className="ed-grid2">
         <div className="ed-field"><label>Баллов за верный ответ</label>
           <NumField
@@ -733,14 +735,16 @@ function SprintEditor({ round, locked, onChanged }: {
 }
 
 // ── «3 попытки»: тайминги фаз (контент — обычные вопросы ниже) ──
-function RevealEditor({ round, locked, onChanged }: {
+function RevealEditor({ round, locked, onChanged, setOpen }: {
   round: LoadedRound; locked: boolean; onChanged: () => void
+  /** карточка — часть настроек раунда: видна, когда «Настройки» тулбара открыты */
+  setOpen: boolean
 }) {
   const s = round.settings as { p1Sec?: number; p2Sec?: number; p3Sec?: number; shortSec?: number }
   const set = (patch: Record<string, number>) =>
     void updateRound(round.id, { settings: { ...round.settings, ...patch } as never }).then(onChanged)
   return (
-    <div className="ed-card"><h4>«3 попытки»</h4>
+    <div className="ed-card ed-melset" hidden={!setOpen}><h4>«3 попытки»</h4>
       <div className="ed-grid2">
         <div className="ed-field"><label>Фаза 1 (2 картинки), сек</label>
           <NumField value={s.p1Sec ?? 30} min={5} max={120} disabled={locked}
@@ -766,8 +770,10 @@ function RevealEditor({ round, locked, onChanged }: {
 }
 
 // ── «Скрэмбл»: режим, баллы, подсказки ──
-function AnagramEditor({ pack, round, locked, onChanged }: {
+function AnagramEditor({ pack, round, locked, onChanged, setOpen }: {
   pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
+  /** карточка — часть настроек раунда: видна, когда «Настройки» тулбара открыты */
+  setOpen: boolean
 }) {
   const hint = useHint()
   const raceRef = useRef<HTMLButtonElement>(null)
@@ -786,7 +792,7 @@ function AnagramEditor({ pack, round, locked, onChanged }: {
     if (m !== mode) set({ mode: m })
   }
   return (
-    <div className="ed-card"><h4>«Скрэмбл»</h4>
+    <div className="ed-card ed-melset" hidden={!setOpen}><h4>«Скрэмбл»</h4>
       <div className="ed-grid2">
         <div className="ed-field"><label>Режим</label>
           <div className="ed-an-modes">
@@ -1006,15 +1012,17 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen }: {
 
 
 // ── «Скачки бульдогов»: клички и длительность ──
-function RaceEditor({ pack, round, locked, onChanged }: {
+function RaceEditor({ pack, round, locked, onChanged, setOpen }: {
   pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
+  /** карточка — часть настроек раунда: видна, когда «Настройки» тулбара открыты */
+  setOpen: boolean
 }) {
   const s = round.settings as { dogs?: string[]; courseSec?: number }
   const dogs = dogNames(s)
   const set = (patch: Record<string, unknown>) =>
     void updateRound(round.id, { settings: { ...round.settings, ...patch } as never }).then(onChanged)
   return (
-    <div className="ed-card"><h4>«Скачки бульдогов»</h4>
+    <div className="ed-card ed-melset" hidden={!setOpen}><h4>«Скачки бульдогов»</h4>
       <div className="ed-hint">Финал-лотерея: команды выбирают бульдога 1–5 (Фрэнк, Зефир, Рокки, Пупс, Луна), забег решает
         случайный сид, который создаётся в момент нажатия «Старт!» — победителя не знает
         никто, включая ведущего. Баллы: 1 место — 5, 2 — 4, 3 — 3, 4 — 2, 5 — 1.</div>

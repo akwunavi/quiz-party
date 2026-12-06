@@ -309,3 +309,23 @@
   .ed-page .ed-trow .ed-rowacts { margin-left: auto; }
   .ed-page .ed-thead input, .ed-page .ed-thint { height: 44px; font-size: 16px; }
 }
+
+/* карточки механик, живущие в «Настройках» (120 секунд, 3 попытки, Скрэмбл, Скачки): старые поля приведены к виду `.ed-fld` */
+.ed-page .ed-melset .ed-grid2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 24px; }
+.ed-page .ed-melset .ed-field { gap: 4px; }
+.ed-page .ed-melset .ed-field > label { font-size: 11px; font-weight: 600; letter-spacing: .07em; color: #9fb6d9; text-transform: uppercase; }
+.ed-page .ed-melset .ed-field > label.ed-check { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; color: inherit; }
+.ed-page .ed-melset .ed-field select, .ed-page .ed-melset .ed-field input:not([type=checkbox]):not([type=file]) { height: 36px; padding: 6px 10px; font-size: 13.5px; }
+.ed-page .ed-melset .ed-hint { font-style: normal; font-size: 11.5px; }
+.ed-page .ed-melset > h4 { margin: 0 0 10px; }
+.ed-page .ed-melset .ed-an-mode { height: 36px; padding: 0 12px; }
+@media (max-width: 720px) {
+  .ed-page .ed-melset .ed-field select, .ed-page .ed-melset .ed-field input:not([type=checkbox]):not([type=file]) { height: 44px; font-size: 16px; }
+}
+
+/* форма вопроса: подписи как в макете (капс 11px, пояснение мельче), панель «Проверка ИИ» в одну строку */
+.ed-page .ed-q-lbl, .qm-window .ed-q-lbl { display: flex; align-items: baseline; gap: 8px; font: 600 11px Inter, sans-serif; letter-spacing: .07em; text-transform: uppercase; color: #9fb6d9; margin: 0 0 4px; }
+.ed-page .ed-q-lbl-s, .qm-window .ed-q-lbl-s { font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; opacity: .7; }
+.qm-window .ai-panel .ai-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-start; }
+.qm-window .ai-panel .ai-head .ed-btn { margin-left: auto; width: auto; flex: 0 0 auto; }
+@media (max-width: 720px) { .qm-window .ai-panel .ai-head .ed-btn { width: 100%; margin-left: 0; } }

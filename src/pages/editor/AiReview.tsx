@@ -70,9 +70,10 @@ export function AiQuestionReview({ q, timerSeconds }: {
   return (
     <div className="ai-panel">
       <div className="ai-head">
-        <span className="ai-title">Проверка ИИ</span>
-        <button className="adm-btn" disabled={busy} onClick={() => void run()}>
-          {busy ? 'думаю…' : data ? 'Проверить заново' : 'Проверить вопрос'}
+        <span className="ai-title"><EdIcon name="sparkle" size={18} />Проверка ИИ</span>
+        <span className="ai-sub">вердикт, сложность, замечания</span>
+        <button className="adm-btn ed-btn" disabled={busy} onClick={() => void run()}>
+          <EdIcon name="sparkle" /><span>{busy ? 'думаю…' : data ? 'Проверить заново' : 'Проверить вопрос'}</span>
         </button>
       </div>
       {err && <>
