@@ -77,6 +77,10 @@ const MEL_CORRECT = {
   '4:2-0': 'Фрэнк Синатра и оркестр Каунта Бэйси — Let It Snow! Let It Snow! Let It Snow! (концертная запись 1965 года)',
   '4:2-1': '',
 }
+// QP_MEL_BOARD=<тем>,<треков в теме> — раунд 6 (хит-парад) нужной размерности: замер доски «Книги» на 3–6 обложках (10.102)
+const MEL_BOARD = (process.env.QP_MEL_BOARD || '4,6').split(',').map(Number)
+const MEL_BOARD_PER = MEL_BOARD[1] || 6
+const MEL_BOARD_NAMES = ['Песни из кинофильмов о любви', 'Ретро', 'Рок-н-ролл под снегом', 'Детские', 'Зимние сказки', 'Танцы до утра'].slice(0, MEL_BOARD[0] || 4)
 function melodyThemes(names, perTheme, ext) {
   return names.map((name, t) => ({
     name,
@@ -166,7 +170,7 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
         ...(process.env.QP_MEL_RULES ? { topLimit: Number(process.env.QP_MEL_RULES) || 'auto', voidTies: true, starCount: 2, starMult: 2 } : {}) }),
     // R6 — мелодия 4 темы × 6 треков, название 30 знаков
     round(id, 5, 'melody', 'Большой новогодний хит-парад!', ['Темы и треки выбирает рулетка'], () => [],
-      { themes: melodyThemes(['Песни из кинофильмов о любви', 'Ретро', 'Рок-н-ролл под снегом', 'Детские'], 6, audioExt), spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, trackSec: 14 }),
+      { themes: melodyThemes(MEL_BOARD_NAMES, MEL_BOARD_PER, audioExt), spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, trackSec: 14 }),
     // R7, R8 — обычные (для таблицы итогов из 8 раундов)
     round(id, 6, 'standard', 'Вопросы от Деда Мороза', ['Обычные вопросы, балл за ответ'], rid => [
       q(rid, 0, 'Из чего делали первые ёлочные игрушки?', { answer: free('стекло / из стекла') }),

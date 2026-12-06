@@ -889,13 +889,16 @@
 /* ═══ «УГАДАЙ МЕЛОДИЮ» (ny_book): выбор трека — обложки (BookMelody.tsx), модалка — праздничная музыкальная страница ═══ */
 .theme-ny_book .mel-screen .mel-board:has(.bk-covs) { display: flex !important; align-items: center; justify-content: center; padding: 0 !important; gap: 0 !important; }
 .theme-ny_book .bk-covs { display: flex; gap: calc(34 * var(--u)); justify-content: center; align-items: center; width: 100%; height: 100%; min-height: 0; }
-.theme-ny_book .bk-cov { position: relative; flex: 0 1 auto; height: min(100%, calc((1640 - 28 * (var(--n) - 1)) / var(--n) * var(--u) * 1.32)); aspect-ratio: 640 / 848; max-width: calc((1640 - 28 * (var(--n) - 1)) / var(--n) * var(--u)); container-type: inline-size;
+/* от 6 обложек — два ряда (--r = 2, по --k в ряду): книги крупнее, а не мельче на 35% площади (10.102) */
+.theme-ny_book .bk-covs[data-rows="2"] { flex-wrap: wrap; align-content: center; row-gap: calc(30 * var(--u)); height: calc(100% - 52 * var(--u)); }   /* запас сверху/снизу поровну: верхний ряд не задевает бант гирлянды, нижний — сугроб */
+.theme-ny_book .bk-covs-br { flex: 0 0 100%; height: 0; margin: 0; padding: 0; border: 0; }
+.theme-ny_book .bk-cov { position: relative; flex: 0 1 auto; height: min(calc(100% / var(--r, 1) - 30 * var(--u) * (var(--r, 1) - 1) / var(--r, 1)), calc((1640 - 28 * (var(--k, var(--n)) - 1)) / var(--k, var(--n)) * var(--u) * 1.32)); aspect-ratio: 640 / 848; max-width: calc((1640 - 28 * (var(--k, var(--n)) - 1)) / var(--k, var(--n)) * var(--u)); container-type: inline-size;
   background-size: 100% 100%; background-repeat: no-repeat; filter: drop-shadow(0 calc(16 * var(--u)) calc(18 * var(--u)) rgba(50, 25, 8, .45)); }
 .theme-ny_book .bk-cov-title { position: absolute; display: grid; place-items: center; text-align: center; padding: 0 3%; color: var(--bk-ink-2); }
 .theme-ny_book .bk-cov-title span { font: 700 8.4cqw / 1.05 var(--bk-display); text-wrap: balance; text-shadow: 0 .3cqw 0 rgba(201, 161, 74, .45); }
 .theme-ny_book .bk-cov-tile { position: absolute; display: grid; place-items: center; padding: 0; border: 0; background: transparent; cursor: default; border-radius: 4cqw; transition: transform .2s, filter .25s, box-shadow .25s; }
-.theme-ny_book .bk-cov-tile span { font: 700 15cqw / 1 var(--bk-serif); color: var(--bk-red); text-shadow: 0 .4cqw 0 rgba(255, 244, 214, .7); }
-.theme-ny_book .bk-cov-tile.is-many span { font-size: 11cqw; }
+.theme-ny_book .bk-cov-tile span { font: 700 20cqw / 1 var(--bk-serif); color: var(--bk-red); text-shadow: 0 .4cqw 0 rgba(255, 244, 214, .7); }
+.theme-ny_book .bk-cov-tile.is-many span { font-size: min(18cqw, calc(40cqw / var(--tr, 3))); }   /* число занимает ~70% высоты плитки: плитка = (59,6cqw / строк) − 1,6cqw (доли ассета) */
 .theme-ny_book .bk-cov-tile:not(:disabled) { cursor: pointer; } .theme-ny_book .bk-cov-tile:not(:disabled):hover { transform: translateY(-.8cqw) scale(1.04); box-shadow: 0 0 3cqw rgba(242, 213, 140, .95); }
 .theme-ny_book .bk-cov-tile.is-hot { transform: translateY(-1cqw) scale(1.06); background: rgba(255, 226, 150, .55); box-shadow: 0 0 0 .8cqw var(--bk-gold), 0 0 4cqw rgba(242, 213, 140, 1); }
 /* использованный трек: затемнён и размыт, номер скрыт, подписей нет */

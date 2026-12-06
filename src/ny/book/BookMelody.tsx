@@ -59,6 +59,10 @@ const COVERS = ['red', 'green', 'blue', 'purple', 'brown'] as const
 const TITLE = { x: .2, y: .16, w: .74, h: .2 }
 const PANEL = { x: [.215, .584], w: .336, y: [.4, .637], h: .213 }
 
+/** Обложки на доске: до 5 — одним рядом, от 6 — двумя (поровну, лишняя в верхнем): так каждая книга крупнее (10.102). */
+export const coverRows = (n: number): 1 | 2 => (n >= 6 ? 2 : 1)
+export const coversPerRow = (n: number): number => Math.max(1, Math.ceil(n / coverRows(n)))
+
 export function BookMelodyCovers({ themes, played, highlighted, onPick, setRef, labelOf, hintOf, spinning = false, landed = false, starOf }: {
   themes: { name: string; tracks: unknown[] }[]
   /** подпись плитки (по умолчанию — номер трека; у «Своей игры» — стоимость) */
@@ -85,14 +89,18 @@ export function BookMelodyCovers({ themes, played, highlighted, onPick, setRef, 
     prevHot.current = highlighted
   }, [spinning, highlighted])
   return (
-    <div className={`bk-covs${spinning ? ' is-spinning' : ''}`} style={{ '--n': themes.length } as CSSProperties}>
+    <div className={`bk-covs${spinning ? ' is-spinning' : ''}`} data-rows={coverRows(themes.length)}
+      style={{ '--n': themes.length, '--k': coversPerRow(themes.length), '--r': coverRows(themes.length) } as CSSProperties}>
       {themes.map((t, ti) => {
+        const brk = coverRows(themes.length) === 2 && ti === coversPerRow(themes.length)   // перенос ряда ровно после k-й книги, а не «сколько влезет»
         const lit = spinning && !!highlighted && highlighted.startsWith(`${ti}-`)
         const won = lit && landed
         const n = t.tracks.length, many = n > 4
         const rows = Math.ceil(n / 2)
         return (
-          <div key={ti} className={`bk-cov${lit ? ' is-lit' : ''}${won ? ' is-won' : ''}`} style={{ backgroundImage: `url(${base}ny-book/cover-${COVERS[ti % COVERS.length]}.webp)` } as CSSProperties}>
+          <Fragment key={ti}>
+          {brk && <i className="bk-covs-br" aria-hidden="true" />}
+          <div className={`bk-cov${lit ? ' is-lit' : ''}${won ? ' is-won' : ''}`} style={{ backgroundImage: `url(${base}ny-book/cover-${COVERS[ti % COVERS.length]}.webp)`, '--tr': Math.max(1, rows) } as CSSProperties}>
             <div className="bk-cov-title" data-len={titleStep(t.name)} style={{ left: `${TITLE.x * 100}%`, top: `${TITLE.y * 100}%`, width: `${TITLE.w * 100}%`, height: `${TITLE.h * 100}%` }}><span>{titleText(t.name || `Тема ${ti + 1}`)}{hintOf?.(ti) && <small>{hintOf(ti)}</small>}</span></div>
             {many && <div className="bk-cov-back" style={{ left: `${(PANEL.x[0] - .012) * 100}%`, top: `${(PANEL.y[0] - .012) * 100}%`, width: `${(PANEL.x[1] + PANEL.w - PANEL.x[0] + .024) * 100}%`, height: `${(PANEL.y[1] + PANEL.h - PANEL.y[0] + .024) * 100}%` }} />}
             {spinning && <Garland />}
@@ -118,6 +126,7 @@ export function BookMelodyCovers({ themes, played, highlighted, onPick, setRef, 
               )
             })}
           </div>
+          </Fragment>
         )
       })}
     </div>
