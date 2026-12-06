@@ -39,7 +39,7 @@ import { ChoiceOption } from '../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../lib/choiceOptions'
 import { serverNow } from '../lib/serverClock'
 import { starMultFor, starPoints, starVisible } from '../lib/melodyStars'
-import { MELODY_BIDS, isTopBid, topFor, topLeft, topButtonState, normalizeBid, effSec } from '../lib/melodyAuction'
+import { MELODY_BIDS, topFor, topLeft, topLimitsOf, topButtonState, normalizeBid, effSec } from '../lib/melodyAuction'
 import { melodyPoints } from '../lib/melody'
 import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
@@ -624,6 +624,7 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
   // «звёздная плитка» ×N (10.88); с 10.91 видна только после закрытия ставок
   const mult = starVisible(m, gameState.round_number, gameState.game_id, m.key) ? starMultFor(m, gameState.round_number, gameState.game_id, m.key) : 1
   const top = topFor(m, gameState.round_number, gameState.game_id)
+  const lims = top ? topLimitsOf(top) : { n2: 0, n4: 0 }
   const lot = m.lot && m.lot.key === m.key ? m.lot : null
   const myEff = effSec(m, [], team.id) || (Number(myBid) || 10)
   const myTurn = m.order?.[m.turn ?? 0] === team.id
@@ -659,24 +660,28 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies }: {
                 <div className="mel-keys">
                   {MELODY_BIDS.map(v => {
                     const st = topButtonState(top, team.id, m.key, v)
+                    const left = st === 'off' ? 0 : topLeft(top, team.id, m.key, v)
                     return (
                       <button key={v} className={`${myBid === v ? 'sel' : ''}${st === 'spent' ? ' spent' : ''}`}
                         aria-disabled={st === 'spent' || undefined}
+                        aria-label={st === 'off' ? `${v} секунд` : `${v} секунд, топ-ставка, осталось ${left}`}
+                        tabIndex={st === 'spent' ? -1 : undefined}
                         onClick={() => {
-                          // не disabled: серая кнопка молчит — вместо неё подсказка, чего не хватает
-                          if (st === 'spent') return hint.show(`Топ-ставки кончились (${top?.n} из ${top?.n}) — ставьте 6 секунд или больше`)
+                          // 10.100: кончившаяся топ-ставка недоступна (заблюрена, `pointer-events: none`, подпись «0 осталось»);
+                          // страховка на случай клика мимо CSS — ставка не уходит. Сверх лимита всё равно засчитается как 6 (applyAuction)
+                          if (st === 'spent') return
                           setBid(v); bidSetAt.current = serverNow(); send(bidRef, String(v))
                         }}>
                         <span className="mk-v">{v}</span>
-                        <small className="mk-top">{isTopBid(v) && top && top.n > 0 ? 'ТОП' : ''}</small>
+                        <small className="mk-top">{st === 'off' ? null : <><b>{left}</b>{' '}<span>осталось</span></>}</small>
                       </button>
                     )
                   })}
                 </div>
                 <Hint text={hint.text} />
                 <div className="mel-points-hint">2 и 4 сек → 2 балла · 6, 8, 10 сек → 1 балл</div>
-                {top && top.n > 0 && <div className="mel-points-hint mel-top-left">Топ-ставок осталось: {topLeft(top, team.id, m.key)} из {top.n}{voidTies ? ' · совпавшие ставки гасятся' : ''}</div>}
-                {(!top || top.n <= 0) && voidTies && <div className="mel-points-hint">Совпавшие ставки гасятся</div>}
+                {top && (lims.n2 > 0 || lims.n4 > 0) && <div className="mel-points-hint mel-top-left">Топ-ставки осталось: 2 с — {lims.n2 > 0 ? `${topLeft(top, team.id, m.key, 2)} из ${lims.n2}` : 'нельзя'} · 4 с — {lims.n4 > 0 ? `${topLeft(top, team.id, m.key, 4)} из ${lims.n4}` : 'нельзя'}{voidTies ? ' · совпавшие ставки гасятся' : ''}</div>}
+                {(!top || (lims.n2 <= 0 && lims.n4 <= 0)) && voidTies && <div className="mel-points-hint">Совпавшие ставки гасятся</div>}
                 {myBid && <div className="pl-sent">Ставка отправлена: {myBid} сек · можно изменить</div>}
               </div>
             </div>

@@ -484,3 +484,75 @@ describe('10.97: ревью — «авто» без команд, итог ст�
     expect(rulesMentionVoid([])).toBe(false)
   })
 });
+
+describe('раздельные лимиты «2 с» и «4 с» (10.100)', () => {
+  const ids = ['a', 'b']
+  const split = (bids: BidRow[], o: { n2: number; n4: number; s2?: Record<string, number>; s4?: Record<string, number> }) =>
+    melodyAuction({ bids, teamIds: ids, key: '0-0', openAt: OPEN, spentBefore: {}, n: 0, n2: o.n2, n4: o.n4,
+      spentBefore2: o.s2 ?? {}, spentBefore4: o.s4 ?? {}, voidTies: false })
+  it('авто: 4 с — ⌈треков÷команд÷2⌉, 2 с — ⌈треков÷команд÷4⌉, не меньше 1; команд нет — 0', async () => {
+    const { topLimitAutoFor, resolveTopLimits } = await import('../melodyAuction')
+    expect(topLimitAutoFor(4, 12, 3)).toBe(2)
+    expect(topLimitAutoFor(2, 12, 3)).toBe(1)
+    expect(topLimitAutoFor(2, 1, 5)).toBe(1)
+    expect(resolveTopLimits({ topLimit2: 'auto', topLimit4: 'auto' }, 12, 0)).toEqual({ n2: 0, n4: 0 })
+    expect(resolveTopLimits({ topLimit2: 'auto', topLimit4: 'auto' }, 12, 3)).toEqual({ n2: 1, n4: 2 })
+  })
+  it('старое `topLimit` — на оба значения; раздельное главнее', async () => {
+    const { resolveTopLimits } = await import('../melodyAuction')
+    expect(resolveTopLimits({ topLimit: 3 }, 9, 3)).toEqual({ n2: 3, n4: 3 })
+    expect(resolveTopLimits({ topLimit: 3, topLimit2: 1 }, 9, 3)).toEqual({ n2: 1, n4: 3 })
+    expect(resolveTopLimits({ topLimit4: 0, topLimit2: 2 }, 9, 3)).toEqual({ n2: 2, n4: 0 })
+  })
+  it('кнопка: у «2» остаток кончился, у «4» ещё есть, 6/8/10 всегда доступны', () => {
+    const top = { n: 2, n2: 1, n4: 2, spent: {}, spent2: { a: ['0-1'] }, spent4: { a: ['0-1'] } }
+    expect(topButtonState(top, 'a', '0-0', 2)).toBe('spent')
+    expect(topButtonState(top, 'a', '0-0', 4)).toBe('free')
+    for (const v of [6, 8, 10]) expect(topButtonState(top, 'a', '0-0', v)).toBe('off')
+    expect(topButtonState(top, 'b', '0-0', 2)).toBe('free')
+  })
+  it('лимит значения 0 при включённом правиле — значение запрещено (10.103); оба 0 — правило выкл', () => {
+    const top = { n: 2, n2: 0, n4: 2, spent: {}, spent2: {}, spent4: {} }
+    expect(topButtonState(top, 'a', '0-0', 2)).toBe('spent')
+    expect(topButtonState(top, 'a', '0-0', 4)).toBe('free')
+    expect(topButtonState({ n: 0, n2: 0, n4: 0, spent: {} }, 'a', '0-0', 2)).toBe('off')
+    const r = split([bid('a', 2, 1000), bid('b', 4, 2000)], { n2: 0, n4: 2 })
+    expect(r.lot.eff).toEqual({ a: 6, b: 4 }); expect(r.lot.capped).toEqual(['a'])
+    const off = split([bid('a', 2, 1000)], { n2: 0, n4: 0 })
+    expect(off.lot.eff).toEqual({ a: 2 }); expect(off.lot.capped).toEqual([])
+  })
+  it('currentTopLimits: запись главнее настройки, «авто» без команд = 0', async () => {
+    const { currentTopLimits } = await import('../melodyAuction')
+    const m = { top: { round: 1, game: 'g', n: 3, n2: 1, n4: 3, spent: {} } } as unknown as MelodyState
+    expect(currentTopLimits(m, 1, 'g', { topLimit: 5 }, 12, 4)).toEqual({ n2: 1, n4: 3 })
+    expect(currentTopLimits({} as MelodyState, 1, 'g', { topLimit: 5 }, 12, 4)).toEqual({ n2: 5, n4: 5 })
+    expect(currentTopLimits({} as MelodyState, 1, 'g', { topLimit2: 'auto', topLimit4: 'auto' }, 12, 0)).toEqual({ n2: 0, n4: 0 })
+  })
+  it('сверх лимита одного значения засчитывается как 6, другое значение не задето', () => {
+    const r = split([bid('a', 2, 1000), bid('b', 4, 2000)], { n2: 1, n4: 1, s2: { a: 1 } })
+    expect(r.lot.eff).toEqual({ a: 6, b: 4 })
+    expect(r.lot.capped).toEqual(['a'])
+    expect(r.spentBy).toEqual({ 2: [], 4: ['b'] })
+  })
+  it('счёт считается по значениям отдельно', () => {
+    const r = split([bid('a', 2, 1000), bid('b', 4, 2000)], { n2: 2, n4: 2 })
+    expect(r.spentBy).toEqual({ 2: ['a'], 4: ['b'] })
+  })
+  it('старый вызов (без раздельных) ведёт себя как раньше', () => {
+    const r = run([bid('a', 2, 1000)], ids, { n: 1, spent: { a: 1 } })
+    expect(r.lot.eff.a).toBe(6)
+  })
+  it('setTopLimit: раздельная запись; повтор — null; второе значение сохраняется', () => {
+    const idle = { stage: 'idle' } as unknown as MelodyState
+    const a = setTopLimit(idle, { round: 1, game: 'g', n2: 1, fallback2: 0, fallback4: 3 })
+    expect(a?.top).toMatchObject({ n2: 1, n4: 3 })
+    expect(setTopLimit(a!, { round: 1, game: 'g', n2: 1 })).toBeNull()
+    const b = setTopLimit(a!, { round: 1, game: 'g', n4: 0 })
+    expect(b?.top).toMatchObject({ n2: 1, n4: 0 })
+  })
+  it('запись 10.91 посреди раунда (общий счёт) учитывается в обоих значениях', () => {
+    const top = { n: 2, n2: 2, n4: 2, spent: { a: ['0-1', '0-2'] } }
+    expect(topButtonState(top, 'a', '0-0', 2)).toBe('spent')
+    expect(topButtonState(top, 'a', '0-0', 4)).toBe('spent')
+  })
+})

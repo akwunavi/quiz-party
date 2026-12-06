@@ -52,7 +52,8 @@ async function main() {
   const url = `${ORIGIN}/quiz-party/#/?room=stand`
   const RN = 4
   const base = { pack_id: PACK_ONLINE, phase: 'question', round_number: RN, question_index: 0, timer_started_at: null, reveal: false }
-  const top = (n, spent = {}) => ({ round: RN, game: GAME, n, spent })
+  // запись 10.100: раздельные лимиты 2 с / 4 с и счёт по значениям (spent — на оба значения; spent2/spent4 — по отдельности)
+  const top = (n, spent = {}, o = {}) => ({ round: RN, game: GAME, n, n2: o.n2 ?? n, n4: o.n4 ?? n, spent: {}, spent2: o.s2 ?? spent, spent4: o.s4 ?? spent })
   const starsRec = (keys, drawn, count = 2, mult = 2) => ({ round: RN, game: GAME, mult, count, keys, drawn })
   let bad = 0; const out = []
   const fail = m => { bad++; console.log('  ✗', m) }
@@ -134,9 +135,9 @@ async function main() {
       const R = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height } }
       const base = e => { const z = document.createElement('span'); z.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; e.appendChild(z); const y = z.getBoundingClientRect().bottom; z.remove(); return y }
       const top = document.querySelector('[data-testid=adm-top]')
-      const tallies = [...document.querySelectorAll('.adm-tally')].map(t => { const kids = [...t.children]; return { text: t.innerText.replace(/\s+/g, ' '), r: R(t), oneLine: kids.every(k => R(k).h < 1.7 * parseFloat(getComputedStyle(k).fontSize) * 1.5), bases: kids.map(base), right: kids.length ? R(kids[kids.length - 1]).r : 0 } })
-      return { top: top ? { text: top.innerText.replace(/\s+/g, ' '), r: R(top), btns: [...top.querySelectorAll('button')].map(x => ({ t: x.textContent.trim(), dis: x.disabled, w: Math.round(x.getBoundingClientRect().width), h: Math.round(x.getBoundingClientRect().height) })), headBase: base(top.querySelector('.adm-stars-head')) } : null,
-        tallies, hscroll: document.documentElement.scrollWidth - innerWidth, body: document.body.innerText.replace(/\s+/g, ' ').slice(0, 900) }
+      const tallies = [...document.querySelectorAll('.adm-tally')].map(t => { const kids = [...t.children]; return { text: t.innerText.replace(/\\s+/g, ' '), r: R(t), oneLine: kids.every(k => R(k).h < 1.7 * parseFloat(getComputedStyle(k).fontSize) * 1.5), bases: kids.map(base), right: kids.length ? R(kids[kids.length - 1]).r : 0 } })
+      return { top: top ? { text: top.innerText.replace(/\\s+/g, ' '), r: R(top), rows: [...top.querySelectorAll('.adm-top-row')].map(x => ({ t: x.innerText.replace(/\\s+/g, ' '), r: R(x), bases: [...x.children].map(k => { const g = document.createRange(); g.selectNodeContents(k); const t = g.getBoundingClientRect(); return t.y + t.height / 2 }) })), btns: [...top.querySelectorAll('button')].map(x => ({ t: x.textContent.trim(), dis: x.disabled, w: Math.round(x.getBoundingClientRect().width), h: Math.round(x.getBoundingClientRect().height) })), headBase: base(top.querySelector('.adm-stars-head')) } : null,
+        tallies, hscroll: document.documentElement.scrollWidth - innerWidth, body: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 900) }
     })()`
     for (const w of [360, 390, 412]) {
       await api.reset(); const tt = await api.teams(4)
@@ -148,16 +149,20 @@ async function main() {
       const a0 = await ap.evaluate(probe); out.push({ tag: `${THEME}-admin-idle-${w}`, ...a0 })
       await ap.screenshot({ path: path.join(OUT, `${THEME}-admin-idle-${w}.png`) })
       if (!a0.top || a0.hscroll > 0 || a0.top.r.r > w + 1) fail(`${THEME} пульт ${w}: блок топ-ставок вылезает вправо`)
-      if (a0.top && !/ТОП-СТАВКИ \(2 и 4 с\): 2 на команду/.test(a0.top.text)) fail(`${THEME} пульт ${w}: нет «ТОП-СТАВКИ … 2»: ${a0.top.text}`)
+      if (a0.top && !(/ТОП-СТАВКИ на команду/.test(a0.top.text) && a0.top.rows.length === 2 && /^2 с.*2/.test(a0.top.rows[0].t) && /^4 с.*2/.test(a0.top.rows[1].t))) fail(`${THEME} пульт ${w}: нет двух рядов «2 с … 2» / «4 с … 2»: ${a0.top.text}`)
+      for (const rw of a0.top?.rows ?? []) { if (rw.r.r > w + 1) fail(`${THEME} пульт ${w}: ряд «${rw.t}» вылезает вправо`); if (Math.max(...rw.bases) - Math.min(...rw.bases) > 1.5) fail(`${THEME} пульт ${w}: ряд «${rw.t}» — тексты на разной высоте (${rw.bases.map(v => v.toFixed(1))})`) }
       if (a0.top && a0.top.btns.some(x => x.h < 36)) fail(`${THEME} пульт ${w}: кнопка ниже 36 px`)
-      // «+» меняет лимит в мешке (CAS), повтор тем же значением не пишет ничего
-      await ap.getByRole('button', { name: 'больше топ-ставок' }).click(); await ap.waitForTimeout(2500)
-      const s1 = await api.call('/api/session'); if (s1.melody?.top?.n !== 3) fail(`${THEME} пульт ${w}: «+» не записал лимит 3 (${s1.melody?.top?.n})`)
-      await ap.getByRole('button', { name: 'меньше топ-ставок' }).click(); await ap.waitForTimeout(2500)
-      const s1b = await api.call('/api/session'); if (s1b.melody?.top?.n !== 2) fail(`${THEME} пульт ${w}: «−» не записал лимит 2 (${s1b.melody?.top?.n})`)
-      await ap.getByRole('button', { name: 'меньше топ-ставок' }).click(); await ap.waitForTimeout(2500)
-      await ap.getByRole('button', { name: 'авто' }).click(); await ap.waitForTimeout(2500)
-      const s2 = await api.call('/api/session'); if (s2.melody?.top?.n !== 3) fail(`${THEME} пульт ${w}: «авто» не записал ⌈12÷4⌉=3 (${s2.melody?.top?.n})`)
+      // «+» меняет лимит ОДНОГО значения в мешке (CAS), второе остаётся как есть; повтор тем же значением не пишет ничего
+      const lim = async () => { const x = (await api.call('/api/session')).melody?.top; return x ? [x.n2, x.n4] : null }
+      await ap.getByRole('button', { name: 'больше топ-ставок 4 с' }).click(); await ap.waitForTimeout(2500)
+      let L = await lim(); if (!L || L[0] !== 2 || L[1] !== 3) fail(`${THEME} пульт ${w}: «+» у 4 с должен дать 2/3, а дал ${L}`)
+      await ap.getByRole('button', { name: 'меньше топ-ставок 2 с' }).click(); await ap.waitForTimeout(2500)
+      L = await lim(); if (!L || L[0] !== 1 || L[1] !== 3) fail(`${THEME} пульт ${w}: «−» у 2 с должен дать 1/3, а дал ${L}`)
+      await ap.getByRole('button', { name: 'авто для 4 с' }).click(); await ap.waitForTimeout(2500)
+      L = await lim(); if (!L || L[1] !== 2) fail(`${THEME} пульт ${w}: «авто» у 4 с — ⌈12÷4÷2⌉=2, а дал ${L}`)
+      await ap.getByRole('button', { name: 'больше топ-ставок 2 с' }).click(); await ap.waitForTimeout(2500)
+      await ap.getByRole('button', { name: 'авто для 2 с' }).click(); await ap.waitForTimeout(2500)
+      L = await lim(); if (!L || L[0] !== 1 || L[1] !== 2) fail(`${THEME} пульт ${w}: «авто» у 2 с — ⌈12÷4÷4⌉=1, а дал ${L}`)
       await actx.close()
       // приём ставок и показ ставок
       for (const [sid, melody] of [
@@ -175,8 +180,8 @@ async function main() {
           if (t.right > w + 1) fail(`${THEME} пульт ${w} ${sid}: строка «${t.text}» вылезает вправо`)
           if (t.oneLine && t.bases.length > 1 && Math.max(...t.bases) - Math.min(...t.bases) > 1.5) fail(`${THEME} пульт ${w} ${sid}: «${t.text}» — не на одной базовой линии (${(Math.max(...t.bases) - Math.min(...t.bases)).toFixed(1)})`)
         }
-        if (sid === 'bidding' && !/топ 0\/2/i.test(a.body)) fail(`${THEME} пульт ${w}: нет «топ 0/2» у команды, потратившей лимит`)
-        if (sid === 'bidding' && !/топ 2\/2/i.test(a.body)) fail(`${THEME} пульт ${w}: нет «топ 2/2» у остальных`)
+        if (sid === 'bidding' && !/2с 0\/2 4с 0\/2/i.test(a.body)) fail(`${THEME} пульт ${w}: нет «2с 0/2 4с 0/2» у команды, потратившей лимит`)
+        if (sid === 'bidding' && !/2с 2\/2 4с 2\/2/i.test(a.body)) fail(`${THEME} пульт ${w}: нет «2с 2/2 4с 2/2» у остальных`)
         if (sid === 'bids' && !/2→6 сек/i.test(a.body)) fail(`${THEME} пульт ${w}: нет пометки про урезанную ставку`)
         if (sid === 'bids' && !/совпала/i.test(a.body)) fail(`${THEME} пульт ${w}: нет пометки «совпала»`)
         if (sid === 'bids' && !/Звёздная плитка/i.test(a.body)) fail(`${THEME} пульт ${w}: нет строки про звезду после ставок`)
@@ -188,14 +193,14 @@ async function main() {
   if (PART === 'all' || PART === 'phone') {
     const PH = `(() => {
       const R = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height } }
-      const keys = [...document.querySelectorAll('.mel-keys button')].map(k => ({ t: k.querySelector('.mk-v')?.textContent, top: k.querySelector('.mk-top')?.textContent, spent: k.classList.contains('spent'), dis: k.disabled, sel: k.classList.contains('sel'), r: R(k), vr: R(k.querySelector('.mk-v')), fs: parseFloat(getComputedStyle(k.querySelector('.mk-v')).fontSize), op: getComputedStyle(k).opacity }))
+      const keys = [...document.querySelectorAll('.mel-keys button')].map(k => ({ t: k.querySelector('.mk-v')?.textContent, top: k.querySelector('.mk-top')?.textContent, spent: k.classList.contains('spent'), dis: k.disabled, sel: k.classList.contains('sel'), r: R(k), vr: R(k.querySelector('.mk-v')), fs: parseFloat(getComputedStyle(k.querySelector('.mk-v')).fontSize), op: getComputedStyle(k).opacity, pe: getComputedStyle(k).pointerEvents, aria: k.getAttribute('aria-disabled'), filt: getComputedStyle(k.querySelector('.mk-v')).filter, sub: k.querySelector('.mk-top')?.textContent, subOk: (() => { const sp = k.querySelector('.mk-top span'); if (!sp) return null; const g = document.createRange(); g.selectNodeContents(sp); const a = g.getBoundingClientRect(), kr = k.getBoundingClientRect(); return { oneLine: g.getClientRects().length === 1, inside: a.x >= kr.x - 0.5 && a.right <= kr.right + 0.5 && a.bottom <= kr.bottom + 0.5, fs: parseFloat(getComputedStyle(sp).fontSize) } })() }))
       const hint = document.querySelector('.ui-hint')
       const note = [...document.querySelectorAll('.mel-points-hint, .mel-note-me, .mel-star-note')].map(e => ({ t: e.textContent.trim(), r: R(e) }))
       return { keys, hint: hint ? hint.textContent : null, note, hscroll: document.documentElement.scrollWidth - innerWidth, star: /Звёздная плитка/.test(document.body.innerText), body: document.body.innerText.replace(/\s+/g, ' ').slice(0, 600) }
     })()`
     for (const w of [360, 390, 412]) for (const th of [THEME]) {
       await api.reset(); const tt = await api.teams(4)
-      await api.session({ ...base, melody: { key: '1-2', stage: 'bidding', deadline: iso(Date.now() + 60000), played: [], top: top(2, { [tt[0].id]: ['0-0', '0-1'], [tt[1].id]: ['0-0'] }), stars: starsRec(['1-2'], ['0-0']) } })
+      await api.session({ ...base, melody: { key: '1-2', stage: 'bidding', deadline: iso(Date.now() + 60000), played: [], top: top(2, {}, { n2: 1, n4: 2, s2: { [tt[0].id]: ['0-0'] }, s4: { [tt[0].id]: ['0-0'] } }), stars: starsRec(['1-2'], ['0-0']) } })
       const pctx = await b.newContext({ viewport: { width: w, height: 800 }, serviceWorkers: 'block', isMobile: true, hasTouch: true })
       await pctx.addInitScript(t => { try { localStorage.setItem('qp-team', JSON.stringify(t)) } catch { /* */ } }, tt[0])
       const pp = await pctx.newPage(); await pp.goto(`${ORIGIN}/quiz-party/#/player?room=stand`)
@@ -211,18 +216,23 @@ async function main() {
         if (Math.max(...ks.map(k => k.r.w)) - Math.min(...ks.map(k => k.r.w)) > 1) fail(`${THEME} телефон ${w}: кнопки разной ширины`)
         if (ks[4].r.r > w - 4 || ks[0].r.x < 4) fail(`${THEME} телефон ${w}: ряд кнопок касается края экрана`)
         if (ks.some(k => k.r.w < 44 || k.r.h < 44)) fail(`${THEME} телефон ${w}: кнопка меньше 44 px (${ks.map(k => Math.round(k.r.w) + 'x' + Math.round(k.r.h))})`)
-        if (!(ks[3].top === 'ТОП' && ks[4].top === 'ТОП' && !ks[0].top && !ks[1].top && !ks[2].top)) fail(`${THEME} телефон ${w}: метка ТОП не на 2 и 4`)
-        if (!(ks[3].spent && ks[4].spent && !ks[3].dis && !ks[4].dis && !ks[0].spent)) fail(`${THEME} телефон ${w}: кончившиеся кнопки: spent/disabled неверны`)
+        if (!(ks[3].top && ks[4].top && !ks[0].top && !ks[1].top && !ks[2].top)) fail(`${THEME} телефон ${w}: подпись остатка должна быть только у 2 и 4`)
+        // 10.100: у «2» остаток кончился (заблюрена, не кликабельна), у «4» ещё есть; 6/8/10 всегда доступны
+        if (!(ks[4].spent && !ks[3].spent && !ks[0].spent && !ks[1].spent && !ks[2].spent)) fail(`${THEME} телефон ${w}: spent должен быть только у «2»`)
+        if (ks[4].pe !== 'none' || ks[3].pe === 'none' || ks[4].aria !== 'true' || ks[3].aria === 'true') fail(`${THEME} телефон ${w}: у «2» нужны pointer-events none и aria-disabled, у «4» — нет (${ks[4].pe}/${ks[4].aria}, ${ks[3].pe}/${ks[3].aria})`)
+        if (!/blur/.test(ks[4].filt) || /blur/.test(ks[3].filt)) fail(`${THEME} телефон ${w}: размытие должно быть только у «2» (${ks[4].filt} / ${ks[3].filt})`)
+        for (const k of [ks[3], ks[4]]) if (!k.subOk || !k.subOk.oneLine || !k.subOk.inside) fail(`${THEME} телефон ${w}: слово «осталось» на кнопке ${k.t} ломается/вылезает (${JSON.stringify(k.subOk)})`)
+        if (ks[4].sub !== '0 осталось' || ks[3].sub !== '1 осталось') fail(`${THEME} телефон ${w}: подписи «${ks[4].sub}» / «${ks[3].sub}», ждали «0 осталось» / «1 осталось»`)
         if (ks.some(k => k.fs < 16)) fail(`${THEME} телефон ${w}: число мельче 16 px`)
       }
       if (p0.hscroll > 0) fail(`${THEME} телефон ${w}: горизонтальная прокрутка`)
       if (p0.star) fail(`${THEME} телефон ${w}: на приёме ставок звезда показана`)
-      if (!/Топ-ставок осталось: 0 из 2 · совпавшие ставки гасятся/.test(p0.body)) fail(`${THEME} телефон ${w}: нет строки остатка («${p0.body.slice(0, 200)}»)`)
+      if (!/Топ-ставки осталось: 2 с — 0 из 1 · 4 с — 1 из 2 · совпавшие ставки гасятся/.test(p0.body)) fail(`${THEME} телефон ${w}: нет строки остатка («${p0.body.slice(0, 200)}»)`)
       for (const n of p0.note) if (n.r.r > w + 1 || n.r.x < -1) fail(`${THEME} телефон ${w}: строка «${n.t}» вылезает`)
-      // нажатие на кончившуюся топ-ставку: подсказка, ставка НЕ уходит
+      // нажатие на кончившуюся топ-ставку: ничего не происходит, ставка НЕ уходит
       await pp.locator('.mel-keys button.spent').first().click({ force: true }); await pp.waitForTimeout(600)
       const p1 = await pp.evaluate(PH)
-      if (!p1.hint || !/Топ-ставки кончились \(2 из 2\) — ставьте 6 секунд или больше/.test(p1.hint)) fail(`${THEME} телефон ${w}: нет подсказки (${p1.hint})`)
+      if (p1.keys.find(k => k.t === '2')?.sel) fail(`${THEME} телефон ${w}: кончившаяся «2» выбралась`)
       const rows0 = await api.call('/api/answers'); if (rows0.some(a => a.question_ref === 'q-mel-1-2-bid')) fail(`${THEME} телефон ${w}: ставка ушла по кончившейся топ-кнопке`)
       // обычная ставка 6 уходит и подсвечивается
       await pp.locator('.mel-keys button', { hasText: /^6/ }).click(); await pp.waitForTimeout(2500)

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   normStarMult, clampStarCount, starsFor, starMultFor, starsOn, starPoints,
-  ensureStars, setStars, starsLabel, drawStarOnClose, starVisible, starCountOf,
+  ensureStars, setStars, starsLabel, drawStarOnClose, starVisible, starCountOf, starsCountNow,
 } from '../melodyStars'
 import { melodyKeys, melodyPoints } from '../melody'
 import type { MelodyState } from '../../types/quiz'
@@ -213,8 +213,12 @@ describe('starVisible: звезда видна только после закр�
     expect(starVisible(board, 2, 'g1', '0-0')).toBe(false)
     expect(starVisible({ ...board, stage: 'idle', played: [] }, 2, 'g1', '0-1')).toBe(false)
   })
-  it('запись 10.88 (без drawn) видна как раньше; другой раунд — нет', () => {
-    expect(starVisible(m, 2, 'g1', '0-1')).toBe(true)
+  it('запись 10.88 (без drawn): множитель как раньше, но звезда НЕ видна на доске до закрытия ставок (10.98); другой раунд — нет', () => {
+    const legacy = { stars: { round: 2, game: 'g1', mult: 2 as const, keys: ['0-1'] } } as MelodyState
+    expect(starMultFor(legacy, 2, 'g1', '0-1')).toBe(2)
+    for (const st of [undefined, 'idle', 'done', 'spinning', 'listen', 'bidding'] as const) expect(starVisible({ ...legacy, stage: st, key: '0-1' }, 2, 'g1', '0-1')).toBe(false)
+    for (const st of ['bids', 'snippet', 'answering', 'passed', 'reveal'] as const) expect(starVisible({ ...legacy, stage: st, key: '0-1' }, 2, 'g1', '0-1')).toBe(true)
+    expect(starVisible({ ...legacy, stage: 'done', played: ['0-1'] }, 2, 'g1', '0-1')).toBe(true)
     expect(starVisible(m, 3, 'g1', '0-1')).toBe(false)
   })
   it('множитель считается только по выпавшим', () => {
@@ -234,5 +238,39 @@ describe('подпись', () => {
   })
   it('запись 10.88 считает по набору', () => {
     expect(starsLabel({ round: 0, game: '', mult: 3, keys: ['a', 'b'] })).toBe('★ ×3 · 2 плитки')
+  })
+})
+
+describe('10.98: «не могу установить число звёзд» — пульт', () => {
+  const o = { round: 1, game: 'g', allKeys: ['0-0', '0-1', '0-2', '0-3'] }
+  it('записи ещё нет, настройка даёт 3: счёт на пульте = 3, «−» пишет 2, «+» пишет 4', () => {
+    expect(starsCountNow({}, 1, 'g', 3, 4)).toBe(3)
+    expect(setStars({}, { ...o, count: 2, fallbackCount: 3 })?.stars).toMatchObject({ count: 2, drawn: [], keys: [] })
+    expect(setStars({}, { ...o, count: 4, fallbackCount: 3 })?.stars?.count).toBe(4)
+  })
+  it('настройка даёт звёзды, ведущий жмёт «−» до 0: пишется пустая запись и звёзды выключены (раньше — null, «ничего не поменялось»)', () => {
+    const w = setStars({}, { ...o, count: 0, fallbackCount: 1 })!
+    expect(w.stars).toMatchObject({ count: 0, drawn: [] })
+    expect(starsCountNow(w, 1, 'g', 1, 4)).toBe(0)
+    expect(starsOn(w, 1, 'g', 1)).toBe(false)
+  })
+  it('то же число, что и в настройке, и нет записи — писать нечего', () => {
+    expect(setStars({}, { ...o, count: 3, fallbackCount: 3, mult: 2, fallbackMult: 2 })).toBeNull()
+    expect(setStars({}, { ...o, count: 0 })).toBeNull()
+  })
+  it('множитель при настройке со звёздами и без записи — пишется', () => {
+    expect(setStars({}, { ...o, count: 3, fallbackCount: 3, mult: 3, fallbackMult: 2 })?.stars?.mult).toBe(3)
+  })
+  it('после «сброса плиток» (мешок пуст) и пустая запись drawn:[] — «+» работает с нуля', () => {
+    const off = { stars: { round: 1, game: 'g', mult: 2 as const, count: 0, keys: [], drawn: [] } }
+    expect(setStars(off, { ...o, count: starsCountNow(off, 1, 'g', 2, 4) + 1 })?.stars?.count).toBe(1)
+  })
+  it('чужой раунд: запись другого раунда не мешает', () => {
+    const other = { stars: { round: 9, game: 'g', mult: 2 as const, count: 2, keys: [], drawn: [] } }
+    expect(starsCountNow(other, 1, 'g', 3, 4)).toBe(3)
+  })
+  it('пока идёт трек или уже сыгран первый — число не меняется', () => {
+    expect(setStars({ stage: 'bidding', key: '0-0' }, { ...o, count: 2 })).toBeNull()
+    expect(setStars({ played: ['0-0'] }, { ...o, count: 2 })).toBeNull()
   })
 })

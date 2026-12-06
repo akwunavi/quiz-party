@@ -40,10 +40,15 @@
 .mel-keys button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
   padding: 12px 0 6px; min-height: 64px; line-height: 1; min-width: 0; }
 .mel-keys button .mk-v { display: block; line-height: 1; }
-.mel-keys button .mk-top { display: block; height: 10px; font: 700 9px / 10px var(--font-mono); letter-spacing: .08em; opacity: .85; text-transform: uppercase; }
-.mel-keys button.spent { opacity: .5; }
-.mel-keys button.spent .mk-v { text-decoration: line-through; text-decoration-thickness: .08em; }
-.theme-ny_book .mel-keys button .mk-top { font: 700 10px / 10px var(--bk-display); letter-spacing: .1em; }
+.mel-keys button .mk-top { display: block; height: 22px; font: 700 9px / 10px var(--font-mono); letter-spacing: 0; opacity: .85; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.mel-keys button.spent { pointer-events: none; cursor: default; }
+.mel-keys button.spent .mk-v { opacity: .45; filter: blur(1.5px); }   /* заблюрена и недоступна: число размыто, подпись «0 осталось» читается */
+.theme-ny_book .mel-keys button .mk-top { font: 700 10px / 10px var(--bk-display); letter-spacing: 0; }
+/* подпись остатка в две строки: число и слово «осталось» — слово не ломается по буквам на узкой кнопке (360 px) */
+.mel-keys button .mk-top b, .mel-keys button .mk-top span { display: block; white-space: nowrap; overflow-wrap: normal; }
+.mel-keys button .mk-top b { font-size: 11px; line-height: 10px; }
+.mel-keys button .mk-top span { font-size: 8px; line-height: 10px; letter-spacing: 0; }
+.theme-ny_book .mel-keys button .mk-top span { font-size: 8px; }
 .theme-ny_book .mel-keys button .mk-v { font: inherit; }
 .mel-top-left { font-weight: 700; }
 .mel-note-me { text-wrap: balance; margin-top: .4em; }

@@ -58,8 +58,8 @@ import {
   melodyRevealMiss, melodyToBoard, guardMelody, melodyBidSec, melodyEmergencyClose,
   melodyAcceptAnswer, melodyPick, melodyPoints,
 } from '../lib/melody'
-import { starsFor, starsOn, starMultFor, starPoints, starVisible, setStars, starCountOf, starsLabel, withStarsOnStart } from '../lib/melodyStars'
-import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAuto, resolveTopLimit, bidView, melodyRuleLines, melodyVoidNote, melodyStakeOnMark, MELODY_POINTS_LINE } from '../lib/melodyAuction'
+import { starsFor, starsOn, starMultFor, starPoints, starVisible, setStars, starsLabel, starsCountNow, withStarsOnStart } from '../lib/melodyStars'
+import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAutoFor, currentTopLimits, resolveTopLimits, bidView, melodyRuleLines, melodyVoidNote, melodyStakeOnMark, MELODY_POINTS_LINE } from '../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../hooks/useEnsureMelodyStars'
 import { reverseFailText } from '../lib/wavReverse'
 import { jeopardyTile, jpOpenTile, jpLocate } from '../lib/jeopardyRef'
@@ -2185,10 +2185,17 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
   const curMult = m.key !== undefined && starVisible(m, rn, gid, m.key) ? starMultFor(m, rn, gid, m.key) : 1
   // топ-ставки (10.91): счётчик раунда из мешка, пока его нет — лимит из настройки раунда
   const topRec = topFor(m, rn, gid)
-  const topN = paper ? 0 : topRec ? topRec.n : resolveTopLimit(s.topLimit, total, teams.length)
+  // раздельные лимиты 2 с / 4 с (10.100): запись в мешке главнее, пока её нет — настройка раунда
+  const startLims = paper ? { n2: 0, n4: 0 } : resolveTopLimits(s, total, teams.length)
+  const topLims = paper ? { n2: 0, n4: 0 } : currentTopLimits(m, rn, gid, s, total, teams.length)
+  const topN = Math.max(topLims.n2, topLims.n4)
+  const topView = topRec ?? { n: topN, n2: topLims.n2, n4: topLims.n4, spent: {} }
   const voidTies = !paper && !!s.voidTies
-  const topStart = { round: rn, game: gid, limit: paper ? 0 : resolveTopLimit(s.topLimit, total, teams.length) }
-  const starOpts = { round: rn, game: gid, allKeys: melodyKeys(themes) }
+  const topStart = { round: rn, game: gid, limit2: startLims.n2, limit4: startLims.n4 }
+  const limsOf = (cur: MelodyState) => currentTopLimits(cur, rn, gid, s, total, teams.length)
+  const starOpts = { round: rn, game: gid, allKeys: melodyKeys(themes), fallbackCount: Number(s.starCount) || 0, fallbackMult: s.starMult }
+  const starsNowN = starsCountNow(m, rn, gid, s.starCount, total)
+  const starsNowOf = (cur: MelodyState) => starsCountNow(cur, rn, gid, s.starCount, total)
   const bids = answers.filter(a => a.question_ref === `q-mel-${m.key}-bid`)
   const currentId = m.order?.[m.turn ?? 0]
   const currentTeam = teams.find(t => t.id === currentId)
@@ -2266,43 +2273,50 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
           {/* ручной выбор трека — то же действие, что клик по колокольчику на проекторе (раньше на пульте его не было) */}
           {/* «Топ-ставки» (10.91): лимит 2 и 4 с на команду за раунд; 0 — выкл; «авто» = ⌈треков ÷ команд⌉. Пишется в мешок (CAS), только на свободной доске */}
           {!paper && <div className="adm-stars adm-top" data-testid="adm-top">
-            <div className="adm-stars-head">{topN > 0 ? `ТОП-СТАВКИ (2 и 4 с): ${topN} на команду` : 'ТОП-СТАВКИ выключены'}
+            <div className="adm-stars-head">{topN > 0 ? 'ТОП-СТАВКИ на команду за раунд' : 'ТОП-СТАВКИ выключены'}
               {voidTies ? ' · одинаковые гасятся' : ''}</div>
-            <div className="adm-row-btns">
-              <button className="adm-btn" aria-label="меньше топ-ставок" disabled={topN <= 0}
-                onClick={() => void runAction('топ-ставки', () => melodyClick(gameState,
-                  cur => setTopLimit(cur, { round: rn, game: gid, n: (topFor(cur, rn, gid)?.n ?? topStart.limit) - 1, fallbackN: topStart.limit })))}>−</button>
-              <span className="adm-stars-n">{topN > 0 ? topN : 'выкл'}</span>
-              <button className="adm-btn" aria-label="больше топ-ставок"
-                onClick={() => void runAction('топ-ставки', () => melodyClick(gameState,
-                  cur => setTopLimit(cur, { round: rn, game: gid, n: (topFor(cur, rn, gid)?.n ?? topStart.limit) + 1, fallbackN: topStart.limit })))}>+</button>
-              <button className="adm-btn" disabled={topN === topLimitAuto(total, teams.length)}
-                onClick={() => void runAction('топ-ставки авто', () => melodyClick(gameState,
-                  cur => setTopLimit(cur, { round: rn, game: gid, n: topLimitAuto(total, teams.length), fallbackN: topStart.limit })))}>авто</button>
-            </div>
+            {([2, 4] as const).map(v => {
+              const key = v === 2 ? 'n2' : 'n4'
+              const nv = topLims[key]
+              // новое значение считается от СВЕЖЕГО состояния внутри CAS, а не от снимка экрана
+              const set = (fn: (curN: number) => number) => void runAction(`топ-ставки ${v} с`, () => melodyClick(gameState,
+                cur => setTopLimit(cur, { round: rn, game: gid, [key]: fn(limsOf(cur)[key]), fallback2: startLims.n2, fallback4: startLims.n4 })))
+              return (
+                <div key={v} className="adm-row-btns adm-top-row" data-testid={`adm-top-${v}`}>
+                  <span className="adm-top-val">{v} с</span>
+                  <button className="adm-btn" aria-label={`меньше топ-ставок ${v} с`} disabled={nv <= 0}
+                    onClick={() => set(c => c - 1)}>−</button>
+                  <span className="adm-stars-n">{nv > 0 ? nv : 'выкл'}</span>
+                  <button className="adm-btn" aria-label={`больше топ-ставок ${v} с`}
+                    onClick={() => set(c => c + 1)}>+</button>
+                  <button className="adm-btn" aria-label={`авто для ${v} с`} disabled={teams.length === 0 || nv === topLimitAutoFor(v, total, teams.length)}
+                    onClick={() => { if (teams.length > 0) set(() => topLimitAutoFor(v, total, teams.length)) }}>авто</button>
+                </div>
+              )
+            })}
           </div>}
           {/* «Звёздные плитки» (10.88): число и множитель — пока не сыгран ни один трек; со звёздами выбирает только рулетка */}
           {(stars || Number(s.starCount) > 0 || played.length === 0) && (
             <div className="adm-stars" data-testid="adm-stars">
-              <div className="adm-stars-head">{stars && starCountOf(stars) ? starsLabel(stars)
-                : '★ звёздных плиток нет'}{stars && starCountOf(stars) > 0 && ' — выпадают при закрытии ставок'}</div>
+              <div className="adm-stars-head">{starsNowN > 0 ? starsLabel({ round: rn, game: gid, mult: stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2), count: starsNowN, keys: [], drawn: [] })
+                : '★ звёздных плиток нет'}{starsNowN > 0 && ' — выпадают при закрытии ставок'}</div>
               {played.length === 0 ? (
                 <div className="adm-row-btns">
-                  <button className="adm-btn" aria-label="меньше звёздных плиток" disabled={!stars || !starCountOf(stars)}
+                  <button className="adm-btn" aria-label="меньше звёздных плиток" disabled={starsNowN <= 0}
                     onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
-                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid) ? starCountOf(starsFor(cur, rn, gid)!) : 0) - 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>−</button>
-                  <span className="adm-stars-n">{stars ? starCountOf(stars) : 0} из {total}</span>
-                  <button className="adm-btn" aria-label="больше звёздных плиток" disabled={(stars ? starCountOf(stars) : 0) >= total}
+                      cur => setStars(cur, { ...starOpts, count: starsNowOf(cur) - 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>−</button>
+                  <span className="adm-stars-n">{starsNowN} из {total}</span>
+                  <button className="adm-btn" aria-label="больше звёздных плиток" disabled={starsNowN >= total}
                     onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
-                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid) ? starCountOf(starsFor(cur, rn, gid)!) : 0) + 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>+</button>
+                      cur => setStars(cur, { ...starOpts, count: starsNowOf(cur) + 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>+</button>
                   {[2, 3].map(mu => (
                     <button key={mu} className={`adm-btn${(stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu ? ' primary' : ''}`}
-                      disabled={!stars || !starCountOf(stars) || stars.mult === mu}
+                      disabled={starsNowN <= 0 || (stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu}
                       onClick={() => void runAction('множитель звёзд', () => melodyClick(gameState,
-                        cur => setStars(cur, { ...starOpts, count: starsFor(cur, rn, gid) ? starCountOf(starsFor(cur, rn, gid)!) : (Number(s.starCount) || 0), mult: mu })))}>×{mu}</button>
+                        cur => setStars(cur, { ...starOpts, count: starsNowOf(cur), mult: mu })))}>×{mu}</button>
                   ))}
                 </div>
-              ) : null}
+              ) : <div className="adm-dim">Число звёзд меняется только до первого трека.</div>}
             </div>
           )}
           {starsActive ? null : !manualPick
@@ -2356,13 +2370,13 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
       {m.stage === 'bidding' && (<>
         <div className="adm-dim">ЗА СКОЛЬКО СЕКУНД УГАДАЮТ</div>
         <div className="adm-dim adm-mel-rule">{MELODY_POINTS_LINE}</div>
-        {melodyRuleLines(topN, voidTies).map(l => <div key={l} className="adm-dim adm-mel-rule">{l}</div>)}
+        {melodyRuleLines(topLims, voidTies).map(l => <div key={l} className="adm-dim adm-mel-rule">{l}</div>)}
         {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => {
           const b = bids.find(x => x.team_id === t.id)
           return (
             <div key={t.id} className="adm-tally">
               <span style={{ color: t.color }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
-              <span className={b ? 'ok' : 'adm-dim'}>{b ? 'ставка принята ✓' : '…'}{topN > 0 && ` · топ ${topLeft({ n: topN, spent: topRec?.spent ?? {} }, t.id, m.key)}/${topN}`}</span>
+              <span className={b ? 'ok' : 'adm-dim'}>{b ? 'ставка принята ✓' : '…'}{topN > 0 && ` · топ 2с ${topLeft(topView, t.id, m.key, 2)}/${topLims.n2} 4с ${topLeft(topView, t.id, m.key, 4)}/${topLims.n4}`}</span>
             </div>
           )
         })}

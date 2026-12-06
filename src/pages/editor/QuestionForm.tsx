@@ -84,7 +84,7 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
           <div className="ed-h">Вопрос {qIdx + 1}</div>
           <div className="ed-sub">{round.title_lines.join(' ')}</div>
         </div>
-        {onPreview && <button className="ico" data-tip="Предпросмотр на весь экран"
+        {onPreview && <button className="ico" aria-label="Предпросмотр на весь экран"
           onClick={onPreview}>👁‍🗨</button>}
       </div>
       {errors.length > 0 && (
@@ -531,9 +531,11 @@ function RevealOpenLetters({ q, onSave }: { q: Question; onSave: (p: Partial<Que
 }
 
 // ── Слот медиа ──
-export function MediaSlot({ label, packId, paths, max, accept, onChange }: {
+export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy }: {
   label: string; packId: string; paths: string[]; max: number
   accept?: string; onChange: (paths: string[]) => void
+  /** идёт загрузка файла (true) / закончилась (false): редактор на это время запрещает перенос строк (10.103) */
+  onBusy?: (busy: boolean) => void
 }) {
   // Телефонный «проводник» игнорирует accept и даёт выбрать что угодно.
   // Поэтому проверяем расширение сами: молча принять видео вместо аудио —
@@ -550,6 +552,14 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange }: {
   pathsRef.current = paths
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  // сообщаем редактору о загрузке; закрытие слота посреди загрузки тоже считается её концом
+  const busyRef = useRef(false)
+  const onBusyRef = useRef(onBusy)
+  onBusyRef.current = onBusy
+  useEffect(() => {
+    if (busy !== busyRef.current) { busyRef.current = busy; onBusyRef.current?.(busy) }
+  }, [busy])
+  useEffect(() => () => { if (busyRef.current) { busyRef.current = false; onBusyRef.current?.(false) } }, [])
   return (
     <div className="media-slot" style={{ margin: '8px 0' }}>
       <label><b>{label}</b></label>
@@ -586,7 +596,8 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange }: {
               try {
                 const uploaded: string[] = []
                 for (const f of files) uploaded.push(await uploadMedia(packId, f))
-                onChange([...paths, ...uploaded])
+                // свежий список (а не замыкание на `paths` момента выбора файла): за время загрузки список мог измениться
+                onChange([...pathsRef.current, ...uploaded].slice(0, max))
               }
               catch (ex) { setErr(ex instanceof Error ? ex.message : 'ошибка загрузки') }
               finally { setBusy(false); e.target.value = '' }

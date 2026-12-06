@@ -55,7 +55,9 @@ describe('проверки пакета: топ-ставки и гашение',
     expect(texts(mel({ themes }))).toEqual([])
   })
   it('лимит больше числа треков — замечание', () => {
-    expect(texts(mel({ themes, topLimit: 9 }, ['топ-ставки']))).toEqual([expect.stringContaining('лимит никогда не сработает')])
+    // старое общее `topLimit` действует на оба значения — замечание по каждому
+    expect(texts(mel({ themes, topLimit: 9 }, ['топ-ставки']))).toEqual([expect.stringContaining('«2 с»'), expect.stringContaining('«4 с»')])
+    expect(texts(mel({ themes, topLimit2: 2, topLimit4: 9 }, ['топ-ставки']))).toEqual([expect.stringContaining('«4 с»')])
     expect(texts(mel({ themes, topLimit: 5 }, ['топ-ставки']))).toEqual([])      // ровно по числу треков — можно
   })
   it('на бумаге правила не действуют — замечание', () => {

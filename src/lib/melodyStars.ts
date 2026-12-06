@@ -56,12 +56,14 @@ export function starsOn(m: MelodyState, round: number, game: string, settingCoun
 
 /** Видна ли звезда плитки `key` прямо сейчас (10.91): только если она выпала и ставки по этому треку УЖЕ закрыты —
  *  на доске, в рулетке, на «слушаем» и на приёме ставок её нет (иначе ставки подгоняли бы под звезду). Сыгранные
- *  плитки показывают звезду всегда. Старая запись 10.88 (нет `drawn`) — набор известен заранее и виден как раньше. */
+ *  плитки показывают звезду всегда. Старая запись 10.88 (нет `drawn`) — набор известен заранее, но показывается по тому же правилу (10.98). */
 export function starVisible(m: MelodyState, round: number, game: string, key: string | undefined): boolean {
   const s = starsFor(m, round, game)
   if (!s || key === undefined || !s.keys.includes(key)) return false
-  if (!Array.isArray(s.drawn)) return true
-  if (!s.drawn.includes(key)) return false
+  // старая запись 10.88 (нет `drawn`): набор был известен заранее, и до 10.98 его звёзды показывались на доске сразу — ведущий
+  // с такой записью в сессии видел звёзды ДО закрытия ставок. Набор оставляем (множитель считается как раньше), но видимость
+  // — по тому же правилу, что у новой записи: только после закрытия ставок или у сыгранных
+  if (Array.isArray(s.drawn) && !s.drawn.includes(key)) return false
   if ((m.played ?? []).includes(key)) return true
   return m.key === key && ['bids', 'snippet', 'answering', 'passed', 'reveal'].includes(m.stage ?? '')
 }
@@ -115,13 +117,18 @@ export function starsLabel(s: Stars): string {
  *  настройка раунда больше не воскресит их). Ничего не поменялось — `null`. */
 export function setStars(cur: MelodyState, o: {
   round: number; game: string; allKeys: string[]; count?: unknown; mult?: unknown
+  /** сколько звёзд даёт настройка раунда, пока записи ещё нет (10.98): без неё «выключить» (0) звёзды из настройки было невозможно —
+   *  `!have && target === 0` считалось «ничего не поменялось», хотя настройка уже давала звёзды */
+  fallbackCount?: number
+  fallbackMult?: unknown
 }): MelodyState | null {
   if (!melodyIdle(cur) || (cur.played ?? []).length > 0) return null
   const have = starsFor(cur, o.round, o.game)
   const mult = normStarMult(o.mult ?? have?.mult)
-  const target = o.count === undefined ? (have ? starCountOf(have) : 0) : clampStarCount(o.count, o.allKeys.length)
+  const fallback = clampStarCount(o.fallbackCount, o.allKeys.length)
+  const target = o.count === undefined ? (have ? starCountOf(have) : fallback) : clampStarCount(o.count, o.allKeys.length)
   if (have && Array.isArray(have.drawn) && have.count === target && have.mult === mult) return null
-  if (!have && target === 0) return null
+  if (!have && target === fallback && normStarMult(o.mult) === normStarMult(o.fallbackMult)) return null
   return { ...cur, stars: { round: o.round, game: o.game, mult, count: target, keys: [], drawn: [] } }
 }
 
@@ -134,4 +141,11 @@ export function withStarsOnStart(cur: MelodyState, next: MelodyState | null, o: 
   if (!next) return next
   const drawn = ensureStars(cur, o)
   return drawn ? { ...next, stars: drawn.stars } : next
+}
+
+/** Сколько звёзд в раунде СЕЙЧАС с точки зрения ведущего (10.98): записанные главнее, пока записи нет — настройка раунда.
+ *  Раньше пульт показывал «0 из N» и считал «+» от нуля, хотя настройка уже давала звёзды. */
+export function starsCountNow(m: MelodyState, round: number, game: string, settingCount: unknown, total: number): number {
+  const s = starsFor(m, round, game)
+  return s ? starCountOf(s) : clampStarCount(settingCount, total)
 }
