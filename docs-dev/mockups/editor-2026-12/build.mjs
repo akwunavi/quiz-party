@@ -44,7 +44,7 @@ const MOCK_JS = `
     if (r.left + dx < f.left + m) dx = (f.left + m) - r.left;
     if (dx) pop.style.transform = 'translateX(' + (dx / k) + 'px)';
   }
-  /* тулбар: «Настройки» раскрывает блок настроек, «Список» сворачивает; «Просмотр» и экраны пакета — переходы между макетами */
+  /* тулбар: «Настройки» раскрывает блок настроек, «Вопросы» сворачивает; «Просмотр» и экраны пакета — переходы между макетами */
   function syncTb(fr){
     var sb = fr.querySelector('details.setbox'); if(!sb) return;
     fr.querySelectorAll('.tb[data-act="settings"]').forEach(function(b){ b.classList.toggle('on', sb.open); });
@@ -57,6 +57,7 @@ const MOCK_JS = `
         fr.querySelectorAll('details.menu[open], details.help[open]').forEach(function(d){ if(!d.contains(e.target)) d.open = false; });
       });
       fr.addEventListener('click', function(e){
+        var swb = e.target.closest('.swb'); if(swb){ var on = !swb.classList.contains('on'); swb.classList.toggle('on', on); swb.setAttribute('aria-checked', on); }
         var seg = e.target.closest('.seg:not(.vsw) button'); if(seg){ seg.parentNode.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b===seg); }); }
       });
       /* тултип не должен уходить за край макета: у краёв переключаем сторону */
@@ -64,7 +65,7 @@ const MOCK_JS = `
         t.classList.remove('tip-r','tip-l'); var f = fr.getBoundingClientRect(), r = t.getBoundingClientRect(), k = f.width / fr.offsetWidth || 1, half = 135 * k;
         if (r.left + r.width / 2 + half > f.right) t.classList.add('tip-r'); else if (r.left + r.width / 2 - half < f.left) t.classList.add('tip-l'); });
       fr.addEventListener('click', function(e){
-        var b = e.target.closest('.tb'); if(!b) return; var sb = fr.querySelector('details.setbox');
+        var b = e.target.closest('.tb, [data-go]'); if(!b) return; var sb = fr.querySelector('details.setbox');
         if (b.dataset.go && window.GOTO) { window.GOTO(b.dataset.go); return; }
         if (b.dataset.act === 'settings' && sb) { sb.open = true; syncTb(fr); sb.scrollIntoView({ block: 'nearest' }); }
         if (b.dataset.act === 'list' && sb) { sb.open = false; syncTb(fr); }

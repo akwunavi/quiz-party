@@ -1,4 +1,4 @@
-import { I, ib, btn, help, menu, fld, text, sel, chk, seg, pill, note, fchip, acc, topbar, crumbs, bar, vsw, vp, mockctl, num } from '../lib.mjs'
+import { I, ib, btn, help, menu, fld, text, sel, chk, seg, pill, note, fchip, acc, topbar, crumbs, bar, vsw, vp, mockctl, num, mslot, msec } from '../lib.mjs'
 import { rail, page, savest, lockNote } from '../shell.mjs'
 
 const MECH = {
@@ -37,6 +37,7 @@ const packRow = (name, st, theme, o = {}) => {
 const packs = {
   id: 'packs', group: 'Общее', title: 'Список пакетов', sub: 'пакеты, банк, архив',
   body: () => page({
+    notb: true,
     top: topbar(`<div class="crumbs"><div class="t"><div class="h">Редактор пакетов</div></div></div>`,
       `<span class="who hide-m">${I('user', 'sm')}Иван · владелец</span>${ib('users', 'Редакторы и права доступа', { d: true, r: true })}${ib('logout', 'Выйти', { d: true, r: true })}`),
     cls: 'one',
@@ -67,6 +68,7 @@ const editorRows = [['Иван', 'ivan@mail.ru', 'владелец', true], ['Т
 const editors = {
   id: 'editors', group: 'Общее', title: 'Редакторы и права', sub: 'только владелец',
   body: () => page({
+    notb: true,
     top: topbar(crumbs('Редакторы и права', 'доступ к редактору', { backTip: 'К списку пакетов' }), ''),
     cls: 'one',
     main: `<div class="card"><div class="ch"><h4>Кто может входить</h4><span class="sp"></span><span class="cnt">${editorRows.length}</span></div>
@@ -175,7 +177,8 @@ const slidesScreen = {
         <div class="fld"><div class="l"><label>Расположение</label></div>${seg([['l', 'текст слева', 'align'], ['r', 'текст справа'], ['f', 'вся ширина']], 'l')}</div>
         ${fld('Когда показывать', sel([['manual', 'только по кнопке в админке'], ['lobby', 'сразу после лобби, перед первым раундом'], ['r1', 'после раунда 1 · Разминка'], ['finale', 'после последнего раунда, перед итогами']], 'manual'))}
         <div class="togs">${chk('список раундов с числом вопросов', false)}${chk('статистика пакета (раунды, вопросы, музыка, время игры)', true)}</div>
-        <div class="fld"><div class="l"><label>Картинки</label><i class="u">до 4</i></div><div class="slot">${fchip({ kind: 'image', name: 'bar.jpg', thumb: 'linear-gradient(135deg,#2a5a7a,#7a2a5a)' })}${fchip({ kind: 'image', state: 'empty', label: 'картинка' })}</div></div>
+        <div class="fld hide-m"><div class="l"><label>Картинки</label><i class="u">до 4</i></div><div class="slot">${fchip({ kind: 'image', name: 'bar.jpg', thumb: 'linear-gradient(135deg,#2a5a7a,#7a2a5a)' })}${fchip({ kind: 'image', state: 'empty', label: 'картинка' })}</div></div>
+        ${msec('Картинки', [mslot({ thumb: 'linear-gradient(135deg,#2a5a7a,#7a2a5a)', name: 'bar.jpg' }), mslot({ state: 'empty', label: 'Добавить' })], { count: '1 из 4' })}
         ${fld('Дополнительный текст внизу', text('', 'сноска, условие акции, что угодно'))}
         <div style="display:flex;gap:6px">${ib('up', 'Слайд выше', { off: true })}${ib('down', 'Слайд ниже')}<span style="flex:1"></span>${btn('Удалить слайд', { dng: true, icon: 'trash' })}</div>
       </div>

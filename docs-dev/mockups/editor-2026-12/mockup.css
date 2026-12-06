@@ -668,3 +668,88 @@ details:not([open]) > .pop, details:not([open]) > .menu-pop { display: none; }
   .thead > .tops { grid-area: tops; justify-self: end; }
 }
 @container fr (max-width: 640px) { .setbox > summary .ct { font-size: 13px; } }
+
+/* ═══ Итерация 4 ═══ (1440 не трогаем: всё ниже — только контейнер ≤640) */
+@container fr (max-width: 640px) {
+  /* тулбар: иконка слева, подпись справа, ОДНА строка; одинаковые кнопки */
+  .tbar.m { gap: 4px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); align-items: stretch; }
+  .frame .tbar.m .tb { flex: 1 1 0; flex-direction: row; justify-content: center; align-items: center; gap: 5px; height: 44px; min-height: 44px; padding: 0 4px; font-size: 13px; line-height: 1; text-align: center; white-space: nowrap; }
+  .tbar.m .tb span { white-space: nowrap; overflow: visible; overflow-wrap: normal; }
+  .tbar.m .tb .ic { width: 16px; height: 16px; flex: none; }
+  .tbar.m .tbmore { flex: none; position: relative; display: flex; }
+  .frame .tbar.m .tb.more { flex: none; width: 44px; padding: 0; }
+  .tbar.m .menu-pop.up { top: auto; bottom: calc(100% + 10px); right: 0; left: auto; min-width: 230px; }
+
+  /* медиа: единая сетка 2 колонки, одинаковые квадраты и ряд из 3 иконок */
+  .hide-d.msec { display: flex !important; }
+  .mgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 8px; }
+  .ms { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .mp { position: relative; aspect-ratio: 1; width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--ed-line2); border-radius: 10px; background: var(--panel2); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; font: inherit; font-size: 13px; color: var(--fg); }
+  .mp .th { position: absolute; inset: 0; background: var(--th, linear-gradient(135deg, #1d3a63, #3b1d63)); }
+  .mp .ic { width: 28px; height: 28px; flex: none; }
+  .mp .fn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; font-size: 13px; }
+  .mp b { font-size: 16px; }
+  .ms.empty .mp { border-style: dashed; color: var(--lbl); cursor: pointer; background: transparent; }
+  .ms.up .mp { border-color: var(--neon); color: var(--neon); }
+  .mp .bar { position: absolute; left: 0; bottom: 0; height: 6px; width: var(--p); background: var(--neon); }
+  .ms.err .mp { border-color: var(--danger); color: var(--dangerTxt); background: var(--danger-a); }
+  .ms.miss .mp { border-color: var(--amber); color: var(--amber); background: var(--amber-a); }
+  .ma { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .frame .ma .ib { width: 100%; }
+  /* опции под слотами: ряды по 44 */
+  .mopts { display: flex; flex-direction: column; gap: 6px; }
+  .mopt { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 4px 2px 10px; border: 1px solid var(--ed-line2); border-radius: 10px; background: var(--panel2); font-size: 14px; min-width: 0; }
+  .mopt > .ic { flex: none; color: var(--lbl); }
+  .mopt .ml { flex: 1 1 auto; min-width: 0; line-height: 1.25; }
+  .mopt input[type=range] { flex: 1 1 60px; min-width: 0; min-height: 40px; height: 40px; padding: 0; width: auto; }
+  .mopt .pc { font-size: 14px; min-width: 40px; text-align: right; flex: none; }
+  .frame .swb { position: relative; flex: none; width: 52px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; cursor: pointer; }
+  .swb i { position: absolute; left: 50%; top: 50%; width: 40px; height: 22px; margin: -11px 0 0 -20px; border-radius: 999px; background: var(--bg); border: 1px solid var(--ed-line2); }
+  .swb i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: .15s; }
+  .swb.on i { background: var(--neon-a); border-color: var(--neon); }
+  .swb.on i::after { left: 20px; background: var(--neon); }
+  .mnote.hide-d { display: flex !important; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; min-height: 52px; border: 1px solid color-mix(in srgb, var(--neon) 40%, transparent); border-radius: 10px; background: var(--neon-a); font-size: 14px; }
+  .mnote > .ic { flex: none; color: var(--neon); }
+  .mnote > span { flex: 1 1 auto; min-width: 0; line-height: 1.25; }
+  .mnote .btn { flex: none; white-space: nowrap; }
+  .mnote .btn span { white-space: nowrap; }
+}
+@container fr (min-width: 641px) { .hide-d.msec, .mnote.hide-d { display: none !important; } }
+@container fr (max-width: 640px) {
+  /* кнопка «Из банка» — всегда отдельной строкой во всю ширину карточки */
+  .ch .btn.bankbtn { flex: 1 1 100%; justify-content: center; }
+  /* переключатели: 2–3 кнопки — поровну в один ряд, 4 — сеткой 2×2 */
+  .frame .seg:not(.stages):has(> :nth-child(2)) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 100%; }
+  .frame .seg:not(.stages):has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-columns: auto; }
+  .frame .seg:not(.stages) > button { justify-content: center; text-align: center; white-space: normal; overflow-wrap: break-word; line-height: 1.2; min-width: 0; }
+  .frame .seg:not(.stages):has(> :nth-child(3)) > button .ic { display: none; }
+  .frame .seg:not(.stages):has(> :nth-child(4)) > button + button { border-left: 0; }
+  .frame .seg:not(.stages):has(> :nth-child(4)) > button:nth-child(even) { border-left: 1px solid var(--ed-line2); }
+  .frame .seg:not(.stages):has(> :nth-child(4)) > button:nth-child(n+3) { border-top: 1px solid var(--ed-line2); }
+  /* дорожки: чип файла одной ширины и высоты во всех строках */
+  .trow:not(.r) > .menu, .trow:not(.r) > .fchip, .trow:not(.r) > .slot { justify-self: stretch; width: 100%; max-width: 100%; }
+  .trow:not(.r) > .menu > summary.fchip, .trow:not(.r) > .fchip, .trow:not(.r) > .slot > .fchip { width: 100%; height: 40px; min-height: 40px; }
+  .trow:not(.r) .fchip .fn { flex: 1 1 auto; text-align: left; }
+  .trow:not(.r) > .slot > .fchip { flex: 1 1 auto; }
+  /* ответ-чип: переносим только по словам (anywhere ужимал плашку до слома слов по буквам) */
+  .achip span { overflow-wrap: break-word; }
+  /* правила: строка текста на всю ширину, ниже справа ↑ ↓ ⋯ вместе */
+  .trow.r:has(> .ud) { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; grid-template-areas: "no ans ans ans" ". . ud ops"; align-items: center; gap: 6px; }
+  .trow.r:has(> .ud) > .no { grid-area: no; align-self: start; padding-top: 10px; }
+  .trow.r:has(> .ud) > textarea.ans { grid-area: ans; width: 100%; flex: none; }
+  .trow.r:has(> .ud) > .ud { grid-area: ud; justify-self: end; align-self: center; }
+  .trow.r:has(> .ud) > .ops { grid-area: ops; align-self: center; }
+  /* выгрузка/обслуживание: текст сверху, действия одной строкой снизу, кнопки поровну */
+  .row.flex { flex-wrap: wrap; }
+  .row.flex > .rowacts { flex: 1 1 100%; margin: 0; display: flex; gap: 6px; justify-content: stretch; }
+  .row.flex > .rowacts > .btn, .row.flex > .rowacts > select { flex: 1 1 0; min-width: 0; max-width: none; }
+  .kv:has(> .pill) > .btn { flex: 1 1 0; justify-content: center; }
+}
+@container fr (max-width: 640px) {
+  .trow:not(.r) > .slot { flex-wrap: nowrap; }
+  .row.flex > .rowacts > [data-vg]:not([hidden]) { flex: 1 1 0; min-width: 0; display: flex; }
+  .row.flex > .rowacts > [data-vg] > .btn { flex: 1 1 0; justify-content: center; }
+  .row.flex > .rowacts > select { flex: 1 1 0; }
+}
+@container fr (max-width: 640px) { .row.flex > .rowacts > select { max-width: none !important; } }
+@container fr (max-width: 640px) { .row.flex > .rowacts:has(> select) { flex-wrap: wrap; } .row.flex > .rowacts:has(> select) > select, .row.flex > .rowacts:has(> select) > [data-vg]:not([hidden]) { flex: 1 1 100%; } }

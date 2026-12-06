@@ -24,7 +24,7 @@ export const commonRail = (o = {}) => rail('Настройки раунда', o.
 export const rulesCard = (n = 3) => `<details class="card acc" open style="padding:4px 14px"><summary><span class="at">Правила раунда</span><span class="sum">${n} строки · не сохранены</span>${I('chev', 'chev')}</summary>
   <div style="padding:2px 0 12px">${rulesEditor(['Отвечаем с телефона, один ответ от команды', 'За верный ответ — 1 балл', 'Правки — до двух раз'], { dirty: true })}</div></details>`
 
-export const qCard = (rows, o = {}) => `<div class="card"><div class="ch"><h4>${o.title || 'Вопросы'} · ${o.count ?? rows.length}</h4>${o.extraMeta || ''}<span class="cnt" data-tip="Оценка: вступление + таймеры + разбор ответов" style="position:relative">≈ 9 мин</span><span class="sp"></span>${btn('Из банка', { icon: 'bank', ghost: true, tip: 'Взять вопросы из банка' })}</div>
+export const qCard = (rows, o = {}) => `<div class="card"><div class="ch"><h4>${o.title || 'Вопросы'} · ${o.count ?? rows.length}</h4>${o.extraMeta || ''}<span class="cnt" data-tip="Оценка: вступление + таймеры + разбор ответов" style="position:relative">≈ 9 мин</span><span class="sp"></span>${btn('Из банка', { icon: 'bank', ghost: true, cls: 'bankbtn', tip: 'Взять вопросы из банка' })}</div>
   <div class="list">${rows.join('')}</div>
   <div class="ai" style="margin-top:10px;flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap">${I('wand')}<b style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--lbl)">Проверка ИИ</b><span class="mut" style="flex:1;font-size:12px;min-width:120px">разбор всего раунда: сложность, уложимся ли в таймер</span>${btn('Разобрать раунд', { icon: 'wand' })}</div></div>`
 

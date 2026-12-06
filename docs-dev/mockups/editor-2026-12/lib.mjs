@@ -133,3 +133,21 @@ export const qRow = (n, text, ans, o = {}) => `<div class="row${o.hidden ? ' dim
 
 // ── страница-макет (используется и галереей, и скриншотами) ──
 export const ROUND_TITLES = {}
+
+// ── 360: слот медиа = квадрат-превью + ряд из трёх одинаковых иконок-кнопок; секция = сетка 2 колонки ──
+const mact = (st) => `<div class="ma">${ib(st === 'err' ? 'reset' : 'upload', st === 'err' ? 'Повторить загрузку' : st === 'up' ? 'Идёт загрузка…' : 'Заменить файл', { off: st === 'up' })}${ib('link', 'Файл с сайта: имя или ссылка', { off: st === 'up' })}${ib('x', st === 'up' ? 'Отменить загрузку' : st === 'empty' ? 'Нечего убирать' : 'Убрать из вопроса', { danger: st !== 'empty', off: st === 'empty' })}</div>`
+export const mslot = (o = {}) => {
+  const st = o.state || (o.thumb ? 'img' : 'file')
+  const ico = o.kind === 'video' ? 'video' : 'music'
+  const pv = st === 'img' ? `<span class="th" style="--th:${o.thumb}"></span>`
+    : st === 'empty' ? `${I('plus')}<span class="fn">${o.label || 'Добавить'}</span>`
+    : st === 'up' ? `<span class="bar" style="--p:${o.pct || 40}%"></span>${I('upload')}<span class="fn">${o.name || 'big-video.mp4'}</span><b>${o.pct || 40}%</b>`
+    : st === 'err' ? `${I('warn')}<span class="fn">ошибка загрузки</span>`
+    : st === 'miss' ? `${I('warn')}<span class="fn">${o.name || 'lost.mp3'}: файла нет</span>`
+    : `${I(ico)}<span class="fn">${o.name || 'track.mp3'}</span>`
+  return `<div class="ms ${st}"><${st === 'empty' ? 'button type="button"' : 'div'} class="mp" ${st === 'img' ? `data-tip="${o.name || 'photo.jpg'}"` : ''}>${pv}</${st === 'empty' ? 'button' : 'div'}>${mact(st)}</div>`
+}
+export const msec = (title, slots, o = {}) => `<div class="sect msec hide-d"><div class="st">${title}<span class="sp"></span>${o.count ? `<span class="pill">${o.count}</span>` : ''}${o.help ? help(o.help, o.helpTitle) : ''}</div><div class="mgrid">${slots.join('')}</div>${o.after || ''}</div>`
+/** ряд опции: иконка · подпись · переключатель/контрол, высота 40 */
+export const mopt = (icon, label, ctl, o = {}) => `<div class="mopt">${I(icon)}<span class="ml">${label}</span>${o.help ? help(o.help, o.helpTitle) : ''}${ctl}</div>`
+export const sw = (on, tip) => `<button type="button" class="swb${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${tip}"><i></i></button>`

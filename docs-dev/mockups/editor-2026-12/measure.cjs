@@ -8,7 +8,7 @@ const ids = process.argv.slice(2)
 
 const IN_PAGE = async ({ phone }) => {
   const fr = document.querySelector('#stage .frame'); const F = fr.getBoundingClientRect(); const k = F.width / fr.offsetWidth
-  const out = { docX: document.documentElement.scrollWidth - innerWidth, bodyX: document.body.scrollWidth - innerWidth, innerScroll: [], outside: [], clipped: [], ellipsis: [], small: [], tap: [], spread: {}, pops: [], popTap: [], popSmall: [] }
+  const out = { docX: document.documentElement.scrollWidth - innerWidth, bodyX: document.body.scrollWidth - innerWidth, innerScroll: [], outside: [], clipped: [], ellipsis: [], small: [], tap: [], spread: {}, pops: [], popTap: [], popSmall: [], tbWrap: [], rowAlign: [] }
   const desc = (e) => (e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '')) + ((e.textContent || '').trim().slice(0, 18) ? ` «${(e.textContent || '').trim().slice(0, 18)}»` : '')
   const closed = (e) => { let d = e.parentElement && e.parentElement.closest('details:not([open])'); while (d) { const sm = e.closest('summary'); if (!(sm && sm.parentElement === d)) return true; d = d.parentElement && d.parentElement.closest('details:not([open])') } return false }
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !closed(e) }
@@ -39,6 +39,25 @@ const IN_PAGE = async ({ phone }) => {
   spread('кнопки тулбара', [...fr.querySelectorAll('.tbar .tb')])
   spread('↑↓ строк', [...fr.querySelectorAll('.ud .ib, .rowacts .ib')])
   spread('плитки-буквы', [...fr.querySelectorAll('button.tile')])
+  // подпись кнопки тулбара: одна строка, не режется, значок и текст на одной линии, кнопки одной ширины
+  if (phone) {
+    const tbs = [...fr.querySelectorAll('.tbar.m .tb:not(.more)')].filter(vis)
+    for (const t of tbs) { const sp = t.querySelector('span'); const ic = t.querySelector('svg'); if (!sp) continue
+      const lh = parseFloat(getComputedStyle(sp).lineHeight) || parseFloat(getComputedStyle(sp).fontSize) * 1.2; const sr = sp.getBoundingClientRect()
+      if (sp.scrollWidth > sp.clientWidth + 0.5 || t.scrollWidth > t.clientWidth + 0.5) out.tbWrap.push('режется «' + sp.textContent + '»')
+      if (sr.height / k > lh * 1.25) out.tbWrap.push('перенос «' + sp.textContent + '» h=' + Math.round(sr.height / k))
+      if (ic) { const ir = ic.getBoundingClientRect(); if (Math.abs((ir.top + ir.bottom) / 2 - (sr.top + sr.bottom) / 2) > 1.5 * k) out.tbWrap.push('значок/текст не на одной линии «' + sp.textContent + '»'); if (ir.right > sr.left + 1) out.tbWrap.push('значок не слева «' + sp.textContent + '»') } }
+    if (tbs.length > 1) { const w = tbs.map(t => Math.round(t.getBoundingClientRect().width / k)); if (Math.max(...w) - Math.min(...w) > 1) out.tbWrap.push('ширины кнопок ' + w.join('/')) }
+    const chips = [...fr.querySelectorAll('.trow:not(.r) > .menu > summary.fchip, .trow:not(.r) > .fchip')].filter(vis).map(e => e.getBoundingClientRect())
+    if (chips.length > 1) { const w = chips.map(r => Math.round(r.width / k)), h = chips.map(r => Math.round(r.height / k)); if (Math.max(...w) - Math.min(...w) > 1 || Math.max(...h) - Math.min(...h) > 1) out.rowAlign.push('чипы файлов дорожек: ширины ' + [...new Set(w)].join('/') + ' высоты ' + [...new Set(h)].join('/')) }
+    // однотипные элементы в одной визуальной строке: top и bottom совпадают ±1 px
+    for (const sel of ['.tbar.m .tb', '.ms', '.ma .ib', '.ud .ib', '.tops .ib', '.rowacts .ib', '.sgrid .fld > select', '.sgrid .fld > input', '.sgrid .fld > .menu', 'button.tile', '.seg button', '.mopt', '.mgrid .mp']) {
+      const els = [...fr.querySelectorAll(sel)].filter(vis).map(e => ({ e, r: e.getBoundingClientRect() }))
+      for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i].r, c = els[j].r
+        const ov = Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top); if (ov < Math.min(a.height, c.height) * 0.5) continue
+        if (els[i].e.parentElement !== els[j].e.parentElement && !els[i].e.closest('.mgrid') ) continue
+        if (Math.abs(a.top - c.top) > 1.01 * k || Math.abs(a.bottom - c.bottom) > 1.01 * k) out.rowAlign.push(`${sel}: ${Math.round(a.top / k)}-${Math.round(a.bottom / k)} vs ${Math.round(c.top / k)}-${Math.round(c.bottom / k)}`) } }
+  }
   // всплывающие окна
   const dets = [...fr.querySelectorAll('details.menu, details.help')].filter(vis)
   for (const d of dets) {
@@ -94,7 +113,7 @@ const IN_PAGE = async ({ phone }) => {
   for (const id of list) for (const m of ['view', 'full', 'desk']) {
     const r = res[id][m]; const f = []
     if (r.docX > 0) f.push('document-X ' + r.docX); if (r.bodyX > 0) f.push('body-X ' + r.bodyX)
-    ;['innerScroll', 'outside', 'clipped', 'ellipsis', 'small', 'tap', 'pops', 'popTap', 'popSmall'].forEach(key => { const v = (r[key] || []).filter(x => key !== 'ellipsis' || /режет/.test(x) && !/не режет/.test(x) || true); if (v.length) f.push(`${key}(${v.length}): ${v.slice(0, 4).join(' | ')}`) })
+    ;['innerScroll', 'outside', 'clipped', 'ellipsis', 'small', 'tap', 'pops', 'popTap', 'popSmall', 'tbWrap', 'rowAlign'].forEach(key => { const v = (r[key] || []).filter(x => key !== 'ellipsis' || /режет/.test(x) && !/не режет/.test(x) || true); if (v.length) f.push(`${key}(${v.length}): ${v.slice(0, 4).join(' | ')}`) })
     if (f.length) { bad++; console.log(`✗ ${id} [${m}]\n   ` + f.join('\n   ')) }
   }
   console.log(bad ? `проблемных замеров: ${bad}` : 'ВСЁ ЧИСТО')
