@@ -58,7 +58,7 @@ import {
   melodyRevealMiss, melodyToBoard, guardMelody, melodyBidSec, melodyEmergencyClose,
   melodyAcceptAnswer, melodyPick, melodyPoints,
 } from '../lib/melody'
-import { starsFor, starsOn, starMultFor, starPoints, starVisible, setStars, starCountOf, starsLabel, withStarsOnStart } from '../lib/melodyStars'
+import { starsFor, starsOn, starMultFor, starPoints, starVisible, setStars, starsLabel, starsCountNow, withStarsOnStart } from '../lib/melodyStars'
 import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAuto, resolveTopLimit, bidView, melodyRuleLines, melodyVoidNote, melodyStakeOnMark, MELODY_POINTS_LINE } from '../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../hooks/useEnsureMelodyStars'
 import { reverseFailText } from '../lib/wavReverse'
@@ -2188,7 +2188,9 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
   const topN = paper ? 0 : topRec ? topRec.n : resolveTopLimit(s.topLimit, total, teams.length)
   const voidTies = !paper && !!s.voidTies
   const topStart = { round: rn, game: gid, limit: paper ? 0 : resolveTopLimit(s.topLimit, total, teams.length) }
-  const starOpts = { round: rn, game: gid, allKeys: melodyKeys(themes) }
+  const starOpts = { round: rn, game: gid, allKeys: melodyKeys(themes), fallbackCount: Number(s.starCount) || 0, fallbackMult: s.starMult }
+  const starsNowN = starsCountNow(m, rn, gid, s.starCount, total)
+  const starsNowOf = (cur: MelodyState) => starsCountNow(cur, rn, gid, s.starCount, total)
   const bids = answers.filter(a => a.question_ref === `q-mel-${m.key}-bid`)
   const currentId = m.order?.[m.turn ?? 0]
   const currentTeam = teams.find(t => t.id === currentId)
@@ -2284,25 +2286,25 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
           {/* «Звёздные плитки» (10.88): число и множитель — пока не сыгран ни один трек; со звёздами выбирает только рулетка */}
           {(stars || Number(s.starCount) > 0 || played.length === 0) && (
             <div className="adm-stars" data-testid="adm-stars">
-              <div className="adm-stars-head">{stars && starCountOf(stars) ? starsLabel(stars)
-                : '★ звёздных плиток нет'}{stars && starCountOf(stars) > 0 && ' — выпадают при закрытии ставок'}</div>
+              <div className="adm-stars-head">{starsNowN > 0 ? starsLabel({ round: rn, game: gid, mult: stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2), count: starsNowN, keys: [], drawn: [] })
+                : '★ звёздных плиток нет'}{starsNowN > 0 && ' — выпадают при закрытии ставок'}</div>
               {played.length === 0 ? (
                 <div className="adm-row-btns">
-                  <button className="adm-btn" aria-label="меньше звёздных плиток" disabled={!stars || !starCountOf(stars)}
+                  <button className="adm-btn" aria-label="меньше звёздных плиток" disabled={starsNowN <= 0}
                     onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
-                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid) ? starCountOf(starsFor(cur, rn, gid)!) : 0) - 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>−</button>
-                  <span className="adm-stars-n">{stars ? starCountOf(stars) : 0} из {total}</span>
-                  <button className="adm-btn" aria-label="больше звёздных плиток" disabled={(stars ? starCountOf(stars) : 0) >= total}
+                      cur => setStars(cur, { ...starOpts, count: starsNowOf(cur) - 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>−</button>
+                  <span className="adm-stars-n">{starsNowN} из {total}</span>
+                  <button className="adm-btn" aria-label="больше звёздных плиток" disabled={starsNowN >= total}
                     onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
-                      cur => setStars(cur, { ...starOpts, count: (starsFor(cur, rn, gid) ? starCountOf(starsFor(cur, rn, gid)!) : 0) + 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>+</button>
+                      cur => setStars(cur, { ...starOpts, count: starsNowOf(cur) + 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>+</button>
                   {[2, 3].map(mu => (
                     <button key={mu} className={`adm-btn${(stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu ? ' primary' : ''}`}
-                      disabled={!stars || !starCountOf(stars) || stars.mult === mu}
+                      disabled={starsNowN <= 0 || (stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu}
                       onClick={() => void runAction('множитель звёзд', () => melodyClick(gameState,
-                        cur => setStars(cur, { ...starOpts, count: starsFor(cur, rn, gid) ? starCountOf(starsFor(cur, rn, gid)!) : (Number(s.starCount) || 0), mult: mu })))}>×{mu}</button>
+                        cur => setStars(cur, { ...starOpts, count: starsNowOf(cur), mult: mu })))}>×{mu}</button>
                   ))}
                 </div>
-              ) : null}
+              ) : <div className="adm-dim">Число звёзд меняется только до первого трека.</div>}
             </div>
           )}
           {starsActive ? null : !manualPick

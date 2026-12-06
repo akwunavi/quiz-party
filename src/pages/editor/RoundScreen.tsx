@@ -820,10 +820,10 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
           <NumField
               value={s.starCount ?? 0}
               min={0}
-              max={Math.max(0, themes.reduce((n, t) => n + t.tracks.length, 0))}
+              max={99}
               disabled={locked}
               onCommit={v => setNum({ starCount: v })}
-              /></div>
+              />{(s.starCount ?? 0) > totalTracks && <span className="ed-hint">Треков {totalTracks} — в игре звёзд будет не больше.</span>}</div>
         <div className="ed-field"><label>★ Множитель звёздной плитки</label>
           <select value={s.starMult === 3 ? 3 : 2} disabled={locked}
             onChange={e => setNum({ starMult: Number(e.target.value) })}>

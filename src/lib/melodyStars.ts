@@ -115,13 +115,18 @@ export function starsLabel(s: Stars): string {
  *  настройка раунда больше не воскресит их). Ничего не поменялось — `null`. */
 export function setStars(cur: MelodyState, o: {
   round: number; game: string; allKeys: string[]; count?: unknown; mult?: unknown
+  /** сколько звёзд даёт настройка раунда, пока записи ещё нет (10.98): без неё «выключить» (0) звёзды из настройки было невозможно —
+   *  `!have && target === 0` считалось «ничего не поменялось», хотя настройка уже давала звёзды */
+  fallbackCount?: number
+  fallbackMult?: unknown
 }): MelodyState | null {
   if (!melodyIdle(cur) || (cur.played ?? []).length > 0) return null
   const have = starsFor(cur, o.round, o.game)
   const mult = normStarMult(o.mult ?? have?.mult)
-  const target = o.count === undefined ? (have ? starCountOf(have) : 0) : clampStarCount(o.count, o.allKeys.length)
+  const fallback = clampStarCount(o.fallbackCount, o.allKeys.length)
+  const target = o.count === undefined ? (have ? starCountOf(have) : fallback) : clampStarCount(o.count, o.allKeys.length)
   if (have && Array.isArray(have.drawn) && have.count === target && have.mult === mult) return null
-  if (!have && target === 0) return null
+  if (!have && target === fallback && normStarMult(o.mult) === normStarMult(o.fallbackMult)) return null
   return { ...cur, stars: { round: o.round, game: o.game, mult, count: target, keys: [], drawn: [] } }
 }
 
@@ -134,4 +139,11 @@ export function withStarsOnStart(cur: MelodyState, next: MelodyState | null, o: 
   if (!next) return next
   const drawn = ensureStars(cur, o)
   return drawn ? { ...next, stars: drawn.stars } : next
+}
+
+/** Сколько звёзд в раунде СЕЙЧАС с точки зрения ведущего (10.98): записанные главнее, пока записи нет — настройка раунда.
+ *  Раньше пульт показывал «0 из N» и считал «+» от нуля, хотя настройка уже давала звёзды. */
+export function starsCountNow(m: MelodyState, round: number, game: string, settingCount: unknown, total: number): number {
+  const s = starsFor(m, round, game)
+  return s ? starCountOf(s) : clampStarCount(settingCount, total)
 }
