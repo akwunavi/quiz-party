@@ -21,7 +21,7 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
       const chip = document.querySelector('.ed-hd-round .ed-chip').getBoundingClientRect()
       const t = document.querySelector('.ed-hd-round .ed-h').getBoundingClientRect()
       const hd = document.querySelector('.ed-hd-round').getBoundingClientRect()
-      const sum = document.querySelector('.ed-set-sum'); const hidden = document.querySelector('.ed-card [hidden]')
+      const sum = document.querySelector('.ed-set-sum'); const hidden = document.querySelector('.ed-setcard > div[hidden]')
       const tb = document.querySelector('.ed-tb'); const tbr = tb.getBoundingClientRect()
       return { chipText: document.querySelector('.ed-hd-round .ed-chip').textContent, chip: { l: chip.left, r: chip.right, t: chip.top, b: chip.bottom }, title: { l: t.left, t: t.top, b: t.bottom }, hd: { r: hd.right }, collapsed: !!hidden && getComputedStyle(hidden).display === 'none', sum: !!sum, tbBottom: tbr.bottom, tbTop: tbr.top, vw: innerWidth, scrollW: document.documentElement.scrollWidth }
     })
@@ -34,10 +34,18 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
     const r0 = await page.evaluate(`${PROBE}(${w})`); for (const i of r0.issues) fail(`${tag}: ${i}`)
     // раскрыть настройки
     await page.locator('.ed-tb-btn[aria-label="Настройки"]').click(); await page.waitForTimeout(200)
-    const open = await page.evaluate(() => { const e = document.querySelector('.ed-card [hidden]'); return !e })
+    const open = await page.evaluate(() => { const e = document.querySelector('.ed-setcard > div[hidden]'); return !e })
     if (!open) fail(`${tag}: «Настройки» не раскрыли блок`)
     const r1 = await page.evaluate(`${PROBE}(${w})`); for (const i of r1.issues) fail(`${tag} (настройки): ${i}`)
     if (m === 'standard' || m === 'melody' || m === 'jeopardy') await page.screenshot({ path: `${OUT}/round-${m}-${w}.png` })
+    if (await page.locator('.ed-setcard .rules-ed').count()) fail(`${tag}: правила остались внутри «Настроек раунда»`)
+    // вкладка «Правила»: редактор правил целиком (10.109)
+    await page.locator('.ed-tb-btn[aria-label="Правила"]').click(); await page.waitForTimeout(200)
+    if (!(await page.locator('.ed-rulescard .rules-ed').isVisible())) fail(`${tag}: вкладка «Правила» не показала редактор правил`)
+    if (await page.locator('.ed-view').isVisible()) fail(`${tag}: на вкладке «Правила» виден список вопросов`)
+    const r2 = await page.evaluate(`${PROBE}(${w})`); for (const i of r2.issues) fail(`${tag} (правила): ${i}`)
+    if (m === 'standard') await page.screenshot({ path: `${OUT}/round-rules-${w}.png` })
+    await page.locator('.ed-tb-btn[aria-label="Вопросы"]').click(); await page.waitForTimeout(100)
     await page.locator('.ed-tb-btn[aria-label="Настройки"]').click()
     if (page.errs.length) { fail(`${tag}: ошибки страницы ${page.errs.slice(0, 2)}`); page.errs.length = 0 }
     // удаление раунда изнутри (для каждой: только на последней механике проверяем весь путь)

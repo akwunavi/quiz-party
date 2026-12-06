@@ -12,12 +12,12 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
   // 1: проблемы видны в «Настройках» после «Проверить»
   await page.locator('.ed-tb-btn[aria-label="Настройки"]').click(); await page.waitForSelector('.ed-settings')
   await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await page.waitForTimeout(500)
-  if (!(await page.locator('.ed-problems').isVisible())) fail(`${w}: после «Проверить» в «Настройках» блока проблем нет`)
+  if (!(await page.locator('.ed-check-bad, .ed-check-ok').isVisible())) fail(`${w}: после «Проверить» в «Настройках» рядом с кнопкой нет итога`)
   // 5: клик по тексту «Статус» не открывает подсказку; клик по «?» — открывает; текст подсказки выделяется
-  await page.locator('.ed-lblrow > label', { hasText: 'Статус' }).click(); await page.waitForTimeout(100)
+  await page.locator('.ed-l .ed-l-t', { hasText: 'Статус' }).click(); await page.waitForTimeout(100)
   if (await page.locator('.ed-pop').count()) fail(`${w}: клик по подписи «Статус» открыл подсказку`)
-  if (await page.locator('.ed-field label .ed-help').count()) fail(`${w}: «?» всё ещё внутри label`)
-  await page.locator('.ed-lblrow .ed-help').first().click(); await page.waitForTimeout(100)
+  if (await page.locator('.ed-fld label .ed-help').count()) fail(`${w}: «?» всё ещё внутри label`)
+  await page.locator('.ed-l .ed-help').first().click(); await page.waitForTimeout(100)
   if ((await page.locator('.ed-pop').count()) !== 1) fail(`${w}: «?» не открылся`)
   // 9: Esc закрывает только верхний слой (окно), «?» под ним остаётся
   await page.locator('.ed-tb-btn[aria-label="Добавить раунд"]').click(); await page.waitForSelector('.ed-modal')
@@ -42,9 +42,9 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
   const rid = s.db.pack_rounds.filter(r => r.pack_id === packId).pop().id
   for (let i = 0; i < 2; i++) { await page.locator('.ed-tb-btn[aria-label="Добавить вопрос"]').click(); await page.waitForSelector('.qm-window textarea'); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Закрыть без сохранения' }).click(); await page.waitForTimeout(400) }
   await page.locator('.ed-tb-btn[aria-label="Настройки"]').click(); await page.waitForTimeout(200)
-  await page.locator('.ed-field', { hasText: 'Штраф за ставки' }).locator('input[type=checkbox]').click(); await page.waitForTimeout(900)
+  await page.locator('.ed-grp', { hasText: 'Штраф за ставки' }).locator('input[type=checkbox]').click(); await page.waitForTimeout(900)
   await page.locator('.ed-tb-btn[aria-label="Настройки"]').click(); await page.waitForTimeout(200)
-  const collapsed = await page.evaluate(() => getComputedStyle(document.querySelector('.ed-card [hidden]')).display === 'none')
+  const collapsed = await page.evaluate(() => getComputedStyle(document.querySelector('.ed-setcard > div[hidden]')).display === 'none')
   if (!collapsed) fail(`${w}: настройки раунда не свёрнуты`)
   if (!(await page.locator('.ed-warn-plate').isVisible())) fail(`${w}: плашка штрафа не видна при свёрнутых настройках (rid ${rid})`)
   else if (!/штраф/.test(await page.locator('.ed-set-sum').innerText() + await page.locator('.ed-warn-plate').innerText())) fail(`${w}: плашка без текста`)

@@ -20,8 +20,8 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
   // ── мелодия ──
   await mk(page, 'melody', 'Мел')
   const rid = () => s.db.pack_rounds.filter(r => r.pack_id === packId && /мел/i.test(r.title_lines.join(' '))).pop()
-  await page.getByRole('button', { name: '+ Новая тема', exact: true }).click(); await page.waitForTimeout(300)
-  await page.getByRole('button', { name: /\+ Трек в эту тему/ }).first().click(); await page.waitForTimeout(200)
+  await page.locator('[data-add-theme]').click(); await page.waitForTimeout(300)
+  await page.locator('.ed-addb').first().click(); await page.waitForTimeout(200)
   const tracks = page.locator('.mel-track-row'); const nt = await tracks.count()
   if (nt < 2) fail(`melody@${w}: треков ${nt}, ждали ≥2`)
   // имя в первый трек, загрузка аудио во второй
@@ -41,7 +41,7 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
   await page.locator('.ed-hd-back').click(); await page.waitForSelector('.ed-round-row')
   // ── «Своя игра» ──
   await mk(page, 'jeopardy', 'Своя')
-  await page.getByRole('button', { name: '+ Тема', exact: true }).click(); await page.waitForTimeout(300)
+  await page.locator('[data-add-theme]').click(); await page.waitForTimeout(300)
   await page.screenshot({ path: `${OUT}/jeopardy-${w}.png` })
   await probe(page, w, 'jeopardy')
   const save = page.getByRole('button', { name: 'Сохранить темы' })

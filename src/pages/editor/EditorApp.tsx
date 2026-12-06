@@ -379,8 +379,8 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
 }
 
 /** Меню «⋯»: редкие действия строки (макет: `menu()`); закрывается по клику вне/Esc/выбору пункта. */
-export function RowMenu({ items, label, className }: {
-  items: { icon?: string; text: string; run: () => void | Promise<void>; danger?: boolean }[]; label: string; className?: string
+export function RowMenu({ items, label, className, icon = 'dots', disabled }: {
+  items: { icon?: string; text: string; run: () => void | Promise<void>; danger?: boolean }[]; label: string; className?: string; icon?: string; disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
@@ -394,7 +394,7 @@ export function RowMenu({ items, label, className }: {
   if (items.length === 0) return null
   return (
     <span className={`ed-menu${className ? ` ${className}` : ''}`} ref={ref}>
-      <IconBtn icon="dots" label={label} onClick={() => setOpen(o => !o)} />
+      <IconBtn icon={icon} label={label} disabled={disabled} onClick={() => setOpen(o => !o)} />
       {open && <div className="ed-menu-pop" role="menu">
         {items.map((it, i) => (
           <button key={i} type="button" role="menuitem" className={`ed-mi${it.danger ? ' danger' : ''}`}

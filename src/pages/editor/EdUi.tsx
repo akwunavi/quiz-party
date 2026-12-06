@@ -22,7 +22,8 @@ const P: Record<string, string> = {
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21',
   help: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17v.2',
   back: 'M10 6l-6 6 6 6M4 12h16',
-  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  dots: 'M4.6 12h.8M11.6 12h.8M18.6 12h.8',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   note: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
@@ -38,6 +39,8 @@ const P: Record<string, string> = {
   slides: 'M3 4h18v12H3zM8 20h8M12 16v4',
   doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
   scroll: 'M6 4h11a2 2 0 012 2v11H8a2 2 0 00-2 2V4zM6 19a2 2 0 002 2h11M10 9h6M10 13h6',
+  swap: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
+  moveth: 'M4 7h10M4 12h6M4 17h10M17 8l3 4-3 4',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
 }
 
@@ -45,7 +48,7 @@ const P: Record<string, string> = {
 export function EdIcon({ name, size = 20 }: { name: keyof typeof P | string; size?: number }) {
   return (
     <svg className="ed-ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      strokeWidth={name === 'dots' ? 3.4 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d={P[name] ?? P.dots} />
     </svg>
   )
@@ -61,10 +64,10 @@ export type ToolbarItem = {
 
 /** Единый тулбар: на широком экране — под шапкой, на узком — липкий снизу (CSS `52-editor-redesign.css`).
  *  Иконка слева, подпись справа В ОДНУ строку; все кнопки одной высоты, ряд делит ширину поровну. */
-export function EdToolbar({ items, label = 'Действия' }: { items: ToolbarItem[]; label?: string }) {
+export function EdToolbar({ items, label = 'Действия', compactMobile }: { items: ToolbarItem[]; label?: string; /** 4+ кнопок: на телефоне неактивные — только иконки (подпись у активной) */ compactMobile?: boolean }) {
   const vis = items.filter(i => !i.hidden)
   return (
-    <nav className="ed-tb" aria-label={label} style={{ '--n': vis.length } as CSSProperties}>
+    <nav className={`ed-tb${compactMobile ? ' ed-tb-compact' : ''}`} aria-label={label} style={{ '--n': vis.length } as CSSProperties}>
       {vis.map(i => (
         <button key={i.key} type="button" className={`ed-tb-btn${i.active ? ' on' : ''}`} disabled={i.disabled}
           aria-pressed={i.active === undefined ? undefined : i.active} aria-label={i.label} data-tip={i.label} onClick={i.onClick}>
