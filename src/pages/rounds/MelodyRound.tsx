@@ -50,7 +50,7 @@ import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
 import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue, cueStageId, cueFirstSeenAt } from '../../lib/melodyCue'
 import { starsOn, starMultFor, starPoints, starVisible, withStarsOnStart } from '../../lib/melodyStars'
-import { applyAuction, withTopOnStart, resolveTopLimit, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE, type AuctionCtx } from '../../lib/melodyAuction'
+import { applyAuction, withTopOnStart, resolveTopLimits, topLimitsOf, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE, type AuctionCtx } from '../../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../../hooks/useEnsureMelodyStars'
 import { serverNow } from '../../lib/serverClock'
 
@@ -210,7 +210,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   const paper = pack.settings?.play_mode === 'paper'
   const auctionCtx = (): AuctionCtx => ({
     bids, teamIds: teams.map(t => t.id), round: gameState.round_number, game: gameState.game_id,
-    topN: paper ? 0 : resolveTopLimit(s.topLimit, melodyKeys(themes).length, teams.length), voidTies: !paper && !!s.voidTies,
+    ...(() => { const l = paper ? { n2: 0, n4: 0 } : resolveTopLimits(s, melodyKeys(themes).length, teams.length); return { topN: Math.max(l.n2, l.n4), topN2: l.n2, topN4: l.n4 } })(),
+    voidTies: !paper && !!s.voidTies,
     bidSec: s.bidSec ?? 10, allKeys: melodyKeys(themes),
   })
   useEffect(() => {
@@ -556,10 +557,10 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   const click = (fn: () => Promise<void>) => { void fn().catch(err => console.warn(err instanceof Error ? err.message : err)) }
 
   /** Счётчик топ-ставок раунда пишется вместе со стартом трека (10.91). */
-  const topStart = (_cur: MelodyState) => ({
-    round: gameState.round_number, game: gameState.game_id,
-    limit: paper ? 0 : resolveTopLimit(s.topLimit, melodyKeys(themes).length, teams.length),
-  })
+  const topStart = (_cur: MelodyState) => {
+    const l = paper ? { n2: 0, n4: 0 } : resolveTopLimits(s, melodyKeys(themes).length, teams.length)
+    return { round: gameState.round_number, game: gameState.game_id, limit2: l.n2, limit4: l.n4 }
+  }
 
   /** Открыть выбранную плитку без рулетки. */
   const pickManually = (key: string) => {
@@ -599,8 +600,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     await gradeMelody(gameState, ans, correct, bidSec)
   }
   const ruleLines = paper ? [] : melodyRuleLines(
-    m.top && m.top.round === gameState.round_number && m.top.game === gameState.game_id ? m.top.n
-      : resolveTopLimit(s.topLimit, melodyKeys(themes).length, teams.length), !!s.voidTies)
+    m.top && m.top.round === gameState.round_number && m.top.game === gameState.game_id ? topLimitsOf(m.top)
+      : resolveTopLimits(s, melodyKeys(themes).length, teams.length), !!s.voidTies)
   const voidNote = melodyVoidNote(m)
   return { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, loadState, manualPick, setManualPick,
     freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade, starsActive, starOf, curMult,

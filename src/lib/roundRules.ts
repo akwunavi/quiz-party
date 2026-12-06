@@ -77,7 +77,7 @@ export function generateRoundRules(round: RoundLike): RuleLine[] {
     case 'melody': {
       out.push({ topic: 'points', text: MELODY_POINTS_LINE })
       out.push({ topic: 'bids', text: `Ставка — за сколько секунд команда угадает мелодию (2, 4, 6, 8 или 10); на совещание — ${sec(num(s.bidSec) ?? 10)}.` })
-      const top = melodyTopRuleText(s.topLimit)
+      const top = melodyTopRuleText(s)
       if (top) out.push({ topic: 'top', text: top })
       if (s.voidTies) out.push({ topic: 'void', text: MELODY_VOID_RULE })
       const stars = Math.floor(Number(s.starCount))

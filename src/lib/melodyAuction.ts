@@ -30,11 +30,24 @@ export const MELODY_TOP_RULE = (n: number): string =>
   `Топ-ставки (2 и 4 с): не больше ${n} за раунд на команду, потом — минимум 6 с.`
 /** «Авто» (⌈треков ÷ команд⌉): число зависит от числа команд в игре, в правилах его не называем (остаток видно на телефоне). */
 export const MELODY_TOP_RULE_AUTO = 'Топ-ставки (2 и 4 с): у каждой команды их немного за раунд (остаток — на телефоне), потом — минимум 6 с.'
-/** Строка правила про топ-ставки для настройки раунда: число или 'auto'; выключено — null. */
-export function melodyTopRuleText(topLimit: unknown): string | null {
-  if (topLimit === 'auto') return MELODY_TOP_RULE_AUTO
-  const n = Math.floor(Number(topLimit))
-  return Number.isFinite(n) && n > 0 ? MELODY_TOP_RULE(n) : null
+/** Правило про топ-ставки по числам: одинаковые лимиты — старый текст, разные — раздельно, один выключен — только второй (10.100). */
+export function melodyTopRule(n2: number, n4: number): string | null {
+  if (n2 > 0 && n2 === n4) return MELODY_TOP_RULE(n2)
+  if (n2 > 0 && n4 > 0) return `Топ-ставки: «2 с» — не больше ${n2}, «4 с» — не больше ${n4} за раунд на команду, потом — минимум 6 с.`
+  if (n4 > 0) return `Топ-ставка «4 с»: не больше ${n4} за раунд на команду, потом — минимум 6 с.`
+  if (n2 > 0) return `Топ-ставка «2 с»: не больше ${n2} за раунд на команду, потом — минимум 6 с.`
+  return null
+}
+/** Строка правила про топ-ставки для настройки раунда (числа или 'auto'; старое `topLimit` — на оба значения); выключено — null. */
+export function melodyTopRuleText(s: { topLimit?: unknown; topLimit2?: unknown; topLimit4?: unknown } | unknown): string | null {
+  const st = (s !== null && typeof s === 'object' ? s : { topLimit: s }) as { topLimit?: unknown; topLimit2?: unknown; topLimit4?: unknown }
+  const v2 = st.topLimit2 ?? st.topLimit, v4 = st.topLimit4 ?? st.topLimit
+  if (v2 === 'auto' || v4 === 'auto') {
+    const on = (v: unknown) => v === 'auto' || Number(v) > 0
+    return on(v2) || on(v4) ? MELODY_TOP_RULE_AUTO : null
+  }
+  const { n2, n4 } = resolveTopLimits(st, 1, 1)
+  return melodyTopRule(n2, n4)
 }
 
 /** Есть ли в правилах раунда строка про топ-ставки / гашение — ОДНА проверка на редактор («✓ уже есть») и валидацию (10.97). */
@@ -69,6 +82,22 @@ export function resolveTopLimit(setting: unknown, tracks: number, teams: number)
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
+/** Авто-лимит на конкретную топ-ставку (10.100): 4 с — ⌈треков÷команд÷2⌉, 2 с — ⌈треков÷команд÷4⌉, не меньше 1. */
+export function topLimitAutoFor(value: 2 | 4, tracks: number, teams: number): number {
+  if (!(tracks > 0) || !(teams > 0)) return 1
+  return Math.max(1, Math.ceil(tracks / teams / (value === 4 ? 2 : 4)))
+}
+
+/** Лимиты из настроек раунда: `topLimit2`/`topLimit4`, нет — старое `topLimit` (на оба значения). Пока команд нет, «авто» = 0 (10.97). */
+export function resolveTopLimits(s: { topLimit?: unknown; topLimit2?: unknown; topLimit4?: unknown }, tracks: number, teams: number): { n2: number; n4: number } {
+  const one = (v: 2 | 4, setting: unknown): number => {
+    if (setting === 'auto') return teams > 0 ? topLimitAutoFor(v, tracks, teams) : 0
+    const n = Math.floor(Number(setting))
+    return Number.isFinite(n) && n > 0 ? n : 0
+  }
+  return { n2: one(2, s.topLimit2 ?? s.topLimit), n4: one(4, s.topLimit4 ?? s.topLimit) }
+}
+
 /** Счётчик топ-ставок ЭТОГО раунда и игры или null (чужая запись не прилипает). */
 export function topFor(m: MelodyState, round: number, game: string): Top | null {
   const t = m.top
@@ -76,42 +105,75 @@ export function topFor(m: MelodyState, round: number, game: string): Top | null 
   return t
 }
 
-/** Сколько топ-ставок команда потратила на ДРУГИХ треках (текущий не считается — на нём ставку можно менять). */
+/** Лимиты записи: новая (`n2`/`n4`) или старая 10.91 (`n` на оба значения). */
+export function topLimitsOf(t: Pick<Top, 'n' | 'n2' | 'n4'>): { n2: number; n4: number } {
+  return { n2: t.n2 ?? t.n, n4: t.n4 ?? t.n }
+}
+
+/** Сколько топ-ставок команда потратила на ДРУГИХ треках по общему (старому) счёту — текущий не считается, на нём ставку можно менять. */
 export function topSpentBefore(top: Pick<Top, 'spent'> | null, teamId: string, key: string | undefined): number {
   return (top?.spent?.[teamId] ?? []).filter(k => k !== key).length
 }
 
-/** Осталось топ-ставок (на новый трек `key`). */
-export function topLeft(top: Pick<Top, 'n' | 'spent'> | null, teamId: string, key: string | undefined): number {
-  return top ? Math.max(0, top.n - topSpentBefore(top, teamId, key)) : 0
+/** То же по конкретному значению (2 или 4 с): общий старый счёт (запись 10.91 посреди раунда) + счёт этого значения. */
+export function topSpentFor(top: Pick<Top, 'spent' | 'spent2' | 'spent4'> | null, teamId: string, key: string | undefined, value: 2 | 4): number {
+  const per = (value === 2 ? top?.spent2 : top?.spent4)?.[teamId] ?? []
+  return topSpentBefore(top, teamId, key) + per.filter(k => k !== key).length
 }
 
-/** Состояние кнопки на телефоне: 'off' — не топ-ставка (или топ-лимита нет), 'free' — можно, 'spent' — кончились. */
-export function topButtonState(top: Pick<Top, 'n' | 'spent'> | null, teamId: string,
+/** Осталось топ-ставок на новый трек `key`. С `value` — по этому значению (2/4 с), без него — по общему счёту записи 10.91. */
+export function topLeft(top: Pick<Top, 'n' | 'spent'> & Partial<Pick<Top, 'n2' | 'n4' | 'spent2' | 'spent4'>> | null,
+  teamId: string, key: string | undefined, value?: number): number {
+  if (!top) return 0
+  if (value === 2 || value === 4) return Math.max(0, topLimitsOf(top)[value === 2 ? 'n2' : 'n4'] - topSpentFor(top, teamId, key, value))
+  return Math.max(0, top.n - topSpentBefore(top, teamId, key))
+}
+
+/** Состояние кнопки на телефоне: 'off' — не топ-ставка (или лимита на это значение нет), 'free' — можно, 'spent' — кончились. */
+export function topButtonState(top: Pick<Top, 'n' | 'spent'> & Partial<Pick<Top, 'n2' | 'n4' | 'spent2' | 'spent4'>> | null, teamId: string,
   key: string | undefined, value: number): 'off' | 'free' | 'spent' {
-  if (!isTopBid(value) || !top || top.n <= 0) return 'off'
-  return topLeft(top, teamId, key) > 0 ? 'free' : 'spent'
+  if (!isTopBid(value) || !top) return 'off'
+  const lim = topLimitsOf(top)[value === 2 ? 'n2' : 'n4']
+  if (lim <= 0) return 'off'
+  return topLeft(top, teamId, key, value) > 0 ? 'free' : 'spent'
 }
 
 /** Старт трека: записать счётчик раунда вместе с первой записью (как `withStarsOnStart`) — иначе лимит пришлось бы
  *  писать отдельным эффектом, и «первый трек без лимита» был бы возможен. Уже есть запись — не трогаем. */
 export function withTopOnStart(cur: MelodyState, next: MelodyState | null, o: {
-  round: number; game: string; limit: number
+  round: number; game: string; limit?: number; limit2?: number; limit4?: number
 }): MelodyState | null {
   if (!next) return next
-  if (topFor(cur, o.round, o.game) || !(o.limit > 0)) return next
-  return { ...next, top: { round: o.round, game: o.game, n: Math.floor(o.limit), spent: {} } }
+  if (topFor(cur, o.round, o.game)) return next
+  if (o.limit2 !== undefined || o.limit4 !== undefined) {
+    const n2 = Math.max(0, Math.floor(o.limit2 ?? 0)), n4 = Math.max(0, Math.floor(o.limit4 ?? 0))
+    if (n2 <= 0 && n4 <= 0) return next
+    return { ...next, top: { round: o.round, game: o.game, n: Math.max(n2, n4), n2, n4, spent: {}, spent2: {}, spent4: {} } }
+  }
+  if (!(Number(o.limit) > 0)) return next
+  return { ...next, top: { round: o.round, game: o.game, n: Math.floor(o.limit!), spent: {} } }
 }
 
-/** Пульт: поменять лимит (0 — выкл). Только на свободной доске. Ничего не поменялось — null (повторный клик/CAS-повтор). */
+/** Пульт: поменять лимит (0 — выкл). Только на свободной доске. Ничего не поменялось — null (повторный клик/CAS-повтор).
+ *  Старый вид (`n`) — один лимит на оба значения; новый (`n2` и/или `n4`, 10.100) — раздельно, второе значение остаётся как есть. */
 export function setTopLimit(cur: MelodyState, o: {
-  round: number; game: string; n: number; fallbackN?: number
+  round: number; game: string; n?: number; fallbackN?: number
+  n2?: number; n4?: number; fallback2?: number; fallback4?: number
 }): MelodyState | null {
   if (!melodyIdle(cur)) return null
-  const n = Math.max(0, Math.floor(Number(o.n)) || 0)
   const have = topFor(cur, o.round, o.game)
-  if (have ? have.n === n : n === (o.fallbackN ?? 0)) return null
-  return { ...cur, top: { round: o.round, game: o.game, n, spent: have?.spent ?? {} } }
+  const clamp = (v: number) => Math.max(0, Math.floor(Number(v)) || 0)
+  if (o.n2 === undefined && o.n4 === undefined) {
+    const n = clamp(o.n ?? 0)
+    if (have ? have.n === n && have.n2 === undefined && have.n4 === undefined : n === (o.fallbackN ?? 0)) return null
+    return { ...cur, top: { round: o.round, game: o.game, n, spent: have?.spent ?? {} } }
+  }
+  const was = have ? topLimitsOf(have) : { n2: o.fallback2 ?? o.fallbackN ?? 0, n4: o.fallback4 ?? o.fallbackN ?? 0 }
+  const n2 = o.n2 === undefined ? was.n2 : clamp(o.n2)
+  const n4 = o.n4 === undefined ? was.n4 : clamp(o.n4)
+  if (have ? (have.n2 === n2 && have.n4 === n4) : (n2 === was.n2 && n4 === was.n4)) return null
+  return { ...cur, top: { round: o.round, game: o.game, n: Math.max(n2, n4), n2, n4,
+    spent: have?.spent ?? {}, spent2: have?.spent2 ?? {}, spent4: have?.spent4 ?? {} } }
 }
 
 export type BidRow = { team_id: string; answer_text: string; updated_at: string; accepted_at?: string }
@@ -120,11 +182,14 @@ export type AuctionInput = {
   bids: BidRow[]; teamIds: string[]; key: string; openAt: string
   /** сколько топ-ставок команда потратила на других треках */
   spentBefore: Record<string, number>
-  /** лимит (0 — топ-ставок нет) */
+  /** лимит (0 — топ-ставок нет); старый вид — один на оба значения */
   n: number
+  /** раздельные лимиты и счёт (10.100); нет — берутся `n` и `spentBefore` */
+  n2?: number; n4?: number
+  spentBefore2?: Record<string, number>; spentBefore4?: Record<string, number>
   voidTies: boolean
 }
-export type AuctionResult = { order: string[]; lot: Lot; spentTeams: string[] }
+export type AuctionResult = { order: string[]; lot: Lot; spentTeams: string[]; spentBy: { 2: string[]; 4: string[] } }
 
 /** Разбор ставок трека: очередь, засчитанные секунды и кто потратил топ-ставку. Без побочных эффектов. */
 export function melodyAuction(i: AuctionInput): AuctionResult {
@@ -144,7 +209,10 @@ export function melodyAuction(i: AuctionInput): AuctionResult {
     const got = latest.get(team)
     const raw = got ? normalizeBid(got.row.answer_text) : null
     if (!got || raw === null) continue
-    const capped = isTopBid(raw) && i.n > 0 && (i.spentBefore[team] ?? 0) >= i.n
+    const lim = raw === 2 ? (i.n2 ?? i.n) : raw === 4 ? (i.n4 ?? i.n) : 0
+    const spentV = raw === 2 ? (i.spentBefore2 ?? i.spentBefore) : (i.spentBefore4 ?? i.spentBefore)
+    // страховка расчёта: пришедшая сверх лимита топ-ставка (старая вкладка, гонка) засчитывается как 6, а не отклоняется
+    const capped = isTopBid(raw) && lim > 0 && (spentV[team] ?? 0) >= lim
     entries.push({ team, raw, eff: capped ? TOP_FLOOR : raw, capped, at: got.at, h: melodySpinSeed(`${i.key}|${team}`) })
   }
   const cmp = (a: E, b: E) => a.eff - b.eff || a.at - b.at || a.h - b.h || (a.team < b.team ? -1 : a.team > b.team ? 1 : 0)
@@ -177,7 +245,11 @@ export function melodyAuction(i: AuctionInput): AuctionResult {
   return {
     order: [...bidders, ...i.teamIds.filter(t => !bidders.includes(t))],
     lot,
-    spentTeams: entries.filter(e => i.n > 0 && isTopBid(e.raw) && !e.capped).map(e => e.team),
+    spentTeams: entries.filter(e => (e.raw === 2 ? (i.n2 ?? i.n) : (i.n4 ?? i.n)) > 0 && isTopBid(e.raw) && !e.capped).map(e => e.team),
+    spentBy: {
+      2: entries.filter(e => e.raw === 2 && (i.n2 ?? i.n) > 0 && !e.capped).map(e => e.team),
+      4: entries.filter(e => e.raw === 4 && (i.n4 ?? i.n) > 0 && !e.capped).map(e => e.team),
+    },
   }
 }
 
@@ -185,6 +257,8 @@ export type AuctionCtx = {
   bids: BidRow[]; teamIds: string[]; round: number; game: string
   /** лимит из настройки раунда (число, 0 — выкл); если в мешке уже есть счётчик раунда — главнее он */
   topN: number
+  /** раздельные лимиты из настройки раунда (10.100); заданы — запись пишется в новом виде */
+  topN2?: number; topN4?: number
   voidTies: boolean
   /** длительность приёма ставок (для `openAt = deadline − bidSec`) */
   bidSec: number
@@ -213,8 +287,11 @@ export function applyAuction(cur: MelodyState, ctx: AuctionCtx, mode: 'close' | 
   if (key === undefined) return null
   if (mode === 'close' ? cur.stage !== 'bidding' : cur.stage !== 'bids') return null
   const have = topFor(cur, ctx.round, ctx.game)
+  // новый вид записи (раздельные лимиты) — если он уже в мешке или его принёс экран; запись 10.91 дописывается в старом виде
+  const split = have ? have.n2 !== undefined || have.n4 !== undefined : ctx.topN2 !== undefined || ctx.topN4 !== undefined
+  const lim = have ? topLimitsOf(have) : { n2: ctx.topN2 ?? ctx.topN, n4: ctx.topN4 ?? ctx.topN }
   const n = have ? have.n : ctx.topN
-  const rules = n > 0 || ctx.voidTies
+  const rules = (split ? lim.n2 > 0 || lim.n4 > 0 : n > 0) || ctx.voidTies
 
   let next: MelodyState
   if (!rules) {
@@ -225,18 +302,28 @@ export function applyAuction(cur: MelodyState, ctx: AuctionCtx, mode: 'close' | 
       : cur.deadline && Number.isFinite(Date.parse(cur.deadline))
         ? new Date(Date.parse(cur.deadline) - ctx.bidSec * 1000).toISOString()
         : '1970-01-01T00:00:00.000Z'
-    const spentBefore: Record<string, number> = {}
-    for (const t of ctx.teamIds) spentBefore[t] = topSpentBefore(have, t, key)
-    const r = melodyAuction({ bids: ctx.bids, teamIds: ctx.teamIds, key, openAt, spentBefore, n, voidTies: ctx.voidTies })
-    const spent: Record<string, string[]> = { ...(have?.spent ?? {}) }
-    if (n > 0) {
+    const sb = (v?: 2 | 4) => Object.fromEntries(ctx.teamIds.map(t => [t, v ? topSpentFor(have, t, key, v) : topSpentBefore(have, t, key)]))
+    const r = split
+      ? melodyAuction({ bids: ctx.bids, teamIds: ctx.teamIds, key, openAt, spentBefore: sb(), n: Math.max(lim.n2, lim.n4), n2: lim.n2, n4: lim.n4, spentBefore2: sb(2), spentBefore4: sb(4), voidTies: ctx.voidTies })
+      : melodyAuction({ bids: ctx.bids, teamIds: ctx.teamIds, key, openAt, spentBefore: sb(), n, voidTies: ctx.voidTies })
+    const upd = (src: Record<string, string[]> | undefined, who: string[]) => {
+      const spent: Record<string, string[]> = { ...(src ?? {}) }
       for (const t of ctx.teamIds) {
         const rest = (spent[t] ?? []).filter(k => k !== key)
-        const list = r.spentTeams.includes(t) ? [...rest, key] : rest
+        const list = who.includes(t) ? [...rest, key] : rest
         if (list.length > 0 || spent[t]) spent[t] = list
       }
+      return spent
     }
-    const top: Top | undefined = n > 0 ? { round: ctx.round, game: ctx.game, n, spent } : have ?? undefined
+    let top: Top | undefined
+    if (split) {
+      top = lim.n2 > 0 || lim.n4 > 0
+        ? { round: ctx.round, game: ctx.game, n: Math.max(lim.n2, lim.n4), n2: lim.n2, n4: lim.n4, spent: have?.spent ?? {},
+          spent2: lim.n2 > 0 ? upd(have?.spent2, r.spentBy[2]) : have?.spent2 ?? {}, spent4: lim.n4 > 0 ? upd(have?.spent4, r.spentBy[4]) : have?.spent4 ?? {} }
+        : have ?? undefined
+    } else {
+      top = n > 0 ? { round: ctx.round, game: ctx.game, n, spent: upd(have?.spent, r.spentTeams) } : have ?? undefined
+    }
     next = mode === 'close'
       ? { ...cur, stage: 'bids', order: r.order, turn: 0, deadline: undefined, lot: r.lot }
       : { ...cur, order: r.order, turn: 0, lot: r.lot }
@@ -273,9 +360,10 @@ export function bidView(m: MelodyState, bids: { team_id: string; answer_text: st
 }
 
 /** Строки правил на экране приёма ставок (только включённые правила). */
-export function melodyRuleLines(topN: number, voidTies: boolean): string[] {
+export function melodyRuleLines(top: number | { n2: number; n4: number }, voidTies: boolean): string[] {
   const out: string[] = []
-  if (topN > 0) out.push(MELODY_TOP_RULE(topN))
+  const t = typeof top === 'number' ? melodyTopRule(top, top) : melodyTopRule(top.n2, top.n4)
+  if (t) out.push(t)
   if (voidTies) out.push(MELODY_VOID_RULE)
   return out
 }

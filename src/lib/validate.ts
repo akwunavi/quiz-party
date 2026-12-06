@@ -158,13 +158,16 @@ function validateCrossword(round: LoadedRound, ri: number, out: Problem[]) {
 
 function validateMelody(round: LoadedRound, ri: number, out: Problem[], paper = false) {
   const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
-    topLimit?: number | 'auto'; voidTies?: boolean }
+    topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean }
   const themes = s.themes ?? []
   // 10.91: топ-ставки и гашение одинаковых ставок
   const total = themes.reduce((n, t) => n + t.tracks.length, 0)
-  const topOn = s.topLimit === 'auto' || Number(s.topLimit) > 0
-  if (typeof s.topLimit === 'number' && s.topLimit > total && total > 0)
-    out.push({ roundIdx: ri, text: `Мелодия: топ-ставок на команду ${s.topLimit}, а треков ${total} — лимит никогда не сработает` })
+  const v2 = s.topLimit2 ?? s.topLimit, v4 = s.topLimit4 ?? s.topLimit
+  const on = (v: unknown) => v === 'auto' || Number(v) > 0
+  const topOn = on(v2) || on(v4)
+  for (const [lbl, v] of [['2 с', v2], ['4 с', v4]] as const)
+    if (typeof v === 'number' && v > total && total > 0)
+      out.push({ roundIdx: ri, text: `Мелодия: топ-ставок «${lbl}» на команду ${v}, а треков ${total} — лимит никогда не сработает` })
   if (paper && (topOn || s.voidTies))
     out.push({ roundIdx: ri, text: 'Мелодия: топ-ставки и гашение ставок на бумаге не действуют — ставки идут с телефонов' })
   if (topOn && !rulesMentionTop(round.rules))

@@ -803,7 +803,7 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
 }) {
   const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
     spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number
-    starCount?: number; starMult?: number; topLimit?: number | 'auto'; voidTies?: boolean }
+    starCount?: number; starMult?: number; topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean }
   const [themes, setThemes] = useState(s.themes ?? [])
   const [dirty, setDirty] = useState(false)
   const dragRef = useRef<Pos | null>(null)
@@ -819,9 +819,8 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
   const setNum = (patch: Record<string, number | string | boolean>) =>
     void updateRound(round.id, { settings: { ...round.settings, ...patch } as never }).then(onChanged)
   const totalTracks = themes.reduce((n, t) => n + t.tracks.length, 0)
-  const topValue = s.topLimit === 'auto' ? 'auto' : String(Math.max(0, Math.floor(Number(s.topLimit)) || 0))
   // строки правил для зала: добавляются кнопкой в список правил раунда (ведущий читает их вслух на заставке)
-  const topRuleLine = melodyTopRuleText(s.topLimit) ?? MELODY_TOP_RULE_AUTO
+  const topRuleLine = melodyTopRuleText(s) ?? MELODY_TOP_RULE_AUTO
   const addRule = (line: string) => void updateRound(round.id, { rules: [...round.rules, line] }).then(onChanged)
 
   return (
@@ -880,17 +879,29 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
             onChange={e => setNum({ starMult: Number(e.target.value) })}>
             <option value={2}>×2</option><option value={3}>×3</option>
           </select></div>
-        <div className="ed-field"><label>Топ-ставки (2 и 4 сек) на команду за раунд</label>
-          <select value={topValue} disabled={locked}
-            onChange={e => setNum({ topLimit: e.target.value === 'auto' ? 'auto' : Number(e.target.value) })}>
-            <option value="0">выкл (как раньше)</option>
-            <option value="auto">авто — треков ÷ команд</option>
-            {Array.from({ length: Math.max(totalTracks, 1) }, (_, i) => i + 1).map(n => <option key={n} value={String(n)}>{n}</option>)}
-          </select>
-          {topValue !== '0' && !locked && (rulesMentionTop(round.rules)
-            ? <span className="ed-hint">✓ уже есть в правилах раунда</span>
-            : <button type="button" className="mel-add-track" onClick={() => addRule(topRuleLine)}>＋ Добавить в правила раунда</button>)}
-        </div>
+        {([2, 4] as const).map(v => {
+          const raw = v === 2 ? (s.topLimit2 ?? s.topLimit) : (s.topLimit4 ?? s.topLimit)
+          const val = raw === 'auto' ? 'auto' : String(Math.max(0, Math.floor(Number(raw)) || 0))
+          const other = v === 2 ? (s.topLimit4 ?? s.topLimit) : (s.topLimit2 ?? s.topLimit)
+          return (
+            <div className="ed-field" key={v}><label>Топ-ставки «{v} сек» на команду за раунд</label>
+              <select value={val} disabled={locked} data-testid={`ed-top-${v}`}
+                onChange={e => {
+                  const nv = e.target.value === 'auto' ? 'auto' : Number(e.target.value)
+                  // оба значения пишутся явно, старое общее `topLimit` убирается (старые пакеты читаются как «одинаково на оба»)
+                  void updateRound(round.id, { settings: { ...round.settings, topLimit: undefined,
+                    topLimit2: v === 2 ? nv : (s.topLimit2 ?? s.topLimit ?? 0), topLimit4: v === 4 ? nv : (s.topLimit4 ?? s.topLimit ?? 0) } as never }).then(onChanged)
+                }}>
+                <option value="0">выкл (как раньше)</option>
+                <option value="auto">{v === 4 ? 'авто — треков ÷ команд ÷ 2' : 'авто — треков ÷ команд ÷ 4'}</option>
+                {Array.from({ length: Math.max(totalTracks, 1) }, (_, i) => i + 1).map(n => <option key={n} value={String(n)}>{n}</option>)}
+              </select>
+              {v === 4 && (val !== '0' || (other !== undefined && String(other) !== '0')) && !locked && (rulesMentionTop(round.rules)
+                ? <span className="ed-hint">✓ уже есть в правилах раунда</span>
+                : <button type="button" className="mel-add-track" onClick={() => addRule(topRuleLine)}>＋ Добавить в правила раунда</button>)}
+            </div>
+          )
+        })}
         <div className="ed-field"><label><input type="checkbox" checked={!!s.voidTies} disabled={locked}
           onChange={e => setNum({ voidTies: e.target.checked })} /> Одинаковые ставки гасятся</label>
           {!!s.voidTies && !locked && (rulesMentionVoid(round.rules)

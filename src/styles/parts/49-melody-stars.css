@@ -80,3 +80,8 @@
 .theme-ny_book .bk-cov-title[data-len="m"] span { font-size: 7cqw; }
 .theme-ny_book .bk-cov-title[data-len="l"] span { font-size: 6cqw; }
 .theme-ny_book .bk-cov-title[data-len="xl"] span { font-size: 5.6cqw; }
+
+/* топ-ставки на пульте (10.100): два ряда «2 с» / «4 с» — подпись на одной линии с кнопками, ряд не переносится */
+.adm-stars .adm-top-row { align-items: center; flex-wrap: nowrap; }
+.adm-stars .adm-top-row .adm-top-val { align-self: center; min-width: 2.6em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-stars .adm-top-row .adm-stars-n { min-width: 3.4em; }
