@@ -24,19 +24,29 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
   const after = await page.locator('.ed-round-row .ed-row-title').allTextContents()
   if (after[0] !== before[1] || after[1] !== before[0]) fail(`${w}: ↑ не поменял раунды местами`)
   await page.locator('.ed-round-row').nth(0).getByRole('button', { name: 'Раунд ниже' }).click(); await page.waitForTimeout(700)
-  // «Проверить» → проблемы → закрыть
+  // «Проверить»: явная обратная связь у кнопки (10.109) — «проверяем…» → итог строкой; при проблемах — ссылка на список
   await page.locator('.ed-tb-btn', { hasText: /Настройки/ }).click(); await page.waitForSelector('.ed-settings')
   r = await check(page, w, 'settings')
-  await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await page.waitForTimeout(500)
-  await page.locator('.ed-tb-btn[aria-label="Пакет"]').click(); await page.waitForTimeout(300)
-  r = await check(page, w, 'pack-problems')
+  const chk = page.getByRole('button', { name: /Проверить|Проверяем/ }).first()
+  await chk.click(); await page.waitForTimeout(120)
+  if (!/Проверяем/.test(await page.locator('.ed-stt').innerText())) fail(`${w}: нет состояния «проверяем…»`)
+  await page.waitForTimeout(700)
+  const res = await page.locator('.ed-check-res').innerText()
+  if (!/Проблем: \d+ — открыть список|Проверка пройдена — проблем нет/.test(res)) fail(`${w}: итог проверки не показан рядом с кнопкой («${res}»)`)
+  if (/Проблем:/.test(res)) {
+    await page.locator('.ed-check-bad').click(); await page.waitForTimeout(700)
+    if (!(await page.locator('#ed-problems').isVisible())) fail(`${w}: «открыть список» не привёл к блоку «Проблемы»`)
+    const top = await page.evaluate(() => document.getElementById('ed-problems').getBoundingClientRect().top)
+    if (top > 400) fail(`${w}: блок «Проблемы» не прокручен в видимую часть (top=${Math.round(top)})`)
+    r = await check(page, w, 'pack-problems')
+  }
   // подсказка «?» открывается по клику и не перекрывает текст
-  await page.locator('.ed-tb-btn[aria-label="Настройки"]').click(); await page.waitForSelector('.ed-tools')
-  const helps = page.locator('.ed-tool-h .ed-help')
+  await page.locator('.ed-tb-btn[aria-label="Настройки"]').click(); await page.waitForSelector('.ed-settings')
+  const helps = page.locator('.ed-setgrid .ed-help')
   await helps.first().scrollIntoViewIfNeeded(); await helps.first().click(); await page.waitForTimeout(200)
-  const pop = await page.evaluate(() => { const p = document.querySelector('.ed-pop'); if (!p) return null; const h = p.closest('.ed-tool'); const next = [...h.querySelectorAll('.ed-tool-b button')][0]; const pr = p.getBoundingClientRect(); return { x: pr.x, r: pr.right, b: pr.bottom, nextY: next ? next.getBoundingClientRect().y : 1e9, inflow: getComputedStyle(p).position } })
+  const pop = await page.evaluate(() => { const p = document.querySelector('.ed-pop'); if (!p) return null; const h = p.closest('.ed-fld'); const next = [...h.children].find(c => c !== p.parentElement && c.getBoundingClientRect().top > p.getBoundingClientRect().top - 1); const pr = p.getBoundingClientRect(); return { x: pr.x, r: pr.right, b: pr.bottom, nextY: next ? next.getBoundingClientRect().y : 1e9, inflow: getComputedStyle(p).position } })
   if (!pop) fail(`${w}: «?» не открылся по клику`)
-  else { if (pop.b > pop.nextY + 1) fail(`${w}: подсказка налезает на кнопки блока (${Math.round(pop.b)} > ${Math.round(pop.nextY)})`); if (pop.r > w + 1 || pop.x < 0) fail(`${w}: подсказка вышла за окно`); if (pop.inflow !== 'static') fail(`${w}: подсказка не в потоке (${pop.inflow})`) }
+  else { if (pop.b > pop.nextY + 1) fail(`${w}: подсказка налезает на контрол (${Math.round(pop.b)} > ${Math.round(pop.nextY)})`); if (pop.r > w + 1 || pop.x < 0) fail(`${w}: подсказка вышла за окно`); if (pop.inflow !== 'static') fail(`${w}: подсказка не в потоке (${pop.inflow})`) }
   await page.screenshot({ path: `${OUT}/pop-${w}.png` })
   await page.keyboard.press('Escape'); await page.waitForTimeout(100)
   if (await page.locator('.ed-pop').count()) fail(`${w}: Esc не закрыл поповер`)

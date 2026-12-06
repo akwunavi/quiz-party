@@ -753,3 +753,11 @@ details:not([open]) > .pop, details:not([open]) > .menu-pop { display: none; }
 }
 @container fr (max-width: 640px) { .row.flex > .rowacts > select { max-width: none !important; } }
 @container fr (max-width: 640px) { .row.flex > .rowacts:has(> select) { flex-wrap: wrap; } .row.flex > .rowacts:has(> select) > select, .row.flex > .rowacts:has(> select) > [data-vg]:not([hidden]) { flex: 1 1 100%; } }
+
+/* вкладки раунда на 360: только иконки (подпись активной — если влезает без переноса), тач 44 */
+@media (max-width: 720px) {
+  .tbar.m .tb.io span { display: none; }
+  .tbar.m .tb.io.on span { display: inline; }
+  .frame .tbar.m .tb.io { flex: 1 1 0; min-width: 44px; }
+  .frame .tbar.m .tb.io.on { flex: 2 1 0; }
+}

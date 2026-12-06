@@ -13,6 +13,42 @@ async function log(entity: string, entity_id: string, action: string, diff?: unk
 }
 
 // ── Пакеты ──
+/** Строка списка пакетов редактора: пакет + число раундов и отыгрышей (для подписи в строке). Банк и архив — тоже здесь
+ *  (в `listPacks` их нет: она кормит выбор пакета на игре). Счётчики считает база (`count: 'exact'`, без выборки строк —
+ *  лимит в 1000 строк не занижает число); не вышло получить — `null`, подпись рисует «—», а не неверное число. */
+export interface PackListItem { pack: Pack; rounds: number | null; plays: number | null; bankQuestions: number | null; bankRubrics: number | null }
+export async function listPacksForEditor(): Promise<PackListItem[]> {
+  const { data, error } = await supabase.from('packs').select('*').order('updated_at', { ascending: false })
+  if (error) throw error
+  const packs = (data ?? []) as Pack[]
+  const countOf = async (table: string, col: string, id: string): Promise<number | null> => {
+    try {
+      const { count, error: e } = await supabase.from(table).select('id', { count: 'exact', head: true }).eq(col, id)
+      return e || count == null ? null : count
+    } catch { return null }
+  }
+  const bankQuestionsOf = async (bankId: string): Promise<number | null> => {
+    try {
+      const { data: rr, error: e1 } = await supabase.from('pack_rounds').select('id').eq('pack_id', bankId)
+      if (e1) return null
+      const ids = ((rr ?? []) as { id: string }[]).map(r => r.id)
+      if (!ids.length) return 0
+      const { count, error: e2 } = await supabase.from('pack_questions').select('id', { count: 'exact', head: true }).in('round_id', ids)
+      return e2 || count == null ? null : count
+    } catch { return null }
+  }
+  const items = await Promise.all(packs.map(async (p): Promise<PackListItem> => {
+    const isBank = p.status === 'bank'
+    const [rounds, plays, bankQuestions] = await Promise.all([
+      countOf('pack_rounds', 'pack_id', p.id), countOf('pack_plays', 'pack_id', p.id),
+      isBank ? bankQuestionsOf(p.id) : Promise.resolve(0),
+    ])
+    return { pack: p, rounds, plays, bankQuestions: isBank ? bankQuestions : 0, bankRubrics: isBank ? rounds : 0 }
+  }))
+  const order = (p: Pack) => (p.status === 'bank' ? 0 : p.status === 'archived' ? 2 : 1)
+  return items.sort((a, b) => order(a.pack) - order(b.pack))
+}
+
 export async function createPack(name: string): Promise<Pack> {
   const { data, error } = await supabase.from('packs')
     .insert({ name }).select().single()

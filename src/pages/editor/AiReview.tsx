@@ -2,6 +2,7 @@
 // Два режима: разбор одного вопроса и разбор раунда целиком.
 // Каждое замечание можно принять или отклонить — решения копятся в ai_feedback
 // и подмешиваются в следующие запросы как калибровка придирчивости.
+import { EdIcon } from './EdUi'
 import { useEffect, useState } from 'react'
 import {
   reviewQuestion, reviewRound, rateIssue, loadReview,
@@ -69,9 +70,10 @@ export function AiQuestionReview({ q, timerSeconds }: {
   return (
     <div className="ai-panel">
       <div className="ai-head">
-        <span className="ai-title">Проверка ИИ</span>
-        <button className="adm-btn" disabled={busy} onClick={() => void run()}>
-          {busy ? 'думаю…' : data ? 'Проверить заново' : 'Проверить вопрос'}
+        <span className="ai-title"><EdIcon name="sparkle" size={18} />Проверка ИИ</span>
+        <span className="ai-sub">вердикт, сложность, замечания</span>
+        <button className="adm-btn ed-btn" disabled={busy} onClick={() => void run()}>
+          <EdIcon name="sparkle" /><span>{busy ? 'думаю…' : data ? 'Проверить заново' : 'Проверить вопрос'}</span>
         </button>
       </div>
       {err && <>
@@ -149,9 +151,10 @@ export function AiRoundReview({ round }: { round: LoadedPack['rounds'][number] }
   return (
     <div className="ai-panel">
       <div className="ai-head">
-        <span className="ai-title">Разбор раунда целиком</span>
-        <button className="adm-btn" disabled={busy} onClick={() => void run()}>
-          {busy ? 'думаю…' : data ? 'Проверить заново' : 'Проверить раунд'}
+        <span className="ai-title"><EdIcon name="sparkle" size={18} />Проверка ИИ</span>
+        <span className="ai-sub">разбор всего раунда: сложность, уложимся ли в таймер</span>
+        <button className="adm-btn ed-btn" disabled={busy} onClick={() => void run()}>
+          <EdIcon name="sparkle" /><span>{busy ? 'думаю…' : data ? 'Разобрать заново' : 'Разобрать раунд'}</span>
         </button>
       </div>
       {err && <div className="ai-err">{err}</div>}

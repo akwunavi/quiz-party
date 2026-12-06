@@ -205,7 +205,7 @@ function AnswerEditor({ spec, onChange, imgs, mechanic }: {
   switch (spec.mode) {
     case 'free_text': return (
       <div>
-        <label>Правильный ответ <span style={{ opacity: .5 }}>(доп. принимаемые варианты — через « / », на экране покажется первый)</span></label>
+        <label className="ed-q-lbl">Правильный ответ <span className="ed-q-lbl-s">варианты через « / », на экране первый</span></label>
         <input value={spec.correct} style={{ width: '100%', padding: 6 }}
           onChange={e => onChange({ ...spec, correct: e.target.value, display: e.target.value.split('/')[0].trim() })} />
       </div>
@@ -532,7 +532,9 @@ function RevealOpenLetters({ q, onSave }: { q: Question; onSave: (p: Partial<Que
 }
 
 // ── Слот медиа ──
-export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy }: {
+export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy, compact }: {
+  /** compact — компактный слот-чип (настройки пакета, 10.109): без подписи и отступов */
+  compact?: boolean
   label: string; packId: string; paths: string[]; max: number
   accept?: string; onChange: (paths: string[]) => void
   /** идёт загрузка файла (true) / закончилась (false): редактор на это время запрещает перенос строк (10.103) */
@@ -562,8 +564,8 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy 
   }, [busy])
   useEffect(() => () => { if (busyRef.current) { busyRef.current = false; onBusyRef.current?.(false) } }, [])
   return (
-    <div className="media-slot" style={{ margin: '8px 0' }}>
-      <label><b>{label}</b></label>
+    <div className={`media-slot${compact ? ' media-slot-compact' : ''}`} style={compact ? undefined : { margin: '8px 0' }}>
+      {!compact && <label className="ed-q-lbl">{label}</label>}
       <div className="media-slot-row ed-media-row">
         {paths.length < max && (
           <div className="ed-media-add">
