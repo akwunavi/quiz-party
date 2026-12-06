@@ -20,6 +20,7 @@ import type { LoadedPack, LoadedRound } from './packLoader'
 import type { Answer, GameState, MechanicKey, MelodySettings, MelodyState, Team } from '../types/quiz'
 import { melodyKeys } from './melody'
 import { clampStarCount, normStarMult } from './melodyStars'
+import { resolveTopLimit } from './melodyAuction'
 import { serverNow, serverIso } from './serverClock'
 
 export interface PreviewCtx {
@@ -110,6 +111,10 @@ export function previewAnswers(round: LoadedRound, qIndex: number, stage: string
   if (round.mechanic === 'race') {
     return teams.map((_, i) => mk(`q-race-${round.position}`, String((i % 5) + 1), i))
   }
+  // «Угадай мелодию», показ ставок (10.91): строки ставок команд — без них экран нарисовал бы «— сек»
+  if (round.mechanic === 'melody' && stage === 'bids') {
+    return teams.slice(0, 4).map((_, i) => mk('q-mel-0-0-bid', String([4, 2, 8, 8][i]), i))
+  }
   // «Скрэмбл», разбор: две команды с верной фразой (разное время — чтобы
   // было видно победителя гонки и «ЗА 00:07.482»), одна с неверной.
   if (round.mechanic === 'anagram' && stage === 'answer') {
@@ -180,7 +185,15 @@ function withPreviewStars(m: MelodyState, round: LoadedRound, roundIdx: number):
   const st = round.settings as MelodySettings
   const all = melodyKeys(st.themes ?? [])
   const keys = all.slice(0, clampStarCount(st.starCount, all.length))
-  return keys.length ? { ...m, stars: { round: roundIdx, game: '', mult: normStarMult(st.starMult), keys } } : m
+  // 10.91: звезда в предпросмотре «выпала» у первых N плиток, но видна только со стадии `bids` (starVisible) — как в игре
+  return keys.length ? { ...m, stars: { round: roundIdx, game: '', mult: normStarMult(st.starMult), count: keys.length, keys, drawn: keys } } : m
+}
+
+/** Правила ставок включены в настройках раунда (топ-лимит или гашение) — 10.91. */
+function auctionRules(round: LoadedRound): { topN: number; voidTies: boolean } {
+  const st = round.settings as MelodySettings
+  const total = melodyKeys(st.themes ?? []).length
+  return { topN: resolveTopLimit(st.topLimit, total, previewTeams().length), voidTies: !!st.voidTies }
 }
 
 function previewMelody(round: LoadedRound, qid: string | undefined, stage?: string): MelodyState {
@@ -203,10 +216,21 @@ function previewMelody(round: LoadedRound, qid: string | undefined, stage?: stri
   }
   if (round.mechanic === 'melody' && stage && stage !== 'board') {
     const teams = previewTeams()
+    const { topN, voidTies } = auctionRules(round)
+    // «Показ ставок»: фиктивный лот — урезанная топ-ставка (2→6) и две совпавшие (если гашение включено); правила выкл — как раньше
+    const bidsLot = stage === 'bids' && (topN > 0 || voidTies) ? {
+      order: teams.map(t => t.id),
+      top: topN > 0 ? { round: round.position, game: '', n: topN, spent: {} } : undefined,
+      lot: { key: '0-0', openAt: new Date(serverNow() - 20_000).toISOString(),
+        eff: { [teams[0].id]: 4, [teams[1].id]: 6, [teams[2].id]: 8, [teams[3].id]: 8 },
+        raw: { [teams[0].id]: 4, [teams[1].id]: topN > 0 ? 2 : 6, [teams[2].id]: 8, [teams[3].id]: 8 },
+        capped: topN > 0 ? [teams[1].id] : [], void: voidTies ? [teams[2].id, teams[3].id] : [] },
+    } : {}
     return {
       key: '0-0', stage: (stage === 'reveal-miss' ? 'reveal' : stage) as MelodyState['stage'],
       order: [teams[0].id, teams[1].id], turn: 0, snippetSec: 5, startSec: 0, played: [],
       deadline: new Date(serverNow() + 10_000).toISOString(),
+      ...bidsLot,
       ...(stage === 'reveal' ? { wonPts: 2, wonTeam: teams[0].id } : {}),
       // 9.76: разбор без победителя — тот же экран, «Никто не угадал»
       ...(stage === 'reveal-miss' ? { wonPts: 0, deadline: undefined } : {}),

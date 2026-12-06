@@ -2,6 +2,7 @@ import { canEditPack, whyReadOnly } from '../../lib/packRights'
 import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { metaLine } from '../../lib/packLoader'
+import { MELODY_VOID_RULE } from '../../lib/melodyAuction'
 import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor } from '../../lib/editorApi'
 import { generateCrossword, type CrosswordInput } from '../../lib/crossword'
 import { QuestionForm } from './QuestionForm'
@@ -751,7 +752,7 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
 }) {
   const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
     spinSec?: number; bidSec?: number; answerSec?: number; passAnswerSec?: number; trackSec?: number
-    starCount?: number; starMult?: number }
+    starCount?: number; starMult?: number; topLimit?: number | 'auto'; voidTies?: boolean }
   const [themes, setThemes] = useState(s.themes ?? [])
   const [dirty, setDirty] = useState(false)
   const upd = (fn: (t: typeof themes) => typeof themes) => { setThemes(fn); setDirty(true) }
@@ -762,8 +763,16 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
     await updateRound(round.id, { settings: { ...round.settings, themes: next } as never })
     onChanged()
   }
-  const setNum = (patch: Record<string, number>) =>
+  const setNum = (patch: Record<string, number | string | boolean>) =>
     void updateRound(round.id, { settings: { ...round.settings, ...patch } as never }).then(onChanged)
+  const totalTracks = themes.reduce((n, t) => n + t.tracks.length, 0)
+  const topValue = s.topLimit === 'auto' ? 'auto' : String(Math.max(0, Math.floor(Number(s.topLimit)) || 0))
+  // строки правил для зала: добавляются кнопкой в список правил раунда (ведущий читает их вслух на заставке)
+  const topRuleLine = s.topLimit === 'auto'
+    ? 'Топ-ставки: 2 и 4 секунды дают 2 балла, но у каждой команды их немного за раунд (остаток — на телефоне); когда кончатся — минимум 6 секунд.'
+    : `Топ-ставки: 2 и 4 секунды дают 2 балла, но у каждой команды их не больше ${topValue} за раунд; когда кончатся — минимум 6 секунд.`
+  const addRule = (line: string) => void updateRound(round.id, { rules: [...round.rules, line] }).then(onChanged)
+  const hasRule = (re: RegExp) => round.rules.some(r => re.test(r))
 
   return (
     <div className="ed-card"><h4>«Угадай мелодию»</h4>
@@ -821,12 +830,33 @@ function MelodyEditor({ pack, round, locked, onChanged }: {
             onChange={e => setNum({ starMult: Number(e.target.value) })}>
             <option value={2}>×2</option><option value={3}>×3</option>
           </select></div>
+        <div className="ed-field"><label>Топ-ставки (2 и 4 сек) на команду за раунд</label>
+          <select value={topValue} disabled={locked}
+            onChange={e => setNum({ topLimit: e.target.value === 'auto' ? 'auto' : Number(e.target.value) })}>
+            <option value="0">выкл (как раньше)</option>
+            <option value="auto">авто — треков ÷ команд</option>
+            {Array.from({ length: Math.max(totalTracks, 1) }, (_, i) => i + 1).map(n => <option key={n} value={String(n)}>{n}</option>)}
+          </select>
+          {topValue !== '0' && !locked && (hasRule(/топ-ставк/i)
+            ? <span className="ed-hint">✓ уже есть в правилах раунда</span>
+            : <button type="button" className="mel-add-track" onClick={() => addRule(topRuleLine)}>＋ Добавить в правила раунда</button>)}
+        </div>
+        <div className="ed-field"><label><input type="checkbox" checked={!!s.voidTies} disabled={locked}
+          onChange={e => setNum({ voidTies: e.target.checked })} /> Одинаковые ставки гасятся</label>
+          {!!s.voidTies && !locked && (hasRule(/гасятся|погашен/i)
+            ? <span className="ed-hint">✓ уже есть в правилах раунда</span>
+            : <button type="button" className="mel-add-track" onClick={() => addRule(MELODY_VOID_RULE)}>＋ Добавить в правила раунда</button>)}
+        </div>
       </div>
+      <div className="ed-hint">Ставки — 2, 4, 6, 8 или 10 сек. «Топ-ставка» (2 и 4 сек) даёт 2 балла, но их число на команду за раунд
+        ограничено (остаток видят на телефоне и на пульте); сверх лимита ставка не отклоняется, а засчитывается как 6 сек.
+        Если ставки совпали, они гасятся: первой играет самая маленькая несовпавшая, остальные — по величине, при равных —
+        кто раньше поставил (по серверному времени). Звезда разыгрывается при закрытии ставок и до этого не видна.</div>
       <div className="ed-hint">Баллы: ставка 2–5 сек — 2 балла, 6–10 сек — 1 балл,
         вторая команда после передачи хода — 0.5. «Звёздные» плитки (они выбираются случайно при входе на
-        доску, зал видит звёзды заранее) умножают ВЕСЬ выигрыш плитки, в том числе половинку второй команды;
+        доску; с 10.91 звезда открывается только после закрытия ставок по треку) умножают ВЕСЬ выигрыш плитки, в том числе половинку второй команды;
         в раунде со звёздами ручного выбора плитки нет — решает рулетка, а число звёзд и множитель ведущий
-        может поменять с пульта до первого трека. Треки загружай ПОЛНЫМИ (нужны и первая
+        может поменять с пульта до первого трека (какие именно плитки звёздные, решается при закрытии ставок). Треки загружай ПОЛНЫМИ (нужны и первая
         секунда, и проигрывание целиком) — «длина треков» должна совпадать с тем, что
         реально залито в этой теме: от неё считается случайная секунда сюрприз-отрывка
         (0…длина−10, с запасом под максимальную ставку), и она же слышна и в подсказке,

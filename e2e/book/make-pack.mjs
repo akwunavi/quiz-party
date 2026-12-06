@@ -162,7 +162,8 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
     { grid: CROSSWORD_GRID }),
     // R5 — мелодия 3 темы × 4 трека
     round(id, 4, 'melody', 'Песни под ёлку', ['Ставка — за сколько секунд угадаете', '2–5 сек — 2 балла, 6–10 сек — 1 балл'], () => [],
-      { themes: melodyThemes(['Советские новогодние', 'Зарубежные хиты', 'Мультфильмы'], 4, audioExt), spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, trackSec: 14 }),
+      { themes: melodyThemes(['Советские новогодние', 'Зарубежные хиты', 'Мультфильмы'], 4, audioExt), spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, trackSec: 14,
+        ...(process.env.QP_MEL_RULES ? { topLimit: Number(process.env.QP_MEL_RULES) || 'auto', voidTies: true, starCount: 2, starMult: 2 } : {}) }),
     // R6 — мелодия 4 темы × 6 треков, название 30 знаков
     round(id, 5, 'melody', 'Большой новогодний хит-парад!', ['Темы и треки выбирает рулетка'], () => [],
       { themes: melodyThemes(['Песни из кинофильмов о любви', 'Ретро', 'Рок-н-ролл под снегом', 'Детские'], 6, audioExt), spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, trackSec: 14 }),
