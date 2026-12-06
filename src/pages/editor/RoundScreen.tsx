@@ -4,7 +4,9 @@ import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { metaLine } from '../../lib/packLoader'
 import { MELODY_VOID_RULE, MELODY_TOP_RULE_AUTO, melodyTopRuleText, rulesMentionTop, rulesMentionVoid } from '../../lib/melodyAuction'
 import { generateRoundRules, mergeRules, moveRule } from '../../lib/roundRules'
-import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor } from '../../lib/editorApi'
+import { updateRound, createQuestion, hideQuestion, deleteQuestion, defaultModeFor, deleteRound } from '../../lib/editorApi'
+import { EdIcon, EdToolbar, Chip } from './EdUi'
+import { supabase } from '../../lib/supabase'
 import { generateCrossword, type CrosswordInput } from '../../lib/crossword'
 import { QuestionForm } from './QuestionForm'
 import { QuestionPreview } from './QuestionPreview'
@@ -46,6 +48,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   const [openQIdx, setOpenQIdx] = useState<number | null>(null)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
   const [bankOpen, setBankOpen] = useState(false)
+  const [setOpen, setSetOpen] = useState(false)   // настройки раунда: по умолчанию свёрнуты (10.105); блок остаётся в DOM — несохранённые правила не теряются
   const [sendIdx, setSendIdx] = useState<number | null>(null)
   const isBank = pack.status === 'bank'
   const backdropDown = useRef(false)
@@ -72,8 +75,27 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
     await updateRound(round.id, p); onChanged()
   }
 
+  const addQuestion = async () => {
+    await createQuestion(round.id, defaultModeFor(round.mechanic))
+    onChanged()
+    setOpenQIdx(round.questions.length)
+  }
+  const canPreview = noQuestions || round.questions.length > 0
+  // штраф за ставки: предупреждение видно сразу при открытии раунда, а не в свёрнутых настройках (10.108)
+  const stakesWarn = round.mechanic === 'stakes_unique'
+    && (round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
+    ? stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length) : null
+  const [delErr, setDelErr] = useState('')
+  // те же условия, что у поля «Таймер на вопрос» ниже
+  const summary = [
+    stakesWarn ? '⚠ штраф за ставки не начислится' : null,
+    round.off_scoreboard ? 'разогрев' : null,
+    round.timer_seconds && !noQuestions && !isBlitz && !isFourPics ? `таймер ${round.timer_seconds} с` : null,
+    round.rules.some(r => r.trim()) ? `правил: ${round.rules.filter(r => r.trim()).length}` : null,
+  ].filter(Boolean).join(' · ')
+
   return (
-    <div>
+    <div className="ed-round-page">
       {openQIdx !== null && round.questions[openQIdx] && (
         <div className="qm-backdrop"
           onMouseDown={e => { backdropDown.current = e.target === e.currentTarget }}
@@ -95,16 +117,30 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
           canEdit={!readOnlyWhy} whyReadOnly={readOnlyWhy} onSaved={onChanged}
           onClose={() => setPreviewIdx(null)} />
       )}
-      <div className="ed-crumb">
-        <button className="ico" data-tip="К пакету" onClick={onBack}>←</button>
-        <div>
+      <div className="ed-hd ed-hd-round">
+        <button className="ico ed-hd-back" aria-label="К пакету" data-tip="К пакету" onClick={onBack}><EdIcon name="back" /></button>
+        <Chip tone="accent">{MECHANIC_NAMES[round.mechanic]}</Chip>
+        <div className="ed-hd-t">
           <div className="ed-h">Раунд {roundIdx + 1} · {round.title_lines.join(' ') || 'без названия'}</div>
-          <div className="ed-sub">{MECHANIC_NAMES[round.mechanic]}</div>
         </div>
+        {canPreview && <button className="ico ed-hd-eye" aria-label="Просмотр" data-tip="Просмотр" onClick={() => setPreviewIdx(0)}><EdIcon name="eye" /></button>}
       </div>
+      <EdToolbar label="Действия раунда" items={[
+        { key: 'add', icon: 'plus', label: 'Добавить вопрос', short: 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
+        { key: 'set', icon: 'sliders', label: 'Настройки', active: setOpen, onClick: () => setSetOpen(o => !o) },
+        { key: 'prev', icon: 'eye', label: 'Просмотр', hidden: !canPreview, onClick: () => setPreviewIdx(0) },
+      ]} />
       {readOnlyWhy && <div className="ed-note ed-note-lock">🔒 {readOnlyWhy}</div>}
+      {stakesWarn && <div className="ed-note ed-warn-plate" role="alert">
+        <EdIcon name="warn" />
+        <span>{stakesWarn}: штраф за непоставленные ставки не начислится. Нужно столько значений в наборе, сколько вопросов,
+          без повторов (поле «Штраф за ставки» в настройках раунда).</span></div>}
 
-      <div className="ed-card"><h4>Настройки раунда</h4><div className="ed-grid2">
+      <div className="ed-card"><h4>Настройки раунда
+        <button type="button" className="ed-set-sum" aria-expanded={setOpen} onClick={() => setSetOpen(o => !o)}>
+          <span>{summary || 'по умолчанию'}</span><EdIcon name={setOpen ? 'up' : 'down'} size={18} />
+        </button></h4>
+      <div hidden={!setOpen}><div className="ed-grid2">
         {round.mechanic === 'melody' &&
           <div className="ed-hint" style={{ gridColumn: '1 / -1' }}>
             В этом раунде контент задаётся темами и треками ниже — блок вопросов и
@@ -231,7 +267,6 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
 
         {round.mechanic === 'stakes_unique' && (() => {
           const on = !!(round.settings as { penalizeMissingStakes?: boolean }).penalizeMissingStakes
-          const problem = on ? stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length) : null
           const ruleThere = round.rules.includes(STAKES_PENALTY_RULE)
           return (
             <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Штраф за ставки</label>
@@ -246,9 +281,6 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
                 ведущий видит только предпросмотр. Работает в онлайн-игре; на бумаге баллы вносятся вручную.
                 По умолчанию выключено — старые пакеты считаются как раньше.
               </div>
-              {problem && <div className="ed-note" style={{ color: 'var(--danger, #f87171)' }}>
-                ⚠ {problem}: штраф за непоставленные ставки не начислится. Нужно столько значений в наборе, сколько вопросов,
-                без повторов.</div>}
               {on && !ruleThere && !locked && (
                 <button type="button" onClick={() => void patch({ rules: [...round.rules, STAKES_PENALTY_RULE] })}>
                   ＋ Добавить в правила раунда
@@ -291,15 +323,27 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         <div className="ed-field" style={{ gridColumn: '1 / -1' }}><label>Правила раунда</label>
           <RulesEditor rules={round.rules} round={round} disabled={locked} onSave={rules => void patch({ rules })} />
         </div>
-      </div></div>
+
+        {!locked && user.role === 'owner' && <div className="ed-field ed-danger-zone" style={{ gridColumn: '1 / -1' }}><label>Раунд</label>
+          <button type="button" className="ed-tbtn danger" onClick={async () => {
+            if (!confirm(`Удалить раунд «${round.title_lines.join(' ')}» со всеми вопросами?`)) return
+            setDelErr('')
+            try {
+              await deleteRound(round.id)
+              // база могла молча не удалить (нет прав — 0 строк): уходим на пакет, только если раунд правда пропал
+              const { data } = await supabase.from('pack_rounds').select('id').eq('id', round.id)
+              if (data && data.length > 0) { setDelErr('Раунд не удалён: нет прав или база не ответила. Попробуйте ещё раз.'); return }
+              onBack(); onChanged()
+            } catch (ex) { setDelErr(`Раунд не удалён: ${ex instanceof Error ? ex.message : 'ошибка базы'}`) }
+          }}><EdIcon name="trash" /><span>Удалить раунд</span></button>
+          {delErr && <div className="ed-hint" style={{ color: 'var(--danger, #f87171)' }} role="alert">{delErr}</div>}
+        </div>}
+      </div></div></div>
 
       {/* Доска/тема задаётся настройками раунда целиком — своего списка
           вопросов нет, поэтому предпросмотр открывается отдельной кнопкой,
           а не из строки вопроса (см. QuestionPreview.tsx — маршрутизация
           по round.mechanic, HANDOFF.md). */}
-      {noQuestions && (
-        <button className="ico ed-prev-btn" aria-label="Предпросмотр" onClick={() => setPreviewIdx(0)}>👁‍🗨</button>
-      )}
       {round.mechanic === 'crossword' &&
         <CrosswordEditor round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'jeopardy' &&
@@ -381,11 +425,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         {round.questions.filter(q => !q.hidden).length > 0 && <AiRoundReview round={round} />}
         {!locked && (
           <div className="ed-addrow ed-qadd">
-            <button onClick={async () => {
-              await createQuestion(round.id, defaultModeFor(round.mechanic))
-              onChanged()
-              setOpenQIdx(round.questions.length)
-            }}>+ Добавить вопрос</button>
+            <button onClick={() => void addQuestion()}>+ Добавить вопрос</button>
             <button onClick={() => setBankOpen(true)}>📚 Взять из банка</button>
           </div>
         )}

@@ -1,0 +1,169 @@
+/* ═══ РЕДАКТОР: новый дизайн (10.104+) — тулбар, шапка, чипы, строки раундов, настройки пакета ═══
+   Макеты: docs-dev/mockups/editor-2026-12/. Только экран редактора (`.cyber .ed-page`); игровые экраны не затрагиваются.
+   Порядок: файл ПОСЛЕ 07/21/23 — при равном весе побеждает он; где нужно, вес поднят через `.ed-page`. */
+
+.ed-ic { flex: 0 0 auto; display: block; }
+
+/* ── шапка: ← · название · подзаголовок ── */
+.ed-page .ed-hd { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.ed-page .ed-hd-t { min-width: 0; flex: 1 1 auto; }
+.ed-page .ed-hd .ed-h { overflow-wrap: anywhere; }
+.ed-page .ed-hd-back { flex: 0 0 auto; width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ── тулбар: иконка слева, подпись справа в ОДНУ строку, кнопки одной высоты ── */
+.ed-page .ed-tb { display: flex; gap: 8px; align-items: stretch; margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid var(--ed-line); flex-wrap: nowrap; }
+.ed-page .ed-tb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 44px; padding: 0 18px; min-width: 0;
+  white-space: nowrap; font-size: 15px; line-height: 1; }
+.ed-page .ed-tb-btn.on { border-color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, var(--panel2)); color: #bff6ff; }
+.ed-page .ed-tb-l { white-space: nowrap; }
+.ed-page .ed-tb-short { display: none; }
+
+/* ── пояснения «?» (по клику) ── */
+.ed-page button.ed-help { margin-left: 6px; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border-color: var(--ed-line); color: #8aa3c8; vertical-align: middle; }
+.ed-page .ed-pop { display: block; flex: 0 0 100%; width: 100%; box-sizing: border-box; margin: 6px 0 2px; padding: 10px 12px; border-radius: 10px; background: #08111f; border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent);
+  color: #d4e3ff; font-size: 13px; font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; font-style: normal; }
+.ed-page .ed-pop b { display: block; margin-bottom: 4px; color: var(--neon); }
+
+/* ── сегменты ── */
+.ed-seg { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); border: 1px solid var(--ed-line); border-radius: 10px; overflow: hidden; max-width: 460px; }
+.ed-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 10px; border: 0; border-radius: 0;
+  background: var(--panel); white-space: nowrap; min-width: 0; }
+.ed-seg button + button { border-left: 1px solid var(--ed-line); }
+.ed-seg button.on { background: color-mix(in srgb, var(--neon) 16%, var(--panel2)); color: #bff6ff; font-weight: 700; }
+
+/* ── кнопки-действия: иконка слева, подпись справа, одна строка, равные размеры ── */
+.ed-page button.ed-tbtn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 10px; height: 44px; min-width: 0; padding: 0 16px; white-space: nowrap; font-size: 14px; line-height: 1; }
+.ed-page button.ed-tbtn > span { min-width: 0; white-space: nowrap; }
+.ed-page button.ed-tbtn.danger { border-color: var(--danger); color: #ff9db0; }
+.ed-page button.ed-tbtn.warn { border-color: var(--amber); color: var(--amber); }
+.ed-tools { display: grid; gap: 16px; }
+.ed-tool { display: grid; gap: 8px; }
+.ed-tool-h { font-size: 13px; font-weight: 600; color: #9fb6d9; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ed-tool-b { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; align-items: center; }
+.ed-tool-b > .pack-export-select { height: 44px; width: 100%; }
+.ed-tool-ok { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #7ef29a; font-size: 14px; white-space: nowrap; }
+.ed-tool-note { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+.ed-tool-note.err { color: var(--danger); }
+.ed-page .ed-h4-sub { margin: 22px 0 12px; padding-top: 16px; border-top: 1px solid var(--ed-line); }
+
+/* ── сводка пакета: чипы ── */
+.ed-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ed-chip { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; border: 1px solid #2a3d5f; background: var(--panel); color: #b9cbe8; font-size: 13px; white-space: nowrap; }
+.ed-chip.ok { border-color: rgba(126, 242, 154, .55); color: #7ef29a; background: rgba(126, 242, 154, .08); }
+.ed-chip.accent { border-color: color-mix(in srgb, var(--neon) 60%, transparent); color: #bff6ff; background: color-mix(in srgb, var(--neon) 10%, var(--panel)); }
+.ed-chip.amber { border-color: rgba(255, 176, 32, .55); color: var(--amber); background: rgba(255, 176, 32, .08); }
+.ed-chip.warn { border-color: rgba(255, 59, 92, .5); color: #ff9db0; }
+
+/* ── заметки (замок / в игре) ── */
+.ed-page .ed-note { display: flex; align-items: flex-start; gap: 10px; }
+.ed-page .ed-note .ed-ic { margin-top: 2px; }
+
+/* ── проблемы ── */
+.ed-page .ed-problems > h4 { display: flex; align-items: center; gap: 10px; }
+.ed-page .ed-problems .ed-x { margin-left: auto; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.ed-prob-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ed-page button.ed-prob { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; justify-content: flex-start; min-height: 44px; padding: 8px 12px; border-color: var(--ed-line); }
+.ed-page button.ed-prob .ed-ic:first-child { color: var(--amber); }
+.ed-prob-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ed-prob-ok { display: flex; align-items: center; gap: 10px; color: #7ef29a; }
+
+/* ── раунды: сетка строк, тап по строке открывает раунд ── */
+.ed-page .ed-card > h4 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.ed-page .ed-card > h4 .round-time { margin-left: 0; }
+.ed-page .ed-card > h4 .ed-h4-note { margin-left: auto; font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--muted); }
+.ed-rounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
+.ed-page .ed-round-row { margin: 0; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-width: 0; }
+.ed-page .ed-round-row:focus-visible { outline: 2px solid var(--neon); outline-offset: 2px; }
+.ed-page .ed-round-row .ed-num { min-width: 28px; font-size: 18px; }
+.ed-page .ed-round-row .ed-row-main { min-width: 0; }
+.ed-page .ed-round-row .ed-row-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; overflow: visible; overflow-wrap: anywhere; }
+.ed-warm { font-family: Inter, sans-serif; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255, 176, 32, .55); color: var(--amber); background: rgba(255, 176, 32, .08); white-space: nowrap; }
+.ed-page .ed-round-row .ed-count { flex: 0 0 auto; }
+.ed-page .ed-round-row .ed-actions { margin: 0; padding: 0; border: 0; flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
+.ed-page .ed-round-row .ico { width: 40px; height: 40px; }
+
+/* ── окно «Добавить раунд» ── */
+.ed-modal-bd { position: fixed; inset: 0; z-index: 150; background: rgba(2, 6, 14, .72); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+.ed-modal { width: min(480px, 100%); background: #0b1424; border: 1px solid rgba(0, 229, 255, .35); border-radius: 14px; padding: 18px; display: grid; gap: 14px; box-shadow: 0 0 60px rgba(0, 229, 255, .18); }
+.ed-modal h4 { margin: 0; font-size: 13px; letter-spacing: .18em; color: var(--neon); text-transform: uppercase; }
+.ed-modal-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ═══ узкий экран: тулбар липкий снизу, строки без переноса кнопок ═══ */
+@media (max-width: 720px) {
+  .ed-page:has(.ed-tb) { padding-bottom: 96px; }
+  .ed-page .ed-hd { margin-bottom: 12px; }
+  .ed-page .ed-tb { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 8px; background: #070b12; border-top: 1px solid var(--ed-line); border-bottom: 0; }
+  .ed-page .ed-tb-btn { width: 100%; padding: 0 8px; gap: 8px; }
+  .ed-page .ed-tb-full { display: none; }
+  .ed-page .ed-tb-short { display: inline; }
+  .ed-rounds { grid-template-columns: 1fr; }
+  .ed-tool-b { grid-template-columns: 1fr; }
+  .ed-tool-ok { white-space: normal; }
+  .ed-seg { max-width: none; }
+  .ed-page button.ed-help { width: 40px; height: 40px; }
+  /* тач-цели ≥ 40 px у ВСЕХ полей и кнопок редактора на узком экране */
+  /* предпросмотр (.pv-backdrop) и окно слайдов (.slides-modal) живут внутри .ed-page, но это НЕ форма: их размеры не трогаем */
+  .ed-page button:not(.ico):not(.ed-help):not(.pv-backdrop *):not(.slides-modal *), .ed-page select:not(.pv-backdrop *):not(.slides-modal *), .ed-modal button, .ed-modal select, .ed-modal input { min-height: 40px; }
+  .ed-page select:not(.pv-backdrop *):not(.slides-modal *) { min-height: 44px; }
+  .ed-page input:not([type=checkbox]):not([type=file]):not([type=radio]):not(.pv-backdrop *):not(.slides-modal *) { min-height: 44px; }
+  .ed-page .ed-round-row { display: flex; padding: 10px; gap: 10px; }
+  .ed-page .ed-round-row .ed-count { font-size: 13px; padding: 4px 8px; }
+  .ed-page .ed-round-row .ico { width: 40px; height: 40px; }
+  .ed-page .ed-card > h4 .ed-h4-note { margin-left: 0; flex-basis: 100%; }
+  .ed-modal-bd { align-items: flex-end; padding: 0; }
+  .ed-modal { width: 100%; border-radius: 14px 14px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
+
+/* ═══ экран раунда (10.105): чип механики слева от заголовка, настройки сворачиваются ═══ */
+.ed-page .ed-hd-round { flex-wrap: nowrap; }
+.ed-page .ed-hd-round .ed-chip { flex: 0 0 auto; }
+.ed-page .ed-hd-eye { display: none; width: 44px; height: 44px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; }
+.ed-page .ed-card > h4 .ed-set-sum { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--muted); background: transparent; border: 1px solid var(--ed-line); border-radius: 10px; }
+.ed-page .ed-danger-zone { border-top: 1px solid var(--ed-line); padding-top: 12px; }
+@media (max-width: 720px) {
+  .ed-page .ed-hd-round { flex-wrap: wrap; }
+  .ed-page .ed-hd-round .ed-hd-t { flex: 1 1 100%; order: 3; }
+  .ed-page .ed-hd-round .ed-hd-eye { display: inline-flex; margin-left: auto; }
+  .ed-page .ed-tb-btn[aria-label="Просмотр"] { display: none; }
+  .ed-page .ed-tb:has(.ed-tb-btn[aria-label="Просмотр"]) { display: flex; }
+  .ed-page .ed-tb:has(.ed-tb-btn[aria-label="Просмотр"]) .ed-tb-btn { flex: 1 1 0; }
+}
+
+/* ═══ блок медиа (10.106): единая сетка, кнопки-иконки 40 px, миниатюра + имя + «убрать» в одну строку ═══ */
+.ed-page .ed-media-row, .qm-window .ed-media-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.ed-media-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ed-media-add > .media-link { flex: 1 1 100%; order: 3; }
+.ed-media-busy { font-size: 13px; color: var(--muted); }
+.ed-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-media-add label.ed-ibtn, .media-slot button.ed-ibtn { position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 10px; cursor: pointer; background: var(--panel2); border: 1px solid var(--ed-line); color: inherit; }
+.media-slot button.ed-ibtn.ed-ibtn-txt { width: auto; padding: 0 14px; font-size: 14px; white-space: nowrap; }
+.ed-media-add label.ed-ibtn:hover, .media-slot button.ed-ibtn:hover { border-color: var(--neon); }
+.ed-media-add label.ed-ibtn.is-busy { opacity: .5; cursor: progress; }
+.ed-media-add label.ed-ibtn:focus-within { outline: 2px solid var(--neon); outline-offset: 2px; }
+.ed-file-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.ed-media-link-row { display: flex; gap: 8px; align-items: center; }
+.ed-media-link-row input { flex: 1 1 auto; min-width: 0; height: 40px; font-size: 14px; }
+.ed-media-link { display: flex; flex-direction: column; gap: 4px; }
+.ed-page .media-chip, .qm-window .media-chip { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 4px 4px 4px 6px !important; background: var(--panel2); border: 1px solid var(--ed-line); border-radius: 10px; font-size: 13px !important; }
+.ed-media-thumb { flex: 0 0 40px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; overflow: hidden; background: #08111f; }
+.ed-media-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-chip .media-name { flex: 1 1 auto; min-width: 0; }
+.media-chip .media-del { flex: 0 0 auto; }
+.ed-page .ed-card:has(> div[hidden]) > h4 { margin-bottom: 0; }
+
+/* ═══ ревью 10.108 ═══ */
+.ed-lblrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ed-lblrow > label { margin: 0; }
+.ed-pop { user-select: text; }
+.ed-page .ed-warn-plate { display: flex; align-items: flex-start; gap: 10px; border-left-color: var(--danger); color: #ff9db0; margin: 0 0 12px; }
+.ed-page .ed-warn-plate .ed-ic { margin-top: 2px; flex: 0 0 auto; }
+/* строка раунда: корень — div, «открыть» и ↑↓ — соседи (кнопка в кнопке недопустима) */
+.ed-page .ed-round-row { cursor: default; }
+.ed-page button.ed-round-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; justify-content: flex-start;
+  background: transparent; border: 0; padding: 0; margin: 0; min-height: 44px; color: inherit; font: inherit; cursor: pointer; letter-spacing: inherit; text-transform: none; }
+.ed-page button.ed-round-open:hover { background: transparent; box-shadow: none; }
+.ed-page button.ed-round-open:focus-visible { outline: 2px solid var(--neon); outline-offset: 4px; border-radius: 8px; }
+.ed-page button.ed-round-open .ed-row-main { flex: 1 1 auto; }

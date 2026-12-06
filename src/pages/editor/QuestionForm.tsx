@@ -3,6 +3,7 @@ import { layoutStatus, tileCount, mergeServiceKeepLayout } from '../../lib/layou
 import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { updateQuestion } from '../../lib/editorApi'
+import { EdIcon } from './EdUi'
 import { uploadMedia } from '../../lib/mediaUpload'
 import { rebusExpected } from '../../lib/answerCheck'
 import { mediaUrl, normalizeMediaLink } from '../../lib/media'
@@ -563,51 +564,57 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy 
   return (
     <div className="media-slot" style={{ margin: '8px 0' }}>
       <label><b>{label}</b></label>
-      <div className="media-slot-row" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="media-slot-row ed-media-row">
+        {paths.length < max && (
+          <div className="ed-media-add">
+            <label className={`ed-ibtn${busy ? ' is-busy' : ''}`} title="Загрузить файл с устройства" data-tip="Загрузить файл с устройства">
+              <EdIcon name="upload" />
+              <span className="ed-sr">Загрузить файл</span>
+              <input type="file" accept={accept} disabled={busy} multiple={max > 1} className="ed-file-in"
+                onChange={async e => {
+                  const picked = Array.from(e.target.files ?? []).slice(0, max - paths.length)
+                  if (picked.length === 0) return
+                  // отсеиваем файлы не того типа: аудио-слот не должен принять видео
+                  const rule = KIND[accept ?? '']
+                  const files = rule ? picked.filter(f => rule.ext.test(f.name)) : picked
+                  const rejected = picked.filter(f => !files.includes(f))
+                  setBadFile(rejected.length
+                    ? `Не подходит: ${rejected.map(f => f.name).join(', ')} — нужен ${rule.what}`
+                    : null)
+                  if (files.length === 0) { e.target.value = ''; return }
+                  setBusy(true); setErr('')
+                  try {
+                    const uploaded: string[] = []
+                    for (const f of files) uploaded.push(await uploadMedia(packId, f))
+                    // свежий список (а не замыкание на `paths` момента выбора файла): за время загрузки список мог измениться
+                    onChange([...pathsRef.current, ...uploaded].slice(0, max))
+                  }
+                  catch (ex) { setErr(ex instanceof Error ? ex.message : 'ошибка загрузки') }
+                  finally { setBusy(false); e.target.value = '' }
+                }} />
+            </label>
+            <MediaLink onAdd={u => {
+              if (pathsRef.current.length < max) onChange([...pathsRef.current, u])
+            }} />
+            {busy && <span className="ed-media-busy">загружаю…</span>}
+          </div>
+        )}
         {paths.map((p, i) => (
-          <span key={i} className="media-chip" style={{ fontSize: 12, background: 'var(--panel2)', padding: '2px 6px', borderRadius: 6 }}>
-            {/\.(mp3|wav)$/i.test(p) ? '🎵' : /\.(mp4|webm)$/i.test(p) ? '🎬'
-              : <img src={mediaUrl(p)} alt="" style={{ height: 36, verticalAlign: 'middle' }} />}
-            {' '}<span className="media-name" title={p.split('/').pop()}>{p.split('/').pop()}</span>
-            <button className="media-del" title="Убрать из вопроса"
+          <span key={i} className="media-chip">
+            <span className="ed-media-thumb">{/\.(mp3|wav)$/i.test(p) ? <EdIcon name="note" /> : /\.(mp4|webm)$/i.test(p) ? <EdIcon name="play" />
+              : <img src={mediaUrl(p)} alt="" />}</span>
+            <span className="media-name" title={p.split('/').pop()}>{p.split('/').pop()}</span>
+            <button className="media-del ed-ibtn" title="Убрать из вопроса" aria-label="Убрать из вопроса"
               onClick={() => {
                 onChange(paths.filter((_, j) => j !== i))
                 // Файл остаётся в хранилище: Supabase не отслеживает ссылки.
                 // Предупреждаем сразу, иначе место утекает незаметно.
                 setBadFile('Файл убран из вопроса, но остался в хранилище. '
                   + 'Освободить место: «Проверить мусор» в шапке пакета.')
-              }}>✕</button>
+              }}><EdIcon name="close" /></button>
           </span>
         ))}
-        {paths.length < max && (
-          <input type="file" accept={accept} disabled={busy} multiple={max > 1}
-            onChange={async e => {
-              const picked = Array.from(e.target.files ?? []).slice(0, max - paths.length)
-              if (picked.length === 0) return
-              // отсеиваем файлы не того типа: аудио-слот не должен принять видео
-              const rule = KIND[accept ?? '']
-              const files = rule ? picked.filter(f => rule.ext.test(f.name)) : picked
-              const rejected = picked.filter(f => !files.includes(f))
-              setBadFile(rejected.length
-                ? `Не подходит: ${rejected.map(f => f.name).join(', ')} — нужен ${rule.what}`
-                : null)
-              if (files.length === 0) { e.target.value = ''; return }
-              setBusy(true); setErr('')
-              try {
-                const uploaded: string[] = []
-                for (const f of files) uploaded.push(await uploadMedia(packId, f))
-                // свежий список (а не замыкание на `paths` момента выбора файла): за время загрузки список мог измениться
-                onChange([...pathsRef.current, ...uploaded].slice(0, max))
-              }
-              catch (ex) { setErr(ex instanceof Error ? ex.message : 'ошибка загрузки') }
-              finally { setBusy(false); e.target.value = '' }
-            }} />
-        )}
-        {busy && 'загружаю…'}
       </div>
-      {paths.length < max && <MediaLink onAdd={u => {
-        if (pathsRef.current.length < max) onChange([...pathsRef.current, u])
-      }} />}
       {err && <div style={{ color: '#f43f5e', fontSize: 12 }}>{err}</div>}
       {badFile && <div className="media-bad">{badFile}</div>}
     </div>
@@ -637,8 +644,8 @@ function MediaLink({ onAdd }: { onAdd: (url: string) => void }) {
   const url = normalizeMediaLink(val)
   if (!open) {
     return (
-      <button className="ghost media-link-toggle" style={{ fontSize: 12, padding: '2px 8px' }}
-        onClick={() => { alive.current = true; setOpen(true) }}>+ файл с сайта (имя или ссылка)</button>
+      <button type="button" className="ghost media-link-toggle ed-ibtn" title="Файл с сайта: имя из public/ или ссылка" data-tip="Файл с сайта: имя из public/ или ссылка"
+        aria-label="Файл с сайта (имя или ссылка)" onClick={() => { alive.current = true; setOpen(true) }}><EdIcon name="link" /></button>
     )
   }
   const add = async () => {
@@ -661,14 +668,14 @@ function MediaLink({ onAdd }: { onAdd: (url: string) => void }) {
     onAdd(url); setVal(''); setOpen(false)
   }
   return (
-    <div className="media-link" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
-      <div style={{ display: 'flex', gap: 6 }}>
+    <div className="media-link ed-media-link">
+      <div className="ed-media-link-row">
         <input ref={inputRef} value={val} placeholder="main.mp3"
           style={{ flex: '1 1 auto', minWidth: 0, fontSize: 12 }}
           onKeyDown={e => { if (e.key === 'Enter') void add() }}
           onChange={e => setVal(e.target.value)} />
-        <button onClick={() => void add()}>{checking ? 'проверяю…' : 'Добавить'}</button>
-        <button className="ghost" onClick={() => { alive.current = false; setVal(''); setOpen(false) }}>✕</button>
+        <button className="ed-ibtn ed-ibtn-txt" onClick={() => void add()}>{checking ? 'проверяю…' : 'Добавить'}</button>
+        <button className="ghost ed-ibtn" aria-label="Закрыть" onClick={() => { alive.current = false; setVal(''); setOpen(false) }}><EdIcon name="close" /></button>
       </div>
       {url && <div className="ed-hint" style={{ wordBreak: 'break-all' }}>будет: {url}</div>}
       <Hint text={hint.text} />
