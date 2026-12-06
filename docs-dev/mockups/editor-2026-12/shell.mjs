@@ -4,9 +4,9 @@ export const savest = (dirty, n = 0) => dirty
   ? `<span class="savest dirty hide-m" data-tip="Правки лежат в черновике страницы, в базу не записаны" ><i></i>не сохранено${n ? ` · ${n}` : ''}</span>`
   : `<span class="savest hide-m"><i></i>всё сохранено</span>`
 
-/** Сворачиваемая «рельса» настроек: десктоп — правая колонка, телефон — сворачиваемая шапка со сводкой значений. */
-export const rail = (title, sum, inner, o = {}) =>
-  `<aside class="rail"><details class="railwrap card"${o.closedM ? ' data-m="closed"' : ''} open><summary><span class="ct">${title}</span><span class="sum">${sum}</span>${I('chev', 'chev')}</summary>${inner}</details></aside>`
+/** Колонка настроек: десктоп — справа, телефон — под основным содержимым. Группы раскрыты; свёрнуты только редкие. */
+export const rail = (title, sum, inner) =>
+  `<aside class="rail"><div class="card railbox"><div class="ch"><h4>${title}</h4><span class="meta">${sum}</span></div>${inner}</div></aside>`
 
 /** Каркас экрана: topbar + .page (рельса справа) + нижняя панель телефона. */
 export const page = ({ top, rail: r, main, phoneBar, cls = '' }) =>
@@ -17,7 +17,7 @@ export const lockNote = (kind) => kind === 'lock'
   : note('live', 'play', 'Пакет сейчас в игре — правки видны на проекторе сразу. Лучше дождаться конца игры.')
 
 export const roundTop = (n, title, mech, { dirty, nDirty, eye = false, extra = '' } = {}) =>
-  topbar(crumbs(`Раунд ${n} · ${title}`, mech, { backTip: 'К пакету' }),
+  topbar(crumbs(`Раунд ${n} · ${title}`, `<span class="pill neon" data-tip="Механика раунда (задаётся при создании)">${mech}</span>`, { backTip: 'К пакету' }),
     `${savest(dirty, nDirty)}${eye ? ib('eye', 'Предпросмотр экрана раунда', { d: true }) : ''}${extra}`)
 
 export const stat = (t) => `<span class="kv">${t}</span>`

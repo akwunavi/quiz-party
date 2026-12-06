@@ -1,4 +1,4 @@
-import { I, ib, btn, help, menu, fld, text, sel, chk, seg, pill, note, fchip, acc, topbar, num, vsw, vp, mockctl, rulesEditor, qRow } from '../lib.mjs'
+import { I, ib, btn, help, menu, fld, text, sel, chk, seg, pill, note, fchip, acc, topbar, num, ta, vsw, vp, mockctl, rulesEditor, qRow } from '../lib.mjs'
 import { rail, page, roundTop } from '../shell.mjs'
 import { commonRail, rulesCard, qCard, Q8 } from './s2-rounds.mjs'
 
@@ -6,12 +6,12 @@ const DOGS = ['Фрэнк', 'Зефир', 'Рокки', 'Пупс', 'Луна']
 const race = {
   id: 'round-race', group: 'Раунды', title: 'Скачки бульдогов', sub: 'race · финал-лотерея',
   body: () => page({
-    top: roundTop(14, 'Скачки бульдогов', 'Скачки бульдогов (финал-лотерея)', { eye: true }),
+    top: roundTop(14, 'Скачки бульдогов', 'Скачки', { eye: true }),
     rail: commonRail({ title: 'Скачки бульдогов', noTime: true, sum: 'дистанция 42 сек · табло', extra: acc('Забег', 'дистанция 42 сек · музыка есть', `
       ${fld('Время дистанции', num(42, { unit: 'сек' }), { unit: '20–120', cls: 'half', help: 'За это время дистанцию пробежит бульдог с обычным темпом; весь забег с остановками ≈ 1,3–1,8 раза дольше (по умолчанию 42 → ≈ 1–1,5 минуты).' })}
       ${fld('Музыка забега', fchip({ name: 'race-theme.mp3' }), { cls: 'half', help: 'Играет, пока бегут. Пусто — общая фоновая музыка пакета.' })}`) }),
     main: `<div class="card"><div class="ch"><h4>Бульдоги</h4><span class="sp"></span>${help('Финал-лотерея: команды выбирают бульдога 1–5, забег решает случайный сид, который создаётся в момент нажатия «Старт!» — победителя не знает никто, включая ведущего.', 'Как устроен раунд')}</div>
-    <div class="list">${DOGS.map((d, i) => `<div class="trow"><span class="no">${i + 1}</span><span style="color:var(--amber)">${I('dog')}</span><input class="nm" type="text" value="${d}" aria-label="Кличка бульдога ${i + 1}"><span class="cnt" data-tip="Баллы за ${i + 1} место" style="position:relative">+${5 - i}</span></div>`).join('')}</div>
+    <div class="list">${DOGS.map((d, i) => `<div class="trow r"><span class="no">${i + 1}</span><span style="color:var(--amber)">${I('dog')}</span>${ta(d, '', 'Кличка бульдога ' + (i + 1), 'nm')}<span class="cnt" data-tip="Баллы за ${i + 1} место" style="position:relative">+${5 - i}</span></div>`).join('')}</div>
     <div class="hintline" style="margin-top:8px">${I('info', 'sm')}Баллы: 1 место — 5, 2 — 4, 3 — 3, 4 — 2, 5 — 1. Клички по умолчанию: Фрэнк, Зефир, Рокки, Пупс, Луна.</div></div>${rulesCard(2)}`,
     phoneBar: `${ib('eye', 'Предпросмотр')}${btn('Предпросмотр забега', { icon: 'play', pri: true })}`,
   }),
@@ -22,7 +22,7 @@ const race = {
 const blitz = {
   id: 'round-blitz', group: 'Раунды', title: 'Блиц «100 вопросов»', sub: 'blitz · банк блица',
   body: () => page({
-    top: roundTop(8, 'Блиц «100 вопросов»', 'Блиц «100 вопросов»', { eye: false }),
+    top: roundTop(8, 'Блиц «100 вопросов»', 'Блиц', { eye: false }),
     rail: commonRail({ title: 'Блиц', noTime: true, bgLabel: 'Фон блица', sum: '60 сек на команду · штраф 10', extra: acc('Блиц', '60 сек на команду · штраф 10', `
       ${fld('На команду', num(60, { unit: 'сек' }), { unit: '10–600', help: 'Секунд каждой команде.' })}
       ${fld('Штраф за таймаут', num(10, { unit: 'очк' }), { unit: '0–50', help: 'Штраф вычитается из ОЧКОВ раунда до распределения мест, поэтому он может изменить итоговое место команды. Ноль — штрафа нет. Баллы за места фиксированные: 10 / 7 / 5, дальше по 3.', helpTitle: 'Штраф' })}`) }),
@@ -39,7 +39,7 @@ const blitz = {
 const four = {
   id: 'round-four', group: 'Раунды', title: '3 попытки', sub: 'four_pics · картинки → слово',
   body: () => page({
-    top: roundTop(9, '3 попытки', '3 попытки (картинки → слово)', { eye: true }),
+    top: roundTop(9, '3 попытки', '3 попытки', { eye: true }),
     rail: commonRail({ title: '3 попытки', noTime: true, bgLabel: 'Фон раунда', sum: '30/20/10 · укороч. 10', extra: acc('Фазы, сек', '30 · 20 · 10 · укороч. 10', `
       ${fld('Фаза 1 · 2 картинки', num(30), { unit: '5–120' })}${fld('Фаза 2 · 3 картинки', num(20), { unit: '5–120' })}
       ${fld('Фаза 3 · 4 картинки', num(10), { unit: '5–120' })}${fld('Укороченная', num(10), { unit: '3–60', help: 'Если все команды успели ответить ещё на фазе 1, фазы 2 и 3 идут по укороченному времени — ждать полный таймер незачем.' })}
@@ -54,14 +54,13 @@ const four = {
 const ana = {
   id: 'round-anagram', group: 'Раунды', title: 'Скрэмбл', sub: 'anagram · обычный режим и гонка',
   body: () => page({
-    top: roundTop(10, 'Скрэмбл', 'Скрэмбл (анаграммы)', { eye: true }),
+    top: roundTop(10, 'Скрэмбл', 'Скрэмбл', { eye: true }),
     rail: commonRail({ title: 'Скрэмбл', sum: 'гонка · 1 балл · подсказка 10 с', extra: acc('Скрэмбл', 'гонка · 1 балл · подсказка / 10 с', `
-      <div class="fld wide"><div class="l"><label>Режим</label></div>${seg([['standard', 'обычный'], ['race', 'гонка']], 'race')}<div data-vg="an" data-vp="paper" class="hintline bad-t">${I('warn', 'sm')}На бумаге гонка недоступна: ответы приходят с телефонов, на бланках времени нет.</div></div>
+      <div class="fld wide"><div class="l"><label>Режим</label></div>${seg([['std', 'обычный'], ['race', 'гонка']], 'race', { vsw: 'an' })}<div class="hintline bad-t">${I('warn', 'sm')}На бумаге гонка недоступна: ответы приходят с телефонов, на бланках времени нет.</div></div>
       ${fld('Баллов за вопрос', num(1), { unit: '1–10' })}${fld('Подсказка каждые', num(10, { unit: 'сек' }), { unit: '0=нет', help: '0 — без подсказок. Открывается случайная буква (не первая), две буквы остаются закрытыми до конца.' })}
       <div class="wide hintline" data-vg="an" data-vp="std">${I('info', 'sm')}Балл получает каждая команда с верным ответом.</div>
-      <div class="wide hintline" data-vg="an" data-vp="race paper">${I('info', 'sm')}Балл получает только команда, чей верный ответ сервер принял первым. Время — серверное. ${help('Ответ показывается сразу после каждого вопроса: по таймеру или кнопкой ведущего. Автопролистывание — не меньше 5 секунд, иначе результат гонки уйдёт с экрана раньше, чем его прочитают. Если поменять оценку ответа после показа, на табло окажется другой победитель, чем видел зал.', 'Важно про показ ответа')}</div>`) }),
-    main: `${mockctl('Режим в макете', vsw('an', [['std', 'обычный'], ['race', 'гонка'], ['paper', 'гонка на бумаге']], 'race'))}
-    ${qCard([qRow(1, 'Подсказка: город', 'ВЕЛИКИЙ НОВГОРОД', { first: true }), qRow(2, '', 'ЧЕРНЫЕ ДЫРЫ'), qRow(3, 'Музыкальный инструмент', 'ВИОЛОНЧЕЛЬ', { last: true })], { count: 8 })}${rulesCard(2)}`,
+      <div class="wide hintline" data-vg="an" data-vp="race">${I('info', 'sm')}Балл получает только команда, чей верный ответ сервер принял первым. Время — серверное. ${help('Ответ показывается сразу после каждого вопроса: по таймеру или кнопкой ведущего. Автопролистывание — не меньше 5 секунд, иначе результат гонки уйдёт с экрана раньше, чем его прочитают. Если поменять оценку ответа после показа, на табло окажется другой победитель, чем видел зал.', 'Важно про показ ответа')}</div>`) }),
+    main: `${qCard([qRow(1, 'Подсказка: город', 'ВЕЛИКИЙ НОВГОРОД', { first: true }), qRow(2, '', 'ЧЕРНЫЕ ДЫРЫ'), qRow(3, 'Музыкальный инструмент', 'ВИОЛОНЧЕЛЬ', { last: true })], { count: 8 })}${rulesCard(2)}`,
     phoneBar: `${ib('eye', 'Предпросмотр')}${btn('Вопрос', { icon: 'plus' })}${btn('Из банка', { icon: 'bank', pri: true })}`,
   }),
   changes: ['Режим — двухпозиционный переключатель; текст про режим — одна строка под ним. На бумаге «гонка» остаётся живой кнопкой с подсказкой (правило CLAUDE.md §3d).', 'Баллы и интервал подсказок — рядом; длинное предупреждение про автопролистывание и оценку после показа — «?».', '«Показ ответов» и «Повторить слайдами» у механики скрыты, как и сейчас.'],

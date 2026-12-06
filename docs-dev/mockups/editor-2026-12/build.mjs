@@ -17,23 +17,35 @@ const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link 
 // скрипт поведения макета: аккордеон-«рельса», переключатели состояний, закрытие меню по клику снаружи
 const MOCK_JS = `
 (function(){
-  function fit(fr){
-    var phone = fr.offsetWidth <= 640;
-    fr.querySelectorAll('details.railwrap').forEach(function(d){ d.open = !phone; });
-  }
+  function show(fr, name, v){ fr.querySelectorAll('[data-vg="'+name+'"]').forEach(function(p){ p.hidden = (p.getAttribute('data-vp')||'').split(' ').indexOf(v) < 0; }); }
   function sw(fr){
     fr.querySelectorAll('[data-vsw]').forEach(function(box){
       var name = box.getAttribute('data-vsw');
       function apply(v){
         box.querySelectorAll('button').forEach(function(b){ var on=b.getAttribute('data-v')===v; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
-        fr.querySelectorAll('[data-vg="'+name+'"]').forEach(function(p){ p.hidden = (p.getAttribute('data-vp')||'').split(' ').indexOf(v) < 0; });
+        show(fr, name, v);
       }
       box.querySelectorAll('button').forEach(function(b){ b.addEventListener('click', function(){ apply(b.getAttribute('data-v')); }); });
       var first = box.querySelector('button.on') || box.querySelector('button'); apply(first.getAttribute('data-v'));
     });
+    fr.querySelectorAll('select[data-vsel]').forEach(function(s){
+      var name = s.getAttribute('data-vsel');
+      s.addEventListener('change', function(){ show(fr, name, s.value); });
+      show(fr, name, s.value);
+    });
+  }
+  /* всплывающее окно не должно вылезать за границы макета: сдвигаем его внутрь (по горизонтали) */
+  function clamp(fr, d){
+    var pop = d.querySelector('.pop, .menu-pop'); if(!pop) return;
+    pop.style.transform = '';
+    var f = fr.getBoundingClientRect(), r = pop.getBoundingClientRect(); if(!r.width) return;
+    var k = f.width / fr.offsetWidth || 1, m = 6 * k, dx = 0;
+    if (r.right > f.right - m) dx = -(r.right - (f.right - m));
+    if (r.left + dx < f.left + m) dx = (f.left + m) - r.left;
+    if (dx) pop.style.transform = 'translateX(' + (dx / k) + 'px)';
   }
   window.mockInit = function(fr){
-    fit(fr); sw(fr);
+    sw(fr);
     if(!fr.__m){ fr.__m = 1;
       fr.addEventListener('click', function(e){
         fr.querySelectorAll('details.menu[open], details.help[open]').forEach(function(d){ if(!d.contains(e.target)) d.open = false; });
@@ -41,6 +53,11 @@ const MOCK_JS = `
       fr.addEventListener('click', function(e){
         var seg = e.target.closest('.seg:not(.vsw) button'); if(seg){ seg.parentNode.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b===seg); }); }
       });
+      /* тултип не должен уходить за край макета: у краёв переключаем сторону */
+      fr.addEventListener('mouseover', function(e){ var t = e.target.closest && e.target.closest('[data-tip]'); if(!t) return;
+        t.classList.remove('tip-r','tip-l'); var f = fr.getBoundingClientRect(), r = t.getBoundingClientRect(), k = f.width / fr.offsetWidth || 1, half = 135 * k;
+        if (r.left + r.width / 2 + half > f.right) t.classList.add('tip-r'); else if (r.left + r.width / 2 - half < f.left) t.classList.add('tip-l'); });
+      fr.addEventListener('toggle', function(e){ var d = e.target; if(d.open && d.matches && d.matches('details.menu, details.help')) clamp(fr, d); }, true);
     }
   };
 })();`
@@ -48,7 +65,7 @@ const MOCK_JS = `
 const pageHtml = (s, mode) => {
   const w = mode === '1440' ? 1440 : 360
   const cls = mode === '360v' ? 'frame view' : mode === '360' ? 'frame full' : 'frame full'
-  const style = mode === '360v' ? `width:360px;height:760px;overflow:auto` : `width:${w}px`
+  const style = mode === '360v' ? `width:360px;height:760px;overflow-y:auto;overflow-x:hidden` : `width:${w}px`
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${s.title}</title>${FONTS}<style>html,body{margin:0;background:#000}${css}</style></head><body>${symbols()}<div class="${cls}" style="${style}">${s.body()}</div><script>${MOCK_JS}mockInit(document.querySelector('.frame'))</script></body></html>`
 }
 
@@ -79,7 +96,7 @@ main{min-width:0;padding:0 0 60px}
 .tg button{background:var(--g-panel);color:var(--g-fg);border:0;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
 .tg button+button{border-left:1px solid var(--g-line)}.tg button.on{background:color-mix(in srgb,var(--g-neon) 18%,transparent);color:var(--g-neon)}
 .pick{display:none;background:var(--g-panel);color:var(--g-fg);border:1px solid var(--g-line);border-radius:8px;padding:8px;font:inherit;min-height:40px;max-width:100%}
-.stagewrap{padding:20px;display:flex;justify-content:center;overflow:hidden}
+.stagewrap{padding:20px;display:flex;justify-content:center;overflow:hidden;max-width:100%}
 .fbox{position:relative;border:1px solid var(--g-line);border-radius:12px;background:var(--g-bg);box-shadow:0 10px 40px rgba(0,0,0,.4)}
 .fbox.ph{border-radius:26px;border:6px solid #1b2740;overflow:hidden}
 .fbox .frame{transform-origin:0 0}
@@ -90,7 +107,7 @@ main{min-width:0;padding:0 0 60px}
 .notes h3{margin:0 0 8px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--g-neon)}
 .notes ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 .notes table{width:100%;border-collapse:collapse;font-size:13px}.notes td{padding:5px 8px 5px 0;border-top:1px solid var(--g-line);vertical-align:top}.notes td:first-child{color:var(--g-mut);width:42%}
-@media (max-width:900px){.app{grid-template-columns:1fr}.nav{display:none}.pick{display:block}.notes{grid-template-columns:1fr}.stagewrap{padding:12px 8px}.top{padding:10px 14px}}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.nav{display:none}.pick{display:block;width:100%}.notes{grid-template-columns:minmax(0,1fr);padding:6px 12px}.stagewrap{padding:12px 8px}.top{padding:10px 12px}.hintbar{padding:0 12px}.notes td{overflow-wrap:anywhere}}
 `
 const GAL_JS = `
 var META=${JSON.stringify(meta)};
@@ -130,8 +147,8 @@ function layout(){
     box.style.width=(1440*s)+'px'; var upd=function(){box.style.height=(fr.offsetHeight*s)+'px'}; upd();
     if(window.ResizeObserver){ if(box.__ro) box.__ro.disconnect(); box.__ro=new ResizeObserver(upd); box.__ro.observe(fr) }
   } else {
-    fr.style.width='360px'; fr.style.transform=''; box.style.width='372px';
-    if(ph==='view'){ fr.style.height='760px'; fr.style.overflow='auto'; box.style.height='772px' } else { fr.style.height=''; fr.style.overflow='visible'; box.style.height='' }
+    var fw=Math.max(300,Math.min(360,$('.stagewrap').clientWidth-16-12)); fr.style.width=fw+'px'; fr.style.transform=''; box.style.width=(fw+12)+'px';
+    if(ph==='view'){ fr.style.height='760px'; fr.style.overflowY='auto'; fr.style.overflowX='hidden'; box.style.height='772px' } else { fr.style.height=''; fr.style.overflow='visible'; box.style.height='' }
   }
 }
 $('#wtg').addEventListener('click',function(e){var b=e.target.closest('button'); if(b){mode=b.dataset.m; go(cur.id)}});

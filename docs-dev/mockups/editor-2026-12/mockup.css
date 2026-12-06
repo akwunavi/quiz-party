@@ -389,3 +389,208 @@
 .togs { gap: 6px 22px; }
 .vsw { flex-wrap: wrap; max-width: 100%; }
 .mockctl .seg { flex-wrap: wrap; }
+
+/* ═══════════════ ИТЕРАЦИЯ 2 ═══════════════
+ * Принципы: на телефоне НИКАКОЙ горизонтальной прокрутки и НИКАКОГО text-overflow: ellipsis там, где текст нужен —
+ * строки переносятся по словам; однотипные блоки — фиксированная сетка; кегль ≥ 13 px (основной 14–16); тач ≥ 40 px. */
+
+/* ответы и названия — textarea: растёт по содержимому, переносит слова */
+.frame textarea.ans, .frame textarea.nm { field-sizing: content; resize: none; overflow: hidden; min-height: 32px; height: auto; padding: 6px 8px; line-height: 1.35; display: block; }
+.trow textarea.ans, .trow textarea.nm { flex: 1 1 140px; min-width: 0; }
+.thead textarea.nm { flex: 1; min-width: 0; font-weight: 700; }
+.trow.r .no { align-self: center; }
+
+/* колонка настроек: статичная карточка, группы раскрыты (свёрнуты только редкие) */
+.railbox { padding: 10px 14px 6px; }
+.railbox > .ch { margin: 0 0 2px; min-height: 28px; }
+.railbox > .ch .meta { flex: 1; min-width: 0; text-align: right; }
+.acc > .ab { align-items: end; }
+.page > .main { order: 1; } .page > .rail { order: 2; }
+.page > .rail { order: 0; }
+.page.railL > .rail { order: 0; }
+
+/* экран пакета: основные настройки всегда видны в сетке 4 / 3 / 2 колонки */
+.sgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; align-items: end; }
+.sgrid > .span2 { grid-column: span 2; } .sgrid > .span4 { grid-column: 1 / -1; }
+.sgrid .fld > .l { min-height: 20px; }
+.sgrid select, .sgrid input[type=text], .sgrid .fchip { height: 34px; width: 100%; }
+.sgrid .fld > .menu { display: flex; } .sgrid .fld > .menu > summary.fchip { width: 100%; }
+.sgrid .fchip .fn { flex: 1; max-width: none; }
+.sgrid .fchip .x { margin-left: auto; }
+.sgrid .stt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 34px; }
+.rgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 6px 10px; }
+.addr { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; align-items: center; }
+.addr > .acts { display: flex; gap: 8px; }
+.phead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@container fr (max-width: 1100px) { .sgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sgrid > .span4 { grid-column: 1 / -1; } }
+
+/* ═════ ТЕЛЕФОН v2 ═════ */
+@container fr (max-width: 640px) {
+  .frame { font-size: 14px; }
+  .page > .main { order: 1; } .page > .rail, .page.railL > .rail { order: 2; }
+  /* заголовки и подписи: перенос по словам, без многоточий */
+  .crumbs .h { font-size: 19px; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; flex-wrap: wrap; }
+  .crumbs .s { font-size: 13px; white-space: normal; overflow: visible; text-overflow: clip; letter-spacing: .03em; text-transform: none; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .whead .h { font-size: 19px; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .whead .s { font-size: 13px; white-space: normal; overflow: visible; text-overflow: clip; letter-spacing: .03em; text-transform: none; }
+  .topbar { height: auto; }
+  .ch h4, .ch .ct { font-size: 13px; white-space: normal; }
+  .ch .meta { font-size: 13px; white-space: normal; overflow: visible; text-overflow: clip; text-align: left; flex: 1 1 100%; }
+  .cnt, .pill, .savest { font-size: 13px; }
+  .pill { white-space: normal; }
+  .note { font-size: 14px; align-items: flex-start; padding: 9px 12px; }
+  .hintline { font-size: 13px; align-items: flex-start; }
+  .hintline .ic { margin-top: 2px; }
+  .mi-h, .mi-note, .mi small, .mockctl b { font-size: 13px; }
+  .mockctl { font-size: 13px; }
+  .fld > .l { font-size: 13px; text-transform: none; letter-spacing: 0; min-height: 22px; flex-wrap: wrap; }
+  .fld > .l label { white-space: normal; overflow: visible; text-overflow: clip; }
+  .fld > .l .u { font-size: 13px; white-space: normal; }
+  .fld > .l .help, .chk .help { margin: -9px -9px -9px auto; }
+  .chk { font-size: 14px; align-items: center; }
+  .frame .ib.xs { width: 40px; height: 40px; }
+  .frame .ib.save { height: 40px; }
+  .frame input[type=range] { min-height: 40px; }
+  .frame .step button { min-width: 40px; height: 40px; }
+  .frame .step input { width: 52px; height: 40px; }
+  .tile { min-width: 40px; height: 40px; }
+  .seg { flex-wrap: wrap; max-width: 100%; }
+  .seg.stages { border: 0; background: none; gap: 6px; }
+  .frame .seg.stages button { border: 1px solid var(--ed-line2); border-radius: 8px; }
+  .frame .seg.stages button.on { border-color: var(--neon); }
+  .frame .seg button { font-size: 14px; }
+  .frame .btn { font-size: 14px; height: auto; min-height: 40px; padding-top: 6px; padding-bottom: 6px; line-height: 1.2; text-align: left; }
+  /* аккордеон */
+  .acc > summary { flex-wrap: wrap; min-height: 44px; }
+  .acc > summary .at { font-size: 13px; white-space: normal; flex: 1; min-width: 0; }
+  .acc > summary .chev { margin-left: auto; }
+  .acc > summary .sum { flex: 1 1 100%; order: 5; text-align: left; font-size: 13px; white-space: normal; overflow: visible; text-overflow: clip; margin-top: -4px; padding-bottom: 6px; }
+  .acc[open] > summary .sum { display: none; }
+  .acc > .ab { grid-template-columns: 1fr 1fr; }
+  .acc > .ab .half { grid-column: 1 / -1; }
+  .acc > .ab .fld:has(select) { grid-column: 1 / -1; }
+  .railbox { padding: 8px 12px 4px; }
+  /* файл-чип: имя переносится, высота ≥ 40 */
+  .fchip { height: auto; min-height: 40px; padding-top: 4px; padding-bottom: 4px; font-size: 14px; max-width: 100%; }
+  .fchip .fn, .trow .fchip .fn { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; overflow-wrap: anywhere; line-height: 1.25; }
+  .fchip.thumb { width: 64px; height: 64px; padding: 0; }
+  .fld > .menu { display: flex; } .fld > .menu > summary.fchip, .fld > .fchip { width: 100%; }
+  .slot { flex-wrap: wrap; }
+  /* карточка трека / плитки: 1-я строка ⠿ № файл ⋯, 2-я — ответ на всю ширину */
+  .trow { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "no chip ops" "ans ans ans"; gap: 8px 8px; align-items: center;
+    padding: 8px; min-height: 0; margin-bottom: 6px; background: var(--panel); border: 1px solid var(--ed-line); border-radius: 10px; }
+  .trow:nth-child(odd) { background: var(--panel); }
+  .trow > .no, .trow > .val { grid-area: no; min-width: 0; font-size: 13px; }
+  .trow > .menu, .trow > .fchip, .trow > .slot { grid-area: chip; justify-self: start; min-width: 0; max-width: 100%; }
+  .trow > .menu { display: flex; max-width: 100%; } .trow > .menu > summary { max-width: 100%; }
+  .trow > textarea.ans { grid-area: ans; width: 100%; min-height: 40px; font-size: 16px; }
+  .trow > .ops { grid-area: ops; margin-left: 0; }
+  .trow.r { display: flex; grid-template-areas: none; align-items: center; margin-bottom: 4px; }
+  .trow.r > textarea.ans, .trow.r > textarea.nm { flex: 1 1 0; min-width: 0; width: auto; }
+  .trow.r > .ops { margin-left: 0; }
+  .trow .ops .hide-m { display: none; }
+  .thead { gap: 4px; }
+  .thead textarea.nm { min-height: 40px; font-size: 16px; }
+  .tcard { padding: 6px; }
+  .tracks { gap: 0; }
+  .addt { flex-wrap: wrap; }
+  /* строки вопросов и раундов */
+  .row { min-height: 52px; padding: 8px 8px 8px 10px; align-items: center; }
+  .rowm .tt { white-space: normal; overflow: visible; text-overflow: clip; font-size: 18px; flex-wrap: wrap; }
+  .rowm .tx { white-space: normal; overflow: visible; text-overflow: clip; display: block; font-size: 14px; line-clamp: none; -webkit-line-clamp: none; overflow-wrap: anywhere; }
+  .rowm .mt { white-space: normal; overflow: visible; flex-wrap: wrap; font-size: 13px; gap: 4px 8px; }
+  .achip { max-width: 100%; font-size: 13px; flex: 0 1 auto; }
+  .achip span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .rowacts { gap: 2px; }
+  .bank-item { min-height: 44px; align-items: flex-start; padding: 8px; }
+  .bank-item .tx { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .sm-item span.t { white-space: normal; overflow: visible; text-overflow: clip; }
+  .issue { font-size: 14px; flex-wrap: wrap; } .issue .k { width: auto; font-size: 13px; }
+  .metric { font-size: 13px; }
+  /* без боковой прокрутки: ленты переносятся */
+  .wrapx { overflow: visible; max-width: 100%; }
+  .slidechips { overflow: visible; flex-wrap: wrap; }
+  .slidechips button { min-width: 44px; }
+  .sgrid, .sgrid.g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 10px; }
+  .sgrid > .span2, .sgrid > .span4, .sgrid .fld:has(select) { grid-column: 1 / -1; }
+  .sgrid .fld > .l { min-height: 36px; align-items: flex-end; }
+  .sgrid select, .sgrid input[type=text], .sgrid .fchip { height: auto; min-height: 40px; }
+  .rgrid { grid-template-columns: minmax(0, 1fr); }
+  .addr { grid-template-columns: minmax(0, 1fr); }
+  .addr > .acts .btn { flex: 1; }
+  .menu-pop { min-width: min(240px, 86cqw); max-width: 86cqw; }
+  .pop { width: min(300px, 88cqw); max-width: 88cqw; font-size: 14px; }
+  .pop b { font-size: 14px; }
+  .menu-pop .mi { font-size: 14px; white-space: normal; text-align: left; }
+  .bar .btn { white-space: normal; justify-content: center; text-align: center; }
+  .tbl.cards td { font-size: 14px; }
+  .pvstage .tm { width: 44px; height: 44px; font-size: 15px; }
+  .pvstage .ha span { font-size: 13px; }
+  .pvstage .lf { font-size: 13px; }
+}
+.frame.view { overflow-y: auto; overflow-x: hidden; }
+.tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tbl td { overflow-wrap: anywhere; }
+.tbl .c-del { text-align: right; }
+@container fr (max-width: 640px) {
+  .tn { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .tbl.cards, .tbl.cards tbody { display: block; width: 100%; }
+  .tbl.cards tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name role" "mail mail" "all del"; gap: 6px 10px; padding: 10px 0; align-items: center; }
+  .tbl.cards .c-name { grid-area: name; } .tbl.cards .c-role { grid-area: role; } .tbl.cards .c-mail { grid-area: mail; }
+  .tbl.cards .c-all { grid-area: all; } .tbl.cards .c-del { grid-area: del; justify-self: end; }
+}
+.lt { width: 22px; text-align: center; color: var(--neon); flex: none; }
+.fchip.thumb.sq { width: 40px; height: 40px; }
+.togs.wide2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.tile.empty { min-width: 26px; height: 30px; }
+@container fr (max-width: 640px) { .fchip.thumb.sq { width: 40px; height: 40px; } .tile.empty { min-width: 26px; height: 30px; } .trow.r > .lt { width: 22px; } }
+.stl-list { display: flex; flex-direction: column; }
+.stl { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 12px; padding: 7px 0; border-top: 1px solid var(--ed-line); font-size: 13px; }
+.stl:first-child { border-top: 0; } .stl b { color: var(--fg); } .stl span { color: var(--txt2); }
+@container fr (max-width: 640px) { .stl { grid-template-columns: minmax(0, 1fr); font-size: 14px; } }
+@container fr (max-width: 640px) { .no { font-size: 13px; } .cnt { font-size: 13px; } }
+details:not([open]) > .pop, details:not([open]) > .menu-pop { display: none; }
+
+/* ── v2.1: текст не режется и на десктопе ── */
+.page > .rail, .frame.full .page > .rail { position: static; max-height: none; overflow: visible; }
+.fld > .l label { white-space: normal; overflow: visible; text-overflow: clip; }
+.ch .meta, .railbox > .ch .meta { white-space: normal; overflow: visible; text-overflow: clip; }
+.acc > summary .sum { white-space: normal; overflow: visible; text-overflow: clip; }
+.acc[open] > summary .sum { display: none; }
+.rowm .tx, .bank-item .tx { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.fchip { height: auto; min-height: 32px; padding-top: 3px; padding-bottom: 3px; }
+.fchip .fn { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.25; max-width: 150px; }
+.sgrid .fchip { min-height: 34px; height: auto; }
+.sgrid .fchip .fn { max-width: none; }
+.sect > .st { font-size: 12px; }
+.numw i { font-size: 12px; }
+.fchip.thumb { padding: 0; height: 56px; min-height: 0; }
+.fchip.thumb.sq { height: 40px; }
+@container fr (max-width: 640px) {
+  .numw i, .sect > .st, .sect > .st .mut, .ai b, .ai span, .ai .mut { font-size: 13px !important; }
+  .sect > .st { letter-spacing: .06em; flex-wrap: wrap; }
+  .frame [style*="font-size:11px"], .frame [style*="font-size:12px"], .frame [style*="font-size:12.5px"], .frame [style*="font-size:11.5px"] { font-size: 13px !important; }
+  .frame textarea.ans, .frame textarea.nm { min-height: 40px; }
+  .cw { grid-template-columns: repeat(8, 34px) !important; }
+  .cw i { width: 34px; height: 34px; font-size: 16px; }
+  .cw i.l b { font-size: 13px; left: 2px; top: 0; line-height: 1; }
+  .note > summary, details.note > summary { min-height: 40px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .fchip.thumb { height: 64px; min-height: 0; }
+  .fchip.thumb.sq { height: 40px; }
+}
+.sm-item span.t { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.sm-item { height: auto; }
+@container fr (max-width: 640px) {
+  .fchip, .sgrid .fchip { min-height: 40px; }
+  .fchip.thumb.sq { min-height: 0; }
+  .pvstage .q span { font-size: 13px !important; }
+}
+@container fr (max-width: 640px) { .frame .seg button { min-width: 40px; } }
+@container fr (max-width: 640px) {
+  .bar { gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .bar .btn { min-width: 0; padding-left: 8px; padding-right: 8px; gap: 5px; }
+  .bar .ib { width: 40px; height: 40px; flex: none; }
+  .row:has(.rowacts select) { flex-wrap: wrap; }
+  .row .rowacts:has(select) { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; margin-left: 0; }
+  .rowacts select { max-width: 100% !important; flex: 1 1 140px; }
+}

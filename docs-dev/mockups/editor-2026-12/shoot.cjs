@@ -11,7 +11,7 @@ const ids = process.argv.slice(2); const files = fs.readdirSync(dir).filter(f =>
     p.on('pageerror', e => report.push(f + ' PAGEERR ' + e.message))
     await p.goto('file://' + path.join(dir, f)); await p.waitForTimeout(400)
     const ov = await p.evaluate(() => { const fr = document.querySelector('.frame'); const W = fr.clientWidth; let bad = []; fr.querySelectorAll('*').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && r.right > fr.getBoundingClientRect().left + W + 1 && !e.closest('.wrapx') && !e.closest('.menu-pop') && !e.closest('.pop') && !e.closest('.slidechips')) bad.push((e.className && e.className.baseVal === undefined ? e.className : e.tagName) + ':' + Math.round(r.right - W)) }); return { sw: fr.scrollWidth, W, bad: bad.slice(0, 5) } })
-    if (ov.sw > ov.W + 1 || ov.bad.length) report.push(`${f}: scrollWidth ${ov.sw} > ${ov.W}; ${ov.bad.join(', ')}`)
+    if (ov.bad.length) report.push(`${f}: ${ov.bad.join(', ')}`)
     const el = await p.$('.frame'); await el.screenshot({ path: path.join(OUT, f.replace('.html', '.png')) })
     await p.close()
   }

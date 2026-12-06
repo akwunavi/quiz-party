@@ -10,12 +10,12 @@ const preview = {
   id: 'preview', group: 'Прочее', title: 'Предпросмотр', sub: 'экран зала по стадиям + «Компоновка»',
   body: () => `<div style="background:#000;min-height:560px;display:flex;flex-direction:column">
     <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;flex-wrap:wrap">
-      <span class="wrapx" style="max-width:100%">${Object.keys(STAGES).map(k => vp('pv', k, stagePills(k))).join('')}</span>
+      ${stagePills('mel')}
       ${btn('Компоновка', { icon: 'layout', tip: 'Ручная раскладка экрана вопроса и ответа (если тема её поддерживает)' })}
       <span style="flex:1"></span>${ib('x', 'Закрыть предпросмотр', { d: true, r: true })}</div>
     <div style="padding:6px 14px 14px;flex:1;display:flex;align-items:center"><div class="pvstage" style="width:100%"><div class="tm">30</div><div class="q">Какой город называют «Северной Венецией»?</div><div class="ha"><span>← Назад</span><span>Дальше →</span></div></div></div>
-    <div style="padding:0 14px 14px"><div class="mockctl"><b>Механика</b>${vsw('pv', [['std', 'обычные (1 стадия)'], ['four', '3 попытки'], ['jp', 'Своя игра'], ['mel', 'Мелодия'], ['ana', 'Скрэмбл'], ['race', 'Скачки']], 'mel')}</div></div></div>`,
-  changes: ['Предпросмотр остаётся полноэкранным и использует ТЕ ЖЕ компоненты, что проектор (как в коде). Меняется только панель управления: стадии — компактный сегмент-переключатель одной строкой с прокруткой (на 360 — горизонтальная лента), «Компоновка» и ✕ — рядом.', 'Кнопки ведущего на экране видны, но неактивны (как сейчас) — пометка «заморожены» не нужна.'],
+    <div style="padding:0 14px 14px"><div class="card"><div class="ch"><h4>Стадии по механикам</h4>${help('Сверху показаны стадии «Угадай мелодию». У остальных механик набор стадий свой — переключатель стадий строится по механике раунда автоматически.', 'Стадии')}</div><div class="stl-list">${Object.entries({ std: 'Обычные, блиц, 120 секунд', four: '3 попытки', jp: 'Своя игра', mel: 'Угадай мелодию', ana: 'Скрэмбл', race: 'Скачки' }).map(([k, n]) => `<div class="stl"><b>${n}</b><span>${STAGES[k].join(' · ')}</span></div>`).join('')}</div></div></div></div>`,
+  changes: ['Предпросмотр остаётся полноэкранным и использует ТЕ ЖЕ компоненты, что проектор (как в коде). Меняется только панель управления: стадии — компактный сегмент-переключатель одной строкой (на 360 — переносится кнопками 40 px), «Компоновка» и ✕ — рядом; список стадий по механикам — справочной карточкой под экраном.', 'Кнопки ведущего на экране видны, но неактивны (как сейчас) — пометка «заморожены» не нужна.'],
   map: [['Стадии по механике (Доска, Слушаем, Ставки, Показ ставок, Отрывок, Ответ, Разбор…)', 'сегмент-переключатель вверху'], ['Компоновка', 'кнопка рядом со стадиями'], ['Закрыть', '✕ справа'], ['Блиц, 120 секунд, обычные: одна стадия', 'переключатель скрывается']],
 }
 
@@ -39,7 +39,7 @@ const bank = {
   id: 'bank', group: 'Прочее', title: 'Банк вопросов', sub: 'взять из банка · перенести в банк',
   body: () => `<div class="modalwrap"><div class="window narrow">
     <div class="whead"><div class="t"><div class="h" data-vg="bk" data-vp="pick">Банк вопросов</div><div class="h" data-vg="bk" data-vp="send" hidden>Перенести в банк</div><div class="s" data-vg="bk" data-vp="pick">184 вопроса · выбрано 3</div><div class="s" data-vg="bk" data-vp="send" hidden>вопрос уйдёт из раунда и ляжет в рубрику</div></div>${ib('x', 'Закрыть', { d: true, r: true })}</div>
-    <div style="padding:10px 16px 0"><div class="mockctl"><b>Окно</b>${vsw('bk', [['pick', 'взять из банка'], ['send', 'перенести в банк'], ['empty', 'пусто']], 'pick')}</div></div>
+    <div style="padding:10px 16px 0"><div class="mockctl"><b>Демонстрация состояния</b>${vsw('bk', [['pick', 'взять из банка'], ['send', 'перенести в банк'], ['empty', 'пусто']], 'pick')}</div></div>
     <div class="wbody one" style="gap:8px" data-vg="bk" data-vp="pick">
       <div style="position:relative"><input type="text" placeholder="Поиск по тексту и ответу" style="width:100%;padding-left:34px" aria-label="Поиск"><span style="position:absolute;left:10px;top:9px;color:var(--muted)">${I('search')}</span></div>
       ${[['Кино', [['Кто снял «Начало»?', 'Нолан', 1], ['Как зовут пса в «Маске»?', 'Майло', 0], ['Фильм с Томом Хэнксом про остров', 'Изгой', 1]]], ['Про город', [['Сколько мостов в Петербурге, если считать только разводные и самые известные из них?', '342', 1], ['Самая длинная улица', 'Невский', 0]]]].map(([r, items]) => `<div><div class="rub">${r}<span class="cnt">${items.length}</span></div>${items.map(([q, a, on]) => `<label class="bank-item${on ? ' on' : ''}"><input type="checkbox"${on ? ' checked' : ''} aria-label="Выбрать"><span class="tx">${q}</span><span class="achip"><span>${a}</span></span></label>`).join('')}</div>`).join('')}
@@ -55,7 +55,7 @@ const bank = {
 const ai = {
   id: 'ai', group: 'Прочее', title: 'Проверка ИИ', sub: 'вопрос и раунд целиком',
   body: () => `<div class="modalwrap"><div class="window narrow"><div class="wbody one" style="gap:10px">
-    <div class="mockctl"><b>Панель</b>${vsw('ai', [['q', 'вопрос'], ['r', 'раунд'], ['e', 'ошибка']], 'q')}</div>
+    <div class="mockctl"><b>Демонстрация состояния</b>${vsw('ai', [['q', 'вопрос'], ['r', 'раунд'], ['e', 'ошибка']], 'q')}</div>
     ${vp('ai', 'q', `<div class="ai"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${I('wand')}<b style="letter-spacing:.08em;text-transform:uppercase;font-size:12px;color:var(--lbl)">Проверка ИИ</b><span class="mut" style="font-size:11.5px">разбор сохранён с прошлого раза</span><span style="flex:1"></span>${btn('Заново', { icon: 'reset', tip: 'Проверить заново' })}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="pill warn">есть замечания</span><span class="metric">${I('star', 'sm')}сложность 3 из 5</span><span class="metric bad-t">${I('clock', 'sm')}~38 сек при таймере 30</span></div>
       <div class="note warn lock">${I('warn')}<span>Не укладывается в таймер: командам нужно около 38 секунд.</span></div>
@@ -75,7 +75,7 @@ const tools = {
   id: 'tools', group: 'Прочее', title: 'Выгрузка и обслуживание', sub: 'Excel, PPTX, мусор в хранилище',
   body: () => `<div class="modalwrap"><div class="window narrow"><div class="whead"><div class="t"><div class="h">Выгрузка и обслуживание</div><div class="s">пакет «Пятничный квиз» · медиа 412 МБ</div></div>${ib('x', 'Закрыть', { d: true, r: true })}</div>
     <div class="wbody one" style="gap:8px">
-    <div class="mockctl"><b>Состояние</b>${vsw('tl', [['idle', 'в покое'], ['busy', 'идёт'], ['found', 'найдены лишние'], ['err', 'ошибка']], 'idle')}</div>
+    <div class="mockctl"><b>Демонстрация состояния</b>${vsw('tl', [['idle', 'в покое'], ['busy', 'идёт'], ['found', 'найдены лишние'], ['err', 'ошибка']], 'idle')}</div>
     <div class="list">
       ${tool('download', 'Таблица Excel + резервный JSON', 'Вопросы, ответы, оценки и статистика игр пакета. Импорта в редакторе нет — JSON хранится как страховка.', `<select aria-label="Какие отыгрыши включить" style="max-width:170px"><option>все отыгрыши (3)</option><option>08.09.2026</option></select>${vp('tl', 'idle found err', btn('Выгрузить', { icon: 'download' }), 'hide-d-x')}${vp('tl', 'busy', btn('готовлю…', { off: true }))}`)}
       ${tool('slides', 'Резервная презентация (.pptx)', 'Автономный файл: вопрос → клик → ответ. Может собираться долго и быть большим, если много аудио/видео.', `${vp('tl', 'idle found err', btn('Скачать', { icon: 'download' }))}${vp('tl', 'busy', btn('скачиваю медиа… 7 / 20', { off: true }))}`)}
