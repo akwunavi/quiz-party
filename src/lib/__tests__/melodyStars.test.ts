@@ -213,8 +213,12 @@ describe('starVisible: звезда видна только после закр�
     expect(starVisible(board, 2, 'g1', '0-0')).toBe(false)
     expect(starVisible({ ...board, stage: 'idle', played: [] }, 2, 'g1', '0-1')).toBe(false)
   })
-  it('запись 10.88 (без drawn) видна как раньше; другой раунд — нет', () => {
-    expect(starVisible(m, 2, 'g1', '0-1')).toBe(true)
+  it('запись 10.88 (без drawn): множитель как раньше, но звезда НЕ видна на доске до закрытия ставок (10.98); другой раунд — нет', () => {
+    const legacy = { stars: { round: 2, game: 'g1', mult: 2 as const, keys: ['0-1'] } } as MelodyState
+    expect(starMultFor(legacy, 2, 'g1', '0-1')).toBe(2)
+    for (const st of [undefined, 'idle', 'done', 'spinning', 'listen', 'bidding'] as const) expect(starVisible({ ...legacy, stage: st, key: '0-1' }, 2, 'g1', '0-1')).toBe(false)
+    for (const st of ['bids', 'snippet', 'answering', 'passed', 'reveal'] as const) expect(starVisible({ ...legacy, stage: st, key: '0-1' }, 2, 'g1', '0-1')).toBe(true)
+    expect(starVisible({ ...legacy, stage: 'done', played: ['0-1'] }, 2, 'g1', '0-1')).toBe(true)
     expect(starVisible(m, 3, 'g1', '0-1')).toBe(false)
   })
   it('множитель считается только по выпавшим', () => {

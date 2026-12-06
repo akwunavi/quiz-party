@@ -56,12 +56,14 @@ export function starsOn(m: MelodyState, round: number, game: string, settingCoun
 
 /** Видна ли звезда плитки `key` прямо сейчас (10.91): только если она выпала и ставки по этому треку УЖЕ закрыты —
  *  на доске, в рулетке, на «слушаем» и на приёме ставок её нет (иначе ставки подгоняли бы под звезду). Сыгранные
- *  плитки показывают звезду всегда. Старая запись 10.88 (нет `drawn`) — набор известен заранее и виден как раньше. */
+ *  плитки показывают звезду всегда. Старая запись 10.88 (нет `drawn`) — набор известен заранее, но показывается по тому же правилу (10.98). */
 export function starVisible(m: MelodyState, round: number, game: string, key: string | undefined): boolean {
   const s = starsFor(m, round, game)
   if (!s || key === undefined || !s.keys.includes(key)) return false
-  if (!Array.isArray(s.drawn)) return true
-  if (!s.drawn.includes(key)) return false
+  // старая запись 10.88 (нет `drawn`): набор был известен заранее, и до 10.98 его звёзды показывались на доске сразу — ведущий
+  // с такой записью в сессии видел звёзды ДО закрытия ставок. Набор оставляем (множитель считается как раньше), но видимость
+  // — по тому же правилу, что у новой записи: только после закрытия ставок или у сыгранных
+  if (Array.isArray(s.drawn) && !s.drawn.includes(key)) return false
   if ((m.played ?? []).includes(key)) return true
   return m.key === key && ['bids', 'snippet', 'answering', 'passed', 'reveal'].includes(m.stage ?? '')
 }
