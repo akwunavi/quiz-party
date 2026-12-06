@@ -195,6 +195,9 @@ export interface AnagramSettings {
   hintIntervalSec?: number      // дефолт 10; 0 — подсказок нет
   maxEdits?: number             // лимит правок ответа (общий редактор раунда)
 }
+/** Автопроверка ответа на трек мелодии (10.113, lib/melodyJudge.ts): вердикт и причина. */
+export type JudgeVerdict = 'ok' | 'maybe' | 'miss'
+export type JudgeReason = 'exact' | 'typo' | 'part' | 'near' | 'many' | 'short'
 export interface MelodyTheme {
   name: string
   tracks: { audio: string; correct: string }[]
