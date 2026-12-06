@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEditorUser, signIn, signOut, type EditorUser } from '../../lib/auth'
 import { Hint, useHint } from '../../components/Hint'
 import { canEditPack, isLiveNow, whyReadOnly } from '../../lib/packRights'
@@ -304,6 +304,15 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
     const m = n % 100, d = n % 10
     return `${n} ${m >= 11 && m <= 14 ? c : d === 1 ? a : d >= 2 && d <= 4 ? b : c}`
   }
+  // защита от двойного клика: пока дубль пишется, второй не стартует (иначе в списке две копии)
+  const dupBusy = useRef(false)
+  const dup = async (id: string) => {
+    if (dupBusy.current) return
+    dupBusy.current = true
+    try { await duplicatePack(id); onChanged() }
+    catch (e) { alert(`Не удалось дублировать пакет: ${e instanceof Error ? e.message : 'ошибка базы'}`) }
+    finally { dupBusy.current = false }
+  }
   const create = async () => {
     if (!name.trim()) return hint.show(
       'Сначала впиши название пакета в поле выше — по нему ты найдёшь его в списке.',
@@ -339,8 +348,10 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
         <div className="ed-list-rows">
           {visible.map(({ pack: p, rounds, plays, bankQuestions, bankRubrics }) => {
             const meta = p.status === 'bank'
-              ? (bankQuestions ? `${plural(bankQuestions, 'вопрос', 'вопроса', 'вопросов')} в ${plural(bankRubrics, 'рубрике', 'рубриках', 'рубриках')}` : '')
-              : [rounds ? plural(rounds, 'раунд', 'раунда', 'раундов') : '', plays ? plural(plays, 'игра', 'игры', 'игр') : ''].filter(Boolean).join(' · ')
+              ? (bankQuestions === null || bankRubrics === null ? 'вопросов: —'
+                : bankQuestions ? `${plural(bankQuestions, 'вопрос', 'вопроса', 'вопросов')} в ${plural(bankRubrics, 'рубрике', 'рубриках', 'рубриках')}` : '')
+              : [rounds === null ? 'раундов: —' : rounds ? plural(rounds, 'раунд', 'раунда', 'раундов') : '',
+                 plays === null ? 'игр: —' : plays ? plural(plays, 'игра', 'игры', 'игр') : ''].filter(Boolean).join(' · ')
             return (
             <div key={p.id} className={`ed-row ed-pack-row${p.status === 'archived' ? ' archived dim' : ''}`}>
               <button type="button" className="ed-row-open" aria-label={`Открыть пакет «${p.name}»`} onClick={() => onOpen(p.id)}>
@@ -355,7 +366,7 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
                 </span>
               </button>
               <span className="ed-rowacts">
-                <IconBtn icon="copy" label="Дублировать пакет" className="hide-m" onClick={async () => { await duplicatePack(p.id); onChanged() }} />
+                {p.status !== 'bank' && <IconBtn icon="copy" label="Дублировать пакет" className="hide-m" onClick={() => void dup(p.id)} />}
                 {user.role === 'owner' && (p.status === 'archived'
                   ? <IconBtn icon="reset" label="Вернуть из архива" onClick={async () => { await setPackStatus(p.id, 'draft'); onChanged() }} />
                   : p.status !== 'bank' && <IconBtn icon="archive" label="В архив: пакет не удаляется, просто пропадёт из выбора на игре" className="hide-m" onClick={async () => {
@@ -364,7 +375,7 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
                     }} />)}
                 <IconBtn icon="right" label="Открыть пакет" onClick={() => onOpen(p.id)} />
                 <RowMenu className="show-m" label="Ещё: дублировать, в архив" items={[
-                  { icon: 'copy', text: 'Дублировать', run: async () => { await duplicatePack(p.id); onChanged() } },
+                  ...(p.status !== 'bank' ? [{ icon: 'copy', text: 'Дублировать', run: () => dup(p.id) }] : []),
                   ...(user.role === 'owner' && p.status !== 'archived' && p.status !== 'bank' ? [{ icon: 'archive', text: 'В архив (не удаляется)', run: async () => {
                     if (!confirm(`Убрать «${p.name}» в архив?\n\nПакет НЕ удаляется: он просто пропадает из выбора на игре. Вернуть можно в любой момент.`)) return
                     await setPackStatus(p.id, 'archived'); onChanged() } }] : []),
@@ -419,10 +430,18 @@ function PackScreen({ packId, user, onBack }: {
   const [checkPhase, setCheckPhase] = useState<'idle' | 'running' | 'done'>('idle')
   const [playsN, setPlaysN] = useState(0)
   const [nameDraft, setNameDraft] = useState('')
+  const [nameErr, setNameErr] = useState('')
+  const renameP = useRef<Promise<void> | null>(null)   // идущая запись названия: «назад» дожидается её, а не гонится с blur
+  // результат «Проверить» привязан к содержимому пакета: любая сохранённая правка делает его устаревшим
+  const [checkedSig, setCheckedSig] = useState<string | null>(null)
+  const packSig = useMemo(() => pack ? JSON.stringify([pack.name, pack.settings, pack.rounds]) : '', [pack])
 
   const reload = () => void loadPack(packId, true, true).then(setPack).catch(() => {})
   useEffect(reload, [packId])
   useEffect(() => { setNameDraft(pack?.name ?? '') }, [pack?.name])
+  useEffect(() => {
+    if (checkedSig !== null && checkedSig !== packSig) { setProblems(null); setCheckPhase('idle'); setCheckedSig(null) }
+  }, [packSig, checkedSig])
   useEffect(() => {
     let off = false
     listPackPlays(packId).then(p => { if (!off) setPlaysN(p.length) }).catch(() => {})
@@ -457,7 +476,7 @@ function PackScreen({ packId, user, onBack }: {
     // короткая пауза: проверка мгновенная, а человеку нужно УВИДЕТЬ, что кнопка сработала
     await new Promise(r => setTimeout(r, 350))
     const probs = validatePack(pack)
-    setProblems(probs)
+    setProblems(probs); setCheckedSig(packSig)
     try {
       if (probs.length === 0 && pack.status === 'draft') { await setPackStatus(pack.id, 'ready'); reload() }
     } finally { setCheckPhase('done') }
@@ -477,7 +496,7 @@ function PackScreen({ packId, user, onBack }: {
   return (
     <div className="ed-pack">
       <header className="ed-hd">
-        <IconBtn icon="back" label="К списку пакетов" onClick={onBack} className="ed-hd-back" />
+        <IconBtn icon="back" label="К списку пакетов" onClick={() => void (renameP.current ?? Promise.resolve()).then(onBack)} className="ed-hd-back" />
         <div className="ed-hd-t">
           <div className="ed-h">{pack.name}</div>
           <div className="ed-sub">{view === 'settings' ? 'настройки пакета' : `${STATUS_RU[pack.status]} · тема: ${themeRu}`}</div>
@@ -504,8 +523,19 @@ function PackScreen({ packId, user, onBack }: {
             <Group title="Пакет">
               <Field label="Название пакета" wide>
                 <input value={nameDraft} disabled={locked} aria-label="Название пакета" onChange={e => setNameDraft(e.target.value)}
-                  onBlur={async () => { const v = nameDraft.trim(); if (v && v !== pack.name) { await renamePack(pack.id, v); reload() } else setNameDraft(pack.name) }}
+                  onBlur={() => {
+                    const v = nameDraft.trim()
+                    if (!v || v === pack.name) { setNameDraft(pack.name); return }
+                    setNameErr('')
+                    const w = (async () => {
+                      try { await renamePack(pack.id, v); reload() }
+                      catch (e) { setNameDraft(pack.name); setNameErr(`Название не сохранено: ${e instanceof Error ? e.message : 'ошибка базы'}`) }
+                    })()
+                    renameP.current = w
+                    void w.finally(() => { if (renameP.current === w) renameP.current = null })
+                  }}
                   onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+                {nameErr && <div className="ed-hint" style={{ color: 'var(--danger, #f87171)' }} role="alert">{nameErr}</div>}
               </Field>
               <Field label="Статус" wide help="«Проверить» ищет проблемы в любой момент, даже если пакет готов. «Готов» ставится, только если проблем нет. «Черновик» можно вернуть в любой момент." helpTitle="Статус пакета">
                 {user.role === 'owner'

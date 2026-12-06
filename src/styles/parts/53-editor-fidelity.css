@@ -329,3 +329,7 @@
 .qm-window .ai-panel .ai-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-start; }
 .qm-window .ai-panel .ai-head .ed-btn { margin-left: auto; width: auto; flex: 0 0 auto; }
 @media (max-width: 720px) { .qm-window .ai-panel .ai-head .ed-btn { width: 100%; margin-left: 0; } }
+
+/* 10.111: кнопки «в правила раунда» мелодии — на вкладке «Правила»; постоянная строка про позиционные ключи */
+.ed-page .ed-rules-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.ed-page .ed-themes-card > .ed-hint { margin: 0 0 8px; font-size: 11.5px; font-style: normal; }

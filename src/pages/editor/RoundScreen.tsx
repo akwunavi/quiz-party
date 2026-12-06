@@ -1,5 +1,5 @@
 import { canEditPack, whyReadOnly } from '../../lib/packRights'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { metaLine } from '../../lib/packLoader'
 import { MELODY_VOID_RULE, MELODY_TOP_RULE_AUTO, melodyTopRuleText, rulesMentionTop, rulesMentionVoid } from '../../lib/melodyAuction'
@@ -51,6 +51,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   const [view, setView] = useState<'questions' | 'rules'>('questions')   // вкладки тулбара: «Вопросы» / «Правила» (10.109)
   const [setOpen, setSetOpen] = useState(false)   // настройки раунда: по умолчанию свёрнуты (10.105); блок остаётся в DOM — несохранённые правила не теряются
   const [sendIdx, setSendIdx] = useState<number | null>(null)
+  const addThemeRef = useRef<(() => void) | null>(null)   // редактор тем регистрирует сюда «добавить тему» (10.111, вместо querySelector)
   const isBank = pack.status === 'bank'
   const backdropDown = useRef(false)
   // то же правило, что в списке пакетов и в политиках базы: статус «идёт
@@ -136,7 +137,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
       <EdToolbar label="Действия раунда" compactMobile items={[
         { key: 'add', icon: 'plus', label: 'Добавить вопрос', short: 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
         { key: 'addtheme', icon: 'plus', label: 'Добавить тему', short: 'Тема', hidden: !(isJeopardy || round.mechanic === 'melody') || locked,
-          onClick: () => { setView('questions'); document.querySelector<HTMLButtonElement>('[data-add-theme]')?.click() } },
+          onClick: () => { setView('questions'); addThemeRef.current?.() } },
         { key: 'questions', icon: 'list', label: 'Вопросы', active: view === 'questions', onClick: () => setView('questions') },
         { key: 'rules', icon: 'scroll', label: 'Правила', active: view === 'rules', onClick: () => setView('rules') },
         { key: 'set', icon: 'sliders', label: 'Настройки', active: setOpen, onClick: () => setSetOpen(o => !o) },
@@ -292,13 +293,13 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
       {round.mechanic === 'crossword' &&
         <CrosswordEditor round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'jeopardy' &&
-        <JeopardyEditor pack={pack} round={round} locked={locked} onChanged={onChanged} />}
+        <JeopardyEditor addThemeRef={addThemeRef} pack={pack} round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'sprint' &&
         <SprintEditor setOpen={setOpen} round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'melody' &&
-        <MelodyEditor pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} />}
+        <MelodyEditor addThemeRef={addThemeRef} pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} />}
       {round.mechanic === 'race' &&
-        <RaceEditor setOpen={setOpen} pack={pack} round={round} locked={locked} onChanged={onChanged} />}
+        <RaceEditor setOpen pack={pack} round={round} locked={locked} onChanged={onChanged} />}
       {round.mechanic === 'four_pics' &&
         <RevealEditor setOpen={setOpen} round={round} locked={locked} onChanged={onChanged} />}
       {isAnagram &&
@@ -374,6 +375,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
       <section className="ed-card ed-rulescard" hidden={view !== 'rules'}>
         <div className="ed-ch"><h4>Правила раунда · {round.rules.filter(r => r.trim()).length}</h4></div>
         <RulesEditor rules={round.rules} round={round} disabled={locked} onSave={rules => void patch({ rules })} />
+        {round.mechanic === 'melody' && !locked && <MelodyRuleButtons round={round} onChanged={onChanged} />}
         {!noQuestions && !isBlitz && !isFourPics && (
           <div className="ed-rules-audio"><Field label="Музыка правил" help="Звучит, пока ведущий читает правила раунда. Пусто — без музыки.">
             <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} compact
@@ -383,6 +385,25 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         )}
       </section>
       </div>
+    </div>
+  )
+}
+
+/** «Угадай мелодию»: кнопки «В правила раунда» (топ-ставки, гашение) доступны прямо со вкладки «Правила» (10.111). */
+function MelodyRuleButtons({ round, onChanged }: { round: LoadedRound; onChanged: () => void }) {
+  const s = round.settings as { topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean }
+  const addRule = (line: string) => void updateRound(round.id, { rules: [...round.rules, line] }).then(onChanged)
+  const topOn = [s.topLimit2 ?? s.topLimit, s.topLimit4 ?? s.topLimit].some(v => v !== undefined && String(v) !== '0')
+  if (!topOn && !s.voidTies) return null
+  const topLine = melodyTopRuleText(s) ?? MELODY_TOP_RULE_AUTO
+  return (
+    <div className="ed-rules-add">
+      {topOn && (rulesMentionTop(round.rules)
+        ? <span className="ed-hintline">✓ топ-ставки уже есть в правилах</span>
+        : <button type="button" className="ed-btn" onClick={() => addRule(topLine)}><EdIcon name="plus" /><span>Топ-ставки — в правила раунда</span></button>)}
+      {!!s.voidTies && (rulesMentionVoid(round.rules)
+        ? <span className="ed-hintline">✓ гашение ставок уже есть в правилах</span>
+        : <button type="button" className="ed-btn" onClick={() => addRule(MELODY_VOID_RULE)}><EdIcon name="plus" /><span>Гашение ставок — в правила раунда</span></button>)}
     </div>
   )
 }
@@ -562,10 +583,11 @@ function useMoveGuard(): () => boolean {
   const ok = useRef(false)
   return () => { if (!ok.current) ok.current = window.confirm(MOVE_WARNING); return ok.current }
 }
-const MOVE_HINT = <div className="ed-hint">Перенос меняет номера плиток: ключи позиционные. Не переставляйте треки/плитки в пакете, по которому уже играли.</div>
+const MOVE_HINT = <div className="ed-hint">Перенос меняет номера плиток (ключи позиционные) — не переставляйте в пакете, по которому уже играли.</div>
 
 // ── Jeopardy: темы × плитки ──
-function JeopardyEditor({ pack, round, locked, onChanged }: {
+function JeopardyEditor({ pack, round, locked, onChanged, addThemeRef }: {
+  addThemeRef: MutableRefObject<(() => void) | null>
   pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
 }) {
   const settings = round.settings as { themes: JeopardyTheme[] }
@@ -587,6 +609,14 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
     const next = fn(themesRef.current); themesRef.current = next
     setThemes(next); setDirty(true)
   }
+  const addTheme = () => upd(ts => [...ts, {
+    name: '', tiles: VALUES.map(v => ({ value: v, audio: '', correct: '' })),
+  }])
+  const addThemeFn = useRef(addTheme); addThemeFn.current = addTheme
+  useEffect(() => {
+    addThemeRef.current = locked ? null : () => addThemeFn.current()
+    return () => { addThemeRef.current = null }
+  }, [addThemeRef, locked])
   /** Перенос плитки: сначала предупреждение про позиционные ключи, и не во время загрузки файла. */
   const mv = (fn: (t: JeopardyTheme[]) => JeopardyTheme[]) => { if (canMove && moveGuard()) upd(fn) }
   /** Изменить И СРАЗУ сохранить. Нужно для медиа: файл уже уехал в хранилище,
@@ -607,17 +637,16 @@ function JeopardyEditor({ pack, round, locked, onChanged }: {
       <div className="ed-ch"><h4>Темы × плитки</h4>
         <span className="ed-cnt" title="Плиток в раунде">{themes.reduce((n, t) => n + t.tiles.length, 0)}</span>
         <InfoPop title="Своя игра">Механика раунда: таймера нет, ведущий открывает плитку, играет трек, ответ показывается сразу по кнопке, баллы = цена плитки.
-          Аудио загружай кнопкой в строке плитки — файл уходит в Storage (не в Codespace).{themes.length > 0 && MOVE_HINT}</InfoPop>
+          Аудио загружай кнопкой в строке плитки — файл уходит в Storage (не в Codespace).</InfoPop>
         <span className="ed-sp" />
-        {!locked && <button type="button" className="ed-btn" data-add-theme onClick={() => upd(ts => [...ts, {
-          name: '', tiles: VALUES.map(v => ({ value: v, audio: '', correct: '' })),
-        }])}><EdIcon name="plus" /><span>Тема</span></button>}
+        {!locked && <button type="button" className="ed-btn" data-add-theme onClick={addTheme}><EdIcon name="plus" /><span>Тема</span></button>}
         {!locked && dirty && <button type="button" className="ed-btn pri"
           onClick={async () => {
             await updateRound(roundRef.current.id, { settings: { themes: themesRef.current } })
             setDirty(false); onChanged()
           }}><EdIcon name="save" /><span>Сохранить темы</span></button>}
       </div>
+      {themes.length > 0 && MOVE_HINT}
       <div className="ed-themes">
       {themes.map((t, ti) => (
         <div key={ti} className="ed-tcard">
@@ -829,7 +858,8 @@ function AnagramEditor({ pack, round, locked, onChanged, setOpen }: {
 }
 
 // ── «Угадай мелодию»: темы × треки + тайминги ──
-function MelodyEditor({ pack, round, locked, onChanged, setOpen }: {
+function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: {
+  addThemeRef: MutableRefObject<(() => void) | null>
   pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
   /** «Настройки» тулбара открыты: тайминги/звёзды/ставки мелодии показываются вместе с общими настройками раунда */
   setOpen: boolean
@@ -848,6 +878,12 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen }: {
   const dragRef = useRef<Pos | null>(null)
   const [dropAt, setDropAt] = useState<Pos | null>(null)
   const upd = (fn: (t: typeof themes) => typeof themes) => { const next = fn(themesRef.current); themesRef.current = next; setThemes(next); setDirty(true) }
+  const addTheme = () => upd(ts => [...ts, { name: '', tracks: [{ audio: '', correct: '' }] }])
+  const addThemeFn = useRef(addTheme); addThemeFn.current = addTheme
+  useEffect(() => {
+    addThemeRef.current = locked ? null : () => addThemeFn.current()
+    return () => { addThemeRef.current = null }
+  }, [addThemeRef, locked])
   /** Перенос трека: предупреждение про позиционные ключи; не во время загрузки файла (колбэк загрузки пишет по номеру строки). */
   const mv = (fn: (t: typeof themes) => typeof themes) => { if (canMove && moveGuard()) upd(fn) }
   /** То же, что upd, но с немедленной записью — для медиа (см. «Свою игру»). */
@@ -940,15 +976,16 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen }: {
     <section className="ed-card ed-themes-card">
       <div className="ed-ch"><h4>Темы и треки</h4>
         <span className="ed-cnt" title="Треков в раунде">{totalTracks}</span>
-        <InfoPop title="Угадай мелодию">Треки загружай ПОЛНЫМИ (нужны и первая секунда, и проигрывание целиком).{themes.length > 0 && MOVE_HINT}</InfoPop>
+        <InfoPop title="Угадай мелодию">Треки загружай ПОЛНЫМИ (нужны и первая секунда, и проигрывание целиком).</InfoPop>
         <span className="ed-sp" />
-        {!locked && <button type="button" className="ed-btn" data-add-theme onClick={() => upd(ts => [...ts, { name: '', tracks: [{ audio: '', correct: '' }] }])}>
+        {!locked && <button type="button" className="ed-btn" data-add-theme onClick={addTheme}>
           <EdIcon name="plus" /><span>Тема</span></button>}
         {!locked && dirty && <button type="button" className="ed-btn pri" onClick={async () => {
           await updateRound(roundRef.current.id, { settings: { ...roundRef.current.settings, themes: themesRef.current } as never })
           setDirty(false); onChanged()
         }}><EdIcon name="save" /><span>Сохранить темы</span></button>}
       </div>
+      {themes.length > 0 && MOVE_HINT}
       <div className="ed-themes">
       {themes.map((t, ti) => (
         <div key={ti} className="ed-tcard">
