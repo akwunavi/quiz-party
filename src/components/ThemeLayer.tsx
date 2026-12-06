@@ -1,6 +1,7 @@
 // ═══ Слой темы: обёртка с CSS-классом + снег для «Нового года» ═══
 // Снег — только на проекторе (isProjector), телефоны получают лишь палитру (ТЗ 8б).
-import { lazy, Suspense, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
+import { applyChromeFrom, applyPageChrome, DEFAULT_CHROME } from '../lib/pageChrome'
 import { useBookPageTurn } from '../ny/book/pageTurn'
 import type { ThemeKey } from '../types/quiz'
 import { NewYearScene } from './NewYearScene'
@@ -12,8 +13,10 @@ import { isForestTheme } from '../forest/config'
 // Лес грузится отдельным куском и только на проекторе в этой теме: телефоны и пульт его не тянут
 const ForestFrame = lazy(() => import('../forest/shell').then(m => ({ default: m.ForestFrame })))
 
-export function ThemeLayer({ theme, isProjector, phase, plain, paper, turn, children }: {
+export function ThemeLayer({ theme, isProjector, phase, plain, paper, turn, noChrome, children }: {
   theme: ThemeKey; isProjector?: boolean
+  /** Не трогать цвет рамки страницы (theme-color/фон html) — предпросмотр в редакторе. */
+  noChrome?: boolean
   /** «Книга» (прототип этапа 2): снимок для перелистывания страницы при смене вопроса */
   turn?: TurnSnap | null
   /** Игра на бумаге (бар): ведущий управляет с проектора, поэтому кнопки на нём остаются видны (пока — только в этом режиме). */
@@ -30,10 +33,16 @@ export function ThemeLayer({ theme, isProjector, phase, plain, paper, turn, chil
   const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   useBookPageTurn(rootRef, stageRef, turn, theme === 'ny_book' && !!isProjector)
+  // 10.91: фон html и theme-color — цвет темы (полоса над контентом/под вырезом на телефоне). Хук — ДО раннего return (Лес).
+  useLayoutEffect(() => {
+    if (noChrome) return
+    applyChromeFrom(rootRef.current)
+    return () => applyPageChrome(DEFAULT_CHROME)
+  }, [theme, phase, noChrome])
   // Лес на проекторе: всё содержимое живёт в кадре 1920×1080 с единым холстом леса (forest/shell.tsx)
   if (isForestTheme(theme) && isProjector) {
     return (
-      <div className={`theme-${theme} fo-root${nyNavEnabled() || paper ? ' fo-nav' : ''}`}>
+      <div ref={rootRef} className={`theme-${theme} fo-root${nyNavEnabled() || paper ? ' fo-nav' : ''}`}>
         <Suspense fallback={null}><ForestFrame>{children}</ForestFrame></Suspense>
       </div>
     )

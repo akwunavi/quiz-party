@@ -211,6 +211,13 @@
    Перенос разрешаем ИМЕННО в пультах механик, остальные ряды короче. */
 .adm-footer .adm-blitz .adm-btn { white-space: normal; line-height: 1.25; }
 .adm-blitz { min-width: 0; }
+/* 10.91, пульт на 360 px: «.adm-footer > div { flex-wrap: wrap }» (7.67, ряды кнопок) попадало и на ЭТИ панели — они
+   flex-колонки. Колонка с wrap — многострочный flex-контейнер: ширину «строки» (ряда) задаёт самый широкий потомок
+   по max-content, а не ширина панели, и широкий ряд («Своя игра»: имя + ответ в nowrap) раздувал всю панель до 640 px —
+   вся страница шире окна, мобильный Chromium растягивал layout-viewport, innerWidth врал, а соседние блоки наезжали
+   за рамку. Колонка панели — без переноса: потомки тянутся по ширине панели и сжимаются (min-width: 0). */
+.adm-footer > .adm-blitz, .adm-footer > .adm-an { flex-direction: column; flex-wrap: nowrap; }
+.adm-blitz > *, .adm-an > * { min-width: 0; }
 .adm-bz-q { font-size: 15px; line-height: 1.35; }
 .adm-bz-answer { font-size: 14px; color: var(--ok); }
 .adm-bz-answer b { font-size: 16px; }
@@ -245,18 +252,30 @@
 .adm-jp-tile.done { opacity: .3; color: var(--muted); border-style: dashed; }
 
 /* строка разбора внутри открытой плитки: команда, её ответ, ✓/✗ */
-.adm-tile-row { display: flex; align-items: center; gap: 8px; font-size: 13px;
+.adm-tile-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 13px;
   padding: 6px 0; border-bottom: 1px solid #1c2740; }
+/* имя команды — сжимается и переносится по словам (в одну строку с ответом на узком телефоне оно не помещалось) */
+.adm-tile-team { flex: 1 1 9em; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+
 .adm-tile-row:last-of-type { border-bottom: none; }
 .adm-tile-ans { flex: 1 1 auto; min-width: 0; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* после .adm-tile-ans: равный вес — побеждает нижнее правило */
+@media (max-width: 520px) {
+  /* ответ — отдельной строкой под именем и целиком (раньше «ABBA — Happy New Year и ещё…» обрезался многоточием, а ведущему его читать) */
+  .adm-tile-ans { order: 5; flex: 1 0 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+}
 .adm-tile-row .adm-grade { flex: 0 0 auto; padding: 6px 12px; font-size: 13px; }
 
 /* строка «команда — состояние» у мелодии (ставки, очередь, ход) */
 .adm-tally { display: flex; justify-content: space-between; align-items: baseline;
   gap: 10px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #1c2740; }
 .adm-tally:last-of-type { border-bottom: none; }
-.adm-tally .ok { color: var(--ok, #22c55e); }
+.adm-tally .ok { color: var(--ok, #22c55e); white-space: nowrap; }
+/* 10.91: имя (слева) занимает остаток и переносится по словам, состояние справа не сжимается ниже содержимого
+   («ставка принята ✓» раньше рвалось на «✓» отдельной строкой) */
+.adm-tally > :first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.adm-tally > :last-child:not(:first-child) { flex: 0 1 auto; max-width: 62%; text-align: right; }
 
 /* список отыгранных вопросов блица */
 .adm-bz-used { margin-top: 6px; border-top: 1px solid rgba(255,255,255,.1);
@@ -338,3 +357,15 @@
 .stk-pen-sum.on { color: var(--danger, #f87171); font-weight: 700; opacity: 1; }
 .stk-pen-lines { flex: 1 1 100%; font-size: 12px; }
 .stk-pen-row > button { margin-left: auto; }
+
+/* ═══ 10.91: шапка пульта на узком телефоне и вырез под челку ═══
+   «ПРОЕКТОР ↗» рвалось на две строки, бренд и кнопки толкались в одну строку на 360 px: шапке разрешён перенос,
+   кнопки не рвут подпись. Отступы от выреза/статус-бара — env(safe-area-inset-*) (нужен viewport-fit=cover в index.html;
+   в обычном браузерном окне значения 0, дизайн не меняется). */
+.adm-header { flex-wrap: wrap; gap: 8px 12px; }
+.adm-header > div:last-child { flex-wrap: wrap; min-width: 0; }
+/* только в шапке: в «Служебном» подписи кнопок длинные («⚠ СБРОСИТЬ КЕШ ПРИЛОЖЕНИЯ И …») и обязаны переноситься */
+.adm-header .adm-link { white-space: nowrap; }
+.adm-header .adm-link.ok { white-space: normal; }
+/* поле выбора файла («Залить локальную игру») шире рамки метки на 5 px на 360 */
+.adm-box input[type="file"] { max-width: 100%; min-width: 0; }

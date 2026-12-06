@@ -71,7 +71,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
       {/* phase="question": без него фон Magic-сцены в ГП отличался бы от
           боевого — [data-phase] управляет плотностью декора (34-magic-
           environment.css), предпросмотр раньше звал ThemeLayer без phase. */}
-      <ThemeLayer theme={pack.theme} isProjector={!isForestTheme(pack.theme)} phase="question">
+      <ThemeLayer noChrome theme={pack.theme} isProjector={!isForestTheme(pack.theme)} phase="question">
         {(() => {
           switch (round.mechanic) {
             case 'sprint':

@@ -2089,7 +2089,7 @@ function JeopardyControls({ round, gameState, onBack, onFinish }: {
           return (
             <div key={a.id} className="adm-tile-row">
               <span className="adm-dim">#{pos + 1}</span>
-              <span style={{ color: team?.color, fontWeight: 700 }}>{team?.name ?? '—'}</span>
+              <span className="adm-tile-team" style={{ color: team?.color }}>{team?.name ?? '—'}</span>
               {/* до «Показать ответ» видно только ФАКТ ответа — ровно как на
                   проекторе: иначе ведущий читает вслух чужой ответ раньше
                   времени. Автопроверки у плитки нет (ответ свободный,
