@@ -561,8 +561,8 @@
 .ed-page .ed-rounds .ed-round-row .ico .ed-ic { width: calc(18 * var(--tu)); height: calc(18 * var(--tu)); }
 
 /* ═══ 10.119: «Тема оформления» и «Как играем» — два поля в ОДНОМ ряду на всех ширинах ═══ */
-.ed-page .ed-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
-.ed-page .ed-pair .ed-fld select { text-overflow: ellipsis; }
-@media (max-width: 720px) { .ed-page .ed-pair { gap: 8px; } .ed-page .ed-pair .ed-l-t { white-space: nowrap; } .ed-page .ed-pair .ed-fld select { padding-left: 8px; padding-right: 4px; } }
+.ed-page .ed-pair { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 10px 12px; align-items: end; }
+.ed-page .ed-pair .ed-fld select { text-overflow: ellipsis; padding-right: 26px; }
+@media (max-width: 720px) { .ed-page .ed-pair { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); } .ed-page .ed-pair .ed-l-t { white-space: nowrap; } .ed-page .ed-pair .ed-fld select { padding-left: 8px; padding-right: 4px; } }
 /* пункт меню «только на телефоне» (там «глаз» в строке скрыт) */
 @media (min-width: 721px) { .ed-page .ed-mi.only-m { display: none; } }
