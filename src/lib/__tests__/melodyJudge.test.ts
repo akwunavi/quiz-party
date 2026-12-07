@@ -132,7 +132,7 @@ describe('judgeMelody — таблица случаев', () => {
 describe('foldText / tokens / soundKey', () => {
   it('foldText: регистр, ё, й, диакритика, скобки, feat, апострофы', () => {
     expect(foldText('ЁЛКА')).toBe('елка')
-    expect(foldText('Майкл')).toBe('маикл')
+    expect(foldText('Майкл')).toBe('майкл')
     expect(foldText('Beyoncé')).toBe('beyonce')
     expect(foldText('Song (Live) [2020]')).toBe('song')
     expect(foldText('Artist feat. Other')).toBe('artist')
@@ -400,5 +400,48 @@ describe('judgeMelody — соседняя песня не «верно» (до�
   })
   it('перестановка соседних букв в слове до 7 букв — ok', () => {
     expect(judgeMelody('Земфира — Исакла', { correct: 'Земфира — Искала' })?.verdict).toBe('ok')
+  })
+})
+
+describe('judgeMelody — ревью 10.118', () => {
+  it('много одинаковых слов — без перебора перестановок, быстро', () => {
+    for (const n of [12, 16, 20]) {
+      const na = Array(n).fill('na').join(' ')
+      const t0 = performance.now()
+      const r = judgeMelody(`${na} hey goodbye`, { correct: `${na} hey gudbay` })
+      const r2 = judgeMelody(`${na} hey goodbye`, { correct: `${na} hey goodbye` })
+      const r3 = judgeMelody(`${na} hey goodbye`, { correct: `${na} hay gudbay` })
+      expect(performance.now() - t0).toBeLessThan(50)
+      expect(r?.verdict).not.toBe('ok')
+      expect(['maybe', 'miss']).toContain(r?.verdict)
+      expect(r2?.verdict).toBe('ok')
+      expect(['maybe', 'miss']).toContain(r3?.verdict)
+    }
+  })
+  it('паросочетание находит пару, когда жадный выбор ошибся бы (перестановка слов с опечаткой)', () => {
+    expect(judgeMelody('Невозможно Дима Билан', { correct: 'Дима Билан — Невозмножно' })?.verdict).toBe('ok')
+  })
+  it('Майкл ↔ Michael, Квин ↔ Queen без accept: не miss', () => {
+    expect(judgeMelody('Майкл Джексон', { correct: 'Michael Jackson' })?.verdict).not.toBe('miss')
+    expect(judgeMelody('Майкл', { correct: 'Michael' })?.verdict).toBe('maybe')
+    expect(judgeMelody('Michael', { correct: 'Майкл' })?.verdict).toBe('maybe')
+    expect(judgeMelody('Квин', { correct: 'Queen' })?.verdict).toBe('ok')
+  })
+  it('явно чужой ответ в другом алфавите — miss', () => {
+    expect(judgeMelody('Шнуров', { correct: 'Beatles' })?.verdict).toBe('miss')
+    expect(judgeMelody('Любэ', { correct: 'Michael Jackson' })?.verdict).toBe('miss')
+  })
+  it('внутри одного алфавита з/с, й/и, ы/и не склеиваются: «росы» ≠ «розы»', () => {
+    const pairs: [string, string][] = [['белые росы', 'Белые розы'], ['сима', 'Зима'], ['сайка', 'Зайка'], ['мила', 'Мыла'], ['Райка', 'Раика']]
+    for (const [a, c] of pairs) {
+      expect(judgeMelody(a, { correct: c })?.verdict, `${a} ← ${c}`).not.toBe('ok')
+      expect(judgeMelody(c, { correct: a })?.verdict, `${c} ← ${a}`).not.toBe('ok')
+    }
+    expect(judgeMelody('сима', { correct: 'Зима' })?.verdict).toBe('maybe')
+  })
+  it('между алфавитами звучание по-прежнему «точно»; мелкие свёртки внутри алфавита — тоже ok', () => {
+    expect(judgeMelody('Пинк', { correct: 'Pink' })?.verdict).toBe('ok')
+    expect(judgeMelody('Любе', { correct: 'Любэ' })?.verdict).toBe('ok')
+    expect(judgeMelody('Pink Floid', { correct: 'Pink Floyd' })?.verdict).toBe('ok')
   })
 })

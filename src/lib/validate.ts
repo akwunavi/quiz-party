@@ -205,7 +205,7 @@ function validateMelodyJudge(
     if (/[a-z]/i.test(c) && ![c, ...acc].some(x => /[а-яё]/i.test(x))) latinOnly.push(`${ti + 1}-${i + 1}`)
   }))
   if (latinOnly.length)
-    out.push({ roundIdx: ri, text: `Мелодия: ответ латиницей без варианта кириллицей (тема-трек: ${latinOnly.slice(0, 8).join(', ')}${latinOnly.length > 8 ? ' …' : ''}) — имена вроде «Майкл» вместо Michael уйдут ведущему на проверку` })
+    out.push({ roundIdx: ri, text: `Мелодия: ответ латиницей без варианта кириллицей (тема-трек: ${latinOnly.slice(0, 8).join(', ')}${latinOnly.length > 8 ? ' …' : ''}) — имена вроде «Майкл» вместо Michael уйдут ведущему на проверку («сомнительно»), сами не засчитаются` })
   const seen = new Set<string>()
   for (const c of variantCollisions(themes)) {
     const k = `${c.from.ti}-${c.from.i}|${c.to.ti}-${c.to.i}|${c.text.toLowerCase()}`

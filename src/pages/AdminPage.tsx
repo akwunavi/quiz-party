@@ -49,9 +49,9 @@ import { countsByDog, raceOf, raceRef } from '../lib/bulldog/bets'
 // Пульты «Своей игры» и мелодии в телефоне работают на ТЕХ ЖЕ вызовах, что и
 // проектор: чистые переходы в lib/melody.ts + lib/jeopardyRef.ts, запись — в
 // *Actions.ts. Своих копий этих переходов в админке нет и быть не должно.
-import { melodyClick, gradeMelody, passMelody, overrideMelodyMiss, markMelodyAfterTheFact } from '../lib/melodyActions'
+import { melodyClick, gradeMelody, passMelody, overrideMelodyMissClick, markMelodyAfterTheFact } from '../lib/melodyActions'
 import { useMelodyAutoJudge } from '../hooks/useMelodyAutoJudge'
-import { autoMissOf, currentJudge, jlogOf, judgeStatusText, JUDGE_VERDICT_MARK, ADMIN_MISS_PASS_MS, missWaitMs } from '../lib/melodyJudgeFlow'
+import { autoMissOf, currentJudge, jlogOf, judgeScopeOf, judgeStatusText, JUDGE_VERDICT_MARK, ADMIN_MISS_PASS_MS, missWaitMs } from '../lib/melodyJudgeFlow'
 import { judgeReasonText } from '../lib/melodyJudge'
 import { navFrom, quietStale } from '../lib/navGuard'
 import { afterBlitzFinished, blitzShownIds } from '../lib/blitzPool'
@@ -2200,7 +2200,7 @@ function JudgeLog({ m, teams, answers, gameState, keys, themes, skipTeam, openBy
         return (
           <div key={`${k}-${e.team}`} className="adm-tally">
             <span>{themes ? `${label(k)} · ` : ''}<b style={{ color: t?.color }}>{t?.name ?? '—'}</b> {JUDGE_VERDICT_MARK[e.verdict]} «{e.text}»{e.by === 'host' ? ' · решил ведущий' : ''}</span>
-            {can && row ? <button className="adm-btn" onClick={() => void runAction('засчитать задним числом', () => overrideMelodyMiss(gameState, row, answers))}>✓ ЗАСЧИТАТЬ</button> : <span />}
+            {can && row ? <button className="adm-btn" onClick={() => void runAction('засчитать задним числом', () => overrideMelodyMissClick(gameState, row, answers))}>✓ ЗАСЧИТАТЬ</button> : <span />}
           </div>
         )
       })}
@@ -2263,8 +2263,8 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
   // Хук ДО раннего `return` доски (React #310).
   const autoJudge = !paper && !!s.autoJudge
   useMelodyAutoJudge({ gameState, settings: s, track: themes[ti]?.tracks?.[i || 0], answers, enabled: autoJudge, who: 'admin' })
-  const jNow = autoJudge ? currentJudge(m) : null
-  const jMiss = autoJudge && ans?.is_correct == null ? autoMissOf(m) : null
+  const jNow = autoJudge ? currentJudge(m, judgeScopeOf(gameState)) : null
+  const jMiss = autoJudge && ans?.is_correct == null ? autoMissOf(m, judgeScopeOf(gameState)) : null
   const trackLine = `${themes[ti]?.name ?? '—'} · трек ${(i || 0) + 1}`
   // ADM-02: правильное название — только на пульте ведущего (игрокам оно открывается на проекторе на разборе)
   const trackCorrect = themes[ti]?.tracks?.[i || 0]?.correct?.trim()
@@ -2522,7 +2522,7 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
         {jMiss && ans && (
           <div className="adm-row-btns">
             <button className="adm-btn primary" data-testid="adm-judge-override"
-              onClick={() => void runAction('засчитать после промаха', () => overrideMelodyMiss(gameState, ans, answers))}>✓ ВСЁ-ТАКИ ВЕРНО</button>
+              onClick={() => void runAction('засчитать после промаха', () => overrideMelodyMissClick(gameState, ans, answers))}>✓ ВСЁ-ТАКИ ВЕРНО</button>
           </div>
         )}
         {autoJudge && jNow?.verdict === 'maybe' && ans && ans.is_correct == null ? (

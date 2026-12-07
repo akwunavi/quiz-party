@@ -170,7 +170,9 @@ export function previewGameState(
   pack: LoadedPack, round: LoadedRound, roundIdx: number, qIndex: number, stage?: string,
 ): GameState {
   const q = round.questions[qIndex]
-  const melody = withPreviewStars(previewMelody(round, q?.id, stage), round, roundIdx)
+  const melody0 = withPreviewStars(previewMelody(round, q?.id, stage), round, roundIdx)
+  // вердикт предпросмотра принадлежит ЭТОМУ (фиктивному) раунду/игре — иначе экран с областью (10.118) его не признал бы своим
+  const melody = melody0.judge ? { ...melody0, judge: { ...melody0.judge, round: roundIdx, game: '' } } : melody0
   return {
     id: 1,
     game_id: '',

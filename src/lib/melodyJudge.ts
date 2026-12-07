@@ -21,10 +21,13 @@ export interface JudgeVariant { text: string; part: boolean }
 /** Хвост «feat. Кто-то» — до тире/двоеточия (за ним может идти название песни: «Rihanna feat. Drake — Work»). */
 const FEAT_RE = /(?:^|\s)(?:feat|ft|featuring)(?:\.|\s|$)(?:(?!\s-\s)[^—–:])*/u
 
-/** Нижний регистр, без диакритики (ё→е, й→и получаются сами через NFKD), без `(…)`, `[…]` и хвоста `feat.`;
+/** Нижний регистр, без диакритики (ё→е; «й» СОХРАНЯЕТСЯ — внутри одного алфавита «Майкл» и «Маикл» не одно и то же, 10.118),
+ *  без `(…)`, `[…]` и хвоста `feat.`;
  *  апостроф удаляется без пробела (Guns N' Roses → guns n roses), остальные знаки — пробел; пробелы схлопнуты. */
 export function foldText(s: unknown): string {
-  const base = String(s ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+  const base = String(s ?? '').normalize('NFKD').toLowerCase()
+    .replace(/\p{M}/gu, (m, off: number, str: string) => (m === '\u0306' && str[off - 1] === 'и' ? m : ''))
+    .normalize('NFC')
   const clean = (t: string) => t
     .replace(/['’ʼ‘`´]/g, '')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
@@ -134,16 +137,21 @@ export function variantsOf(track: JudgeTrackLike, parts: 'any' | 'all' = 'all'):
 
 // ── вердикт ─────────────────────────────────────────────────────
 
-interface Prep { keys: string[]; rawLen: number[]; script: 'cyr' | 'lat' | 'mix' | 'none'; ordered: string; sorted: string; flat: string; len: number }
+interface Prep { keys: string[]; plain: string[]; rawLen: number[]; script: 'cyr' | 'lat' | 'mix' | 'none'; ordered: string; sorted: string; flat: string; len: number; plainSorted: string; plainFlat: string }
+/** «Мягкая» свёртка слова для сравнения ВНУТРИ одного алфавита: сдвоенные буквы, э=е, латинская y=i (Металика, Любэ, Floyd).
+ *  Намеренно НЕ склеивает з/с, ы/и, й/и — «розы» и «росы», «сима» и «Зима» разные слова (10.118). */
+const mild = (t: string) => t.replace(/(\p{L})\1+/gu, '$1').replace(/э/g, 'е').replace(/[a-z]+/g, w => w.replace(/y/g, 'i'))
+
 const prep = (s: string): Prep => {
   const toks = tokens(s)
-  const keys: string[] = [], rawLen: number[] = []
-  for (const t of toks) { const k = soundKey(t); if (k) { keys.push(k); rawLen.push(t.length) } }
+  const keys: string[] = [], plain: string[] = [], rawLen: number[] = []
+  for (const t of toks) { const k = soundKey(t); if (k) { keys.push(k); plain.push(mild(t)); rawLen.push(t.length) } }
   const sortedKeys = [...keys].sort()
   const text = toks.join('')
   const cyr = /\p{Script=Cyrillic}/u.test(text), lat = /\p{Script=Latin}/u.test(text)
-  return { keys, rawLen, script: cyr && lat ? 'mix' : cyr ? 'cyr' : lat ? 'lat' : 'none',
-    ordered: keys.join(' '), sorted: sortedKeys.join(' '), flat: keys.join(''), len: keys.join('').length }
+  return { keys, plain, rawLen, script: cyr && lat ? 'mix' : cyr ? 'cyr' : lat ? 'lat' : 'none',
+    ordered: keys.join(' '), sorted: sortedKeys.join(' '), flat: keys.join(''), len: keys.join('').length,
+    plainSorted: [...plain].sort().join(' '), plainFlat: plain.join('') }
 }
 
 const counts = (xs: string[]) => { const m = new Map<string, number>(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return m }
@@ -179,30 +187,46 @@ function wordTypoOk(x: string, y: string, rawLen: number, cross: boolean): boole
   if (rawLen <= 7) return d === 1 && x.length === y.length && [...x].sort().join('') === [...y].sort().join('')
   return d <= typoTolerance(rawLen)
 }
-/** Слова ответа попарно (любой порядок) совпадают со словами варианта в пределах `wordTypoOk`. */
+/** Алфавит одного слова: кириллица / латиница / прочее (числа). */
+const wordScript = (w: string): 'cyr' | 'lat' | 'other' => /\p{Script=Cyrillic}/u.test(w) ? 'cyr' : /\p{Script=Latin}/u.test(w) ? 'lat' : 'other'
+
+/** Слова ответа попарно (любой порядок) совпадают со словами варианта в пределах `wordTypoOk`. Это паросочетание в двудольном
+ *  графе: алгоритм Куна, O(n³) — без перебора перестановок (раньше «na na na … hey» из 15 слов вешал проектор на минуты, 10.118).
+ *  Внутри ОДНОГО алфавита совпадение «звучания» без совпадения написания (з/с, ы/и: «розы» ≠ «росы») парой НЕ считается. */
 function pairedWords(a: Prep, v: Prep): boolean {
-  if (a.keys.length !== v.keys.length) return false
+  const n = a.keys.length
+  if (n !== v.keys.length) return false
   const cross = (a.script === 'cyr' && v.script === 'lat') || (a.script === 'lat' && v.script === 'cyr')
-  const used = new Array<boolean>(v.keys.length).fill(false)
-  const go = (i: number): boolean => {
-    if (i === a.keys.length) return true
-    for (let j = 0; j < v.keys.length; j++) {
-      if (used[j] || !wordTypoOk(a.keys[i], v.keys[j], v.rawLen[j], cross)) continue
-      used[j] = true
-      if (go(i + 1)) return true
-      used[j] = false
+  const edge: boolean[][] = a.keys.map((x, i) => v.keys.map((y, j) => {
+    if (!wordTypoOk(x, y, v.rawLen[j], cross)) return false
+    return x !== y || a.plain[i] === v.plain[j] || wordScript(a.plain[i]) !== wordScript(v.plain[j])
+  }))
+  const owner = new Array<number>(n).fill(-1)
+  const tryFor = (i: number, seen: boolean[]): boolean => {
+    for (let j = 0; j < n; j++) {
+      if (!edge[i][j] || seen[j]) continue
+      seen[j] = true
+      if (owner[j] < 0 || tryFor(owner[j], seen)) { owner[j] = i; return true }
     }
     return false
   }
-  return go(0)
+  for (let i = 0; i < n; i++) if (!tryFor(i, new Array<boolean>(n).fill(false))) return false
+  return true
 }
+
+/** Согласные «скелет» ключа: разные алфавиты транслитерируются неточно (Michael → mičael, Майкл → maikl), но скелет близок. */
+const skeleton = (flat: string) => flat.replace(/[aeiouy]/g, '')
 
 const MISS: JudgeResult = { verdict: 'miss', reason: 'near' }
 const ENUM_RE = /[,;/]|\s(?:или|or)\s/iu
 
 function judgeOne(a: Prep, v: Prep, rawAnswer: string): JudgeResult {
   if (!v.keys.length || !a.keys.length) return MISS
-  if (a.sorted === v.sorted || a.flat === v.flat) return { verdict: 'ok', reason: 'exact' }
+  // «точно» — по звучанию ТОЛЬКО между разными алфавитами; внутри одного — по написанию (без склейки з/с, ы/и: «розы» ≠ «росы»)
+  const sameScript = a.script === v.script
+  const soundSame = a.sorted === v.sorted || a.flat === v.flat
+  const plainSame = a.plainSorted === v.plainSorted || a.plainFlat === v.plainFlat
+  if (soundSame && (!sameScript || plainSame)) return { verdict: 'ok', reason: 'exact' }
 
   const numsOk = sameMulti(a.keys.filter(isNum), v.keys.filter(isNum))
   const d = Math.min(damerau(a.ordered, v.ordered), damerau(a.sorted, v.sorted), damerau(a.flat, v.flat))
@@ -222,6 +246,14 @@ function judgeOne(a: Prep, v: Prep, rawAnswer: string): JudgeResult {
   if (a.keys.length > v.keys.length && subsetExact(v.keys, a.keys)) {
     const extra = a.keys.length - v.keys.length
     return { verdict: 'maybe', reason: extra > 3 || ENUM_RE.test(rawAnswer) ? 'many' : 'near' }
+  }
+  // ответ и вариант в РАЗНЫХ алфавитах, а транслит неточен (Майкл ↔ Michael): похожий «скелет» согласных — сомнительно, решает ведущий
+  if ((a.script === 'cyr' && v.script === 'lat') || (a.script === 'lat' && v.script === 'cyr')) {
+    const sa = skeleton(a.flat), sv = skeleton(v.flat)
+    if (sa.length >= 2 && sv.length >= 2 && numsOk
+      && Math.min(damerau(sa, sv), damerau(skeleton(a.sorted.replace(/ /g, '')), skeleton(v.sorted.replace(/ /g, '')))) <= Math.max(1, Math.floor(sv.length / 3))) {
+      return { verdict: 'maybe', reason: 'near' }
+    }
   }
   return MISS
 }

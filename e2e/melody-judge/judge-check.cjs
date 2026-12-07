@@ -61,7 +61,7 @@ async function main() {
   if (PART === 'all' || PART === 'proj') {
     for (const [w, h] of VPS) for (const sid of ['checking', 'miss', 'miss-second']) {
       await api.reset(); const ts = await api.teams(4, LONG)
-      const j = (team, verdict, turn = 0, text = 'Гурченко') => ({ key: '0-1', turn, team, text, verdict, reason: 'part', at: iso(Date.now()), by: 'auto' })
+      const j = (team, verdict, turn = 0, text = 'Гурченко') => ({ key: '0-1', turn, team, text, verdict, reason: 'part', at: iso(Date.now()), by: 'auto', round: RN, game: GAME })
       const melody = sid === 'checking' ? { key: '0-1', stage: 'answering', order: ts.map(t => t.id), turn: 0, deadline: dl(), played: [], judge: j(ts[0].id, 'maybe') }
         : sid === 'miss' ? { key: '0-1', stage: 'answering', order: ts.map(t => t.id), turn: 0, deadline: dl(), played: [], judge: j(ts[0].id, 'miss', 0, 'Мадонна') }
         : { key: '0-1', stage: 'passed', order: ts.map(t => t.id), turn: 1, deadline: dl(), played: [], judge: j(ts[1].id, 'miss', 1, 'Мадонна') }
@@ -111,7 +111,7 @@ async function main() {
     for (const w of [360, 390]) {
       for (const sid of ['maybe', 'miss', 'passed-log', 'idle-log']) {
         await api.reset(); const ts = await api.teams(4, LONG)
-        const j = (team, verdict, turn = 0, text = 'Гурченко') => ({ key: '0-1', turn, team, text, verdict, reason: 'part', at: iso(Date.now() + (verdict === 'miss' ? 600000 : 0)), by: 'auto' })
+        const j = (team, verdict, turn = 0, text = 'Гурченко') => ({ key: '0-1', turn, team, text, verdict, reason: 'part', at: iso(Date.now() + (verdict === 'miss' ? 600000 : 0)), by: 'auto', round: RN, game: GAME })
         const ord = ts.map(t => t.id)
         const melody = sid === 'maybe' ? { key: '0-1', stage: 'answering', order: ord, turn: 0, deadline: dl(), played: [], judge: j(ord[0], 'maybe'), jlog: { '0-1': [{ team: ord[0], text: 'Гурченко', verdict: 'maybe', by: 'auto', round: RN, game: GAME }] } }
           : sid === 'miss' ? { key: '0-1', stage: 'answering', order: ord, turn: 0, deadline: dl(), played: [], judge: j(ord[0], 'miss', 0, 'Мадонна'), jlog: { '0-1': [{ team: ord[0], text: 'Мадонна', verdict: 'miss', by: 'auto', round: RN, game: GAME }] } }
@@ -183,7 +183,7 @@ async function main() {
       const p2 = await page.evaluate(PH); if (!p2.inp?.dis || !/Гурченко/.test(p2.inp?.v ?? '')) fail(`${THEME} телефон ${w}: после перезагрузки поле не заблокировано (${JSON.stringify(p2.inp)})`)
       // вердикты автомата
       for (const [verdict, re] of [['maybe', /Ведущий проверяет ответ/], ['miss', /✗ Не угадали/]]) {
-        await api.session({ melody: { ...mel, judge: { key: '0-1', turn: 0, team: ord[0], text: 'Гурченко', verdict, reason: 'part', at: iso(Date.now() + 600000), by: 'auto' } } })
+        await api.session({ melody: { ...mel, judge: { key: '0-1', turn: 0, team: ord[0], text: 'Гурченко', verdict, reason: 'part', at: iso(Date.now() + 600000), by: 'auto', round: RN, game: GAME } } })
         await page.waitForTimeout(3500)
         const p3 = await page.evaluate(PH); out.push({ tag: `${THEME}-phone-${verdict}-${w}`, ...p3 }); await page.screenshot({ path: path.join(OUT, `${THEME}-phone-${verdict}-${w}.png`) })
         if (!re.test(p3.body)) fail(`${THEME} телефон ${w}: нет текста вердикта «${verdict}»`)

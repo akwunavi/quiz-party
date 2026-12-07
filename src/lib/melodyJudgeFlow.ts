@@ -14,21 +14,29 @@ export const ADMIN_MISS_PASS_MS = 6000
 export const HEAL_DELAY_MS = 2500
 export const ADMIN_HEAL_DELAY_MS = 5000
 
+/** Раунд и игра экрана (10.118): вердикт из ДРУГОГО раунда/игры не считается своим — ключи треков `0-0` повторяются в каждом раунде,
+ *  а мешок `melody` между раундами кнопкой пульта не чистится. */
+export interface JudgeScope { round: number; game: string }
+export const judgeScopeOf = (gs: { round_number: number; game_id: string }): JudgeScope => ({ round: gs.round_number, game: gs.game_id })
+
 /** Вердикт относится к ЭТОЙ паре «трек · ход · команда». Текст не сравниваем: судится только первый увиденный ответ,
  *  смена текста после вердикта вердикт не отменяет (бэклог про триггер 0012). */
-export function judgeMatches(j: MelodyState['judge'], key: string | undefined, turn: number, team: string | undefined): j is JudgeEntry {
-  return !!j && !!key && !!team && j.key === key && j.turn === turn && j.team === team
+export function judgeMatches(j: MelodyState['judge'], key: string | undefined, turn: number, team: string | undefined,
+  scope?: JudgeScope): j is JudgeEntry {
+  if (!j || !key || !team || j.key !== key || j.turn !== turn || j.team !== team) return false
+  // с `scope` вердикт без раунда/игры (старая запись) тоже чужой
+  return !scope || (j.round === scope.round && j.game === scope.game)
 }
 
 /** Вердикт по текущему ответу (или null — ещё не судили / вердикт чужой). */
-export function currentJudge(m: MelodyState): JudgeEntry | null {
+export function currentJudge(m: MelodyState, scope?: JudgeScope): JudgeEntry | null {
   const team = m.order?.[m.turn ?? 0]
-  return judgeMatches(m.judge, m.key, m.turn ?? 0, team) ? m.judge! : null
+  return judgeMatches(m.judge, m.key, m.turn ?? 0, team, scope) ? m.judge! : null
 }
 
 /** Явный промах без вмешательства ведущего: на проекторе — «НЕВЕРНО», через MISS_PASS_MS ход уходит сам. */
-export function autoMissOf(m: MelodyState): JudgeEntry | null {
-  const j = currentJudge(m)
+export function autoMissOf(m: MelodyState, scope?: JudgeScope): JudgeEntry | null {
+  const j = currentJudge(m, scope)
   return j && j.verdict === 'miss' && j.by !== 'host' ? j : null
 }
 
@@ -44,8 +52,8 @@ export function withJudge(cur: MelodyState, e: JudgeEntry): MelodyState {
 
 /** Ведущий сам поставил вердикт (✓ / ✗): если по этому ответу уже был вердикт автомата — перезаписать его вердиктом ведущего.
  *  Вердикта нет (автопроверка выключена) — мешок не трогаем, журнал не заводим. */
-export function withHostJudge(cur: MelodyState, verdict: JudgeVerdict): MelodyState {
-  const j = currentJudge(cur)
+export function withHostJudge(cur: MelodyState, verdict: JudgeVerdict, scope?: JudgeScope): MelodyState {
+  const j = currentJudge(cur, scope)
   if (!j) return cur
   return withJudge(cur, { ...j, verdict, by: 'host' })
 }
@@ -84,13 +92,13 @@ export function missWaitMs(at: string, nowMs: number, passMs: number): number {
  *  Единая точка для проектора и пульта (хук `useMelodyAutoJudge`) и для тестов. */
 export function planAutoJudge(o: {
   enabled: boolean; m: MelodyState; ans: Answer | undefined
-  track: { correct: string; accept?: string[] } | undefined; parts?: 'any' | 'all'
+  track: { correct: string; accept?: string[] } | undefined; parts?: 'any' | 'all'; scope?: JudgeScope
 }): JudgeResult | null {
   const { m, ans, track } = o
   const turn = m.turn ?? 0
   const team = m.order?.[turn]
   if (!o.enabled || !track || !m.key || !team || (m.stage !== 'answering' && m.stage !== 'passed')) return null
-  if (judgeMatches(m.judge, m.key, turn, team)) return null
+  if (judgeMatches(m.judge, m.key, turn, team, o.scope)) return null
   if (!ans || ans.team_id !== team || ans.is_correct != null || !ans.answer_text?.trim()) return null
   if (judgeAnswerLate(ans.accepted_at, m.deadline)) return null
   return judgeMelody(ans.answer_text, track, { parts: o.parts })

@@ -11,7 +11,7 @@ import { starMultFor, starPoints } from './melodyStars'
 import { melodyStakeOnMark } from './melodyAuction'
 import { updateMelodyBag, type BagFn } from './sessionBag'
 import { serverIso } from './serverClock'
-import { bidSecFromAnswers, currentJudge, judgeMatches, withHostJudge, withJudge, type JudgeEntry } from './melodyJudgeFlow'
+import { bidSecFromAnswers, currentJudge, judgeMatches, judgeScopeOf, withHostJudge, withJudge, type JudgeEntry } from './melodyJudgeFlow'
 import type { JudgeResult } from './melodyJudge'
 import type { Answer, GameState, MelodyState } from '../types/quiz'
 
@@ -65,7 +65,7 @@ export async function gradeMelody(gs: GameState, ans: Answer, correct: boolean,
     const pts = correct ? melodyGradePoints(cur, ans.team_id, bidSec, gs.round_number, gs.game_id) : 0
     appliedPts = pts
     // автопроверка включена и по этому ответу был вердикт — решение ведущего перекрывает его (и попадает в журнал)
-    const base = withHostJudge(cur, correct ? 'ok' : 'miss')
+    const base = withHostJudge(cur, correct ? 'ok' : 'miss', judgeScopeOf(gs))
     // верно — показываем результат и кто забрал; неверно — просто снимаем
     // время и ждём, пока ведущий передаст ход
     return correct ? melodyReveal(base, pts, ans.team_id) : { ...base, deadline: undefined }
@@ -106,7 +106,7 @@ export async function autoJudgeMelody(gs: GameState, ans: Answer, j: JudgeResult
   const r = await updateMelodyBag(gs, cur => {
     if (!melodyMatches(cur, { key, stage: ['answering', 'passed'], turn })) return null
     if (cur.order?.[turn] !== ans.team_id) return null
-    if (judgeMatches(cur.judge, key, turn, ans.team_id)) return null
+    if (judgeMatches(cur.judge, key, turn, ans.team_id, judgeScopeOf(gs))) return null
     const entry: JudgeEntry = { key, turn, team: ans.team_id, text, verdict: j.verdict, reason: j.reason, at: serverIso(), by: 'auto', round: gs.round_number, game: gs.game_id }
     if (j.verdict !== 'ok') return withJudge(cur, entry)
     pts = melodyGradePoints(cur, ans.team_id, bidSec, gs.round_number, gs.game_id)
@@ -124,7 +124,8 @@ export async function healMelodyWin(gs: GameState, answers: Answer[]): Promise<b
   const m = gs.melody ?? {}
   if (m.stage !== 'reveal' || !m.key || !m.wonTeam) return false
   const j = m.judge
-  if (!j || j.verdict !== 'ok' || j.key !== m.key || j.team !== m.wonTeam) return false
+  if (!j || j.verdict !== 'ok' || j.key !== m.key || j.team !== m.wonTeam
+    || j.round !== gs.round_number || j.game !== gs.game_id) return false
   const row = answers.find(a => a.team_id === m.wonTeam && a.question_ref === `q-mel-${m.key}`)
   if (!row || row.is_correct != null) return false
   await room.patchAnswer(row.id, { is_correct: true, stake: m.wonPts ?? 0 })
@@ -152,7 +153,7 @@ export async function markMelodyAfterTheFact(a: Answer, correct: boolean, ctx: {
  *  (в) трек уже закрыт — `markMelodyAfterTheFact` (если на экране ещё разбор без победителя, победитель дописывается).
  *  Если запись не прошла, потому что автопередача успела раньше («skipped»), состояние перечитывается и ветки проходятся
  *  заново (один повтор) — кнопка не должна молча умирать из-за гонки в пару секунд. */
-export async function overrideMelodyMiss(gs: GameState, ans: Answer, answers: Answer[]): Promise<void> {
+export async function overrideMelodyMiss(gs: GameState, ans: Answer, answers: Answer[]): Promise<'done' | 'taken'> {
   for (let attempt = 0; ; attempt++) {
     const fresh = (await room.readSession(getRoomId())) ?? gs
     try {
@@ -163,13 +164,14 @@ export async function overrideMelodyMiss(gs: GameState, ans: Answer, answers: An
   }
 }
 
-async function overrideMelodyMissOnce(fresh: GameState, ans: Answer, answers: Answer[]): Promise<void> {
+async function overrideMelodyMissOnce(fresh: GameState, ans: Answer, answers: Answer[]): Promise<'done' | 'taken'> {
   const m = fresh.melody ?? {}
   const refKey = /^q-mel-(\d+-\d+)$/.exec(ans.question_ref)?.[1]
   const team = ans.team_id
   const secOf = (key: string) => bidSecFromAnswers(answers, key, team)
   if (refKey && refKey === m.key && (m.stage === 'answering' || m.stage === 'passed') && m.order?.[m.turn ?? 0] === team) {
-    return gradeMelody(fresh, ans, true, secOf(refKey))
+    await gradeMelody(fresh, ans, true, secOf(refKey))
+    return 'done'
   }
   if (refKey && refKey === m.key && m.stage === 'passed' && (m.turn ?? 0) === 1 && m.order?.[0] === team) {
     let pts = 0
@@ -185,8 +187,10 @@ async function overrideMelodyMissOnce(fresh: GameState, ans: Answer, answers: An
     }))
     if (r.status === 'skipped' || r.status === 'conflict') throw new Error(STALE_CLICK)
     await room.patchAnswer(ans.id, { is_correct: true, stake: pts })
-    return
+    return 'done'
   }
+  // трек УЖЕ засчитан другой команде (свежая стадия reveal с чужим победителем, 10.118): очки второй команде не пишем
+  if (refKey && refKey === m.key && m.stage === 'reveal' && m.wonTeam && m.wonTeam !== team) return 'taken'
   // (в) трек закрыт
   if (refKey && refKey === m.key && m.stage === 'reveal' && !m.wonTeam) {
     const pts = melodyStakeOnMark({ ref: ans.question_ref, teamId: team, stake: ans.stake,
@@ -195,6 +199,14 @@ async function overrideMelodyMissOnce(fresh: GameState, ans: Answer, answers: An
       cur => (cur.wonTeam ? null : { ...cur, wonTeam: team, wonPts: pts })))
   }
   await markMelodyAfterTheFact(ans, true, { answers, melody: m, round: fresh.round_number, game: fresh.game_id })
+  return 'done'
+}
+
+export const TRACK_TAKEN = 'Трек уже засчитан другой команде — очки не добавлены'
+
+/** Для кнопок пульта: то же, что `overrideMelodyMiss`, но «уже засчитан другой команде» — читаемая ошибка (покажет `runAction`). */
+export async function overrideMelodyMissClick(gs: GameState, ans: Answer, answers: Answer[]): Promise<void> {
+  if ((await overrideMelodyMiss(gs, ans, answers)) === 'taken') throw new Error(TRACK_TAKEN)
 }
 
 /** «Не угадали» и «дальше» — одно действие: отметить промах (если ведущий не
@@ -216,13 +228,13 @@ export async function passMelody(gs: GameState, ans?: Answer,
     // трек/ход/команда и ведущий его не перебил — иначе тихо ничего не пишем
     const only = opts?.onlyIfJudge
     if (only) {
-      const j = currentJudge(cur)
+      const j = currentJudge(cur, judgeScopeOf(gs))
       if (!j || j.key !== only.key || j.turn !== only.turn || j.team !== only.team
         || j.verdict !== 'miss' || j.by === 'host') return null
     }
     markWrong = !!ans && ans.is_correct == null
     // ведущий нажал «✗» / «передать ход» по ответу с вердиктом автомата — это решение ведущего (в журнал как промах)
-    return melodyPass(only ? cur : withHostJudge(cur, 'miss'))
+    return melodyPass(only ? cur : withHostJudge(cur, 'miss', judgeScopeOf(gs)))
   })
   if (r.status === 'skipped' || r.status === 'conflict') {
     throw new Error(STALE_CLICK)

@@ -72,3 +72,28 @@ describe('вердикт в мешке', () => {
     expect(bidSecFromAnswers([bid], '0-1', A)).toBe(0)
   })
 })
+
+describe('вердикт и раунд/игра (10.118)', () => {
+  const j = { key: '0-0', turn: 0, team: A, text: 'x', verdict: 'miss' as const, reason: 'near' as const, at: '2026-01-01T00:00:00Z', by: 'auto' as const, round: 1, game: 'g1' }
+  it('вердикт прошлого раунда с тем же ключом трека — чужой', async () => {
+    const { judgeScopeOf } = await import('../melodyJudgeFlow')
+    const mm = m({ judge: j })
+    expect(currentJudge(mm, judgeScopeOf({ round_number: 1, game_id: 'g1' }))).not.toBeNull()
+    expect(currentJudge(mm, judgeScopeOf({ round_number: 2, game_id: 'g1' }))).toBeNull()
+    expect(currentJudge(mm, judgeScopeOf({ round_number: 1, game_id: 'g2' }))).toBeNull()
+    expect(autoMissOf(mm, { round: 2, game: 'g1' })).toBeNull()
+    expect(currentJudge(m({ judge: { ...j, round: undefined, game: undefined } }), { round: 1, game: 'g1' })).toBeNull()
+  })
+  it('planAutoJudge в новом раунде судит заново, а не считает «уже есть вердикт»', () => {
+    const mm = m({ judge: j })
+    const base = { enabled: true, m: mm, ans: ans(), track, parts: 'all' as const }
+    expect(planAutoJudge({ ...base, scope: { round: 1, game: 'g1' } })).toBeNull()
+    expect(planAutoJudge({ ...base, scope: { round: 2, game: 'g1' } })).not.toBeNull()
+  })
+  it('новый розыгрыш трека и аварийное «закрыть» стирают вердикт', async () => {
+    const { melodySpin, melodyPick, melodyClose } = await import('../melody')
+    expect(melodySpin(m({ judge: j }), '0-0', 3, 5, 30).judge).toBeUndefined()
+    expect(melodyPick(m({ judge: j }), '0-0', 30).judge).toBeUndefined()
+    expect(melodyClose(m({ judge: j })).judge).toBeUndefined()
+  })
+})

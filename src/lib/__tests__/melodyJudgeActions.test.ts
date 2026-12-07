@@ -251,10 +251,17 @@ describe('overrideMelodyMiss: три ветки', () => {
   it('(б) устаревший снимок: стадия уже reveal у другой команды — оценка не пишется', async () => {
     const { overrideMelodyMiss } = await import('../melodyActions')
     fake.set({ ...BASE, melody: { key: '0-0', stage: 'reveal', order: [A, B], turn: 1, wonTeam: B, wonPts: 0.5, played: ['0-0'] } })
-    await overrideMelodyMiss(fake.get(), row(A, '0-0', { is_correct: false, stake: 0 }), bids)
-    // (в): трек закрыт — только оценка строки (победитель экрана не меняется)
+    const st = await overrideMelodyMiss(fake.get(), row(A, '0-0', { is_correct: false, stake: 0 }), bids)
+    // 10.118: трек уже засчитан другой команде — очки первой не пишутся, победитель экрана не меняется
+    expect(st).toBe('taken')
     expect(fake.get().melody!.wonTeam).toBe(B)
-    expect(fake.patches[0].patch).toEqual({ is_correct: true, stake: 2 })
+    expect(fake.patches).toEqual([])
+  })
+  it('кнопка пульта: «уже засчитан другой команде» — читаемая ошибка, без записи', async () => {
+    const { overrideMelodyMissClick, TRACK_TAKEN } = await import('../melodyActions')
+    fake.set({ ...BASE, melody: { key: '0-0', stage: 'reveal', order: [A, B], turn: 1, wonTeam: B, wonPts: 0.5, played: ['0-0'] } })
+    await expect(overrideMelodyMissClick(fake.get(), row(A, '0-0', { is_correct: false, stake: 0 }), bids)).rejects.toThrow(TRACK_TAKEN)
+    expect(fake.patches).toEqual([])
   })
   it('(в) трек закрыт, на экране «никто не угадал» — победитель дописывается, строка получает очки по ставке', async () => {
     const { overrideMelodyMiss } = await import('../melodyActions')
@@ -289,7 +296,7 @@ describe('markMelodyAfterTheFact', () => {
 describe('healMelodyWin', () => {
   const won = (over: Partial<MelodyState> = {}): GameState => ({ ...BASE, melody: {
     key: '0-0', stage: 'reveal', order: [A, B], turn: 0, wonTeam: A, wonPts: 2, played: ['0-0'],
-    judge: { key: '0-0', turn: 0, team: A, text: 'x', verdict: 'ok', reason: 'exact', at: 't', by: 'auto' }, ...over } })
+    judge: { key: '0-0', turn: 0, team: A, text: 'x', verdict: 'ok', reason: 'exact', at: 't', by: 'auto', round: 1, game: 'g1' }, ...over } })
   it('сеть упала после CAS: у победителя нет вердикта → дописывает is_correct и очки из мешка; повтор не пишет', async () => {
     const { healMelodyWin } = await import('../melodyActions')
     expect(await healMelodyWin(won(), [row(A)])).toBe(true)
@@ -367,5 +374,34 @@ describe('журнал привязан к раунду и игре (10.115)', (
     const m: MelodyState = { jlog: { '0-0': [{ team: A, text: 'x', verdict: 'miss', by: 'auto' }] } }
     expect(jlogOf(m, '0-0', { round: 1, game: 'g1' })).toHaveLength(0)
     expect(jlogOf(m, '0-0')).toHaveLength(1)
+  })
+})
+
+describe('вердикт не переживает новый старт трека и новый раунд (10.118)', () => {
+  it('аварийное «закрыть» → тот же трек заново: старый вердикт «промах» не уводит ход мгновенно', async () => {
+    const { autoJudgeMelody, passMelody } = await import('../melodyActions')
+    const { melodyEmergencyClose, melodyPick } = await import('../melody')
+    const { updateMelodyBag } = await import('../sessionBag')
+    fake.set(answering()); await autoJudgeMelody(fake.get(), row(A), MISS, 4)
+    await updateMelodyBag(fake.get(), melodyEmergencyClose('0-0'))
+    expect(fake.get().melody!.judge).toBeUndefined()
+    // тот же трек выбран снова (ключ и ход те же)
+    fake.set({ ...fake.get(), melody: { ...melodyPick(fake.get().melody!, '0-0', 30), stage: 'answering', order: [A, B] } })
+    const gs = fake.get()
+    await expect(passMelody(gs, row(A), { onlyIfJudge: { key: '0-0', turn: 0, team: A } })).rejects.toThrow()
+    expect(fake.get().melody!.stage).toBe('answering')
+  })
+  it('конец раунда кнопкой пульта (мешок не чистится): вердикт раунда 1 не действует в раунде 2', async () => {
+    const { autoJudgeMelody, passMelody } = await import('../melodyActions')
+    fake.set(answering()); await autoJudgeMelody(fake.get(), row(A), MISS, 4)
+    expect(fake.get().melody!.judge).toMatchObject({ round: 1, game: 'g1' })
+    // раунд 2, тот же ключ трека и те же команды, мешок остался
+    fake.set({ ...fake.get(), round_number: 2 })
+    const gs = fake.get()
+    await expect(passMelody(gs, row(A), { onlyIfJudge: { key: '0-0', turn: 0, team: A } })).rejects.toThrow()
+    // и автопроверка судит новый ответ заново (вердикт «чужой» → перезапись)
+    expect(await autoJudgeMelody(gs, row(A), MAYBE, 4)).toBe('written')
+    expect(fake.get().melody!.judge).toMatchObject({ verdict: 'maybe', round: 2 })
+    expect((fake.get().melody!.jlog!['0-0']).length).toBe(1)
   })
 })

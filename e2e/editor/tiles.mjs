@@ -67,6 +67,28 @@ for (const [w, h] of SIZES) {
     if (!new RegExp(`№ ${k + 1}$`).test(lbl)) fail(`@${w}: подсказка «${lbl}» не совпадает с позицией`)
     await page.locator('.ed-round-row').nth(k + 1).getByRole('button', { name: /Раунд выше/ }).click(); await page.waitForTimeout(800)
     if (JSON.stringify(await titles()) !== JSON.stringify(t0)) fail(`@${w}: ↑ не вернул порядок`)
+    // 10.118: фокус остаётся на кнопке перемещённой плитки (и после ↑, и после ↓)
+    const focused = () => page.evaluate(() => { const a = document.activeElement; const r = a?.closest?.('.ed-round-row'); return { id: r?.dataset.roundId ?? null, tip: a?.getAttribute?.('aria-label') ?? '' } })
+    const idAt = i => page.locator('.ed-round-row').nth(i).getAttribute('data-round-id')
+    const movedId = await idAt(k)
+    await page.locator('.ed-round-row').nth(k).getByRole('button', { name: /Раунд ниже/ }).focus()
+    await page.keyboard.press('Enter'); await page.waitForTimeout(900)
+    let f = await focused(); const atEnd = (await idAt(n - 1)) === movedId   // на границе «ниже» заблокирована — фокус уходит на «выше» той же плитки
+    if (f.id !== movedId || !(atEnd ? /Раунд выше/ : /Раунд ниже/).test(f.tip)) fail(`@${w}: после ↓ фокус не на «ниже» перемещённой плитки: ${JSON.stringify(f)}`)
+    await page.keyboard.press('Enter'); await page.waitForTimeout(900)   // ещё раз ↓ тем же клавишным фокусом
+    f = await focused(); if (f.id !== movedId) fail(`@${w}: после второго ↓ фокус потерян: ${JSON.stringify(f)}`)
+    // двойной быстрый клик ↓: сдвиг ровно на ОДНУ позицию
+    const before = await titles()
+    await page.locator('.ed-round-row').nth(0).getByRole('button', { name: /Раунд ниже/ }).dblclick(); await page.waitForTimeout(1200)
+    const after = await titles(); const pos = after.indexOf(before[0])
+    if (pos !== 1) fail(`@${w}: двойной клик ↓ сдвинул на ${pos} позиций, ждали 1`)
+    // граница: поднять до первой позиции — кнопка «выше» блокируется, фокус уходит на «ниже» той же плитки
+    for (let g = 0; g < n && (await idAt(0)) !== movedId; g++) {
+      const cur = await page.locator('.ed-round-row[data-round-id="' + movedId + '"]').evaluate(el => [...el.parentElement.children].indexOf(el))
+      if (cur === 0) break
+      await page.locator('.ed-round-row').nth(cur).getByRole('button', { name: /Раунд выше/ }).click(); await page.waitForTimeout(900)
+    }
+    f = await focused(); if (f.id !== movedId) fail(`@${w}: на границе фокус ушёл с плитки: ${JSON.stringify(f)}`)
   }
   // Tab-порядок = порядок раундов
   const tabs = await page.evaluate(() => [...document.querySelectorAll('.ed-rounds .ed-round-open')].map(b => b.querySelector('.ed-no').textContent))

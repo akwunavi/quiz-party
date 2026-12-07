@@ -41,7 +41,7 @@ import { serverNow } from '../lib/serverClock'
 import { starMultFor, starPoints, starVisible } from '../lib/melodyStars'
 import { MELODY_BIDS, topFor, topLeft, topLimitsOf, topButtonState, normalizeBid, effSec } from '../lib/melodyAuction'
 import { melodyPoints } from '../lib/melody'
-import { currentJudge } from '../lib/melodyJudgeFlow'
+import { currentJudge, judgeScopeOf } from '../lib/melodyJudgeFlow'
 import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
@@ -640,7 +640,7 @@ function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge }: {
   const myAnsRow = myRows.find(a => a.question_ref === ansRef)
   const sentText = sent ?? (autoJudge ? (myAnsRow?.answer_text?.trim() || null) : null)
   const locked = autoJudge && (sentText != null || hasPending(team.id, ansRef))
-  const myJudge = autoJudge ? currentJudge(m) : null
+  const myJudge = autoJudge ? currentJudge(m, judgeScopeOf(gameState)) : null
   const myIdx = m.order?.indexOf(team.id) ?? -1
   const alreadyFailed = myIdx > -1 && myIdx < (m.turn ?? 0)
 

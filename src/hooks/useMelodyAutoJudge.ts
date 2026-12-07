@@ -4,7 +4,7 @@ import { autoJudgeMelody, healMelodyWin, passMelody } from '../lib/melodyActions
 import { melodyBidSec } from '../lib/melody'
 import {
   ADMIN_HEAL_DELAY_MS, ADMIN_JUDGE_DELAY_MS, ADMIN_MISS_PASS_MS, HEAL_DELAY_MS, MISS_PASS_MS,
-  autoMissOf, currentJudge, missWaitMs, planAutoJudge,
+  autoMissOf, currentJudge, judgeScopeOf, missWaitMs, planAutoJudge,
 } from '../lib/melodyJudgeFlow'
 import { serverNow } from '../lib/serverClock'
 
@@ -31,7 +31,8 @@ export function useMelodyAutoJudge(o: {
   const stageOk = m.stage === 'answering' || m.stage === 'passed'
   const ans = answers.find(a => a.question_ref === `q-mel-${m.key}` && a.team_id === currentId)
   const bids = answers.filter(a => a.question_ref === `q-mel-${m.key}-bid`)
-  const judge = currentJudge(m)
+  const scope = judgeScopeOf(gameState)
+  const judge = currentJudge(m, scope)
   const text = ans?.answer_text?.trim() ?? ''
 
   const gsRef = useRef(gameState); gsRef.current = gameState
@@ -55,7 +56,7 @@ export function useMelodyAutoJudge(o: {
 
   // 1) вердикт по ответу
   useEffect(() => {
-    const res = planAutoJudge({ enabled, m, ans, track, parts: settings.judgeParts })
+    const res = planAutoJudge({ enabled, m, ans, track, parts: settings.judgeParts, scope })
     if (!res || !ans || document.hidden) return
     const t = window.setTimeout(() => {
       const a = ansRef.current
@@ -69,7 +70,7 @@ export function useMelodyAutoJudge(o: {
   }, [enabled, stageOk, m.key, turn, currentId, !!judge, ans?.id, ans?.is_correct, text, ans?.accepted_at, vis, retry])
 
   // 2) явный промах → ход уходит сам
-  const miss = autoMissOf(m)
+  const miss = autoMissOf(m, scope)
   useEffect(() => {
     if (!enabled || !stageOk || !miss || document.hidden) return
     const only = { key: miss.key, turn: miss.turn, team: miss.team }

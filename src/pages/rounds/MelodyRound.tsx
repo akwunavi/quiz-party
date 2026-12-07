@@ -32,7 +32,7 @@ import { mediaUrl } from '../../lib/media'
 // разошёлся бы с проектором.
 import { updateMelody, melodyClick, gradeMelody, passMelody } from '../../lib/melodyActions'
 import { useMelodyAutoJudge } from '../../hooks/useMelodyAutoJudge'
-import { autoMissOf, currentJudge } from '../../lib/melodyJudgeFlow'
+import { autoMissOf, currentJudge, judgeScopeOf } from '../../lib/melodyJudgeFlow'
 import {
   melodySpin, melodyPick, melodyPlaySnippetIfFresh, melodyAcceptAnswer, melodyRevealMiss, melodyPass, melodySpinPath, melodySpinAt, melodySpinSeed,
   melodyToBoard, melodyIdle, melodyFree, melodyKeys, guardMelody, melodyBidSec,
@@ -606,9 +606,9 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   useMelodyAutoJudge({ gameState, settings: s, track, answers, enabled: !preview && autoJudgeOn, who: 'projector' })
   // вердикт по ТЕКУЩЕМУ ответу рисуется и в предпросмотре (там он фиктивный): «проверяем» (maybe) и явный промах
   // (ещё до того, как ход ушёл), только пока ведущий сам не оценил
-  const jNow = autoJudgeOn && ans?.is_correct == null ? currentJudge(m) : null
+  const jNow = autoJudgeOn && ans?.is_correct == null ? currentJudge(m, judgeScopeOf(gameState)) : null
   const judgeChecking = jNow?.verdict === 'maybe'
-  const judgeMiss = autoJudgeOn && ans?.is_correct == null && !!autoMissOf(m)
+  const judgeMiss = autoJudgeOn && ans?.is_correct == null && !!autoMissOf(m, judgeScopeOf(gameState))
   const ruleLines = paper ? [] : melodyRuleLines(
     currentTopLimits(m, gameState.round_number, gameState.game_id, s, melodyKeys(themes).length, teams.length), !!s.voidTies)
   const voidNote = melodyVoidNote(m)
