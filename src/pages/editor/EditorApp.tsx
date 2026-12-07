@@ -6,10 +6,11 @@ import { loadPack, type LoadedPack } from '../../lib/packLoader'
 import { estimateRoundMinutes } from '../../lib/duration'
 import {
   createPack, renamePack, setPackStatus, setPackTheme, setPackSettings, duplicatePack,
-  createRound, swapRounds,
+  createRound,
   getOrCreateBank, listPacksForEditor, type PackListItem, exportPackJson, exportPackCsv, fetchPackGameData, listPackPlays,
 } from '../../lib/editorApi'
 import { MediaSlot } from './QuestionForm'
+import { RoundTiles } from './RoundTiles'
 import { ratingsByQuestion } from '../../lib/ratings'
 import { packMediaSize, findOrphans, deleteOrphans, mediaLinks, findMissing, type Orphan } from '../../lib/mediaUpload'
 import { supabase, signupClient } from '../../lib/supabase'
@@ -692,42 +693,8 @@ function PackScreen({ packId, user, onBack }: {
 
         <section className="ed-card"><div className="ed-ch"><h4>{isBank ? 'Рубрики' : 'Раунды'} · {pack.rounds.length}</h4>
           {total > 0 && <span className="ed-cnt" title="Сумма по раундам, без перерывов и финала">≈ {fmtMin(total)}</span>}
-          <span className="ed-sp" /><span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть</span></div>
-        <div className="ed-rounds">
-        {pack.rounds.map((r, i) => {
-          const cnt = r.mechanic === 'melody'
-            ? ((r.settings as { themes?: { tracks: unknown[] }[] }).themes ?? []).reduce((n, th) => n + th.tracks.length, 0)
-            : r.mechanic === 'jeopardy'
-              ? ((r.settings as { themes?: { tiles: unknown[] }[] }).themes ?? []).reduce((n, th) => n + th.tiles.length, 0)
-              : r.questions.filter(q => !q.hidden).length
-          const unit = r.mechanic === 'melody' ? 'трек.' : r.mechanic === 'jeopardy' ? 'плит.' : 'вопр.'
-          const mins = estimateRoundMinutes(r)
-          return (
-          <div key={r.id} className="ed-row ed-round-row">
-            <button type="button" className="ed-round-open" aria-label={`Открыть раунд ${i + 1}: ${r.title_lines.join(' ')}`} onClick={() => setOpenRoundIdx(i)}>
-              <span className="ed-no">{i + 1}</span>
-              <span className="ed-rowm">
-                <span className="ed-tt"><span className="ed-tn ed-row-title">{r.title_lines.join(' ') || '(без названия)'}</span>{r.off_scoreboard && <span className="ed-warm">разогрев</span>}</span>
-                <span className="ed-mt">
-                  <span>{MECH_SHORT[r.mechanic]}</span>
-                  {mins > 0 && <span>≈ {mins} мин</span>}
-                  <span className="ed-show-m">{cnt} {unit}</span>
-                </span>
-              </span>
-              <span className="ed-cnt ed-count" title={
-                r.mechanic === 'melody' ? 'Количество треков в раунде'
-                : r.mechanic === 'jeopardy' ? 'Количество плиток в раунде'
-                : 'Количество вопросов в раунде'}>{cnt}</span>
-            </button>
-            <span className="ed-rowacts">
-              <IconBtn icon="up" label="Раунд выше" disabled={i === 0 || locked}
-                onClick={async () => { await swapRounds(pack.rounds[i], pack.rounds[i - 1]); reload() }} />
-              <IconBtn icon="down" label="Раунд ниже" disabled={i === pack.rounds.length - 1 || locked}
-                onClick={async () => { await swapRounds(pack.rounds[i], pack.rounds[i + 1]); reload() }} />
-            </span>
-          </div>
-        )})}
-        </div>
+          <span className="ed-sp" /><span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть · порядок: сверху вниз по колонкам</span></div>
+        <RoundTiles pack={pack} problems={problems} locked={locked} mechShort={MECH_SHORT} onOpen={setOpenRoundIdx} onChanged={reload} />
         </section>
       </>)}
       </div>

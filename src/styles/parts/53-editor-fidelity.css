@@ -527,3 +527,38 @@
 @media (min-width: 1800px) {
   .ed-page .ed-rounds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* ═══ 10.117: плитки раундов на экране пакета ═══
+   Порядок СВЕРХУ ВНИЗ по колонкам: колонок и строк считает RoundTiles (--rt-cols/--rt-rows),
+   grid-auto-flow: column кладёт 1,2,3 в первую колонку, 4,5,6 — во вторую. Все строки одной высоты (1fr).
+   --tu — свой масштаб плиток: 1 на ≤1366, 1.3 на 1920, потолок 1.5 с ~2300 (сам --u на 1920 только 1.24 и растёт до 1.3). */
+.ed-page .ed-rounds {
+  --tu: clamp(1px, 1px + (100vw - 1366px) * 0.00055, 1.5px);
+  display: grid; grid-auto-flow: column;
+  grid-template-columns: repeat(var(--rt-cols, 1), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rt-rows, 1), 1fr); grid-auto-rows: 1fr;
+  gap: calc(8 * var(--tu)) calc(12 * var(--tu));
+}
+@media (max-width: 720px) { .ed-page .ed-rounds { --tu: 1px; } }
+.ed-page .ed-rounds .ed-round-row { align-items: stretch; min-height: calc(104 * var(--tu)); padding: calc(10 * var(--tu)) calc(10 * var(--tu)) calc(10 * var(--tu)) calc(12 * var(--tu)); gap: calc(8 * var(--tu)); border-radius: calc(10 * var(--tu)); }
+.ed-page .ed-rounds .ed-round-row:hover { border-color: color-mix(in srgb, var(--neon) 55%, #2f4468); background: color-mix(in srgb, var(--neon) 5%, var(--ed-card)); }
+.ed-page .ed-rounds .ed-round-row button.ed-round-open { align-items: center; gap: calc(12 * var(--tu)); min-height: 0; }
+.ed-page .ed-rounds .ed-round-row .ed-no { display: grid; place-items: center; flex: none; align-self: center; padding: 0 calc(6 * var(--tu)); min-width: calc(36 * var(--tu)); height: calc(36 * var(--tu)); box-sizing: border-box;
+  font: 700 calc(16 * var(--tu))/1 Orbitron, monospace; border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); border-radius: calc(9 * var(--tu)); background: color-mix(in srgb, var(--neon) 8%, transparent); }
+.ed-page .ed-rounds .ed-round-row .ed-rowm { gap: calc(5 * var(--tu)); justify-content: center; }
+.ed-page .ed-rounds .ed-round-row .ed-tt { display: flex; flex-wrap: nowrap; font: 700 calc(19 * var(--tu))/1.18 Rajdhani, sans-serif; }
+/* название целиком: до 3 строк, многоточие — только если не влезло и в три (полное название — в подсказке) */
+.ed-page .ed-rounds .ed-round-row .ed-tt .ed-tn.ed-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: normal; overflow-wrap: break-word; hyphens: manual; text-overflow: clip; flex: 1 1 auto; min-width: 0; }
+.ed-page .ed-rounds .ed-round-row .ed-mt { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--tu)) calc(12 * var(--tu)); font-size: calc(12.5 * var(--tu)); line-height: 1.3; white-space: nowrap; overflow: visible; }
+.ed-page .ed-rounds .ed-round-row .ed-mti { display: inline-flex; align-items: center; gap: calc(4 * var(--tu)); white-space: nowrap; min-width: 0; }
+.ed-page .ed-rounds .ed-round-row .ed-mti > span { white-space: nowrap; }
+.ed-page .ed-rounds .ed-round-row .ed-mti .ed-ic { width: calc(14 * var(--tu)); height: calc(14 * var(--tu)); flex: none; color: color-mix(in srgb, var(--neon) 70%, var(--muted)); }
+.ed-page .ed-rounds .ed-round-row .ed-mti-mech { color: #c3d4ec; font-weight: 600; }
+.ed-page .ed-rounds .ed-round-row .ed-chs { display: flex; flex-wrap: wrap; gap: calc(4 * var(--tu)) calc(6 * var(--tu)); }
+.ed-page .ed-rounds .ed-round-row .ed-rchip { font: 600 calc(11.5 * var(--tu))/1.3 Inter, sans-serif; padding: 0 calc(8 * var(--tu)); border-radius: 999px; border: 1px solid #2f4468; color: #9fb6d9; background: var(--panel); white-space: nowrap; }
+.ed-page .ed-rounds .ed-round-row .ed-rchip.warm { border-color: rgba(255, 176, 32, .55); color: var(--amber); background: rgba(255, 176, 32, .08); }
+.ed-page .ed-rounds .ed-round-row .ed-rchip.warn { border-color: color-mix(in srgb, var(--danger, #f87171) 60%, transparent); color: var(--danger, #f87171); background: color-mix(in srgb, var(--danger, #f87171) 10%, transparent); }
+/* ↑ ↓ столбиком справа: ровно на соседнюю позицию в порядке плиток */
+.ed-page .ed-rounds .ed-round-row .ed-rowacts { flex-direction: column; justify-content: center; align-self: center; gap: calc(4 * var(--tu)); margin: 0; }
+.ed-page .ed-rounds .ed-round-row .ico { width: max(40px, calc(32 * var(--tu))); height: max(40px, calc(32 * var(--tu))); border-radius: calc(9 * var(--tu)); }
+.ed-page .ed-rounds .ed-round-row .ico .ed-ic { width: calc(18 * var(--tu)); height: calc(18 * var(--tu)); }

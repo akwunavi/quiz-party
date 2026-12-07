@@ -39,7 +39,7 @@ for (const [w, h] of SIZES) {
   { const clip = await page.evaluate(() => [...document.querySelectorAll('.ed-round-row .ed-mt, .ed-round-row .ed-tn')].filter(e => e.scrollWidth > e.clientWidth + 1 && e.matches('.ed-mt')).length); if (w >= 1600 && clip) fail(`pack@${w}: подпись «тип · мин» обрезана в ${clip} строках`) }
   if (w >= 1600 && g.main > 1800.5) fail(`pack@${w}: контент шире 1800 (${g.main})`)
   if (w >= 1920 && g.main < 1600) fail(`pack@${w}: контент уже 1600 (${g.main})`)
-  const wantCols = w >= 1800 ? 4 : w > 720 ? 3 : 1
+  const wantCols = w >= 1280 ? 3 : w > 720 ? 2 : 1   // 10.117: плитки крупнее — 3 колонки на всех широких
   if (w >= 1366 && g.cols !== (w < 1440 ? g.cols : wantCols)) fail(`pack@${w}: колонок раундов ${g.cols}, нужно ${wantCols}`)
   if (w <= 720 && g.cols !== 1) fail(`pack@${w}: колонок ${g.cols}`)
   if (g.small.length && w >= 1600) fail(`pack@${w}: тач-цели < 40: ${g.small.join('; ')}`)
