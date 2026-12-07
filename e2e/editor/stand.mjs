@@ -119,8 +119,8 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
     if (u.pathname.startsWith('/storage/v1/object/')) return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: Buffer.alloc(16) })
     return json(route, 200, [])
   }
-  s.newPage = async ({ width, height }) => {
-    const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' })
+  s.newPage = async ({ width, height, touch = false }) => {
+    const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', ...(touch ? { hasTouch: true, isMobile: true } : {}) })
     await ctx.addInitScript(([sess, user]) => {
       try {
         localStorage.setItem('sb-sb-auth-token', JSON.stringify(sess))

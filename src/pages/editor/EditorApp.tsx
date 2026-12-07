@@ -697,7 +697,7 @@ function PackScreen({ packId, user, onBack }: {
 
         <section className="ed-card"><div className="ed-ch"><h4>{isBank ? 'Рубрики' : 'Раунды'} · {pack.rounds.length}</h4>
           {total > 0 && <span className="ed-cnt" title="Сумма по раундам, без перерывов и финала">≈ {fmtMin(total)}</span>}
-          <span className="ed-sp" /><span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть · порядок: сверху вниз по колонкам</span></div>
+          <span className="ed-sp" /><span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть · перетащи, чтобы поменять порядок (на телефоне — удержи) · порядок: сверху вниз по колонкам</span></div>
         <RoundTiles pack={pack} problems={problems} locked={locked} mechShort={MECH_SHORT} onOpen={setOpenRoundIdx} onChanged={reloadP} />
         </section>
       </>)}
