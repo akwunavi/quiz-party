@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { LoadedPack } from '../../lib/roundMeta'
 import type { Problem } from '../../lib/validate'
-import { swapRounds } from '../../lib/editorApi'
+import { swapRounds, updateRound } from '../../lib/editorApi'
 import { EdIcon, IconBtn } from './EdUi'
 import { DRAG_HOLD_MS, autoScrollStep, dropIndex, dropSide, movedPastSlop, roundCols, roundRows, roundTileInfo, swapChain, type Box } from './roundTile'
 
@@ -73,9 +73,13 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
   const latest = useRef({ pack, onChanged, restoreFocus })
   latest.current = { pack, onChanged, restoreFocus }
 
+  // запись переноса может идти секунды (цепочка запросов): плитка держит подсветку цели, повторные жесты не принимаются
+  const [saving, setSaving] = useState<{ from: number; to: number } | null>(null)
+  const [err, setErr] = useState('')
   const moveTo = async (from: number, to: number) => {
     if (busy.current || from === to) return
     busy.current = true
+    setErr(''); setSaving({ from, to })
     const { pack: pk, onChanged: reload, restoreFocus: rf } = latest.current
     const id = pk.rounds[from].id
     try {
@@ -83,15 +87,20 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
         // копии со СВОИМИ позициями: swapRounds читает position из объектов, а после шага они поменялись
         const arr = pk.rounds.map(r => ({ ...r }))
         for (const [a, b] of swapChain(from, to)) {
-          await swapRounds(arr[a], arr[b])
+          try { await swapRounds(arr[a], arr[b]) } catch (e) {
+            // сбой посреди обмена: раунд a мог застрять на временной позиции -1 — вернуть его на свободное место
+            const pa0 = arr[a].position, pb0 = arr[b].position
+            try { await updateRound(arr[a].id, { position: pb0 }) } catch { try { await updateRound(arr[a].id, { position: pa0 }) } catch { /* связи нет совсем */ } }
+            throw e
+          }
           const pa = arr[a].position; arr[a].position = arr[b].position; arr[b].position = pa
           ;[arr[a], arr[b]] = [arr[b], arr[a]]
         }
       } finally { await reload() }   // и после частичной записи показываем то, что реально в базе
       await new Promise<void>(res => requestAnimationFrame(() => res()))
       rf(id, 2)
-    } catch { /* не записалось — порядок прежний */ }
-    finally { busy.current = false }
+    } catch { setErr('Не удалось записать порядок раундов — проверьте связь; на экране то, что сохранилось.') }
+    finally { busy.current = false; setSaving(null) }
   }
 
   const stopDrag = () => {
@@ -146,8 +155,8 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
       const s = g.current; if (!s || ev.pointerId !== s.pid) return
       const was = s.active, from = s.from, to = s.to
       stopDrag()
-      if (was) {
-        // клик, который браузер сгенерирует по отпусканию, не должен открыть раунд
+      if (was && from !== to) {
+        // клик, который браузер сгенерирует по отпусканию, не должен открыть раунд (а тап «на месте» открывает — как обычный)
         const eat = (c: Event) => { c.stopPropagation(); c.preventDefault() }
         window.addEventListener('click', eat, true)
         window.setTimeout(() => window.removeEventListener('click', eat, true), 60)
@@ -172,15 +181,19 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
   }
   // уход со страницы/смена пакета посреди жеста — снять обработчики
   useEffect(() => () => stopDrag(), [])
-  const side = drag ? dropSide(drag.from, drag.to) : null
+  const shown = drag ?? saving
+  const side = shown ? dropSide(shown.from, shown.to) : null
 
   return (
-    <div className={`ed-rounds${drag ? ' is-dragging' : ''}`} ref={rootRef} style={{ '--rt-cols': cols, '--rt-rows': rows } as CSSProperties}>
+    <>
+    {saving && <div className="ed-rt-note" role="status">Переставляю раунды…</div>}
+    {err && <div className="ed-rt-note err" role="alert">{err}</div>}
+    <div className={`ed-rounds${drag ? ' is-dragging' : ''}${saving ? ' is-saving' : ''}`} aria-busy={!!saving} ref={rootRef} style={{ '--rt-cols': cols, '--rt-rows': rows } as CSSProperties}>
       {pack.rounds.map((r, i) => {
         const probs = (problems ?? []).filter(p => p.roundIdx === i)
         const info = roundTileInfo(pack, r, mechShort[r.mechanic] ?? r.mechanic, probs.length)
         return (
-          <div key={r.id} className={`ed-row ed-round-row${drag?.from === i ? ' is-drag-src' : ''}${drag && drag.to === i && side ? ` is-drop-${side}` : ''}`} data-round-id={r.id}
+          <div key={r.id} className={`ed-row ed-round-row${shown?.from === i ? ' is-drag-src' : ''}${shown && shown.to === i && side ? ` is-drop-${side}` : ''}`} data-round-id={r.id}
             onPointerDown={e => onDown(e, i)}>
             <button type="button" className="ed-round-open" aria-label={`Открыть раунд ${i + 1}: ${info.title}`} title={info.title} onClick={() => onOpen(i)}>
               <span className="ed-no">{i + 1}</span>
@@ -210,5 +223,6 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
         )
       })}
     </div>
+    </>
   )
 }

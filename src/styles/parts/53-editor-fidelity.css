@@ -584,7 +584,6 @@
 .ed-page .ed-trow.ed-trow-m .ed-ans::placeholder { font-weight: 400; }
 .ed-page .ed-trow-m .ed-rowacts { flex: none; }
 @media (max-width: 720px) {
-  .ed-page .ed-trow.ed-trow-m { column-gap: 6px; }
   /* 10.123: линия 1 — номер + ответ на всю ширину; линия 2 — значок файла (+ ✕) слева, действия справа */
   .ed-page .ed-trow.ed-trow-m .ed-no { order: 0; }
   .ed-page .ed-trow.ed-trow-m .ed-ans { flex: 1 1 calc(100% - 40px); order: 1; min-width: 0; height: 44px; font-size: 16px; padding: 6px 8px; }
@@ -615,3 +614,9 @@
 .ed-page .ed-rounds .ed-round-row.is-drop-before::before { top: calc(-6 * var(--tu)); }
 .ed-page .ed-rounds .ed-round-row.is-drop-after::after { bottom: calc(-6 * var(--tu)); }
 @media (prefers-reduced-motion: reduce) { .ed-page .ed-rounds .ed-round-row.is-drag-src { transition: none; } }
+
+/* 10.123: запись переноса раундов — пометка и блок повторных нажатий; сообщение занимает всю строку сетки */
+.ed-page .ed-rt-note { font-size: 13px; color: var(--muted); padding: 2px 4px; }
+.ed-page .ed-rt-note.err { color: var(--danger, #f43f5e); }
+.ed-page .ed-rounds.is-saving .ed-round-row { pointer-events: none; }
+.ed-page .ed-rounds.is-saving .ed-round-row:not(.is-drag-src) { opacity: .85; }
