@@ -40,13 +40,15 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
     if (top > 400) fail(`${w}: блок «Проблемы» не прокручен в видимую часть (top=${Math.round(top)})`)
     r = await check(page, w, 'pack-problems')
   }
-  // подсказка «?» открывается по клику и не перекрывает текст
+  // подсказка «?» (10.119): всплывающая, поверх страницы, внутри окна, соседей не двигает (полная проверка — tips.mjs)
   await page.locator('.ed-tb-btn[aria-label="Настройки"]').click(); await page.waitForSelector('.ed-settings')
   const helps = page.locator('.ed-setgrid .ed-help')
-  await helps.first().scrollIntoViewIfNeeded(); await helps.first().click(); await page.waitForTimeout(200)
-  const pop = await page.evaluate(() => { const p = document.querySelector('.ed-pop'); if (!p) return null; const h = p.closest('.ed-fld'); const next = [...h.children].find(c => c !== p.parentElement && c.getBoundingClientRect().top > p.getBoundingClientRect().top - 1); const pr = p.getBoundingClientRect(); return { x: pr.x, r: pr.right, b: pr.bottom, nextY: next ? next.getBoundingClientRect().y : 1e9, inflow: getComputedStyle(p).position } })
+  await helps.first().scrollIntoViewIfNeeded()
+  const y0 = await page.evaluate(() => document.querySelector('.ed-setgrid').getBoundingClientRect().height)
+  await helps.first().click(); await page.waitForTimeout(200)
+  const pop = await page.evaluate(() => { const p = document.querySelector('.ed-pop'); if (!p) return null; const pr = p.getBoundingClientRect(); return { x: pr.x, r: pr.right, pos: getComputedStyle(p).position, h: document.querySelector('.ed-setgrid').getBoundingClientRect().height } })
   if (!pop) fail(`${w}: «?» не открылся по клику`)
-  else { if (pop.b > pop.nextY + 1) fail(`${w}: подсказка налезает на контрол (${Math.round(pop.b)} > ${Math.round(pop.nextY)})`); if (pop.r > w + 1 || pop.x < 0) fail(`${w}: подсказка вышла за окно`); if (pop.inflow !== 'static') fail(`${w}: подсказка не в потоке (${pop.inflow})`) }
+  else { if (pop.r > w + 1 || pop.x < 0) fail(`${w}: подсказка вышла за окно`); if (pop.pos !== 'fixed') fail(`${w}: подсказка не fixed (${pop.pos})`); if (Math.abs(pop.h - y0) > 0.5) fail(`${w}: подсказка изменила высоту блока настроек (${y0} → ${pop.h})`) }
   await page.screenshot({ path: `${OUT}/pop-${w}.png` })
   await page.keyboard.press('Escape'); await page.waitForTimeout(100)
   if (await page.locator('.ed-pop').count()) fail(`${w}: Esc не закрыл поповер`)

@@ -21,8 +21,13 @@
 /* ── пояснения «?» (по клику) ── */
 .ed-page button.ed-help { margin-left: 6px; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   background: transparent; border-color: var(--ed-line); color: #8aa3c8; vertical-align: middle; }
-.ed-page .ed-pop { display: block; flex: 0 0 100%; width: 100%; box-sizing: border-box; margin: 6px 0 2px; padding: 10px 12px; border-radius: 10px; background: #08111f; border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent);
-  color: #d4e3ff; font-size: 13px; font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; font-style: normal; }
+/* 10.119: подсказка — всплывающая (fixed, портал в .ed-page), поток не трогает; координаты ставит placeFloating */
+.ed-page .ed-pop { position: fixed; left: 0; top: 0; z-index: 400; display: block; box-sizing: border-box; width: max-content; max-width: min(340px, calc(100vw - 16px)); margin: 0; padding: 10px 12px; border-radius: 10px; background: #08111f; border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); box-shadow: 0 10px 34px rgba(0,0,0,.6);
+  color: #d4e3ff; font-size: 13px; font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; font-style: normal; pointer-events: none; white-space: normal; overflow-wrap: anywhere; }
+.ed-page .ed-pop.pinned { pointer-events: auto; }
+/* тултип иконок-кнопок: один слой на редактор (EdTipLayer) */
+.ed-page .ed-tip { position: fixed; left: 0; top: 0; z-index: 410; width: max-content; max-width: min(240px, calc(100vw - 16px)); box-sizing: border-box; padding: 5px 10px; border-radius: 6px; background: #050a14; border: 1px solid var(--ed-line); color: #d4e3ff;
+  font-size: 12px; line-height: 1.35; text-align: center; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
 .ed-page .ed-pop b { display: block; margin-bottom: 4px; color: var(--neon); }
 
 /* ── сегменты ── */

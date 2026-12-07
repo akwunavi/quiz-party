@@ -18,7 +18,7 @@ import { validatePack, type Problem } from '../../lib/validate'
 import { RoundScreen } from './RoundScreen'
 import type { MechanicKey, PackPlay } from '../../types/quiz'
 import { InfoSlidesModal } from './InfoSlidesModal'
-import { EdIcon, EdToolbar, InfoPop, Seg, ToolBtn, Chip, IconBtn, Field, Group } from './EdUi'
+import { EdIcon, EdToolbar, EdTipLayer, InfoPop, Seg, ToolBtn, Chip, IconBtn, Field, Group } from './EdUi'
 
 
 /** Уборка осиротевших файлов.
@@ -275,6 +275,7 @@ function EditorMain({ user, onLogout }: { user: EditorUser; onLogout: () => void
   return (
     <div className="cyber" style={{ minHeight: '100vh' }}>
     <div className="ed-page">
+      <EdTipLayer />
       {openPackId
         ? <PackScreen packId={openPackId} user={user}
             onBack={() => { setOpenPackId(null); reload() }} />
@@ -392,7 +393,7 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
 
 /** Меню «⋯»: редкие действия строки (макет: `menu()`); закрывается по клику вне/Esc/выбору пункта. */
 export function RowMenu({ items, label, className, icon = 'dots', disabled }: {
-  items: { icon?: string; text: string; run: () => void | Promise<void>; danger?: boolean }[]; label: string; className?: string; icon?: string; disabled?: boolean
+  items: { icon?: string; text: string; run: () => void | Promise<void>; danger?: boolean; /** доп. класс пункта (`only-m` — только на телефоне) */ cls?: string }[]; label: string; className?: string; icon?: string; disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
@@ -409,7 +410,7 @@ export function RowMenu({ items, label, className, icon = 'dots', disabled }: {
       <IconBtn icon={icon} label={label} disabled={disabled} onClick={() => setOpen(o => !o)} />
       {open && <div className="ed-menu-pop" role="menu">
         {items.map((it, i) => (
-          <button key={i} type="button" role="menuitem" className={`ed-mi${it.danger ? ' danger' : ''}`}
+          <button key={i} type="button" role="menuitem" className={`ed-mi${it.danger ? ' danger' : ''}${it.cls ? ` ${it.cls}` : ''}`}
             onClick={() => { setOpen(false); void it.run() }}>{it.icon && <EdIcon name={it.icon} size={18} />}<span>{it.text}</span></button>
         ))}
       </div>}
@@ -574,7 +575,8 @@ function PackScreen({ packId, user, onBack }: {
                     onChange={async v => { await supabase.from('packs').update({ is_private: v === 'private' }).eq('id', pack.id); reload() }} />
                 </Field>
               )}
-              <Field label="Тема оформления" wide>
+              <div className="ed-pair wide">
+              <Field label="Тема оформления">
                 <select value={pack.theme} disabled={locked} aria-label="Тема оформления"
                   onChange={async e => { await setPackTheme(pack.id, e.target.value); reload() }}>
                   <option value="classic">Классика</option>
@@ -585,13 +587,14 @@ function PackScreen({ packId, user, onBack }: {
                   <option value="enchanted_forest">Волшебный лес</option>
                 </select>
               </Field>
-              <Field label="Как играем" wide help="Бумага: блок «ответы команд» скрыт, баллы вводит ведущий вручную в админке; раунды «Своя игра» и «Угадай мелодию» в этом режиме пропускаются (им нужны телефоны).">
+              <Field label="Как играем" help="Бумага: блок «ответы команд» скрыт, баллы вводит ведущий вручную в админке; раунды «Своя игра» и «Угадай мелодию» в этом режиме пропускаются (им нужны телефоны).">
                 <select value={pack.settings?.play_mode ?? 'phones'} aria-label="Как играем"
                   onChange={async ev => { await setPackSettings(pack.id, { ...(pack.settings ?? {}), play_mode: ev.target.value as never }); reload() }}>
                   <option value="phones">на телефонах</option>
                   <option value="paper">на бумаге</option>
                 </select>
               </Field>
+              </div>
             </Group>
 
             <Group title="Ответы по умолчанию">
@@ -615,7 +618,7 @@ function PackScreen({ packId, user, onBack }: {
 
             <Group title="Музыка" className="ed-music">
               {([
-                ['bg_music', 'Фоновая музыка', 'Один трек на весь пакет — экономит место. Раунд может переопределить.'],
+                ['bg_music', 'Фоновая', 'Один трек на весь пакет — экономит место. Раунд может переопределить.'],
                 ['lobby_music', 'Лобби', 'Играет на экране ожидания, пока собираются команды. Если пусто — общая фоновая музыка.'],
                 ['title_music', 'Титульный экран', undefined],
                 ['finale_music', 'Финал / табло', 'Если пусто — играет общая фоновая музыка.'],
