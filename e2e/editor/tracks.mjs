@@ -64,14 +64,16 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
     if (r.ansClip && i < 2) { if (mob) console.log(`  (инфо) ${t}: ответ не помещается целиком на ${w}`); else fail(`${t}: ответ обрезан`) }
     if (r.row.r > w + 0.5) fail(`${t}: строка шире окна`)
     const q = r.first
-    if (r.grip && !(r.grip.x < r.no.x && r.no.x < q.x)) fail(`${t}: порядок ⋮⋮ → номер → файл нарушен`)
-    if (!(r.no.x < q.x && q.x < r.ans.x)) fail(`${t}: порядок номер → файл → ответ нарушен`)
+    if (!mob && r.grip && !(r.grip.x < r.no.x && r.no.x < q.x)) fail(`${t}: порядок ⋮⋮ → номер → файл нарушен`)
+    if (!mob && !(r.no.x < q.x && q.x < r.ans.x)) fail(`${t}: порядок номер → файл → ответ нарушен`)
     if (r.has) { if (r.ico.w < 39.4 || r.ico.w > 52 || Math.abs(r.ico.w - r.ico.h) > 0.6) fail(`${t}: значок ${r.ico.w}x${r.ico.h}`); if (r.del.w < 39.4 || r.del.h < 39.4) fail(`${t}: ✕ ${r.del.w}x${r.del.h}`) }
     else if (r.up.w < 39.4 || r.up.h < 39.4 || r.link.w < 39.4) fail(`${t}: кнопки загрузки/ссылки меньше 40`)
     for (const a of r.acts) if (a.w < (mob ? 39.4 : 31) || a.h < (mob ? 39.4 : 31)) fail(`${t}: кнопка действия ${a.w}x${a.h}`)
     if (mob) {
-      // на телефоне: значок + ✕ и ответ на одной строке, действия — строкой ниже, без боковых скроллов
-      if (Math.abs((r.ans.y + r.ans.h / 2) - (q.y + q.h / 2)) > 3) fail(`${t}: ответ не на одной линии со значком`)
+      // на телефоне (10.123): линия 1 — номер + ответ, линия 2 — значок + ✕ слева; действия справа (или ещё ниже, если не влезли)
+      if (q.y < r.ans.b - 0.5) fail(`${t}: значок файла не под ответом`)
+      if (r.no.y > r.ans.y + r.ans.h) fail(`${t}: номер не на линии ответа`)
+      if (Math.abs((r.no.y + r.no.h / 2) - (r.ans.y + r.ans.h / 2)) > 3) fail(`${t}: номер и ответ не на одной линии`)
       if (r.actsBox.y < r.ans.b - 0.5) fail(`${t}: действия не под ответом`)
       if (r.ans.r < r.row.r - 12) fail(`${t}: ответ не занимает остаток (правый край ${r.ans.r} при строке ${r.row.r})`)
     } else {
@@ -147,8 +149,8 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
     if (/twenty|1796|\.mp3/i.test(r.text)) fail(`${t}: виден текст имени файла «${r.text}»`)
     if (r.row.r > w + 0.5) fail(`${t}: шире окна`)
     if (r.has && (r.ico.w < 39.4 || r.ico.w > 52 || r.del.w < 39.4)) fail(`${t}: значок/✕ не 40`)
-    if (!(r.no.x < r.first.x && r.first.x < r.ans.x)) fail(`${t}: порядок значение → файл → ответ нарушен`)
-    if (mob && Math.abs((r.ans.y + r.ans.h / 2) - (r.first.y + r.first.h / 2)) > 3) fail(`${t}: ответ не на одной линии со значком`)
+    if (!mob && !(r.no.x < r.first.x && r.first.x < r.ans.x)) fail(`${t}: порядок значение → файл → ответ нарушен`)
+    if (mob && r.first.y < r.ans.b - 0.5) fail(`${t}: значок файла не под ответом`)
     if (r.ansClip && i === 0 && !mob) fail(`${t}: ответ обрезан`)
   })
   const jh = jm.map(r => r.row.h); if (Math.max(...jh) - Math.min(...jh) > 1) fail(`${tag}: плитки разной высоты ${jh.map(Math.round)}`)

@@ -585,8 +585,14 @@
 .ed-page .ed-trow-m .ed-rowacts { flex: none; }
 @media (max-width: 720px) {
   .ed-page .ed-trow.ed-trow-m { column-gap: 6px; }
-  .ed-page .ed-trow.ed-trow-m .ed-ans { flex: 1 1 0; order: 0; min-width: 120px; height: 44px; font-size: 16px; padding: 6px 8px; }
-  .ed-page .ed-trow.ed-trow-m .ed-rowacts { flex: 1 1 100%; justify-content: flex-end; margin-left: 0; }
+  /* 10.123: линия 1 — номер + ответ на всю ширину; линия 2 — значок файла (+ ✕) слева, действия справа */
+  .ed-page .ed-trow.ed-trow-m .ed-no { order: 0; }
+  .ed-page .ed-trow.ed-trow-m .ed-ans { flex: 1 1 calc(100% - 40px); order: 1; min-width: 0; height: 44px; font-size: 16px; padding: 6px 8px; }
+  .ed-page .ed-trow.ed-trow-m .media-chip-ico,
+  .ed-page .ed-trow-m .ed-media-add label.ed-ibtn, .ed-page .ed-trow-m .ed-media-add button.ed-ibtn { order: 2; }
+  .ed-page .ed-trow.ed-trow-m .ed-rowacts { flex: 1 1 0; order: 3; min-width: 0; justify-content: flex-end; margin-left: 0; gap: 1px; flex-wrap: nowrap; }
+  .ed-page .ed-trow.ed-trow-m { column-gap: 4px; }
+  .ed-page .ed-trow.ed-trow-m .media-chip-ico { gap: 4px; }
   .ed-page .ed-trow-m .ed-rowacts .ico, .ed-page .ed-trow-m .ed-rowacts .ed-ib { width: 40px; height: 40px; }
 }
 @media (min-width: 1600px) {
