@@ -1,6 +1,8 @@
 // ═══ Общие кирпичи нового дизайна редактора (10.104): иконки, тулбар, «?»-поповер, сегменты ═══
 // Макеты: docs-dev/mockups/editor-2026-12/. Только экран редактора — игровые экраны эти компоненты не используют.
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { placeFloating } from './floatPos'
 
 const P: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
@@ -84,23 +86,85 @@ export function EdToolbar({ items, label = 'Действия', compactMobile }: 
   )
 }
 
-/** Подсказка «?»: открывается ПО КЛИКУ (не по наведению) и раскрывается строкой ПРЯМО В ПОТОКЕ под заголовком, сдвигая
- *  содержимое вниз, — ни на что не наезжает (замечание ведущего: поповер лежал поверх текста). Esc / повторный клик — закрыть. */
+/** Подсказка «?» (10.119): ВСПЛЫВАЮЩАЯ — position: fixed поверх страницы, поток не трогает (раньше раскрывалась строкой в потоке и
+ *  сдвигала соседей). По середине кнопки, с зажимом по краям окна. Мышь: по наведению; тач/клик: по тапу (повторный тап, тап мимо, Esc — закрыть);
+ *  клавиатура: по фокусу. Выводится порталом в `.ed-page` (там же переменные темы), z-index выше модалок. */
 export function InfoPop({ title, children }: { title?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const [hover, setHover] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
+  const pop = useRef<HTMLSpanElement>(null)
+  const id = useId()
+  const open = pinned || hover || focus
+  useLayoutEffect(() => {
+    if (!open || !btn.current || !pop.current) return
+    const place = () => { if (btn.current && pop.current) placeFloating(btn.current, pop.current) }
+    place()
+    window.addEventListener('resize', place); document.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true) }
+  }, [open])
   useEffect(() => {
     if (!open) return
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('keydown', key)
-    return () => document.removeEventListener('keydown', key)
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPinned(false); setHover(false); setFocus(false) } }
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (btn.current?.contains(t) || pop.current?.contains(t)) return
+      setPinned(false)
+    }
+    document.addEventListener('keydown', key); document.addEventListener('pointerdown', down)
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', down) }
   }, [open])
+  const host = open ? (btn.current?.closest('.ed-page') ?? document.body) : null
   return (
     <>
-      <button type="button" className="ed-help" aria-label={title ? `Пояснение: ${title}` : 'Пояснение'} aria-expanded={open}
-        onClick={e => { e.preventDefault(); setOpen(o => !o) }}><EdIcon name="help" size={18} /></button>
-      {open && <span className="ed-pop" role="note">{title && <b>{title}</b>}{children}</span>}
+      <button ref={btn} type="button" className="ed-help" aria-label={title ? `Пояснение: ${title}` : 'Пояснение'} aria-expanded={open}
+        aria-describedby={open ? id : undefined}
+        onPointerEnter={e => { if (e.pointerType === 'mouse') setHover(true) }}
+        onPointerLeave={e => { if (e.pointerType === 'mouse') setHover(false) }}
+        onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setFocus(true) }}
+        onBlur={() => setFocus(false)}
+        onClick={e => {
+          e.preventDefault(); e.stopPropagation()
+          // закрыта → открыть и закрепить (на таче и мышью); открыта → закрыть совсем (hover гасим: вернётся только после ухода и входа курсора)
+          if (open && pinned) { setPinned(false); setHover(false); setFocus(false) } else setPinned(true)
+        }}><EdIcon name="help" size={18} /></button>
+      {host && createPortal(
+        <span ref={pop} id={id} role="note" className={`ed-pop${pinned ? ' pinned' : ''}`} onClick={e => e.stopPropagation()}>{title && <b>{title}</b>}{children}</span>,
+        host)}
     </>
   )
+}
+
+/** Единый тултип иконок-кнопок (10.119): один слой на редактор, читает `data-tip` у кнопок. Мышь — по наведению, клавиатура — по фокусу;
+ *  на таче не показывается (тап = действие). По середине кнопки, с зажимом по краям окна, поверх страницы (fixed). */
+export function EdTipLayer() {
+  const [tip, setTip] = useState<{ el: HTMLElement; text: string } | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const find = (t: EventTarget | null): HTMLElement | null => {
+      const el = (t as Element | null)?.closest?.('[data-tip]') as HTMLElement | null
+      return el && el.dataset.tip && !el.matches('.ed-tb-btn, .ed-ibtn') ? el : null
+    }
+    const set = (el: HTMLElement | null) => setTip(cur => (cur?.el === el ? cur : el ? { el, text: el.dataset.tip as string } : null))
+    const over = (e: PointerEvent) => { if (e.pointerType === 'mouse') set(find(e.target)) }
+    const hide = () => set(null)
+    const focusIn = (e: FocusEvent) => { const el = find(e.target); if (el && el.matches(':focus-visible')) set(el) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') set(null) }
+    document.addEventListener('pointerover', over); document.addEventListener('pointerdown', hide)
+    document.addEventListener('focusin', focusIn); document.addEventListener('focusout', hide)
+    document.addEventListener('keydown', key); document.addEventListener('scroll', hide, true)
+    return () => {
+      document.removeEventListener('pointerover', over); document.removeEventListener('pointerdown', hide)
+      document.removeEventListener('focusin', focusIn); document.removeEventListener('focusout', hide)
+      document.removeEventListener('keydown', key); document.removeEventListener('scroll', hide, true)
+    }
+  }, [])
+  useLayoutEffect(() => { if (tip && ref.current) placeFloating(tip.el, ref.current, 7) }, [tip])
+  // кнопка исчезла из DOM (перерисовка) — слой не должен зависнуть
+  useEffect(() => { if (tip && !tip.el.isConnected) setTip(null) }, [tip])
+  if (!tip) return null
+  return <div ref={ref} className="ed-tip" role="tooltip">{tip.text}</div>
 }
 
 /** Сегментированный переключатель (2–4 варианта): поровну в ряд, активный подсвечен. */

@@ -19,13 +19,11 @@ for (const [w, h] of [[360, 780], [390, 844], [1440, 900], [1920, 1080]]) {
   if (await page.locator('.ed-fld label .ed-help').count()) fail(`${w}: «?» всё ещё внутри label`)
   await page.locator('.ed-l .ed-help').first().click(); await page.waitForTimeout(100)
   if ((await page.locator('.ed-pop').count()) !== 1) fail(`${w}: «?» не открылся`)
-  // 9: Esc закрывает только верхний слой (окно), «?» под ним остаётся
+  // 9 (10.119): тап мимо (кнопка «Добавить раунд») закрывает «?» — подсказка-оверлей не висит под окном; Esc закрывает окно
   await page.locator('.ed-tb-btn[aria-label="Добавить раунд"]').click(); await page.waitForSelector('.ed-modal')
   await page.keyboard.press('Escape'); await page.waitForTimeout(150)
   if (await page.locator('.ed-modal').count()) fail(`${w}: Esc не закрыл окно`)
-  if ((await page.locator('.ed-pop').count()) !== 1) fail(`${w}: Esc закрыл и «?» под окном`)
-  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
-  if (await page.locator('.ed-pop').count()) fail(`${w}: второй Esc не закрыл «?»`)
+  if (await page.locator('.ed-pop').count()) fail(`${w}: «?» остался открытым после тапа по другой кнопке`)
   // 4: двойной Enter — один раунд
   const n0 = s.db.pack_rounds.filter(r => r.pack_id === packId).length
   await page.locator('.ed-tb-btn[aria-label="Добавить раунд"]').click(); await page.waitForSelector('.ed-modal')

@@ -65,11 +65,13 @@ for (const [w, h] of [[360, 780], [390, 844], [1280, 800], [1440, 900], [1920, 1
   for (const [t, re] of cases) { const v = await verdict(t); if (!re.test(v)) fail(`песочница${tag}: «${t}» → «${v}»`) }
   if ((await verdict('Битлз')).includes('Гурченко')) fail(`песочница${tag}: причина цитирует ответ`)
   await page.locator('.ed-vtest input').fill('Людмила')
-  // «?» в потоке: раскрывается строкой, не накладывается
+  // «?» (10.119): всплывающая, не двигает следующий блок
+  const nextTop0 = await page.locator('.ed-vars-h').evaluate(e => e.nextElementSibling?.getBoundingClientRect().top ?? null)
   await page.locator('.ed-vars-h .ed-help').click(); await page.waitForTimeout(150)
-  const pop = await page.locator('.ed-vars .ed-pop').evaluate(e => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); const n = e.nextElementSibling?.getBoundingClientRect(); return { pos: cs.position, b: r.bottom, nextTop: n ? n.top : null } })
-  if (pop.pos === 'absolute' || pop.pos === 'fixed') fail(`«?»${tag}: position ${pop.pos}`)
-  if (pop.nextTop != null && pop.nextTop < pop.b - 0.5) fail(`«?»${tag}: налезает на следующий блок (${Math.round(pop.nextTop)} < ${Math.round(pop.b)})`)
+  const pop = await page.locator('.ed-pop').evaluate(e => ({ pos: getComputedStyle(e).position, r: e.getBoundingClientRect().right }))
+  const nextTop1 = await page.locator('.ed-vars-h').evaluate(e => e.nextElementSibling?.getBoundingClientRect().top ?? null)
+  if (pop.pos !== 'fixed') fail(`«?»${tag}: position ${pop.pos}`)
+  if (nextTop0 != null && Math.abs(nextTop1 - nextTop0) > 0.5) fail(`«?»${tag}: сдвинул следующий блок (${nextTop0} → ${nextTop1})`)
   await page.locator('.ed-vars-h .ed-help').click()
   // замеры: тач-цели, один ряд подсказок, пересечения, ширина
   const m = await page.evaluate(() => {
