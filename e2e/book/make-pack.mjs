@@ -77,6 +77,10 @@ const MEL_CORRECT = {
   '4:2-0': 'Фрэнк Синатра и оркестр Каунта Бэйси — Let It Snow! Let It Snow! Let It Snow! (концертная запись 1965 года)',
   '4:2-1': '',
 }
+// 10.114 (автопроверка мелодии, e2e/melody-judge): QP_MEL_JUDGE=1 включает `autoJudge` в раунде 5 и задаёт ответы первых треков
+if (process.env.QP_MEL_JUDGE) Object.assign(MEL_CORRECT, {
+  '4:0-0': 'Pink Floyd — Money', '4:0-1': 'Людмила Гурченко', '4:0-2': 'Queen — Bohemian Rhapsody', '4:0-3': 'Земфира',
+})
 // QP_MEL_BOARD=<тем>,<треков в теме> — раунд 6 (хит-парад) нужной размерности: замер доски «Книги» на 3–6 обложках (10.102)
 const MEL_BOARD = (process.env.QP_MEL_BOARD || '4,6').split(',').map(Number)
 const MEL_BOARD_PER = MEL_BOARD[1] || 6
@@ -167,7 +171,8 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
     // R5 — мелодия 3 темы × 4 трека
     round(id, 4, 'melody', 'Песни под ёлку', ['Ставка — за сколько секунд угадаете', '2–5 сек — 2 балла, 6–10 сек — 1 балл'], () => [],
       { themes: melodyThemes(['Советские новогодние', 'Зарубежные хиты', 'Мультфильмы'], 4, audioExt), spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, trackSec: 14,
-        ...(process.env.QP_MEL_RULES ? { topLimit: Number(process.env.QP_MEL_RULES) || 'auto', voidTies: true, starCount: 2, starMult: 2 } : {}) }),
+        ...(process.env.QP_MEL_RULES ? { topLimit: Number(process.env.QP_MEL_RULES) || 'auto', voidTies: true, starCount: 2, starMult: 2 } : {}),
+        ...(process.env.QP_MEL_JUDGE ? { autoJudge: true } : {}) }),
     // R6 — мелодия 4 темы × 6 треков, название 30 знаков
     round(id, 5, 'melody', 'Большой новогодний хит-парад!', ['Темы и треки выбирает рулетка'], () => [],
       { themes: melodyThemes(MEL_BOARD_NAMES, MEL_BOARD_PER, audioExt), spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, trackSec: 14 }),

@@ -369,3 +369,31 @@
 .adm-header .adm-link.ok { white-space: normal; }
 /* поле выбора файла («Залить локальную игру») шире рамки метки на 5 px на 360 */
 .adm-box input[type="file"] { max-width: 100%; min-width: 0; }
+
+/* ═══ 10.112: «скрыть ответы» на пульте (HANDOFF §3gt) ═══
+   Плашка стоит ВМЕСТО значения («Верный: [ответ скрыт · показать]»): подпись остаётся, ряд держит одну базовую линию.
+   Вес `.adm-root .adm-secret` (0,2,0) — выше общего `.adm-root .adm-link` (17); цвета только через переменные.
+   Анимаций нет, правила под prefers-reduced-motion не нужно. */
+.adm-root .adm-secret {
+  display: inline-flex; align-items: baseline; justify-content: center; vertical-align: baseline;
+  min-height: 40px; min-width: 40px; padding: 0 12px; box-sizing: border-box;
+  font: inherit; font-size: inherit; line-height: inherit; font-weight: 600; letter-spacing: .04em;
+  color: var(--muted); background: transparent;
+  border: 1px dashed var(--muted); border-radius: 6px;
+  cursor: pointer; white-space: nowrap; max-width: 100%;
+}
+.adm-root .adm-secret:hover, .adm-root .adm-secret:focus-visible { color: var(--accent, var(--neon)); border-color: var(--accent, var(--neon)); }
+.adm-root .adm-header .adm-eye { min-height: 40px; align-items: center; }
+.adm-root .adm-header .adm-eye.on { border-color: var(--accent, var(--neon)); color: var(--accent, var(--neon)); }
+
+/* ═══ 10.114: автопроверка мелодии на пульте (HANDOFF §3gv) ═══
+   Карточка спорного ответа и журнал треков. Внутри `.adm-footer` панель — колонка с `nowrap` (§3gr); тексты переносятся. */
+.adm-root .adm-judge-card {
+  display: flex; flex-direction: column; flex-wrap: nowrap; gap: 8px; min-width: 0; box-sizing: border-box;
+  padding: 10px 12px; border: 1px solid var(--accent, var(--neon)); border-radius: 8px;
+}
+.adm-root .adm-judge-card > * { min-width: 0; overflow-wrap: anywhere; }
+.adm-root .adm-judge-card .adm-correct { text-align: left; }
+.adm-root .adm-jlog { min-width: 0; font-size: 13px; }
+.adm-root .adm-jlog > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--muted); }
+.adm-root .adm-jlog .adm-tally { gap: 8px; overflow-wrap: anywhere; }

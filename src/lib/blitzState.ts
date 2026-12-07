@@ -32,6 +32,14 @@ export type BlitzCurrent = {
   lastAnswer?: string
 }
 
+/** Видит ли зал верный ответ на открытом вопросе блица: ход закрыт —
+ *  верно или попытки кончились. Одно условие для проектора и пульта
+ *  (раньше жило инлайном в HostScreen, копии разошлись бы). */
+export function blitzAnswerVisible(cur?: Pick<BlitzCurrent, 'verdict' | 'attempts'> | null): boolean {
+  if (!cur) return false
+  return cur.verdict === 'ok' || (cur.verdict === 'no' && cur.attempts + 1 >= MAX_ATTEMPTS)
+}
+
 /** Пауза между ходами: команда видит вердикт, зал успевает среагировать,
  *  и только потом выезжает следующий вопрос. */
 export const NEXT_DELAY_MS = 5000

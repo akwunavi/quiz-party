@@ -213,6 +213,8 @@ export type MelPanelData = {
   answer?: string | null
   /** текст «неверно» (если ведущий отметил промах) */
   wrong?: string | null
+  /** автопроверка (10.114): спорный ответ, ждём решения ведущего */
+  checking?: boolean
   /** верно — до перехода к разбору (редкий промежуток) */
   correctNow?: boolean
   /** разбор */
@@ -248,6 +250,7 @@ export function MelPanel({ view, d }: { view: MelView; d: MelPanelData }) {
         <div className="ml2-big" style={{ color: first?.color }}>{first?.name ?? '—'}</div>
         <div className="ml2-hint">ставка {d.bidSec} сек → за верный ответ {won} {balla(won)}</div>
         <div className={`ml2-answer${lenCls(d.answer)}`}>{d.answer ? <>Ответ: <b>{d.answer}</b></> : <span className="wait">ждём ответ…</span>}</div>
+        {d.checking && <div className="ml2-hint">ПРОВЕРЯЕМ ОТВЕТ…</div>}
         {d.wrong && <div className="ml2-wrong">{d.wrong}</div>}
         {d.correctNow && d.correct != null && <div className={`ml2-ans${lenCls(d.correct)}`}><span>Верно ✓</span><b>{d.correct}</b></div>}
       </>}
@@ -255,6 +258,7 @@ export function MelPanel({ view, d }: { view: MelView; d: MelPanelData }) {
         <div className="ml2-big" style={{ color: first?.color }}><small>ход передан · </small>{first?.name ?? '—'}</div>
         <div className="ml2-hint">трек звучит целиком · за верный ответ — 0,5 балла</div>
         <div className={`ml2-answer${lenCls(d.answer)}`}>{d.answer ? <>Ответ: <b>{d.answer}</b></> : <span className="wait">ждём ответ…</span>}</div>
+        {d.checking && <div className="ml2-hint">ПРОВЕРЯЕМ ОТВЕТ…</div>}
         {d.wrong && <div className="ml2-wrong">{d.wrong}</div>}
         {d.correctNow && d.correct != null && <div className={`ml2-ans${lenCls(d.correct)}`}><span>Верно ✓</span><b>{d.correct}</b></div>}
       </>}

@@ -41,6 +41,8 @@ const P: Record<string, string> = {
   scroll: 'M6 4h11a2 2 0 012 2v11H8a2 2 0 00-2 2V4zM6 19a2 2 0 002 2h11M10 9h6M10 13h6',
   swap: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
   moveth: 'M4 7h10M4 12h6M4 17h10M17 8l3 4-3 4',
+  variants: 'M4 6h10M4 12h7M4 18h5M18 10v8M14 14h8',
+  clock: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4.5l3 1.8',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
 }
 

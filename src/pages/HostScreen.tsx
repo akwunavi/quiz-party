@@ -7,7 +7,7 @@ import { prefetchArena } from '../lib/bulldog/arena/prefetch'
 import {
   toResults, initBlitz, showQuestion, answerCorrect, answerWrong, skip,
   pauseForCheck, resumeAfterCheck, finishNoQuestions, pickNext, currentTeam,
-  NEXT_DELAY_MS, FINAL_WRONG_DELAY_MS, MAX_ATTEMPTS, SKIP_MARK, type BlitzState,
+  NEXT_DELAY_MS, FINAL_WRONG_DELAY_MS, MAX_ATTEMPTS, SKIP_MARK, blitzAnswerVisible, type BlitzState,
 } from '../lib/blitzState'
 import { saveBlitz, saveBlitzResults } from '../lib/blitzApi'
 import { markPlayed } from '../lib/editorApi'
@@ -1425,8 +1425,7 @@ function BlitzScreen({ pack, round, gameState }: {
         // Верный ответ показываем ТОЛЬКО когда ход закрыт: команда ответила
         // верно или исчерпала попытки. При неверной попытке с оставшимися
         // шансами подсказывать нельзя — иначе следующая попытка бессмысленна.
-        answerText={cur?.verdict === 'ok'
-          || (cur?.verdict === 'no' && cur.attempts + 1 >= MAX_ATTEMPTS)
+        answerText={blitzAnswerVisible(cur)
           ? displayAnswer(q as Question) : undefined}
         dice={!started ? <BlitzDice teams={teams} rolling={false} pickedId={state.order[0]} book={pack.theme === 'ny_book'} /> : undefined}
       />

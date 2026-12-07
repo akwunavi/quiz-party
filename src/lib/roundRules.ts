@@ -7,7 +7,7 @@ import { STAKES_PENALTY_RULE } from './stakesPenalty'
 import { clampStarCount } from './melodyStars'
 import { scoreStakesFree, scoreStakesUnique } from './scoring'
 
-export type RuleTopic = 'time' | 'points' | 'stakes' | 'penalty' | 'top' | 'void' | 'stars' | 'bids' | 'bonus' | 'race' | 'misc'
+export type RuleTopic = 'judge' | 'time' | 'points' | 'stakes' | 'penalty' | 'top' | 'void' | 'stars' | 'bids' | 'bonus' | 'race' | 'misc'
 export type RuleLine = { topic: RuleTopic; text: string }
 
 /** По какому признаку считать, что тема уже есть в ручных строках. Нет шаблона — только точное совпадение текста. */
@@ -16,6 +16,7 @@ const TOPIC_RE: Partial<Record<RuleTopic, RegExp>> = {
   void: MELODY_VOID_RULE_RE,
   stars: /звёзд|звезд/i,
   penalty: /без ставки|минус значение/i,
+  judge: /опечатк/i,
 }
 
 /** Тема упомянута в правилах раунда? */
@@ -25,6 +26,9 @@ export function rulesMention(rules: readonly string[], topic: RuleTopic): boolea
 }
 
 type RoundLike = { mechanic: string; timer_seconds?: number; settings?: unknown }
+
+/** Строка правил про автопроверку ответов мелодии (10.113) — одна на редактор, генератор и проверки пакета. */
+export const MELODY_JUDGE_RULE = 'Ответ вводите на телефоне: регистр, ё и опечатки не важны; спорное решает ведущий.'
 
 const sec = (n: number) => `${n} сек`
 /** Склонение по числу: plural(2, ['балл', 'балла', 'баллов']) → «балла». */
@@ -93,6 +97,7 @@ export function generateRoundRules(round: RoundLike): RuleLine[] {
     case 'melody': {
       out.push({ topic: 'points', text: MELODY_POINTS_LINE })
       out.push({ topic: 'bids', text: `Ставка — за сколько секунд команда угадает мелодию (2, 4, 6, 8 или 10); на совещание — ${sec(num(s.bidSec) ?? 10)}.` })
+      if (s.autoJudge) out.push({ topic: 'judge', text: MELODY_JUDGE_RULE })
       const top = melodyTopRuleText(s)
       if (top) out.push({ topic: 'top', text: top })
       if (s.voidTies) out.push({ topic: 'void', text: MELODY_VOID_RULE })

@@ -333,3 +333,232 @@
 /* 10.111: кнопки «в правила раунда» мелодии — на вкладке «Правила»; постоянная строка про позиционные ключи */
 .ed-page .ed-rules-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .ed-page .ed-themes-card > .ed-hint { margin: 0 0 8px; font-size: 11.5px; font-style: normal; }
+
+/* ═══ «Угадай мелодию»: варианты ответа трека (10.113) ═══
+   Разметка: .ed-tracks > .ed-trwrap > (.ed-trow + .ed-vars). Полосатость и hover — на обёртке/строке, панель вариантов фона строки не наследует. */
+.ed-page .ed-trwrap { border-radius: 9px; min-width: 0; }
+.ed-page .ed-trwrap:nth-child(odd) { background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.ed-page .ed-trwrap > .ed-trow:nth-child(odd) { background: transparent; }
+.ed-page .ed-trwrap > .ed-trow:hover { background: #16233d; }
+.ed-page .ed-vbtn { position: relative; }
+.ed-page .ed-vbtn.on { border-color: var(--neon); color: var(--neon); }
+.ed-page .ed-ib-n { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--neon); color: #05101c;
+  font: 700 10.5px/16px Rajdhani, sans-serif; font-style: normal; text-align: center; pointer-events: none; }
+.ed-page .ed-vars { display: flex; flex-direction: column; gap: 8px; margin: 0 6px 8px; padding: 10px 12px; min-width: 0; border: 1px dashed var(--ed-line); border-radius: 9px; background: color-mix(in srgb, var(--bg) 40%, transparent); }
+.ed-page .ed-vars-h { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.ed-page .ed-vars-t { font-size: 11px; font-weight: 600; letter-spacing: .07em; color: #9fb6d9; text-transform: uppercase; white-space: nowrap; }
+.ed-page .ed-vars-h button.ed-help { margin: 0; width: 22px; height: 22px; border: 0; }
+.ed-page .ed-vchips, .ed-page .ed-vsugs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.ed-page .ed-vchip { display: inline-flex; align-items: center; max-width: 100%; min-height: 32px; padding: 0 2px 0 11px; box-sizing: border-box; gap: 2px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--neon) 55%, transparent); background: color-mix(in srgb, var(--neon) 10%, var(--panel)); color: #d6f4ff; font-size: 13px; }
+.ed-page .ed-vchip > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.ed-page .ed-vchip button.ed-vx { width: 30px; height: 30px; min-height: 0; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent; color: inherit; }
+.ed-page .ed-vchip button.ed-vx:hover:not(:disabled) { background: rgba(255, 59, 92, .22); }
+.ed-page .ed-vadd { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ed-page .ed-vadd input, .ed-page .ed-vtest input { flex: 1 1 0; min-width: 0; height: 36px; padding: 6px 10px; font-size: 13.5px; box-sizing: border-box; }
+.ed-page .ed-vsug { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 32px; padding: 0 12px 0 8px; box-sizing: border-box; border-radius: 999px;
+  border: 1px dashed #2f4468; background: transparent; color: #b9cbe8; font-size: 13px; line-height: 32px; white-space: nowrap; overflow: hidden; }
+.ed-page .ed-vsug .ed-ic { align-self: center; flex: none; }
+.ed-page .ed-vsug b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ed-page .ed-vsug i { font-style: normal; font-size: 11.5px; color: var(--muted); flex: none; }
+.ed-page .ed-vsug:hover { border-color: var(--neon); color: #fff; }
+.ed-page .ed-vtest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
+.ed-page .ed-vtest-l { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .07em; color: #9fb6d9; text-transform: uppercase; white-space: nowrap; }
+.ed-page .ed-vtest input { flex: 1 1 160px; }
+.ed-page .ed-vres { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+@media (max-width: 720px) {
+  .ed-page .ed-vars { margin: 0 0 8px; padding: 10px; }
+  .ed-page .ed-vchip { min-height: 40px; }
+  .ed-page .ed-vchip button.ed-vx { width: 40px; height: 40px; }
+  .ed-page .ed-vsug { min-height: 40px; line-height: 40px; }
+  .ed-page .ed-vadd input, .ed-page .ed-vtest input { height: 44px; font-size: 16px; }
+  .ed-page .ed-vars-h button.ed-help { width: 40px; height: 40px; }
+  .ed-page .ed-vtest-l { flex: 1 1 100%; }
+  .ed-page .ed-vtest input { flex: 1 1 100%; }
+}
+
+
+/* ═══ ШИРОКИЕ ЭКРАНЫ (10.116): ≥1600 px контент растёт до 1800 px, типографика и размеры плавно масштабируются от ширины окна ═══
+   Единица `--u` = 1 px на 1600 px окна и растёт до 1.3 px к ~2000 px (1920 → 1.24); все размеры ниже записаны как «N × --u» (база = размеры макета на 1440).
+   Макеты приняты на 1440 — этот блок на ≤1599 не действует вообще. Число колонок раундов: 1440 → 3, ≥1800 → 4, 360 → 1 (≤720 правят выше).
+   Файл-источник правил: «N u» → calc(N * var(--u)). Тач-цели на ≥1600 всегда ≥ 40 px (36 × 1.08 и больше). */
+@media (min-width: 1600px) {
+  .ed-page, .ed-modal-bd, .qm-backdrop { --u: clamp(1px, calc(1px + (100vw - 1600px) * 0.00075), 1.3px); --ed-w: clamp(1440px, 94vw, 1800px); }
+  .ed-page .ed-main { max-width: var(--ed-w); padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u)); gap: calc(14 * var(--u)); }
+  .ed-page .ed-hd, .ed-page .ed-tb { padding-left: max(calc(24 * var(--u)), calc((100% - var(--ed-w)) / 2 + calc(24 * var(--u)))); padding-right: max(calc(24 * var(--u)), calc((100% - var(--ed-w)) / 2 + calc(24 * var(--u)))); }
+  /* шапка */
+  .ed-page .ed-hd { min-height: calc(56 * var(--u)); gap: calc(10 * var(--u)); padding-top: calc(10 * var(--u)); padding-bottom: calc(10 * var(--u)); }
+  .ed-page .ed-hd .ed-h { font: 700 calc(21 * var(--u))/1.15 Rajdhani, sans-serif; }
+  .ed-page .ed-hd .ed-sub { font-size: calc(11 * var(--u)); }
+  .ed-page .ed-who { font-size: calc(12 * var(--u)); gap: calc(6 * var(--u)); }
+  .ed-page .ed-hd-acts { gap: calc(6 * var(--u)); }
+  .ed-page .ed-hd-back, .ed-page .ed-ib { width: calc(36 * var(--u)); height: calc(36 * var(--u)); border-radius: calc(8 * var(--u)); }
+  .ed-page .ed-hd-eye { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+  /* иконки svg: размеры из атрибутов (14/16/18/20/24) растут вместе с u */
+  .ed-page svg.ed-ic[width="14"] { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+  .ed-page svg.ed-ic[width="16"] { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
+  .ed-page svg.ed-ic[width="18"] { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  .ed-page svg.ed-ic[width="20"] { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+  .ed-page svg.ed-ic[width="24"] { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  .ed-page .ed-tb-btn .ed-ic { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  /* тулбар */
+  .ed-page .ed-tb { top: calc(56 * var(--u)); padding-top: calc(8 * var(--u)); padding-bottom: calc(8 * var(--u)); gap: calc(6 * var(--u)); }
+  .ed-page .ed-tb-btn { height: calc(40 * var(--u)); padding: 0 calc(16 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(14 * var(--u)); }
+  /* кнопки */
+  .ed-page .ed-btn, .ed-page button.ed-tbtn { height: calc(40 * var(--u)); padding: 0 calc(16 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(14 * var(--u)); }
+  .ed-page .ed-seg button { height: calc(38 * var(--u)); font-size: calc(13.5 * var(--u)); padding: 0 calc(14 * var(--u)); }
+  .ed-page .ed-seg { border-radius: calc(10 * var(--u)); }
+  .ed-page button.ed-help { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+  .ed-page .ed-l button.ed-help, .ed-page .ed-vars-h button.ed-help { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  /* карточки */
+  .ed-page .ed-card { padding: calc(14 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); }
+  .ed-page .ed-ch { gap: calc(8 * var(--u)) calc(10 * var(--u)); margin: -2u 0 calc(12 * var(--u)); min-height: calc(30 * var(--u)); }
+  .ed-page .ed-ch h4, .ed-page .ed-card > h4 { font-size: calc(13 * var(--u)); }
+  .ed-page .ed-cnt { font-size: calc(13 * var(--u)); padding: calc(2 * var(--u)) calc(9 * var(--u)); }
+  .ed-page .ed-hintline { font-size: calc(12.5 * var(--u)); }
+  .ed-page .ed-pill, .ed-page .ed-mt .pack-status { font-size: calc(12.5 * var(--u)); padding: calc(2 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-chip, .ed-page .ed-hd-round .ed-chip { font-size: calc(12.5 * var(--u)); padding: calc(3 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-chips { gap: calc(8 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-note { font-size: calc(13.5 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-pop { font-size: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)); }
+  .ed-page .ed-tool-h { font-size: calc(14 * var(--u)); }
+  .ed-page .ed-tool-b { grid-template-columns: repeat(auto-fill, minmax(calc(270 * var(--u)), 1fr)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-tool-ok { font-size: calc(15 * var(--u)); min-height: calc(40 * var(--u)); }
+  .ed-page .ed-tool-note { font-size: calc(13.5 * var(--u)); }
+  .ed-page .ed-expo .ed-tool-ok { min-height: calc(40 * var(--u)); }
+  .ed-page .ed-tools { gap: calc(16 * var(--u)); }
+  /* проблемы */
+  .ed-page button.ed-prob { font-size: calc(14.5 * var(--u)); min-height: calc(44 * var(--u)); padding: calc(6 * var(--u)) calc(10 * var(--u)); }
+  .ed-page .ed-problems .ed-x { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+  /* строки списка пакетов и раундов */
+  .ed-page .ed-list-rows { gap: calc(8 * var(--u)); }
+  .ed-page .ed-round-row, .ed-page .ed-pack-row { min-height: calc(54 * var(--u)); padding: calc(8 * var(--u)) calc(10 * var(--u)); gap: calc(8 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-rounds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--u)) calc(12 * var(--u)); }
+  .ed-page .ed-pack-row .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); border-radius: calc(9 * var(--u)); }
+  .ed-page .ed-round-row .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); border-radius: calc(9 * var(--u)); }
+  /* название раунда уступает место значкам: бейдж «разогрев» уходит под название, а не съедает его до «Не…» */
+  .ed-page .ed-round-row .ed-tt { flex-wrap: wrap; row-gap: 2px; }
+  .ed-page .ed-rounds { grid-auto-rows: 1fr; }
+  .ed-page button.ed-round-open, .ed-page button.ed-row-open { gap: calc(10 * var(--u)); min-height: calc(44 * var(--u)); }
+  .ed-page .ed-rowm { gap: calc(3 * var(--u)); }
+  .ed-page .ed-tt { font: 700 calc(18 * var(--u))/1.2 Rajdhani, sans-serif; gap: calc(8 * var(--u)); }
+  .ed-page .ed-mt { font-size: calc(12.5 * var(--u)); gap: calc(8 * var(--u)); }
+  .ed-page .ed-no { font-size: calc(14 * var(--u)); min-width: calc(24 * var(--u)); }
+  .ed-page .ed-round-row .ed-no { font-size: calc(16 * var(--u)); min-width: calc(26 * var(--u)); }
+  .ed-page .ed-round-row .ed-mt { font-size: calc(12 * var(--u)); gap: 0 calc(6 * var(--u)); flex-wrap: wrap; white-space: normal; overflow: visible; }
+  .ed-page .ed-round-row .ed-tt { font-size: calc(17.5 * var(--u)); }
+  .ed-page .ed-round-row .ed-count { font-size: calc(13 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)); }
+  .ed-page .ed-warm { font-size: calc(12 * var(--u)); padding: calc(2 * var(--u)) calc(9 * var(--u)); }
+  .ed-page .ed-rowacts { gap: calc(4 * var(--u)); }
+  .ed-page .ed-menu-pop { min-width: calc(250 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-mi { font-size: calc(14 * var(--u)); min-height: calc(42 * var(--u)); padding: calc(8 * var(--u)) calc(12 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-newpack-row { gap: calc(10 * var(--u)); }
+  .ed-page .ed-newpack-row input { height: calc(40 * var(--u)); font-size: calc(15 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); }
+  .ed-page .ed-empty { font-size: calc(15 * var(--u)); padding: calc(38 * var(--u)) calc(16 * var(--u)); }
+  /* настройки пакета / раунда */
+  .ed-page .ed-settings { padding: calc(16 * var(--u)) calc(18 * var(--u)) calc(20 * var(--u)); }
+  .ed-page .ed-setgrid { gap: calc(24 * var(--u)) calc(32 * var(--u)); }
+  .ed-page .ed-gt { font-size: calc(13 * var(--u)); min-height: calc(34 * var(--u)); margin-bottom: calc(12 * var(--u)); }
+  .ed-page .ed-ab { grid-template-columns: repeat(auto-fill, minmax(calc(150 * var(--u)), 1fr)); gap: calc(12 * var(--u)) calc(14 * var(--u)); }
+  .ed-page .ed-l { font-size: calc(12 * var(--u)); min-height: calc(24 * var(--u)); }
+  .ed-page .ed-fld { gap: calc(5 * var(--u)); }
+  .ed-page .ed-fld select, .ed-page .ed-fld input:not([type=checkbox]):not([type=file]) { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); }
+  .ed-page .ed-chk { font-size: calc(14 * var(--u)); min-height: calc(36 * var(--u)); gap: calc(9 * var(--u)); }
+  .ed-page .ed-chk input { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  .ed-page .ed-l.plain { font-size: calc(14 * var(--u)); min-height: calc(36 * var(--u)); }
+  .ed-page .ed-check-ok { font-size: calc(13.5 * var(--u)); }
+  .ed-page button.ed-check-bad { font-size: calc(13.5 * var(--u)); min-height: calc(36 * var(--u)); }
+  .ed-page .ed-set-t { font-size: calc(13 * var(--u)); }
+  .ed-page .ed-set-s { font-size: calc(14 * var(--u)); }
+  .ed-page button.ed-set-sum, .ed-page .ed-card > h4 button.ed-set-sum { min-height: calc(52 * var(--u)); padding: calc(8 * var(--u)) calc(16 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-setgrid-round { grid-template-columns: repeat(auto-fit, minmax(calc(290 * var(--u)), 1fr)); }
+  .ed-page .ed-setgrid-round .ed-fld input[type=text], .ed-page .ed-setgrid-round .ed-fld .num-field input { height: calc(40 * var(--u)); }
+  .ed-page .ed-music .ed-ab { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ed-page .media-slot-compact label.ed-ibtn, .ed-page .media-slot-compact button.ed-ibtn,
+  .ed-media-add label.ed-ibtn, .media-slot button.ed-ibtn { width: calc(40 * var(--u)); height: calc(40 * var(--u)); min-width: calc(40 * var(--u)); min-height: calc(40 * var(--u)); }
+  /* вопросы раунда */
+  .ed-page .ed-qrow { min-height: calc(58 * var(--u)); padding: calc(8 * var(--u)) calc(12 * var(--u)); gap: calc(10 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-tx { font-size: calc(15 * var(--u)); }
+  .ed-page .ed-achip { font-size: calc(13 * var(--u)); padding: calc(2 * var(--u)) calc(10 * var(--u)); max-width: calc(260 * var(--u)); }
+  .ed-page .ai-title { font-size: calc(13 * var(--u)); }
+  .ed-page .ai-sub { font-size: calc(13 * var(--u)); }
+  .ed-page .ed-rrow { min-height: calc(48 * var(--u)); padding: calc(5 * var(--u)) calc(8 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-rrow .rules-input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-rules-list { gap: calc(4 * var(--u)); }
+  .ed-page .ed-grip { width: calc(20 * var(--u)); }
+  .ed-page .rules-ask { font-size: calc(14 * var(--u)); }
+  /* темы мелодии / «Своей игры» */
+  .ed-page .ed-themes { grid-template-columns: repeat(auto-fit, minmax(calc(500 * var(--u)), 1fr)); gap: calc(12 * var(--u)); }
+  .ed-page .ed-tcard { padding: calc(10 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .ed-page .ed-thead { gap: calc(8 * var(--u)); margin-bottom: calc(8 * var(--u)); }
+  .ed-page .ed-thead input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-thint { height: calc(38 * var(--u)); font-size: calc(14 * var(--u)); }
+  .ed-page .ed-trow { min-height: calc(48 * var(--u)); gap: calc(10 * var(--u)); padding: calc(5 * var(--u)) calc(8 * var(--u)); }
+  .ed-page .ed-val { font-size: calc(14 * var(--u)); min-width: calc(38 * var(--u)); }
+  .ed-page .ed-trow .ed-ans, .ed-page .ed-trow .rules-input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page button.ed-addb { height: calc(38 * var(--u)); font-size: calc(14 * var(--u)); }
+  .ed-page .ed-drophint, .ed-page .ed-themes-card > .ed-hint { font-size: calc(12.5 * var(--u)); }
+  .ed-page .ed-melset .ed-grid2 { grid-template-columns: repeat(auto-fit, minmax(calc(270 * var(--u)), 1fr)); gap: calc(14 * var(--u)) calc(26 * var(--u)); }
+  .ed-page .ed-melset .ed-field > label { font-size: calc(12 * var(--u)); }
+  .ed-page .ed-melset .ed-field > label.ed-check { font-size: calc(14 * var(--u)); }
+  .ed-page .ed-melset .ed-field select, .ed-page .ed-melset .ed-field input:not([type=checkbox]):not([type=file]) { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-melset .ed-hint { font-size: calc(12.5 * var(--u)); }
+  .ed-page .ed-vars { padding: calc(12 * var(--u)) calc(14 * var(--u)); gap: calc(10 * var(--u)); }
+  .ed-page .ed-vchip, .ed-page .ed-vsug { font-size: calc(14 * var(--u)); min-height: calc(34 * var(--u)); }
+  .ed-page .ed-vsug { line-height: calc(34 * var(--u)); }
+  .ed-page .ed-vchip button.ed-vx { width: calc(32 * var(--u)); height: calc(32 * var(--u)); }
+  .ed-page .ed-vadd input, .ed-page .ed-vtest input { height: calc(40 * var(--u)); font-size: calc(14.5 * var(--u)); }
+  .ed-page .ed-vars-t, .ed-page .ed-vtest-l { font-size: calc(12 * var(--u)); }
+  /* форма вопроса (окно) */
+  .qm-window { width: min(var(--ed-w), 98vw); }
+  .qm-window .qm-head { padding: calc(18 * var(--u)) calc(26 * var(--u)); }
+  .qm-window .qm-body { padding: calc(24 * var(--u)) calc(26 * var(--u)); gap: calc(38 * var(--u)); font-size: calc(15 * var(--u)); }
+  .qm-window .qm-foot { padding: calc(16 * var(--u)) calc(26 * var(--u)); }
+  .qm-window .qm-foot button { font-size: calc(15 * var(--u)); padding: calc(12 * var(--u)) calc(28 * var(--u)); }
+  .qm-window input:not([type=checkbox]):not([type=file]), .qm-window select, .qm-window textarea { font-size: calc(15 * var(--u)); }
+  .qm-window input:not([type=checkbox]):not([type=file]), .qm-window select { min-height: calc(40 * var(--u)); }
+  .ed-page .ed-q-lbl, .qm-window .ed-q-lbl { font-size: calc(12 * var(--u)); }
+  .ed-page .ed-q-lbl-s, .qm-window .ed-q-lbl-s { font-size: calc(12 * var(--u)); }
+  .qm-window .ed-hint { font-size: calc(13 * var(--u)); }
+  /* окно «Добавить раунд» */
+  .ed-modal { width: min(540px, 100%); padding: 22px; font-size: calc(15 * var(--u)); }
+}
+@media (min-width: 1800px) {
+  .ed-page .ed-rounds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ═══ 10.117: плитки раундов на экране пакета ═══
+   Порядок СВЕРХУ ВНИЗ по колонкам: колонок и строк считает RoundTiles (--rt-cols/--rt-rows),
+   grid-auto-flow: column кладёт 1,2,3 в первую колонку, 4,5,6 — во вторую. Все строки одной высоты (1fr).
+   --tu — свой масштаб плиток: 1 на ≤1366, 1.3 на 1920, потолок 1.5 с ~2300 (сам --u на 1920 только 1.24 и растёт до 1.3). */
+.ed-page .ed-rounds {
+  --tu: clamp(1px, 1px + (100vw - 1366px) * 0.00055, 1.5px);
+  display: grid; grid-auto-flow: column;
+  grid-template-columns: repeat(var(--rt-cols, 1), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rt-rows, 1), 1fr); grid-auto-rows: 1fr;
+  gap: calc(8 * var(--tu)) calc(12 * var(--tu));
+}
+@media (max-width: 720px) { .ed-page .ed-rounds { --tu: 1px; } }
+.ed-page .ed-rounds .ed-round-row { align-items: stretch; min-height: calc(104 * var(--tu)); padding: calc(10 * var(--tu)) calc(10 * var(--tu)) calc(10 * var(--tu)) calc(12 * var(--tu)); gap: calc(8 * var(--tu)); border-radius: calc(10 * var(--tu)); }
+.ed-page .ed-rounds .ed-round-row:hover { border-color: color-mix(in srgb, var(--neon) 55%, #2f4468); background: color-mix(in srgb, var(--neon) 5%, var(--ed-card)); }
+.ed-page .ed-rounds .ed-round-row button.ed-round-open { align-items: center; gap: calc(12 * var(--tu)); min-height: 0; }
+.ed-page .ed-rounds .ed-round-row .ed-no { display: grid; place-items: center; flex: none; align-self: center; padding: 0 calc(6 * var(--tu)); min-width: calc(36 * var(--tu)); height: calc(36 * var(--tu)); box-sizing: border-box;
+  font: 700 calc(16 * var(--tu))/1 Orbitron, monospace; border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); border-radius: calc(9 * var(--tu)); background: color-mix(in srgb, var(--neon) 8%, transparent); }
+.ed-page .ed-rounds .ed-round-row .ed-rowm { gap: calc(5 * var(--tu)); justify-content: center; }
+.ed-page .ed-rounds .ed-round-row .ed-tt { display: flex; flex-wrap: nowrap; font: 700 calc(19 * var(--tu))/1.18 Rajdhani, sans-serif; }
+/* название целиком: до 3 строк, многоточие — только если не влезло и в три (полное название — в подсказке) */
+.ed-page .ed-rounds .ed-round-row .ed-tt .ed-tn.ed-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: normal; overflow-wrap: break-word; hyphens: manual; text-overflow: clip; flex: 1 1 auto; min-width: 0; }
+.ed-page .ed-rounds .ed-round-row .ed-mt { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--tu)) calc(12 * var(--tu)); font-size: calc(12.5 * var(--tu)); line-height: 1.3; white-space: nowrap; overflow: visible; }
+.ed-page .ed-rounds .ed-round-row .ed-mti { display: inline-flex; align-items: center; gap: calc(4 * var(--tu)); white-space: nowrap; min-width: 0; }
+.ed-page .ed-rounds .ed-round-row .ed-mti > span { white-space: nowrap; }
+.ed-page .ed-rounds .ed-round-row .ed-mti .ed-ic { width: calc(14 * var(--tu)); height: calc(14 * var(--tu)); flex: none; color: color-mix(in srgb, var(--neon) 70%, var(--muted)); }
+.ed-page .ed-rounds .ed-round-row .ed-mti-mech { color: #c3d4ec; font-weight: 600; }
+.ed-page .ed-rounds .ed-round-row .ed-chs { display: flex; flex-wrap: wrap; gap: calc(4 * var(--tu)) calc(6 * var(--tu)); }
+.ed-page .ed-rounds .ed-round-row .ed-rchip { font: 600 calc(11.5 * var(--tu))/1.3 Inter, sans-serif; padding: 0 calc(8 * var(--tu)); border-radius: 999px; border: 1px solid #2f4468; color: #9fb6d9; background: var(--panel); white-space: nowrap; }
+.ed-page .ed-rounds .ed-round-row .ed-rchip.warm { border-color: rgba(255, 176, 32, .55); color: var(--amber); background: rgba(255, 176, 32, .08); }
+.ed-page .ed-rounds .ed-round-row .ed-rchip.warn { border-color: color-mix(in srgb, var(--danger, #f87171) 60%, transparent); color: var(--danger, #f87171); background: color-mix(in srgb, var(--danger, #f87171) 10%, transparent); }
+/* ↑ ↓ столбиком справа: ровно на соседнюю позицию в порядке плиток */
+.ed-page .ed-rounds .ed-round-row .ed-rowacts { flex-direction: column; justify-content: center; align-self: center; gap: calc(4 * var(--tu)); margin: 0; }
+.ed-page .ed-rounds .ed-round-row .ico { width: max(40px, calc(32 * var(--tu))); height: max(40px, calc(32 * var(--tu))); border-radius: calc(9 * var(--tu)); }
+.ed-page .ed-rounds .ed-round-row .ico .ed-ic { width: calc(18 * var(--tu)); height: calc(18 * var(--tu)); }

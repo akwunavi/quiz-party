@@ -39,7 +39,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
   qIndex: number
   onClose: () => void
 }) {
-  const stages = previewStages(round.mechanic)
+  const stages = previewStages(round.mechanic, round.settings)
   const [stageState, setStageKey] = useState(stages[0]?.key)
   const q0 = round.questions[qIndex]
   const lay = useLayoutEdit({ pack, round, q: q0, canEdit, whyReadOnly, onSaved })

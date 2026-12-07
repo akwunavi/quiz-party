@@ -3,6 +3,7 @@ import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
 import { rulesMentionTop, rulesMentionVoid } from './melodyAuction'
 import { rebusRuleHolds } from './answerCheck'
+import { variantCollisions } from './melodyJudge'
 import { anagramTemplate, anagramOrderValid } from './anagram'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions } from './stakesPenalty'
 
@@ -157,8 +158,9 @@ function validateCrossword(round: LoadedRound, ri: number, out: Problem[]) {
 }
 
 function validateMelody(round: LoadedRound, ri: number, out: Problem[], paper = false) {
-  const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string }[] }[]
-    topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean }
+  const s = round.settings as { themes?: { name: string; tracks: { audio: string; correct: string; accept?: string[] }[] }[]
+    topLimit?: number | 'auto'; topLimit2?: number | 'auto'; topLimit4?: number | 'auto'; voidTies?: boolean
+    autoJudge?: boolean; judgeParts?: 'any' | 'all' }
   const themes = s.themes ?? []
   // 10.91: топ-ставки и гашение одинаковых ставок
   const total = themes.reduce((n, t) => n + t.tracks.length, 0)
@@ -183,6 +185,34 @@ function validateMelody(round: LoadedRound, ri: number, out: Problem[], paper = 
       if (!tr.correct.trim()) out.push({ roundIdx: ri, text: `Мелодия: «${t.name || ti + 1}», трек ${i + 1}: нет ответа` })
     })
   })
+  if (s.autoJudge) validateMelodyJudge(ri, themes, s.judgeParts === 'any' ? 'any' : 'all', out)
+}
+
+/** Автопроверка ответов мелодии включена (10.113): подсказываем, где ей нечем сравнивать. Предупреждения, не ошибки. */
+function validateMelodyJudge(
+  ri: number, themes: { name: string; tracks: { correct: string; accept?: string[] }[] }[],
+  parts: 'any' | 'all', out: Problem[],
+) {
+  const label = (ti: number, i: number) => `«${themes[ti].name || ti + 1}», трек ${i + 1}`
+  const latinOnly: string[] = []
+  themes.forEach((t, ti) => t.tracks.forEach((tr, i) => {
+    const c = String(tr.correct ?? '').trim()
+    if (!c) return
+    const acc = Array.isArray(tr.accept) ? tr.accept : []
+    // «Исполнитель — Песня» без вариантов: при «только целиком» одна часть уйдёт ведущему как сомнительная
+    if (parts === 'all' && /\s[—–-]\s|[—–:]/.test(c) && acc.length === 0)
+      out.push({ roundIdx: ri, text: `Мелодия: ${label(ti, i)}: ответ из двух частей, вариантов нет — назвавшую одну часть команду проверит ведущий (добавьте вариант или включите «любую часть»)` })
+    if (/[a-z]/i.test(c) && ![c, ...acc].some(x => /[а-яё]/i.test(x))) latinOnly.push(`${ti + 1}-${i + 1}`)
+  }))
+  if (latinOnly.length)
+    out.push({ roundIdx: ri, text: `Мелодия: ответ латиницей без варианта кириллицей (тема-трек: ${latinOnly.slice(0, 8).join(', ')}${latinOnly.length > 8 ? ' …' : ''}) — имена вроде «Майкл» вместо Michael уйдут ведущему на проверку («сомнительно»), сами не засчитаются` })
+  const seen = new Set<string>()
+  for (const c of variantCollisions(themes)) {
+    const k = `${c.from.ti}-${c.from.i}|${c.to.ti}-${c.to.i}|${c.text.toLowerCase()}`
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push({ roundIdx: ri, text: `Мелодия: ${label(c.from.ti, c.from.i)}: вариант «${c.text}» засчитался бы и на треке ${label(c.to.ti, c.to.i)}` })
+  }
 }
 
 function validateFourPics(round: LoadedRound, ri: number, out: Problem[]) {
