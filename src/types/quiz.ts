@@ -99,6 +99,7 @@ export type MechanicKey =
   | 'blitz'         // «100 вопросов»: ход по кругу, у каждой команды свой таймер
   | 'four_pics'     // «3 попытки»: 2–4 картинки → слово, 2/1/0.5 балла по фазе
   | 'anagram'       // «Скрэмбл»: буквы фразы перемешаны, собрать обратно; режим standard/race
+  | 'melody_duel'   // «Дуэль мелодий»: пары/тройка торгуются секундами, одна попытка (lib/duel*.ts, HANDOFF §3hd)
 
 export type AnswersReveal = 'after_question' | 'after_round' | 'never'
 
@@ -199,6 +200,59 @@ export interface AnagramSettings {
   hintIntervalSec?: number      // дефолт 10; 0 — подсказок нет
   maxEdits?: number             // лимит правок ответа (общий редактор раунда)
 }
+/** «Дуэль мелодий» (`melody_duel`, 10.125, HANDOFF §3hd). Один трек = один вопрос раунда: тема — `question_text`,
+ *  аудио — `media.question[0]`, ответ — `free_text` (+ `accept`). Время на ответ по умолчанию — `round.timer_seconds`. */
+export interface DuelSettings {
+  /** сколько секунд слушает вторая команда с той же точки (по умолчанию 10) */
+  secondListenSec?: number
+  /** верхняя граница торга, с (по умолчанию 10); ставки — целые 1…maxBidSec */
+  maxBidSec?: number
+  /** торг: вслух (ведущий вводит) или с телефонов по очереди; по умолчанию вслух */
+  bidMode?: 'voice' | 'phones'
+  /** сколько кругов (число матчей на команду фиксирует ведущий); по умолчанию 1 */
+  circles?: number
+  autoJudge?: boolean
+  judgeParts?: 'any' | 'all'
+}
+/** Ход торга: `sec` — названные секунды, `null` — «Пас». */
+export interface DuelBid { team: string; sec: number | null }
+/** Вердикт автопроверки по ответу команды в дуэли (как `MelodyState.judge`, но ключ — номер трека и ход). */
+export interface DuelJudge {
+  team: string; track: number; turn: number; text: string
+  verdict: JudgeVerdict; reason: JudgeReason; at: string; by?: 'auto' | 'host'
+  round?: number; game?: string
+}
+export type DuelStage = 'idle' | 'topic' | 'bidding' | 'listen' | 'answering' | 'listen2' | 'answering2' | 'result' | 'done'
+/** Матч: две команды (пара) или три (торг по кругу), в порядке торга. */
+export interface DuelMatch { teams: string[] }
+/** Итог сыгранного матча: очки команд (2 — первая верно, 1 — вторая верно, 0 — остальные). */
+export interface DuelResult { track: number; circle: number; res: { team: string; pts: number; correct: boolean | null }[] }
+/** Состояние механики в мешке `melody.duel`. Читать ТОЛЬКО через `duelOf` (привязка к раунду и игре). */
+export interface DuelState {
+  round?: number; game?: string
+  /** баллы команд на начало раунда — по ним первый круг и очередность торга */
+  startScores: Record<string, number>
+  /** очки в дуэлях этого раунда — по ним следующие круги */
+  pts: Record<string, number>
+  circles: number
+  /** круги → матчи → команды в порядке торга (следующий круг добавляется, когда предыдущий сыгран) */
+  schedule: DuelMatch[][]
+  circle: number; match: number
+  /** сквозной номер трека (= число уже начатых матчей − 1 при текущем матче) */
+  track: number
+  stage: DuelStage
+  bids: DuelBid[]
+  /** итог торга: кто играет и сколько секунд */
+  win?: { team: string; sec: number }
+  /** очередь ответов: [победитель торга, продержавшаяся дольше, …] */
+  order?: string[]
+  turn?: number
+  /** точка старта отрывка, общая для обеих команд матча */
+  startSec?: number
+  deadline?: string
+  judge?: DuelJudge
+  done: DuelResult[]
+}
 /** Автопроверка ответа на трек мелодии (10.113, lib/melodyJudge.ts): вердикт и причина. */
 export type JudgeVerdict = 'ok' | 'maybe' | 'miss'
 export type JudgeReason = 'exact' | 'typo' | 'part' | 'near' | 'many' | 'short'
@@ -210,7 +264,7 @@ export interface MelodyTheme {
 export type MechanicSettings =
   | StandardSettings | TestStopSettings | StakesSettings
   | JeopardySettings | CrosswordSettings | SprintSettings | MelodySettings | RaceSettings
-  | RevealSettings | AnagramSettings
+  | RevealSettings | AnagramSettings | DuelSettings
   | Record<string, never>
 
 // ── Кроссворд ──────────────────────────────────────────
@@ -251,6 +305,8 @@ export interface FreeTextAnswer {
   mode: 'free_text'
   correct: string               // варианты через " / "
   display: string | string[]
+  /** «Принимаем также» (дуэль мелодий, 10.125): другие верные написания для автопроверки; на экраны не выводится. */
+  accept?: string[]
 }
 export interface ChoiceOption { key: string; text: string }
 export interface ChoiceAnswer {
@@ -407,6 +463,8 @@ export interface MelodyState {
   /** «3 попытки»: состояние текущего вопроса, живёт в том же общем
    *  jsonb-мешке механик, что jp/race — миграция не нужна. */
   rv?: RevealState
+  /** «Дуэль мелодий» (10.125): читать только через `duelOf` (lib/duel.ts) — состояние привязано к раунду и игре. */
+  duel?: DuelState
 }
 
 /** «3 попытки»: фаза 1 (2 картинки) → 2 (3) → 3 (4) → 'review' (разбор).

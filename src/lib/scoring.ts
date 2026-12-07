@@ -115,3 +115,15 @@ export function revealPointsFor(phase: number | null | undefined): number {
 export function scoreReveal(answers: ScoredAnswer[]): number {
   return answers.reduce((s, a) => s + (a.isCorrect ? revealPointsFor(a.stake ?? null) : 0), 0)
 }
+
+/** melody_duel («Дуэль мелодий», 10.125): очки записаны в stake при исходе матча — 2 первой верно, 1 второй верно.
+ *  Зажим: верный ответ с пустой/нулевой ставкой — минимум 1, с любой большей — не больше 2. Откат на autocheck
+ *  НЕТ: `is_correct` пустой = 0, решает исход матча/ведущий, а не текст ответа. */
+export function duelPointsFor(stake: number | null | undefined): number {
+  const n = Number(stake)
+  if (!Number.isFinite(n)) return 1
+  return Math.min(2, Math.max(1, Math.round(n)))
+}
+export function scoreDuel(answers: ScoredAnswer[]): number {
+  return answers.reduce((s, a) => s + (a.isCorrect === true ? duelPointsFor(a.stake) : 0), 0)
+}

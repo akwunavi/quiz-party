@@ -9,7 +9,7 @@ import { stakesPenaltyApplied } from './stakesPenalty'
 import type { AnagramSettings } from '../types/quiz'
 import {
   scoreStandard, scoreTestStop, scoreStakesUnique, scoreStakesFree,
-  scoreThematic, scoreSprint, scoreMelody, scoreRace, scoreReveal, type ScoredAnswer,
+  scoreThematic, scoreSprint, scoreMelody, scoreRace, scoreReveal, scoreDuel, type ScoredAnswer,
 } from './scoring'
 
 // ── «Своя игра» (jeopardy) ───────────────────────────────────────────────
@@ -74,6 +74,16 @@ function scoreAnagramRound(
     }
   }
   return total
+}
+
+// ── «Дуэль мелодий» (melody_duel, 10.125, HANDOFF §3hd) ────────────────────
+// Исход матча пишется строкой `q-duel-<раунд>-<трек>` на каждую отвечавшую команду: is_correct + stake = очки (2/1).
+// Только явное `true`: автопроверка текста сюда НЕ подмешивается (вердикт уже учтён в исходе). Одна функция на обе таблицы.
+function scoreDuelRound(ri: number, teamId: string, answers: Answer[]): number {
+  const rows: ScoredAnswer[] = answers
+    .filter(x => x.team_id === teamId && x.round_number === ri && x.question_ref.startsWith('q-duel-'))
+    .map((a, qi) => ({ questionIndex: qi, isCorrect: a.is_correct, stake: a.stake ?? null }))
+  return scoreDuel(rows)
 }
 
 // ── Блиц «100 вопросов» ──────────────────────────────────────────────────
@@ -148,6 +158,10 @@ export function computeTotals(
       }
       if (round.mechanic === 'blitz') {
         total += scoreBlitzRound(ri, t.id, answers)
+        return
+      }
+      if (round.mechanic === 'melody_duel') {
+        total += scoreDuelRound(ri, t.id, answers)
         return
       }
       if (round.mechanic === 'race') {
@@ -262,6 +276,10 @@ export function computeRoundScores(
       }
       if (round.mechanic === 'blitz') {
         per.push(scoreBlitzRound(ri, t.id, answers))
+        return
+      }
+      if (round.mechanic === 'melody_duel') {
+        per.push(scoreDuelRound(ri, t.id, answers))
         return
       }
       if (round.mechanic === 'race') {
