@@ -91,3 +91,52 @@ export function tileCell(i: number, n: number, cols: number): { col: number; row
   const rows = roundRows(n, cols)
   return { col: Math.floor(i / rows), row: i % rows }
 }
+
+// ═══ Перетаскивание плиток (10.122): чистая математика без DOM ═══
+export interface Box { left: number; top: number; right: number; bottom: number }
+
+/** Удержание пальцем до начала перетаскивания, мс (раньше — это обычная прокрутка), и сдвиг, при котором жест считается прокруткой/рывком. */
+export const DRAG_HOLD_MS = 250
+export const DRAG_MOVE_PX = 6
+
+/** Плитка, над которой сейчас указатель (координаты и коробки — в ОДНОЙ системе). Мимо всех плиток (зазоры, поле) — ближайшая по центру. */
+export function dropIndex(boxes: Box[], x: number, y: number): number {
+  if (boxes.length === 0) return -1
+  const inside = boxes.findIndex(b => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)
+  if (inside >= 0) return inside
+  let best = 0, bd = Infinity
+  boxes.forEach((b, i) => {
+    const dx = x - (b.left + b.right) / 2, dy = y - (b.top + b.bottom) / 2
+    const d = dx * dx + dy * dy
+    if (d < bd) { bd = d; best = i }
+  })
+  return best
+}
+
+/** Где рисовать линию вставки у плитки-цели: перетащили ВЫШЕ по порядку — перед ней, НИЖЕ — после неё. null — на своё же место. */
+export function dropSide(from: number, to: number): 'before' | 'after' | null {
+  return to === from ? null : to < from ? 'before' : 'after'
+}
+
+/**
+ * Перенос раунда `from` на место `to` как цепочка перестановок СОСЕДНИХ (так же пишут кнопки ↑↓ — `swapRounds`):
+ * каждая пара `[a, b]` — индексы в массиве на момент ЭТОГО шага (после предыдущих перестановок; переносимый раунд идёт по цепочке). Пример: 0→2 даёт [0,1],[1,2].
+ */
+export function swapChain(from: number, to: number): [number, number][] {
+  const out: [number, number][] = []
+  if (from < to) for (let i = from; i < to; i++) out.push([i, i + 1])
+  else for (let i = from; i > to; i--) out.push([i, i - 1])
+  return out
+}
+
+/** Скорость автопрокрутки (px за кадр, − вверх, + вниз) у края окна: от 0 на границе зоны до `max` у самого края. */
+export function autoScrollStep(y: number, viewH: number, edge = 70, max = 18): number {
+  if (y < edge) return -Math.ceil(max * Math.min(1, (edge - y) / edge))
+  if (y > viewH - edge) return Math.ceil(max * Math.min(1, (y - (viewH - edge)) / edge))
+  return 0
+}
+
+/** Жест ещё «нажатие» или уже сдвиг: `moved` — расстояние от точки нажатия. */
+export function movedPastSlop(dx: number, dy: number, slop = DRAG_MOVE_PX): boolean {
+  return dx * dx + dy * dy > slop * slop
+}

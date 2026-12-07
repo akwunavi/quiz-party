@@ -6,7 +6,7 @@ import type { LoadedPack } from '../../lib/roundMeta'
 import type { Problem } from '../../lib/validate'
 import { swapRounds } from '../../lib/editorApi'
 import { EdIcon, IconBtn } from './EdUi'
-import { roundCols, roundRows, roundTileInfo } from './roundTile'
+import { DRAG_HOLD_MS, autoScrollStep, dropIndex, dropSide, movedPastSlop, roundCols, roundRows, roundTileInfo, swapChain, type Box } from './roundTile'
 
 const META_ICON: Record<string, string> = { mech: 'scroll', time: 'clock', themes: 'grid', count: 'list' }
 
@@ -41,11 +41,12 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
   const busy = useRef(false)
 
   /** Вернуть фокус на плитку перемещённого раунда: DOM-узлы переставились (фокус потерян) или кнопка на границе стала неактивной. */
-  const restoreFocus = (id: string, act: 0 | 1) => {
+  const restoreFocus = (id: string, act: 0 | 1 | 2) => {
     const row = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('.ed-round-row') ?? []).find(el => el.dataset.roundId === id)
     if (!row) return
     const btns = Array.from(row.querySelectorAll<HTMLButtonElement>('.ed-rowacts button'))
-    const target = [btns[act], btns[1 - act], row.querySelector<HTMLButtonElement>('.ed-round-open')].find(b => b && !b.disabled)
+    const open = row.querySelector<HTMLButtonElement>('.ed-round-open')
+    const target = (act === 2 ? [open] : [btns[act], btns[1 - act], open]).find(b => b && !b.disabled)
     target?.focus()
   }
   const move = async (i: number, to: number, act: 0 | 1) => {
@@ -61,13 +62,126 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
     } catch { /* перемещение не записалось — порядок прежний, кнопки снова живые */ }
     finally { busy.current = false }
   }
+
+  // ── перетаскивание (10.122): мышь — сразу после сдвига, тач — по удержанию; запись теми же `swapRounds`, что у ↑↓ ──
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
+  const g = useRef<{
+    pid: number; touch: boolean; sx: number; sy: number; x: number; y: number; sScrollX: number; sScrollY: number
+    from: number; to: number; active: boolean; boxes: Box[]; maxY: number; row: HTMLElement; timer: number; raf: number; off: () => void
+  } | null>(null)
+  // свежие значения для обработчиков окна (они живут дольше одного рендера)
+  const latest = useRef({ pack, onChanged, restoreFocus })
+  latest.current = { pack, onChanged, restoreFocus }
+
+  const moveTo = async (from: number, to: number) => {
+    if (busy.current || from === to) return
+    busy.current = true
+    const { pack: pk, onChanged: reload, restoreFocus: rf } = latest.current
+    const id = pk.rounds[from].id
+    try {
+      try {
+        // копии со СВОИМИ позициями: swapRounds читает position из объектов, а после шага они поменялись
+        const arr = pk.rounds.map(r => ({ ...r }))
+        for (const [a, b] of swapChain(from, to)) {
+          await swapRounds(arr[a], arr[b])
+          const pa = arr[a].position; arr[a].position = arr[b].position; arr[b].position = pa
+          ;[arr[a], arr[b]] = [arr[b], arr[a]]
+        }
+      } finally { await reload() }   // и после частичной записи показываем то, что реально в базе
+      await new Promise<void>(res => requestAnimationFrame(() => res()))
+      rf(id, 2)
+    } catch { /* не записалось — порядок прежний */ }
+    finally { busy.current = false }
+  }
+
+  const stopDrag = () => {
+    const s = g.current; if (!s) return
+    window.clearTimeout(s.timer); cancelAnimationFrame(s.raf); s.off()
+    s.row.style.transform = ''
+    g.current = null; setDrag(null)
+  }
+  const place = () => {
+    const s = g.current; if (!s?.active) return
+    s.row.style.transform = `translate(${s.x - s.sx + (window.scrollX - s.sScrollX)}px, ${s.y - s.sy + (window.scrollY - s.sScrollY)}px)`
+    const to = dropIndex(s.boxes, s.x + window.scrollX, s.y + window.scrollY)
+    if (to !== s.to) { s.to = to; setDrag({ from: s.from, to }) }
+  }
+  const begin = () => {
+    const s = g.current; if (!s || s.active) return
+    const rows = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('.ed-round-row') ?? [])
+    s.boxes = rows.map(el => { const b = el.getBoundingClientRect(); return { left: b.left + window.scrollX, top: b.top + window.scrollY, right: b.right + window.scrollX, bottom: b.bottom + window.scrollY } })
+    // предел прокрутки — по странице ДО жеста: едущая за пальцем плитка сама растягивает документ, и прокрутка не кончалась бы
+    s.maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    s.active = true; s.sScrollX = window.scrollX; s.sScrollY = window.scrollY; s.sx = s.x; s.sy = s.y
+    try { s.row.setPointerCapture(s.pid) } catch { /* указатель уже снят */ }
+    if (s.touch) navigator.vibrate?.(12)
+    setDrag({ from: s.from, to: s.from })
+    const loop = () => {
+      const c = g.current; if (!c?.active) return
+      let step = autoScrollStep(c.y, window.innerHeight)
+      if (step > 0) step = Math.min(step, c.maxY - window.scrollY)
+      if (step) { window.scrollBy(0, step); place() }
+      c.raf = requestAnimationFrame(loop)
+    }
+    s.raf = requestAnimationFrame(loop)
+  }
+  const onDown = (e: React.PointerEvent<HTMLDivElement>, i: number) => {
+    if (locked || n < 2 || busy.current || g.current) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if ((e.target as HTMLElement).closest('.ed-rowacts')) return    // кнопки ↑↓ — обычные кнопки
+    const touch = e.pointerType !== 'mouse'
+    const row = e.currentTarget
+    const onMove = (ev: PointerEvent) => {
+      const s = g.current; if (!s || ev.pointerId !== s.pid) return
+      s.x = ev.clientX; s.y = ev.clientY
+      if (!s.active) {
+        if (!movedPastSlop(s.x - s.sx, s.y - s.sy)) return
+        if (s.touch) stopDrag()    // палец поехал до срабатывания удержания — это прокрутка
+        else { begin(); place() }
+        return
+      }
+      ev.preventDefault(); place()
+    }
+    const onUp = (ev: PointerEvent) => {
+      const s = g.current; if (!s || ev.pointerId !== s.pid) return
+      const was = s.active, from = s.from, to = s.to
+      stopDrag()
+      if (was) {
+        // клик, который браузер сгенерирует по отпусканию, не должен открыть раунд
+        const eat = (c: Event) => { c.stopPropagation(); c.preventDefault() }
+        window.addEventListener('click', eat, true)
+        window.setTimeout(() => window.removeEventListener('click', eat, true), 60)
+        void moveTo(from, to)
+      }
+    }
+    const onCancel = (ev: PointerEvent) => { if (ev.pointerId === g.current?.pid) stopDrag() }
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && g.current?.active) { ev.preventDefault(); ev.stopPropagation(); stopDrag() } }
+    // пока тащим пальцем — страница не прокручивается (до срабатывания удержания прокрутка обычная)
+    const onTouchMove = (ev: TouchEvent) => { if (g.current?.active && ev.cancelable) ev.preventDefault() }
+    const onMenu = (ev: Event) => { if (g.current?.touch) ev.preventDefault() }
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel); window.addEventListener('keydown', onKey, true)
+    window.addEventListener('touchmove', onTouchMove, { passive: false }); window.addEventListener('contextmenu', onMenu)
+    const off = () => {
+      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel); window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('touchmove', onTouchMove); window.removeEventListener('contextmenu', onMenu)
+    }
+    g.current = { pid: e.pointerId, touch, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, sScrollX: 0, sScrollY: 0, from: i, to: i, active: false, boxes: [], row, timer: 0, raf: 0, maxY: 0, off }
+    if (touch) g.current.timer = window.setTimeout(() => { begin(); place() }, DRAG_HOLD_MS)
+  }
+  // уход со страницы/смена пакета посреди жеста — снять обработчики
+  useEffect(() => () => stopDrag(), [])
+  const side = drag ? dropSide(drag.from, drag.to) : null
+
   return (
-    <div className="ed-rounds" ref={rootRef} style={{ '--rt-cols': cols, '--rt-rows': rows } as CSSProperties}>
+    <div className={`ed-rounds${drag ? ' is-dragging' : ''}`} ref={rootRef} style={{ '--rt-cols': cols, '--rt-rows': rows } as CSSProperties}>
       {pack.rounds.map((r, i) => {
         const probs = (problems ?? []).filter(p => p.roundIdx === i)
         const info = roundTileInfo(pack, r, mechShort[r.mechanic] ?? r.mechanic, probs.length)
         return (
-          <div key={r.id} className="ed-row ed-round-row" data-round-id={r.id}>
+          <div key={r.id} className={`ed-row ed-round-row${drag?.from === i ? ' is-drag-src' : ''}${drag && drag.to === i && side ? ` is-drop-${side}` : ''}`} data-round-id={r.id}
+            onPointerDown={e => onDown(e, i)}>
             <button type="button" className="ed-round-open" aria-label={`Открыть раунд ${i + 1}: ${info.title}`} title={info.title} onClick={() => onOpen(i)}>
               <span className="ed-no">{i + 1}</span>
               <span className="ed-rowm">

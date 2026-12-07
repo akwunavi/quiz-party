@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { roundTileInfo, roundCols, roundRows, tileCell, ruPlural, roundCounts } from '../roundTile'
+import { roundTileInfo, roundCols, roundRows, tileCell, ruPlural, roundCounts, dropIndex, dropSide, swapChain, autoScrollStep, movedPastSlop, DRAG_HOLD_MS, type Box } from '../roundTile'
 import type { LoadedPack, LoadedRound } from '../../../lib/roundMeta'
 
 const pack = { settings: { answers_reveal: 'after_round' } } as unknown as LoadedPack
@@ -33,5 +33,58 @@ describe('плитка раунда: подписи', () => {
     expect(i.chips.map(c => c.text)).toEqual(['разогрев', '⚠ проблем: 2', 'таймер 45 с', 'ответы сразу'])
     expect(roundTileInfo(pack, rnd({ mechanic: 'sprint', timer_seconds: 120 }), 'x').chips).toEqual([])
     expect(roundTileInfo(pack, rnd({ mechanic: 'anagram', answers_reveal: 'after_question' }), 'x').chips).toEqual([])
+  })
+})
+
+describe('перетаскивание плиток: чистая математика (10.122)', () => {
+  // сетка 2 колонки × 3 строки, колоночный порядок: 0,1,2 слева; 3,4,5 справа; плитка 100×40, зазор 10
+  const boxes: Box[] = Array.from({ length: 6 }, (_, i) => {
+    const c = Math.floor(i / 3), r = i % 3
+    return { left: c * 110, top: r * 50, right: c * 110 + 100, bottom: r * 50 + 40 }
+  })
+  it('указатель над плиткой — её индекс, в том числе в другой колонке', () => {
+    expect(dropIndex(boxes, 50, 20)).toBe(0)
+    expect(dropIndex(boxes, 50, 120)).toBe(2)
+    expect(dropIndex(boxes, 160, 20)).toBe(3)
+    expect(dropIndex(boxes, 160, 120)).toBe(5)
+  })
+  it('в зазоре и за полем — ближайшая по центру', () => {
+    expect(dropIndex(boxes, 105, 20)).toBe(0)    // зазор между колонками, ближе к левой
+    expect(dropIndex(boxes, 108, 70)).toBe(4)    // зазор, ближе к правой (строка 2)
+    expect(dropIndex(boxes, 500, 500)).toBe(5)
+    expect(dropIndex(boxes, -50, -50)).toBe(0)
+    expect(dropIndex([], 1, 1)).toBe(-1)
+  })
+  it('линия вставки: выше по порядку — перед целью, ниже — после, своя — нет', () => {
+    expect(dropSide(4, 1)).toBe('before')
+    expect(dropSide(1, 4)).toBe('after')
+    expect(dropSide(2, 2)).toBeNull()
+  })
+  it('цепочка перестановок соседних: вниз, вверх, на месте', () => {
+    expect(swapChain(0, 3)).toEqual([[0, 1], [1, 2], [2, 3]])
+    expect(swapChain(4, 1)).toEqual([[4, 3], [3, 2], [2, 1]])
+    expect(swapChain(2, 2)).toEqual([])
+  })
+  it('цепочка действительно переносит раунд: проигрыш по шагам даёт то же, что splice', () => {
+    for (let n = 2; n <= 7; n++) for (let f = 0; f < n; f++) for (let t = 0; t < n; t++) {
+      const a = Array.from({ length: n }, (_, i) => i)
+      for (const [x, y] of swapChain(f, t)) [a[x], a[y]] = [a[y], a[x]]
+      const b = Array.from({ length: n }, (_, i) => i); b.splice(t, 0, b.splice(f, 1)[0])
+      expect(a).toEqual(b)
+    }
+  })
+  it('автопрокрутка: в середине 0, у верхнего края вверх, у нижнего вниз, быстрее ближе к краю', () => {
+    expect(autoScrollStep(400, 800)).toBe(0)
+    expect(autoScrollStep(30, 800)).toBeLessThan(0)
+    expect(autoScrollStep(770, 800)).toBeGreaterThan(0)
+    expect(Math.abs(autoScrollStep(5, 800))).toBeGreaterThan(Math.abs(autoScrollStep(50, 800)))
+    expect(autoScrollStep(-20, 800)).toBe(-18)    // за краем окна — потолок скорости
+    expect(autoScrollStep(900, 800)).toBe(18)
+  })
+  it('сдвиг пальца: в пределах допуска — ещё нажатие', () => {
+    expect(movedPastSlop(2, 2)).toBe(false)
+    expect(movedPastSlop(6, 0)).toBe(false)
+    expect(movedPastSlop(5, 5)).toBe(true)
+    expect(DRAG_HOLD_MS).toBe(250)
   })
 })

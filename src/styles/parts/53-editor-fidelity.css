@@ -594,3 +594,18 @@
   .ed-page .ed-trow-m .media-chip-ico .ed-ibtn, .ed-page .ed-trow-m .ed-media-ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); min-width: calc(40 * var(--u)); min-height: calc(40 * var(--u)); }
   .ed-page .ed-trow.ed-trow-m .ed-ans { min-width: calc(160 * var(--u)); height: calc(40 * var(--u)); font-size: calc(15 * var(--u)); }
 }
+
+/* ═══ 10.122: перетаскивание плиток раундов. Своя плитка едет за указателем (transform ставит RoundTiles), место вставки — линия у плитки-цели.
+   Прокрутка пальцем НЕ блокируется (touch-action по умолчанию): тач-перетаскивание начинается только после удержания ~250 мс. ═══ */
+.ed-page .ed-rounds .ed-round-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; position: relative; }
+.ed-page .ed-rounds.is-dragging, .ed-page .ed-rounds.is-dragging * { cursor: grabbing !important; }
+.ed-page .ed-rounds.is-dragging .ed-round-row:not(.is-drag-src):hover { border-color: var(--ed-line); background: var(--ed-card); }
+.ed-page .ed-rounds .ed-round-row.is-drag-src { z-index: 30; opacity: .92; transition: none;
+  border-color: var(--neon); background: color-mix(in srgb, var(--neon) 12%, var(--ed-card)); box-shadow: 0 10px 28px rgba(0, 0, 0, .55), 0 0 0 2px color-mix(in srgb, var(--neon) 55%, transparent); }
+.ed-page .ed-rounds .ed-round-row.is-drop-before, .ed-page .ed-rounds .ed-round-row.is-drop-after { border-color: color-mix(in srgb, var(--neon) 60%, var(--ed-line)); }
+.ed-page .ed-rounds .ed-round-row.is-drop-before::before, .ed-page .ed-rounds .ed-round-row.is-drop-after::after {
+  content: ''; position: absolute; left: 0; right: 0; height: calc(4 * var(--tu)); border-radius: 3px; background: var(--neon);
+  box-shadow: 0 0 10px var(--neon); pointer-events: none; z-index: 20; }
+.ed-page .ed-rounds .ed-round-row.is-drop-before::before { top: calc(-6 * var(--tu)); }
+.ed-page .ed-rounds .ed-round-row.is-drop-after::after { bottom: calc(-6 * var(--tu)); }
+@media (prefers-reduced-motion: reduce) { .ed-page .ed-rounds .ed-round-row.is-drag-src { transition: none; } }
