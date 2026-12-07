@@ -532,9 +532,11 @@ function RevealOpenLetters({ q, onSave }: { q: Question; onSave: (p: Partial<Que
 }
 
 // ── Слот медиа ──
-export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy, compact }: {
+export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy, compact, iconOnly }: {
   /** compact — компактный слот-чип (настройки пакета, 10.109): без подписи и отступов */
   compact?: boolean
+  /** iconOnly — строка трека/плитки (10.121): загруженный файл — только значок «ноты» 40 px + ✕, имя файла в тултипе и aria-label */
+  iconOnly?: boolean
   label: string; packId: string; paths: string[]; max: number
   accept?: string; onChange: (paths: string[]) => void
   /** идёт загрузка файла (true) / закончилась (false): редактор на это время запрещает перенос строк (10.103) */
@@ -564,12 +566,12 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
   }, [busy])
   useEffect(() => () => { if (busyRef.current) { busyRef.current = false; onBusyRef.current?.(false) } }, [])
   return (
-    <div className={`media-slot${compact ? ' media-slot-compact' : ''}`} style={compact ? undefined : { margin: '8px 0' }}>
+    <div className={`media-slot${compact ? ' media-slot-compact' : ''}${iconOnly ? ' media-slot-ico' : ''}`} style={compact ? undefined : { margin: '8px 0' }}>
       {!compact && <label className="ed-q-lbl">{label}</label>}
       <div className="media-slot-row ed-media-row">
         {paths.length < max && (
           <div className="ed-media-add">
-            <label className={`ed-ibtn${busy ? ' is-busy' : ''}`} title="Загрузить файл с устройства" data-tip="Загрузить файл с устройства">
+            <label className={`ed-ibtn${busy ? ' is-busy' : ''}`} title="Загрузить файл с устройства" data-tip={busy && iconOnly ? 'Загружаю…' : 'Загрузить файл с устройства'}>
               <EdIcon name="upload" />
               <span className="ed-sr">Загрузить файл</span>
               <input type="file" accept={accept} disabled={busy} multiple={max > 1} className="ed-file-in"
@@ -598,24 +600,34 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
             <MediaLink onAdd={u => {
               if (pathsRef.current.length < max) onChange([...pathsRef.current, u])
             }} />
-            {busy && <span className="ed-media-busy">загружаю…</span>}
+            {busy && <span className={`ed-media-busy${iconOnly ? ' ed-sr' : ''}`} role="status">загружаю…</span>}
           </div>
         )}
-        {paths.map((p, i) => (
+        {paths.map((p, i) => {
+          const fname = (() => { const n = p.split('/').pop() ?? p; try { return decodeURIComponent(n) } catch { return n } })()
+          const removeIt = () => {
+            onChange(paths.filter((_, j) => j !== i))
+            // Файл остаётся в хранилище: Supabase не отслеживает ссылки.
+            // Предупреждаем сразу, иначе место утекает незаметно.
+            setBadFile('Файл убран из вопроса, но остался в хранилище. '
+              + 'Освободить место: «Проверить мусор» в шапке пакета.')
+          }
+          // строка трека: без имени файла — значок + ✕, имя в тултипе (10.121)
+          if (iconOnly) return (
+            <span key={i} className="media-chip media-chip-ico">
+              <span className="ed-media-thumb ed-media-ico" role="img" tabIndex={0} data-tip={fname} aria-label={`Файл: ${fname}`}><EdIcon name="note" /></span>
+              <button type="button" className="media-del ed-ibtn" title="Убрать файл" data-tip="Убрать файл" aria-label={`Убрать файл ${fname}`} onClick={removeIt}><EdIcon name="close" /></button>
+            </span>
+          )
+          return (
           <span key={i} className="media-chip">
             <span className="ed-media-thumb">{/\.(mp3|wav)$/i.test(p) ? <EdIcon name="note" /> : /\.(mp4|webm)$/i.test(p) ? <EdIcon name="play" />
               : <img src={mediaUrl(p)} alt="" />}</span>
             <span className="media-name" title={p.split('/').pop()}>{p.split('/').pop()}</span>
-            <button className="media-del ed-ibtn" title="Убрать из вопроса" aria-label="Убрать из вопроса"
-              onClick={() => {
-                onChange(paths.filter((_, j) => j !== i))
-                // Файл остаётся в хранилище: Supabase не отслеживает ссылки.
-                // Предупреждаем сразу, иначе место утекает незаметно.
-                setBadFile('Файл убран из вопроса, но остался в хранилище. '
-                  + 'Освободить место: «Проверить мусор» в шапке пакета.')
-              }}><EdIcon name="close" /></button>
+            <button className="media-del ed-ibtn" title="Убрать из вопроса" aria-label="Убрать из вопроса" onClick={removeIt}><EdIcon name="close" /></button>
           </span>
-        ))}
+          )
+        })}
       </div>
       {err && <div style={{ color: '#f43f5e', fontSize: 12 }}>{err}</div>}
       {badFile && <div className="media-bad">{badFile}</div>}

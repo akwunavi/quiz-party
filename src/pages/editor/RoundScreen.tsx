@@ -665,7 +665,7 @@ function JeopardyEditor({ pack, round, locked, onChanged, addThemeRef }: {
               i === ti ? { ...x, hint: e.target.value || undefined } : x))} />
           <div className="jp-ed-tiles ed-tracks">
             {t.tiles.map((tile, i) => (
-              <div key={i} className={`jp-ed-tile ed-trow${jDrop && jDrop.ti === ti && jDrop.i === i ? ' drop' : ''}`}
+              <div key={i} className={`jp-ed-tile ed-trow ed-trow-m${jDrop && jDrop.ti === ti && jDrop.i === i ? ' drop' : ''}`}
                 onDragOver={e => { if (jDrag.current && !locked) { e.preventDefault(); setJDrop({ ti, i }) } }}
                 onDrop={e => { e.preventDefault(); const f = jDrag.current; jDrag.current = null; setJDrop(null); if (f) mv(ts => swapTiles(ts, f, { ti, i })) }}>
                 <span className="ed-drag ed-grip hide-m" draggable={canMove} title="Перетащить плитку на другую (содержимое меняется местами, цена остаётся)" aria-label="Перетащить плитку"
@@ -677,7 +677,7 @@ function JeopardyEditor({ pack, round, locked, onChanged, addThemeRef }: {
                     не нажать, файл остаётся в хранилище «ничей», а плитка
                     продолжает ссылаться на старый (уже удалённый) путь.
                     Поэтому медиа сохраняем немедленно. */}
-                <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy} compact
+                <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy} compact iconOnly
                   paths={tile.audio ? [tile.audio] : []}
                   onChange={paths => void saveThemes(ts => ts.map((x, xi) => xi === ti ? {
                     ...x, tiles: x.tiles.map((tl, tli) => tli === i ? { ...tl, audio: paths[0] ?? '' } : tl),
@@ -1021,7 +1021,7 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
           <div className="ed-tracks">
           {t.tracks.map((tr, i) => (
             <div key={i} className="ed-trwrap">
-            <div className={`mel-track-row ed-trow${dropAt && dropAt.ti === ti && dropAt.i === i ? ' drop' : ''}`}
+            <div className={`mel-track-row ed-trow ed-trow-m${dropAt && dropAt.ti === ti && dropAt.i === i ? ' drop' : ''}`}
               onDragOver={e => { if (dragRef.current && !locked) { e.preventDefault(); setDropAt({ ti, i }) } }}
               onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f) mv(ts => moveTrack(ts, f, { ti, i })) }}>
               <span className="ed-drag ed-grip hide-m" draggable={canMove} title="Перетащить трек (в другую строку или тему)" aria-label="Перетащить трек"
@@ -1029,7 +1029,7 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
                 onDragEnd={() => { dragRef.current = null; setDropAt(null) }}>⠿</span>
               <span className="ed-no">{i + 1}</span>
               {/* медиа сохраняется сразу: файл уже в хранилище */}
-              <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy} compact
+              <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy} compact iconOnly
                 paths={tr.audio ? [tr.audio] : []}
                 onChange={paths => void saveTracks(ts => ts.map((x, xi) => xi === ti ? {
                   ...x, tracks: x.tracks.map((y, yi) => yi === i ? { ...y, audio: paths[0] ?? '' } : y),

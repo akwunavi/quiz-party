@@ -566,3 +566,31 @@
 @media (max-width: 720px) { .ed-page .ed-pair { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); } .ed-page .ed-pair .ed-l-t { white-space: nowrap; } .ed-page .ed-pair .ed-fld select { padding-left: 8px; padding-right: 4px; } }
 /* пункт меню «только на телефоне» (там «глаз» в строке скрыт) */
 @media (min-width: 721px) { .ed-page .ed-mi.only-m { display: none; } }
+
+/* ═══ 10.121: строка трека «Угадай мелодии» и плитки «Своей игры» — иконка файла вместо имени, ответ — главное поле ═══
+   Порядок: ⋮⋮ · номер · [значок «ноты» + ✕ | загрузить + ссылка] · ВЕРНЫЙ ОТВЕТ (занимает остаток) · кнопки действий.
+   Обёртки MediaSlot — display: contents, поэтому значок/кнопки встают прямо в ряд строки; поле ссылки и сообщения уходят на свою строку. */
+.ed-page .ed-trow-m { flex-wrap: wrap; row-gap: 4px; }
+.ed-page .ed-trow-m .media-slot, .ed-page .ed-trow-m .media-slot-row, .ed-page .ed-trow-m .ed-media-add { display: contents; }
+.ed-page .ed-trow-m .ed-media-add > .media-link, .ed-page .ed-trow-m .media-slot > div:not(.media-slot-row) { flex: 1 1 100%; order: 20; min-width: 0; }
+.ed-page .ed-trow-m .media-slot > div:not(.media-slot-row) { font-size: 12px; }
+.ed-page .ed-trow-m .ed-media-add label.ed-ibtn, .ed-page .ed-trow-m .ed-media-add button.ed-ibtn,
+.ed-page .ed-trow-m .media-chip-ico .ed-ibtn, .ed-page .ed-trow-m .ed-media-ico { width: 40px; height: 40px; min-width: 40px; min-height: 40px; flex: none; box-sizing: border-box; }
+.ed-page .ed-trow.ed-trow-m .media-chip-ico { display: inline-flex; flex: none; width: auto; gap: 6px; padding: 0 !important; background: none; border: 0; }
+.ed-page .ed-trow-m .ed-media-ico { display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--ed-line); background: var(--panel2); color: var(--neon); cursor: default; }
+.ed-page .ed-trow-m .ed-media-ico:focus-visible { outline: 2px solid var(--neon); outline-offset: 2px; }
+.ed-page .ed-trow-m .media-chip-ico .media-del:hover { border-color: var(--danger, #f43f5e); color: var(--danger, #f43f5e); }
+.ed-page .ed-trow.ed-trow-m .ed-ans { flex: 1 1 0; min-width: 160px; height: 40px; padding: 6px 10px; font-size: 15px; font-weight: 500; }
+.ed-page .ed-trow.ed-trow-m .ed-ans::placeholder { font-weight: 400; }
+.ed-page .ed-trow-m .ed-rowacts { flex: none; }
+@media (max-width: 720px) {
+  .ed-page .ed-trow.ed-trow-m { column-gap: 6px; }
+  .ed-page .ed-trow.ed-trow-m .ed-ans { flex: 1 1 0; order: 0; min-width: 120px; height: 44px; font-size: 16px; padding: 6px 8px; }
+  .ed-page .ed-trow.ed-trow-m .ed-rowacts { flex: 1 1 100%; justify-content: flex-end; margin-left: 0; }
+  .ed-page .ed-trow-m .ed-rowacts .ico, .ed-page .ed-trow-m .ed-rowacts .ed-ib { width: 40px; height: 40px; }
+}
+@media (min-width: 1600px) {
+  .ed-page .ed-trow-m .ed-media-add label.ed-ibtn, .ed-page .ed-trow-m .ed-media-add button.ed-ibtn,
+  .ed-page .ed-trow-m .media-chip-ico .ed-ibtn, .ed-page .ed-trow-m .ed-media-ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); min-width: calc(40 * var(--u)); min-height: calc(40 * var(--u)); }
+  .ed-page .ed-trow.ed-trow-m .ed-ans { min-width: calc(160 * var(--u)); height: calc(40 * var(--u)); font-size: calc(15 * var(--u)); }
+}
