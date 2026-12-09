@@ -11,6 +11,7 @@ const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i
 export interface VoicePackLike {
   rounds: {
     rules_audio?: string | null
+    mechanic?: string
     questions: { hidden?: boolean; media?: { question?: string[]; voice?: string | null; answer?: string[] } }[]
   }[]
 }
@@ -18,6 +19,8 @@ export interface VoicePackLike {
 function roundVoices(r: VoicePackLike['rounds'][number], fromQuestion = 0): string[] {
   const out: string[] = []
   if (fromQuestion === 0 && r.rules_audio) out.push(r.rules_audio)
+  // у «Дуэли мелодий» звуки вопросов — ПОЛНЫЕ треки (их грузит сам экран через `preloadAudioAll`): как озвучки они качались бы дважды и портили строку «загружено N из M» (10.132)
+  if (r.mechanic === 'melody_duel') return out
   r.questions.filter(q => !q.hidden).forEach((q, i) => {
     if (i < fromQuestion) return
     const m = q.media

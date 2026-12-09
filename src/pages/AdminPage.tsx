@@ -13,11 +13,10 @@ import { loadPack, metaLine, displayRoundNumber, type LoadedPack } from '../lib/
 import {
   gotoRound, slideForRound, slideBeforeFinale, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
-  gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart, startBreak,
+  gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart,
   setFinaleStep, setFinaleMode, registerTeam, deleteTeam, renameTeam, startTimer, resetGameHard,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
-import { afterRoundStep } from '../lib/flow'
 import { clampStep, finalePlanFromGame, finaleFrom, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, setFinaleAuto } from '../lib/finaleActions'
 import { runAction } from '../lib/actionStatus'
@@ -36,6 +35,7 @@ import {
 } from '../lib/devSeed'
 import { teamColor, nextFreeColor } from '../lib/teamColors'
 import { computeTotals, computeRoundScores } from '../lib/totals'
+import { afterRoundPlan } from '../lib/afterRound'
 import {
   computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, teamAnswerCounts, markersToWrite, stakesRoundClosed, gameViewOf,
 } from '../lib/stakesPenalty'
@@ -90,6 +90,7 @@ import {
 import { serverNow } from '../lib/serverClock'
 import { TeamMark } from '../components/TeamMark'
 import { SecretAnswer } from '../components/SecretAnswer'
+import { DuelControls } from './admin/DuelControls'
 import { useHideAnswers } from '../hooks/useHideAnswers'
 
 // ═══ Админка (телефон ведущего) — перенос структуры старого AdminPage ═══
@@ -360,7 +361,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   // игра на бумаге (бар): вопрос читает ведущий вслух, поэтому таймер,
   // музыку и звук вопроса он запускает сам — кнопкой ниже
   const paperMode = pack.settings?.play_mode === 'paper'
-  const isInteractive = isJeopardy || isBlitz || isMelody || isFourPics || round.mechanic === 'race'
+  const isInteractive = isJeopardy || isBlitz || isMelody || isFourPics || round.mechanic === 'race' || round.mechanic === 'melody_duel'
   // «120 секунд»: все вопросы раунда на одном слайде (см. HostScreen.tsx),
   // а не по одному — обычный «Дальше» листал их по одному 5 раз подряд,
   // хотя на экране они и так все сразу. У раунда свой пульт: назад — на
@@ -370,20 +371,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   // шаг после раунда берём из общего модуля: раньше здесь была своя копия
   // логики, которая игнорировала перерыв и расходилась с проектором
   const runAfterRound = () => {
-    // 9.78: номер раунда — из снимка пульта; со старого снимка «дальше»
-    // откатило бы уже идущий раунд на заставку (lib/navGuard.ts)
-    const from = navFrom(gameState)
-    const st = afterRoundStep(pack, gameState.round_number, gameState.phase)
-    if (st.kind === 'scoreboard') return void runAction('показ табло', () => showScoreboard(from))
-    if (st.kind === 'break') return void runAction('начало перерыва', () => startBreak(from))
-    if (st.kind === 'finale') {
-      const sl = slideBeforeFinale(pack.settings?.info_slides)
-      return sl == null
-        ? void runAction('переход к финалу', () => finishGame(gameState.pack_id, paperMode, from))
-        : void runAction('показ слайда', () => showSlide(sl, from))
-    }
-    return void runAction('переход к раунду', () => gotoRound(gameState.round_number + 1,
-      slideForRound(pack.settings?.info_slides, gameState.round_number + 1) ?? undefined, from))
+    // 9.78: номер раунда — из снимка пульта; со старого снимка «дальше» откатило бы уже идущий раунд (lib/navGuard.ts);
+    // маршрут — общий с «Дуэлью» (lib/afterRound.ts, 10.132)
+    const plan = afterRoundPlan(pack, gameState)
+    return void runAction(plan.label, plan.run)
   }
   const endRound = runAfterRound
 
@@ -575,6 +566,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             onBack={() => void runAction('назад к раунду', () => setPhase('round_intro'))} onFinish={endRound} />
         )}
 
+        {round.mechanic === 'melody_duel' && phase === 'question' && (
+          <DuelControls pack={pack} round={round} gameState={gameState} />
+        )}
+
         {isMelody && phase === 'question' && (
           <MelodyControls round={round} gameState={gameState} onFinish={endRound} paper={paperMode} />
         )}
@@ -655,6 +650,13 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             «← НАЗАД» у скачек и «Своей игры» рисуется впервые (её не было
             вообще, только «Завершить раунд») — ведёт на заставку раунда, то
             же место, куда уводит «Назад» у «120 секунд». */}
+        {/* «Дуэль мелодий» (10.128): пульт — `pages/admin/DuelControls.tsx` (ставки вслух, ответы, ✓/✗, главная кнопка по стадии);
+            здесь остаётся только выход на заставку раунда. */}
+        {round.mechanic === 'melody_duel' && phase === 'question' && (
+          <div className="adm-row-btns">
+            <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>
+          </div>
+        )}
         {round.mechanic === 'race' && phase === 'question' && (
           <div className="adm-row-btns">
             <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>
@@ -1284,6 +1286,8 @@ function PaperScores({ pack, gameState, teams }: {
     setTimeout(() => setSaved(v => ({ ...v, [teamId]: false })), 1500)
   }
 
+  const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel'
+  const duelAuto = isDuel ? computeRoundScores(pack, teams, answers) : new Map<string, number[]>()
   const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
   const sum = teams.reduce((acc, t) => acc + (Number(vals[t.id] ?? stored.get(t.id) ?? 0) || 0), 0)
 
@@ -1304,15 +1308,20 @@ function PaperScores({ pack, gameState, teams }: {
         && pack.rounds[ri]?.mechanic === 'stakes_unique' &&
         <div className="adm-warn">В этом раунде включён штраф за непоставленные ставки. На бумаге он
           сам не считается — впишите баллы уже с учётом штрафа.</div>}
+      {/* «Дуэль мелодий» на бумаге считается сама (✓ на пульте); введённое здесь ЗАМЕНИТ счёт раунда у команды (HANDOFF §3hd, этап 7) */}
+      {pack.rounds[ri]?.mechanic === 'melody_duel' &&
+        <div className="adm-warn">Баллы дуэли считаются сами — по «Верно» на пульте. Число, внесённое здесь,
+          ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
       {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
         const has = stored.has(t.id)
+        const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
         return (
           <div key={t.id} className="paper-row">
             <span style={{ color: t.color, flex: 1 }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
             <input inputMode="numeric" className={has ? 'has' : ''}
               style={{ width: 80, textAlign: 'center' }}
               value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
-              placeholder="—"
+              placeholder={auto != null ? String(auto) : '—'}
               onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
             <button className={`adm-btn ok${saved[t.id] ? ' flash' : ''}`}
               style={{ flex: '0 0 auto', padding: '8px 14px' }}

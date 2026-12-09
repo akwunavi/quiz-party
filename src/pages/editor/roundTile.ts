@@ -3,6 +3,7 @@
 // раунд, его вопросы и настройки. Ничего не придумываем: нет данных — нет и подписи.
 import type { LoadedPack, LoadedRound } from '../../lib/roundMeta'
 import { estimateRoundMinutes } from '../../lib/duration'
+import { DUEL_ROUND_DEFAULTS, duelSettingsView } from '../../lib/duelEditor'
 
 export interface RoundTileInfo {
   title: string
@@ -35,6 +36,7 @@ export function roundCounts(r: LoadedRound): { n: number | null; themes: number 
     const th = (s.themes as { tiles?: unknown[] }[] | undefined) ?? []
     return { n: th.reduce((a, t) => a + (t.tiles?.length ?? 0), 0), themes: th.length, unit: ['плитка', 'плитки', 'плиток'] }
   }
+  if (r.mechanic === 'melody_duel') return { n: r.questions.filter(q => !q.hidden).length, themes: null, unit: ['трек', 'трека', 'треков'] }
   if (r.mechanic === 'race') return { n: null, themes: null, unit: ['вопрос', 'вопроса', 'вопросов'] }
   return { n: r.questions.filter(q => !q.hidden).length, themes: null, unit: ['вопрос', 'вопроса', 'вопросов'] }
 }
@@ -55,7 +57,7 @@ export function roundTileInfo(pack: LoadedPack, r: LoadedRound, mechName: string
   if (r.off_scoreboard) chips.push({ text: 'разогрев', tone: 'warm' })
   if (problemsN > 0) chips.push({ text: `⚠ проблем: ${problemsN}`, tone: 'warn' })
   // таймер на вопрос — только у механик, где он есть, и только не по умолчанию
-  const hasTimer = !['blitz', 'four_pics', 'melody', 'race', 'crossword', 'anagram'].includes(r.mechanic)
+  const hasTimer = !['blitz', 'four_pics', 'melody', 'melody_duel', 'race', 'crossword', 'anagram'].includes(r.mechanic)
   if (hasTimer && r.timer_seconds && r.timer_seconds !== defaultTimer(r)) chips.push({ text: `таймер ${r.timer_seconds} с` })
   // показ ответов: сравниваем с настройкой пакета (а у «Скрэмбла» «обычно» — сразу после вопроса)
   const packReveal = (pack.settings?.answers_reveal ?? 'after_round')
@@ -69,6 +71,13 @@ export function roundTileInfo(pack: LoadedPack, r: LoadedRound, mechName: string
     if (s.voidTies) chips.push({ text: 'гашение ставок' })
     if (s.bidSec !== undefined && s.bidSec !== 10) chips.push({ text: `ставка ${s.bidSec} с` })
     if (s.answerSec !== undefined && s.answerSec !== 30) chips.push({ text: `ответ ${s.answerSec} с` })
+  }
+  if (r.mechanic === 'melody_duel') {
+    const d = duelSettingsView(s)
+    if (d.autoJudge) chips.push({ text: 'автопроверка' })
+    if (d.circles > 1) chips.push({ text: ruPlural(d.circles, 'круг', 'круга', 'кругов') })
+    if (d.bidMode === 'phones') chips.push({ text: 'торг с телефонов' })
+    if (d.answerSec !== DUEL_ROUND_DEFAULTS.answerSec) chips.push({ text: `ответ ${d.answerSec} с` })
   }
   if (r.mechanic === 'stakes_unique' && s.penalizeMissingStakes) chips.push({ text: 'штраф за ставки' })
   if (r.mechanic === 'blitz' && s.teamSeconds !== undefined && s.teamSeconds !== 60) chips.push({ text: `${s.teamSeconds} с на команду` })

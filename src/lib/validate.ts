@@ -6,6 +6,7 @@ import { rebusRuleHolds } from './answerCheck'
 import { variantCollisions } from './melodyJudge'
 import { anagramTemplate, anagramOrderValid } from './anagram'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions } from './stakesPenalty'
+import { duelDuplicateTopics, duelSettingsView, duelTrackProblems, duelTracksNote, duelVariantWarnings } from './duelEditor'
 
 export interface Problem {
   roundIdx: number
@@ -20,6 +21,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
   // дубли вопросов между раундами и внутри раунда
   const seen = new Map<string, string>()
   pack.rounds.forEach((r, ri) => r.questions.filter(q => !q.hidden).forEach((q, qi) => {
+    if (r.mechanic === 'melody_duel') return   // у дуэли свой разбор тем (validateDuel): повтор темы между раундами — не ошибка
     const key = q.question_text.trim().toLowerCase()
     if (!key) return
     if (seen.has(key)) problems.push({ roundIdx: ri, questionIdx: qi,
@@ -37,13 +39,14 @@ export function validatePack(pack: LoadedPack): Problem[] {
     if (!noQuestions && round.questions.length === 0)
       problems.push({ roundIdx: ri, text: 'Нет вопросов' })
     if (round.mechanic === 'melody') validateMelody(round, ri, problems, pack.settings?.play_mode === 'paper')
+    if (round.mechanic === 'melody_duel') validateDuel(round, ri, pack.settings?.play_mode === 'paper', problems)
     if (round.title_lines.length === 0 || !round.title_lines.join('').trim())
       problems.push({ roundIdx: ri, text: 'Нет заголовка раунда' })
     if (round.rules.length === 0)
       problems.push({ roundIdx: ri, text: 'Не заполнены правила раунда' })
     if (round.rules.some(r => !r.trim()))
       problems.push({ roundIdx: ri, text: 'Есть пустые строки правил' })
-    if (round.timer_seconds < 10 && round.mechanic !== 'jeopardy' && round.mechanic !== 'four_pics')
+    if (round.timer_seconds < 10 && round.mechanic !== 'jeopardy' && round.mechanic !== 'four_pics' && round.mechanic !== 'melody_duel')
       problems.push({ roundIdx: ri, text: `Таймер ${round.timer_seconds} сек — слишком мало` })
     if (round.off_scoreboard && ri === pack.rounds.length - 1)
       problems.push({ roundIdx: ri, text: 'Последний раунд помечен «вне зачёта» — так задумано?' })
@@ -65,7 +68,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
       const bad = stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length)
       if (bad) problems.push({ roundIdx: ri, text: `Штраф за ставки: ${bad} — штраф за непоставленные ставки не начислится` })
     }
-    round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))
+    if (round.mechanic !== 'melody_duel') round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))
   })
   return problems
 }
@@ -213,6 +216,21 @@ function validateMelodyJudge(
     seen.add(k)
     out.push({ roundIdx: ri, text: `Мелодия: ${label(c.from.ti, c.from.i)}: вариант «${c.text}» засчитался бы и на треке ${label(c.to.ti, c.to.i)}` })
   }
+}
+
+/** «Дуэль мелодий» (10.130): трек = вопрос. Обязательны тема, аудио, верный ответ; остальное — предупреждения (в этом списке блокирующего нет). */
+function validateDuel(round: LoadedRound, ri: number, paper: boolean, out: Problem[]) {
+  const qs = round.questions
+  const cfg = duelSettingsView(round.settings)
+  qs.forEach((q, qi) => {
+    for (const why of duelTrackProblems(q)) out.push({ roundIdx: ri, questionIdx: qi, text: `Дуэль: трек ${qi + 1}: ${why}` })
+  })
+  if (qs.length === 0) out.push({ roundIdx: ri, text: 'Дуэль: нет треков' })
+  else { const note = duelTracksNote(qs.length, cfg.circles); if (note) out.push({ roundIdx: ri, text: `Дуэль: ${note}` }) }
+  for (const g of duelDuplicateTopics(qs))
+    out.push({ roundIdx: ri, questionIdx: g.tracks[1] - 1, text: `Дуэль: тема «${g.topic}» повторяется (треки ${g.tracks.join(', ')}) — зал не отличит один трек от другого` })
+  if (paper) out.push({ roundIdx: ri, text: 'Дуэль: в режиме «бумага» ответ с телефона не приходит и автопроверка не работает — ведущий судит вручную (✓/✗ на пульте)' })
+  if (cfg.autoJudge) for (const w of duelVariantWarnings(qs)) out.push({ roundIdx: ri, text: `Дуэль: ${w}` })
 }
 
 function validateFourPics(round: LoadedRound, ri: number, out: Problem[]) {

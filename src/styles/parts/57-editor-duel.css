@@ -1,0 +1,16 @@
+/* ═══ 10.130: «Дуэль мелодий» в редакторе — строка трека: тема + файл + верный ответ ═══
+   Разметка (pages/editor/DuelEditor.tsx): .ed-trwrap > .ed-trow.ed-trow-m.ed-trow-duel > ⋮⋮ · № · значок файла (+ ✕) · .ed-duel-topic · .ed-ans · .ed-rowacts.
+   Строка наследует правила .ed-trow-m (53-editor-fidelity.css, §3gz); здесь — только второе поле (тема) и порядок на узком экране.
+   Вес селекторов не ниже .ed-page .ed-trow.ed-trow-m … — иначе правила 53-го файла побеждают. */
+.ed-page .ed-trow.ed-trow-duel .ed-duel-topic { flex: 0 1 300px; min-width: 130px; height: 40px; padding: 6px 10px; font-size: 15px; box-sizing: border-box; }
+.ed-page .ed-trow.ed-trow-duel .ed-duel-topic::placeholder { font-weight: 400; }
+.ed-page .ed-trow.ed-trow-duel .ed-ans { flex: 1 1 0; min-width: 140px; }
+.ed-page .ed-duel-note { display: block; margin: 0 0 8px; color: var(--amber, #eab308); }
+@media (max-width: 720px) {
+  /* линия 1 — номер + тема; линия 2 — верный ответ на всю ширину (главное поле); линия 3 — значок файла слева, действия справа */
+  .ed-page .ed-trow.ed-trow-duel .ed-duel-topic { flex: 1 1 calc(100% - 40px); order: 1; min-width: 0; height: 44px; font-size: 16px; padding: 6px 8px; }
+  .ed-page .ed-trow.ed-trow-duel .ed-ans { flex: 1 1 100%; order: 1; min-width: 0; }
+}
+@media (min-width: 1600px) {
+  .ed-page .ed-trow.ed-trow-duel .ed-duel-topic { flex-basis: calc(300 * var(--u)); min-width: calc(130 * var(--u)); height: calc(40 * var(--u)); font-size: calc(15 * var(--u)); }
+}

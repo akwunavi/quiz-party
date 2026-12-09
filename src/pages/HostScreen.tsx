@@ -20,7 +20,7 @@ import { mediaUrl, lenClass, primeMedia, releaseMedia, mediaScaleVar } from '../
 import { FitImg } from '../components/FitImg'
 import { collectUsedPaths } from '../lib/usedPaths'
 import { packStats } from '../lib/duration'
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, forwardRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, loadPack, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
@@ -88,6 +88,8 @@ import { useVoicePreload } from '../hooks/useVoicePreload'
 import { IntroScreen } from '../components/IntroScreen'
 import { FinalCinematic } from '../components/FinalCinematic'
 import { MelodyBoard } from './rounds/MelodyRound'
+// «Дуэль мелодий» (10.127): отдельный чанк — механика редкая, остальным проекторам её код не нужен (CLAUDE.md §5, экраны отдельными файлами)
+const DuelBoard = lazy(() => import('./rounds/DuelRound').then(m => ({ default: m.DuelBoard })))
 import { RaceBoard } from './rounds/RaceRound'
 import { RevealBoard } from './rounds/RevealRound'
 import { AnagramBoard } from './rounds/AnagramRound'
@@ -532,6 +534,13 @@ function HostInner({ gameState, pack }: {
   // ── «Скачки бульдогов» ──
   if (gameState.phase === 'question' && round.mechanic === 'race') {
     return <RaceBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
+  }
+
+  // ── «Дуэль мелодий» ──
+  if (gameState.phase === 'question' && round.mechanic === 'melody_duel') {
+    return <Suspense fallback={<div className="host-screen grid-bg" />}>
+      <DuelBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
+    </Suspense>
   }
 
   // ── «Угадай мелодию» ──

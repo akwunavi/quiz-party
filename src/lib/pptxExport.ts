@@ -240,30 +240,34 @@ function buildRoundSlides(pack: LoadedPack, roundIdx: number, round: LoadedRound
   const heading = round.title_lines.join(' ')
   const roundLabel = `РАУНД ${displayRoundNumber(pack, roundIdx)}`
   const qs = round.questions.filter(q => !q.hidden)
+  // «Дуэль мелодий»: общего таймера нет (время на ответ — в настройках раунда и идёт с телефона), ответ — сразу после трека (тема → ответ)
+  const duel = round.mechanic === 'melody_duel'
+  const reveal = duel ? 'after_question' : round.answers_reveal
+  const timerSec = duel ? 0 : round.timer_seconds
   const slides: SlidePlan[] = [{
     kind: 'round_intro', heading,
     meta: `${roundLabel} · ${metaLine(round)}`,
     lines: round.rules,
-    timerSeconds: round.timer_seconds || undefined,
+    timerSeconds: timerSec || undefined,
     notes: round.rules.join('\n') || undefined,
   }]
   if (qs.length === 0) return slides
 
   const qMeta = (i: number) => `${roundLabel} :: ВОПРОС ${i + 1} / ${qs.length}`
 
-  if (round.answers_reveal === 'after_question') {
+  if (reveal === 'after_question') {
     for (let i = 0; i < qs.length; i++) {
-      slides.push(questionSlide(qs[i], heading, qMeta(i), round.timer_seconds, addMedia))
+      slides.push(questionSlide(qs[i], heading, qMeta(i), timerSec, addMedia))
       slides.push(answerSlide(qs[i], heading, qMeta(i), addMedia))
     }
     return slides
   }
 
   for (let i = 0; i < qs.length; i++) {
-    slides.push(questionSlide(qs[i], heading, qMeta(i), round.timer_seconds, addMedia))
+    slides.push(questionSlide(qs[i], heading, qMeta(i), timerSec, addMedia))
   }
 
-  if (round.answers_reveal === 'never') return slides
+  if (reveal === 'never') return slides
 
   // after_round: опциональный повтор вопросов, «время на ответы», потом
   // отдельным блоком все ответы — см. RoundScreen.tsx (галочка «повторить
@@ -288,7 +292,7 @@ function buildRoundSlides(pack: LoadedPack, roundIdx: number, round: LoadedRound
 /** Верный ответ каждого вопроса `never`-раунда — только в заметки
  *  докладчика последнего слайда раунда (вопросы), на экран не идёт. */
 function attachNeverNotes(round: LoadedRound, slides: SlidePlan[]): void {
-  if (round.answers_reveal !== 'never') return
+  if (round.mechanic === 'melody_duel' || round.answers_reveal !== 'never') return
   const qs = round.questions.filter(q => !q.hidden)
   const notes = qs.map((q, i) => `${i + 1}. ${answerPlainText(q.answer)}`).join('\n')
   if (!notes) return

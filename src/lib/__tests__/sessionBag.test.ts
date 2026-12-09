@@ -254,4 +254,52 @@ describe('sessionBag: updateMelodyBag', () => {
       cur.stage === 'bids' ? { ...cur, stage: 'snippet' as const } : null
     ))).rejects.toThrow(/устарела/)
   })
+
+  // 10.126: условие на сессию (guardSession) — раунд/игра, проверяется на КАЖДОЙ попытке по свежему снимку
+  describe('guardSession', () => {
+    const snap = (over: Partial<GameState> = {}): GameState => ({
+      id: 1, game_id: 'g1', pack_id: null, phase: 'question', round_number: 1,
+      question_index: 0, timer_started_at: null, reveal: false, completed_rounds: [],
+      updated_at: 't0', melody: {}, state_rev: 0, ...over,
+    })
+    const inRound1 = (g: GameState) => g.round_number === 1 && g.game_id === 'g1'
+    const bump = (cur: MelodyState) => ({ ...cur, key: 'x' })
+
+    it('без параметра — как раньше (обратная совместимость)', async () => {
+      const { updateMelodyBag } = await import('../sessionBag')
+      fakeRoom.setSnapshot(snap())
+      expect((await updateMelodyBag(fakeRoom.getSnapshot(), bump)).status).toBe('written')
+    })
+    it('свежий снимок из другого раунда → skipped, мешок не тронут (даже если экран держит старый снимок)', async () => {
+      const { updateMelodyBag } = await import('../sessionBag')
+      const stale = snap()
+      fakeRoom.setSnapshot(snap({ round_number: 2, state_rev: 4 }))
+      const fn = vi.fn(bump)   // на устаревшем снимке может вызваться, но запись CAS не пройдёт
+      expect((await updateMelodyBag(stale, fn, 3, inRound1)).status).toBe('skipped')
+      expect(fakeRoom.getSnapshot().melody).toEqual({})
+    })
+    it('раунд сменился МЕЖДУ попытками (после проигранной CAS) → skipped, не conflict', async () => {
+      const { updateMelodyBag } = await import('../sessionBag')
+      const base = snap()
+      // между чтением и записью кто-то писал и увёл игру в раунд 2
+      fakeRoom.setSnapshot(snap({ round_number: 2, state_rev: 1 }))
+      const r = await updateMelodyBag(base, bump, 3, g => g.round_number === 1 || g.state_rev === 0)
+      expect(r.status).toBe('skipped')
+      expect(fakeRoom.getSnapshot().melody).toEqual({})
+    })
+    it('другая игра → skipped; своя игра и раунд → written', async () => {
+      const { updateMelodyBag } = await import('../sessionBag')
+      fakeRoom.setSnapshot(snap({ game_id: 'g2' }))
+      expect((await updateMelodyBag(null, bump, 3, inRound1)).status).toBe('skipped')
+      fakeRoom.setSnapshot(snap())
+      expect((await updateMelodyBag(null, bump, 3, inRound1)).status).toBe('written')
+    })
+    it('без миграции 0014 (слепая запись): проверяется свежее чтение', async () => {
+      const { updateMelodyBag } = await import('../sessionBag')
+      const noRev = snap({ round_number: 2 }); delete (noRev as { state_rev?: number }).state_rev
+      fakeRoom.setSnapshot(noRev)
+      expect((await updateMelodyBag(snap({ state_rev: undefined }), bump, 3, inRound1)).status).toBe('skipped')
+      expect(fakeRoom.getSnapshot().melody).toEqual({})
+    })
+  })
 })

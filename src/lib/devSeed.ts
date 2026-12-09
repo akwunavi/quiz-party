@@ -149,6 +149,24 @@ export async function seedRoundAnswers(
         flat++
       }
     }
+  } else if (round.mechanic === 'melody_duel') {
+    // «Дуэль мелодий» (10.130): исход матча — строка `q-duel-<раунд>-<трек>` на отвечавшую команду (is_correct + stake = очки: 2 первой
+    // верно, 1 второй верно). Репетиция играет «матч» на каждый трек: пара соседних демо-команд по кругу, первая угадывает с шансом
+    // (2 очка), иначе пробует вторая (1 очко). Ставки с телефонов (`-bid`) не пишем — подсчёт их не читает.
+    const tracks = round.questions.filter(q => !q.hidden)
+    tracks.forEach((_, ti) => {
+      if (demo.length < 2) return
+      const first = demo[ti % demo.length], second = demo[(ti + 1) % demo.length]
+      const ref = `q-duel-${roundNumber}-${ti}`
+      const okFirst = lucky()
+      rows.push({ team_id: first.id, game_id: gameId, question_ref: ref, round_number: roundNumber,
+        answer_text: okFirst ? 'верный ответ' : pick(WRONG_TEXT), is_correct: okFirst, ...(okFirst ? { stake: 2 } : {}), updated_at: now() })
+      if (!okFirst) {
+        const okSecond = lucky()
+        rows.push({ team_id: second.id, game_id: gameId, question_ref: ref, round_number: roundNumber,
+          answer_text: okSecond ? 'верный ответ' : pick(WRONG_TEXT), is_correct: okSecond, ...(okSecond ? { stake: 1 } : {}), updated_at: now() })
+      }
+    })
   } else {
     const stakesPool = (round.settings as { stakesValues?: number[] }).stakesValues
     const questions = round.questions.filter(q => !q.hidden)
@@ -274,6 +292,10 @@ function expectedForRound(
       // балл записан в stake при оценке ведущим; «звёздный» множитель ×N (10.88) уже внутри stake
       // (gradeMelody применяет его на свежем состоянии), поэтому здесь сумма — как была
       return right.reduce((acc, a) => acc + Number(a.stake ?? 0), 0)
+    case 'melody_duel':
+      // правило словами (независимо от scoring.ts): исход матча записан строкой `q-duel-<раунд>-<трек>`; верно — очки из ставки
+      // строки (2 — первая команда матча, 1 — вторая), неверно/не проверено — 0. Строки ставок (`…-bid`) не считаются.
+      return right.filter(a => /^q-duel-\d+-\d+$/.test(a.question_ref)).reduce((acc, a) => acc + (Number(a.stake) === 2 ? 2 : 1), 0)
     case 'four_pics':
       // правило словами (независимо от scoring.ts): верный ответ даёт
       // 2 балла при stake=1 (фаза 1), 1 балл при stake=2 (фаза 2),

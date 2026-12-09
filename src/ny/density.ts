@@ -19,7 +19,7 @@ export function nyDensity(theme: NyThemeKey, phase: string | undefined, plain = 
 }
 
 /** Механики со своим экраном вопроса — «пустым» текстовым вопросом не считаются. */
-const OWN_SCREEN = new Set(['blitz', 'melody', 'jeopardy', 'sprint', 'race', 'four_pics', 'anagram', 'crossword'])
+const OWN_SCREEN = new Set(['blitz', 'melody', 'melody_duel', 'jeopardy', 'sprint', 'race', 'four_pics', 'anagram', 'crossword'])
 
 /** Вопрос без картинок и вариантов — текст в одной большой рамке (только свободный ответ
  *  в «обычной» механике; у механик со своим экраном — своя плотность, ревью 9.90). */

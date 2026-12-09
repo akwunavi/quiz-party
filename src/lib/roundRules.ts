@@ -6,6 +6,7 @@ import { MELODY_POINTS_LINE, MELODY_VOID_RULE, MELODY_TOP_RULE_RE, MELODY_VOID_R
 import { STAKES_PENALTY_RULE } from './stakesPenalty'
 import { clampStarCount } from './melodyStars'
 import { scoreStakesFree, scoreStakesUnique } from './scoring'
+import { duelSettingsView } from './duelEditor'
 
 export type RuleTopic = 'judge' | 'time' | 'points' | 'stakes' | 'penalty' | 'top' | 'void' | 'stars' | 'bids' | 'bonus' | 'race' | 'misc'
 export type RuleLine = { topic: RuleTopic; text: string }
@@ -91,6 +92,16 @@ export function generateRoundRules(round: RoundLike): RuleLine[] {
       time('Время на фразу')
       out.push({ topic: 'points', text: s.mode === 'race' ? 'Гонка: балл получает первая команда, собравшая фразу верно.' : `Верная фраза — ${pts(num(s.pointsPerQuestion) ?? 1)}.` })
       break
+    case 'melody_duel': {
+      const d = duelSettingsView(s)
+      out.push({ topic: 'bids', text: `Играют парами. Тема мелодии объявляется до торга; команды по очереди называют, за сколько секунд угадают (от ${d.maxBidSec} до 1 — каждая следующая ставка меньше предыдущей), или выходят из торга («Пас»). ${d.bidMode === 'phones' ? 'Ставки — с телефонов, по очереди.' : 'Ставки — вслух.'}` })
+      out.push({ topic: 'time', text: `Играет команда, назвавшая меньше секунд. Одна попытка: ответ вводите на телефоне, на ответ — ${sec(d.answerSec)}.` })
+      out.push({ topic: 'misc', text: `Не угадала — вторая команда слушает ${sec(d.secondListenSec)} с той же точки, тоже одна попытка.` })
+      out.push({ topic: 'points', text: 'Первая верно — 2 балла, вторая — 1. Неверный ответ ничего не отнимает; сколько секунд поставили — на очки не влияет.' })
+      if (d.autoJudge) out.push({ topic: 'judge', text: MELODY_JUDGE_RULE })
+      if (d.circles > 1) out.push({ topic: 'misc', text: `Кругов — ${d.circles}: после каждого круга пары собираются заново по очкам раунда.` })
+      break
+    }
     case 'race':
       out.push({ topic: 'race', text: 'Команды ставят на бульдога от 1 до 5; победитель забега неизвестен до старта. Баллы по месту: 1 — 5, 2 — 4, 3 — 3, 4 — 2, 5 — 1.' })
       break
