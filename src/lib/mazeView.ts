@@ -39,7 +39,7 @@ export function mazeVisible(maze: Maze, moves: MazeMove[]): MazeVisible {
       const state: MazeDoorView['state'] = tried.some(m => m.outcome === 'dead') ? 'dead' : tried.some(m => m.outcome === 'forward') ? 'open' : 'fresh'
       doors.push({ fork: i, digit: d.digit, cell: d.cells[0], state })
       for (const c of d.cells.slice(0, MAZE_FOG)) revealed.add(keyOf(maze, c))
-      if (state === 'dead') for (const c of d.cells) revealed.add(keyOf(maze, c))
+      if (state === 'dead') for (const c of [...d.cells, ...(d.extra ?? [])]) revealed.add(keyOf(maze, c))
     }
   }
   return { trail, head: maze.spine[headIdx], revealed, doors, ...(exited ? { exit: maze.exit } : {}), exited }
