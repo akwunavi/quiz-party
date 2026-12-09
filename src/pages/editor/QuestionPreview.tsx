@@ -21,6 +21,7 @@ import { MelodyBoard } from '../rounds/MelodyRound'
 import { RaceBoard } from '../rounds/RaceRound'
 import { BlitzBoard } from '../rounds/BlitzRound'
 import { AnagramBoard } from '../rounds/AnagramRound'
+import { DuelBoard } from '../rounds/DuelRound'
 import { initBlitz, showQuestion } from '../../lib/blitzState'
 import { previewTeams, previewAnswers, previewGameState, previewStages } from '../../lib/previewState'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
@@ -42,7 +43,10 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
   const stages = previewStages(round.mechanic, round.settings)
   const [stageState, setStageKey] = useState(stages[0]?.key)
   const q0 = round.questions[qIndex]
-  const lay = useLayoutEdit({ pack, round, q: q0, canEdit, whyReadOnly, onSaved })
+  const isDuel = round.mechanic === 'melody_duel'
+  // у дуэли свой экран — ручной компоновки нет (кнопка «Компоновка» не нужна); трек — индекс среди не скрытых (как в игре)
+  const lay = useLayoutEdit({ pack, round, q: isDuel ? undefined : q0, canEdit, whyReadOnly, onSaved })
+  const duelTrack = isDuel ? Math.max(0, round.questions.filter(x => !x.hidden).findIndex(x => x.id === q0?.id)) : qIndex
   // «3 попытки» в режиме «Компоновка»: вкладка «Вопрос» — фаза 3, но с preview.showAllPics (RevealBoard рисует все картинки сразу, и авто-замер видит каждую), «Ответ» — разбор; вкладки фаз на это время не действуют
   const stageKey = lay.open && round.mechanic === 'four_pics' ? (lay.screen === 'answer' ? 'review' : 'phase3') : stageState
   // «3 попытки» получает раунд с подставленным черновиком компоновки (RevealBoard читает q из round.questions)
@@ -51,7 +55,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
   const answers = previewAnswers(round, qIndex, stageKey, teams)
   const preview = { teams, answers, showAllPics: lay.open && lay.screen === 'question' }
   const roundIdx = Math.max(0, pack.rounds.findIndex(r => r.id === round.id))
-  const gameState = previewGameState(pack, round, roundIdx, qIndex, stageKey)
+  const gameState = previewGameState(pack, round, roundIdx, duelTrack, stageKey)
   const q = lay.qView
 
   return (
@@ -89,6 +93,16 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
               return <RaceBoard pack={pack} round={round} gameState={gameState} preview={preview} />
             case 'blitz':
               return <BlitzPreview round={round} teams={teams} />
+            case 'melody_duel': {
+              // ТОТ ЖЕ экран, что на проекторе (preview — без звука и записи). Треки раунда — только не скрытые, как в игре
+              const live = round.questions.filter(x => !x.hidden)
+              if (live.length === 0) return (
+                <div className="host-screen grid-bg">
+                  <p style={{ opacity: .7 }}>В этом раунде нет треков — добавь их в редакторе</p>
+                </div>
+              )
+              return <DuelBoard key={`${stageKey}-${qIndex}`} pack={pack} round={{ ...round, questions: live }} gameState={gameState} preview={preview} />
+            }
             case 'anagram':
               if (!q) return (
                 <div className="host-screen grid-bg">
