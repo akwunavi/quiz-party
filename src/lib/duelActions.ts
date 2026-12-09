@@ -13,8 +13,8 @@ import { afterRoundStep } from './flow'
 import { finishGame, showScoreboard, startBreak } from './gameActions'
 import { afterDuelFinished } from './duelPool'
 import {
-  DUEL_FIRST_POINTS, DUEL_SECOND_POINTS, duelActiveTeam, duelBid, duelFoldBids, duelGuessedTracks, duelNext, duelOf, duelOpenBids, duelOverrideFirst,
-  duelPass, duelReopenResult, duelRowRef, duelSetStart, duelStartAnswer, duelTrackWinner, duelUndoBid, duelVerdict, duelBidRef,
+  DUEL_FIRST_POINTS, DUEL_SECOND_POINTS, duelActiveTeam, duelBid, duelCloseBids, duelFoldBids, duelGuessedTracks, duelNext, duelOf, duelOpenBids, duelOverrideFirst,
+  duelPass, duelReopenResult, duelRowRef, duelSetStart, duelSetOver, duelStartAnswer, duelTrackWinner, duelUndoBid, duelVerdict, duelBidRef,
   newDuel, type DuelScope,
 } from './duel'
 import { currentDuelJudge, withDuelJudge } from './duelJudgeFlow'
@@ -75,6 +75,19 @@ export async function ensureDuelSeed(gs: GameState | null, teams: string[], star
   return r.status
 }
 
+/** Настройки на игре (время на ответ, режим торга): стадия `idle`/`topic` проверяет сам переход (`duelSetOver`); «откуда жали» по
+ *  стадии НЕ нужно — снимок пульта может отставать на опрос (`idle` вместо уже начатой `topic`), а настройка от стадии не зависит.
+ *  Раунд и игра — `guardSession`, как у всех записей. Нечего менять/уже торг → `skipped`. */
+export const setDuelOver = (gs: GameState | null, patch: NonNullable<DuelState['over']>): Promise<BagResult> => {
+  if (!gs) return Promise.resolve({ status: 'skipped' })
+  const scope = duelScopeOf(gs)
+  return updateMelodyBag(gs, cur => {
+    const d = duelOf(cur, scope)
+    const next = d && duelSetOver(d, patch)
+    return next ? { ...cur, duel: next } : null
+  }, 3, guardOf(scope))
+}
+
 /** idle/result → тема следующего матча (или конец дуэли, когда круги кончились). */
 export const openNextMatch = (gs: GameState | null, rng: () => number = Math.random) =>
   duelClick(gs, d => duelNext(d, rng))
@@ -89,6 +102,9 @@ export const openDuelBids = (gs: GameState | null) => duelClick(gs, duelOpenBids
 /** Ставка команды секундами (`sec`) или «Пас» (`sec === null`) — ведущий вводит вслух. Условие: ход и число ставок экрана. */
 export const duelBidAction = (gs: GameState | null, team: string, sec: number | null, max?: number) =>
   duelClick(gs, d => (sec == null ? duelPass(d, team) : duelBid(d, team, sec, max)), { withBids: true })
+
+/** «Закрыть торг» (кнопка пульта): остальные команды пасуют по очереди хода, играет держатель наименьшей ставки. Условие — число ставок экрана. */
+export const closeDuelBids = (gs: GameState | null) => duelClick(gs, duelCloseBids, { withBids: true })
 
 /** Свернуть ставки с телефонов (строки `q-duel-<раунд>-<трек>-bid`) в журнал торга. Тихо: пишет проектор или пульт, кто
  *  первый; повтор → `null` внутри условия. */

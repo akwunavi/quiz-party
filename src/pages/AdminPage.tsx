@@ -90,6 +90,7 @@ import {
 import { serverNow } from '../lib/serverClock'
 import { TeamMark } from '../components/TeamMark'
 import { SecretAnswer } from '../components/SecretAnswer'
+import { DuelControls } from './admin/DuelControls'
 import { useHideAnswers } from '../hooks/useHideAnswers'
 
 // ═══ Админка (телефон ведущего) — перенос структуры старого AdminPage ═══
@@ -575,6 +576,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             onBack={() => void runAction('назад к раунду', () => setPhase('round_intro'))} onFinish={endRound} />
         )}
 
+        {round.mechanic === 'melody_duel' && phase === 'question' && (
+          <DuelControls pack={pack} round={round} gameState={gameState} />
+        )}
+
         {isMelody && phase === 'question' && (
           <MelodyControls round={round} gameState={gameState} onFinish={endRound} paper={paperMode} />
         )}
@@ -655,8 +660,8 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             «← НАЗАД» у скачек и «Своей игры» рисуется впервые (её не было
             вообще, только «Завершить раунд») — ведёт на заставку раунда, то
             же место, куда уводит «Назад» у «120 секунд». */}
-        {/* «Дуэль мелодий»: пульт — этап 4 (HANDOFF §3hd). Пока раунд ведёт проектор (кнопки справа внизу на его экране); здесь — только
-            выход, чтобы раунд не оставался без навигации. */}
+        {/* «Дуэль мелодий» (10.128): пульт — `pages/admin/DuelControls.tsx` (ставки вслух, ответы, ✓/✗, главная кнопка по стадии);
+            здесь остаётся только выход на заставку раунда. */}
         {round.mechanic === 'melody_duel' && phase === 'question' && (
           <div className="adm-row-btns">
             <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>

@@ -113,3 +113,10 @@ export function duelAnswerText(answer: { mode?: string; display?: string | strin
   const disp = Array.isArray(answer.display) ? answer.display.filter(Boolean).join(' / ') : (answer.display ?? '')
   return (disp || answer.correct || '').trim()
 }
+
+/** Трек для автопроверки (`melodyJudge`): верный ответ и «принимаем также» из ответа вопроса; не `free_text` — null. */
+export function duelTrackOf(q: { answer?: { mode?: string; correct?: string; accept?: string[] } | null } | undefined | null): { correct: string; accept?: string[] } | undefined {
+  const a = q?.answer
+  if (!a || a.mode !== 'free_text' || !a.correct) return undefined
+  return { correct: a.correct, accept: a.accept }
+}

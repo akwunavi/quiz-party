@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  duelActiveTeam, duelAnswerRows, duelBid, duelMatchOf, duelNext, duelOf, duelOpenBids, duelPass, duelRowRef,
-  duelSetStart, duelSettingsOf, duelStartAnswer, duelTurnTeam, duelVerdict, newDuel,
+  duelActiveTeam, duelAnswerRows, duelBid, duelCloseBids, duelMatchOf, duelNext, duelOf, duelOpenBids, duelPass, duelRowRef,
+  duelSetOver, duelSetStart, duelSettingsOf, duelStartAnswer, duelTurnTeam, duelVerdict, newDuel,
 } from '../duel'
 import type { DuelState, MelodyState } from '../../types/quiz'
 
@@ -184,5 +184,48 @@ describe('строки для подсчёта и настройки', () => {
     expect(duelSettingsOf({ answerSec: 45 }).answerSec).toBe(45)
     expect(duelSettingsOf({ answerSec: 29.6 }).answerSec).toBe(30)
     expect(duelSettingsOf({ answerSec: 99999 }).answerSec).toBe(300)
+  })
+})
+
+describe('пульт (10.128): закрыть торг и настройки на игре', () => {
+  const bidding = (teams: string[]) => ok(duelOpenBids(ok(duelNext(mk(teams, { a: 1, b: 2, c: 3 }), rng))))
+  it('закрыть торг пары: после ставки второй пасует сам, играет держатель', () => {
+    const s = bidding(['a', 'b'])
+    const [x, y] = duelMatchOf(s)!.teams
+    const c = ok(duelCloseBids(ok(duelBid(s, x, 7))))
+    expect(c.stage).toBe('listen'); expect(c.win).toEqual({ team: x, sec: 7 }); expect(c.order).toEqual([x, y])
+  })
+  it('закрыть торг тройки: пасуют по очереди хода, порядок ответов — по пасам', () => {
+    let s = bidding(['a', 'b', 'c'])
+    const [x, y, z] = duelMatchOf(s)!.teams
+    s = ok(duelBid(s, x, 9)); s = ok(duelBid(s, y, 5))
+    const c = ok(duelCloseBids(s))
+    expect(c.win).toEqual({ team: y, sec: 5 }); expect(c.order![0]).toBe(y)
+    expect(c.order!.slice(1).sort()).toEqual([x, z].sort())
+  })
+  it('без ставок, не в торге и уже закрытый торг — null', () => {
+    expect(duelCloseBids(bidding(['a', 'b']))).toBeNull()
+    expect(duelCloseBids(mk(['a', 'b']))).toBeNull()
+    expect(duelCloseBids(toListen(mk(['a', 'b'])))).toBeNull()
+  })
+  it('duelSetOver: на теме пишется (минимум 20 с, потолок 300), повтор того же — null, на торге — null', () => {
+    const t = ok(duelNext(mk(['a', 'b']), rng))
+    expect(ok(duelSetOver(t, { answerSec: 5 })).over).toEqual({ answerSec: 20 })
+    expect(ok(duelSetOver(t, { answerSec: 999 })).over).toEqual({ answerSec: 300 })
+    const s = ok(duelSetOver(t, { answerSec: 40, bidMode: 'phones' }))
+    expect(duelSetOver(s, { answerSec: 40 })).toBeNull()
+    expect(duelSetOver(s, { bidMode: 'phones' })).toBeNull()
+    expect(ok(duelSetOver(s, { bidMode: 'voice' })).over).toEqual({ answerSec: 40, bidMode: 'voice' })
+    expect(duelSetOver(ok(duelOpenBids(s)), { answerSec: 50 })).toBeNull()
+  })
+  it('настройки на игре сильнее настроек раунда и переживают следующий матч', () => {
+    expect(duelSettingsOf({ answerSec: 25, bidMode: 'voice' }, { answerSec: 45, bidMode: 'phones' })).toMatchObject({ answerSec: 45, bidMode: 'phones' })
+    expect(duelSettingsOf({ answerSec: 25 }, undefined).answerSec).toBe(25)
+    expect(duelSettingsOf({ answerSec: 25 }, {}).answerSec).toBe(25)
+    const t = ok(duelSetOver(ok(duelNext(mk(['a', 'b'], {}, 2), rng)), { answerSec: 35 }))
+    let s = ok(duelOpenBids(t)); const [x, y] = duelMatchOf(s)!.teams
+    s = ok(duelPass(ok(duelBid(s, x, 5)), y))
+    s = ok(duelVerdict(ok(duelStartAnswer(ok(duelSetStart(s, 3)), 'T')), true))
+    expect(ok(duelNext(s, rng)).over).toEqual({ answerSec: 35 })
   })
 })

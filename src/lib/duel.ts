@@ -25,8 +25,10 @@ export function duelOf(m: MelodyState | undefined | null, scope: DuelScope): Due
   return d
 }
 
-export const duelSettingsOf = (s: unknown): Required<Pick<DuelSettings, 'secondListenSec' | 'maxBidSec' | 'circles' | 'answerSec'>> & DuelSettings => {
-  const x = (s ?? {}) as DuelSettings
+/** Настройки раунда с переопределением на игре (`DuelState.over`, пульт на стадии темы): время на ответ и режим торга. */
+export const duelSettingsOf = (s: unknown, over?: DuelState['over']): Required<Pick<DuelSettings, 'secondListenSec' | 'maxBidSec' | 'circles' | 'answerSec'>> & DuelSettings => {
+  const x = { ...((s ?? {}) as DuelSettings), ...(over?.answerSec != null ? { answerSec: over.answerSec } : {}),
+    ...(over?.bidMode ? { bidMode: over.bidMode } : {}) }
   const num = (v: unknown, def: number, lo: number, hi: number) => {
     const n = Number(v)
     return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, Math.round(n))) : def
@@ -104,6 +106,30 @@ export function duelPass(d: DuelState, team: string): DuelState | null {
   if (d.stage !== 'bidding' || !m) return null
   const bids = placePass(m.teams, d.bids, team)
   return bids ? afterBid(d, bids, m) : null
+}
+
+/** «Закрыть торг»: ведущему не нужно ждать пасов — оставшиеся команды пасуют по очереди хода (после первой ставки), торг
+ *  заканчивается тем, кто держит наименьшую ставку; места позади — в порядке пасов. null — нечего писать (не торг / ставок ещё нет). */
+export function duelCloseBids(d: DuelState): DuelState | null {
+  let cur: DuelState = d
+  for (let i = 0; i < 8 && cur.stage === 'bidding'; i++) {
+    const team = duelTurnTeam(cur)
+    const next = team ? duelPass(cur, team) : null
+    if (!next) break
+    cur = next
+  }
+  return cur !== d && cur.stage !== 'bidding' ? cur : null
+}
+
+/** Настройки на игре (до торга: стадии `idle`/`topic`): время на ответ (минимум и шаг — как в `duelSettingsOf`) и режим торга.
+ *  Ничего не изменилось — null. */
+export function duelSetOver(d: DuelState, patch: NonNullable<DuelState['over']>): DuelState | null {
+  if (d.stage !== 'idle' && d.stage !== 'topic') return null
+  const next: NonNullable<DuelState['over']> = { ...d.over }
+  if (patch.answerSec != null && Number.isFinite(patch.answerSec)) next.answerSec = Math.min(300, Math.max(DUEL_ANSWER_SEC, Math.round(patch.answerSec)))
+  if (patch.bidMode === 'voice' || patch.bidMode === 'phones') next.bidMode = patch.bidMode
+  if (next.answerSec === d.over?.answerSec && next.bidMode === d.over?.bidMode) return null
+  return { ...d, over: next }
 }
 
 /** Чей сейчас ход торга (null — не торг или торг закончен). */

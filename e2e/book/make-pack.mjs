@@ -257,7 +257,7 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
       ['Новогодняя тема, которую напевают всем двором и ещё немного дольше, чем нужно', 'Пять минут', 'Фильм «Карнавальная ночь»'],
       ['Тема', 'Ёлочка', ''],
     ].map(([t, a, note], k) => q(rid, k, t, { media: { question: [m(`mel-0-${k % 4}.${audioExt}`)] }, answer: free(a, a), note: note || null })),
-    { maxBidSec: 10, secondListenSec: 10, circles: 2, answerSec: 20 }, { timer: 60 })] : []),
+    { maxBidSec: 10, secondListenSec: 10, circles: 2, answerSec: 20, autoJudge: true }, { timer: 60 })] : []),
   ]
   return {
     id, name: all ? 'Стенд «Книга» · все механики' : paper ? 'Стенд «Книга» · бумага' : 'Стенд «Книга» · телефоны', status: 'ready', theme,

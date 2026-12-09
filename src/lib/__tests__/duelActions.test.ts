@@ -527,3 +527,40 @@ describe('finishDuelRound', () => {
     expect(nav.finale).toHaveBeenCalledWith('p1', false, expect.objectContaining({ round_number: 1 }))
   })
 })
+
+describe('пульт (10.128): закрыть торг, настройки на игре', () => {
+  const bidding = (teams = [A, B]): DuelState => {
+    let d = newDuel(scope, teams, {}, 1, rng)
+    d = ok(duelNext(d, rng)); return ok(duelOpenBids(d))
+  }
+  it('closeDuelBids: после ставки остальные пасуют, играет держатель ставки; повтор устаревшей кнопки бросает', async () => {
+    const { closeDuelBids, duelBidAction } = await import('../duelActions')
+    const d0 = bidding(); fake.set(gsWith(d0)); const [x] = duelMatchOf(d0)!.teams
+    await duelBidAction(fake.get(), x, 6)
+    const stale = fake.get()
+    await closeDuelBids(stale)
+    const n = duelOf(fake.get().melody, scope)!
+    expect(n.stage).toBe('listen'); expect(n.win).toEqual({ team: x, sec: 6 })
+    await expect(closeDuelBids(stale)).rejects.toThrow(/устарела/)
+    expect(events.filter(e => e === 'cas')).toHaveLength(2)
+  })
+  it('closeDuelBids без ставок ничего не пишет', async () => {
+    const { closeDuelBids } = await import('../duelActions')
+    fake.set(gsWith(bidding()))
+    await expect(closeDuelBids(fake.get())).rejects.toThrow(/устарела/)
+    expect(events).toEqual([])
+  })
+  it('setDuelOver: пишется на теме и по СТАРОМУ снимку (idle), на торге и в чужом раунде — нет', async () => {
+    const { setDuelOver } = await import('../duelActions')
+    const idle = newDuel(scope, [A, B], {}, 1, rng)
+    fake.set(gsWith(idle)); const stale = fake.get()                 // пульт ещё видит idle
+    fake.set({ ...gsWith(ok(duelNext(idle, rng))), state_rev: 5 })     // а в базе уже тема (другая версия)
+    expect((await setDuelOver(stale, { answerSec: 35, bidMode: 'phones' })).status).toBe('written')
+    expect(duelOf(fake.get().melody, scope)!.over).toEqual({ answerSec: 35, bidMode: 'phones' })
+    expect((await setDuelOver(fake.get(), { answerSec: 35 })).status).toBe('skipped')      // ничего не меняется
+    expect((await setDuelOver(gsWith(duelOf(fake.get().melody, scope)!, { round_number: 4 }), { answerSec: 50 })).status).toBe('skipped')
+    const d = ok(duelOpenBids(duelOf(fake.get().melody, scope)!)); fake.set(gsWith(d))
+    expect((await setDuelOver(fake.get(), { answerSec: 60 })).status).toBe('skipped')
+    expect(duelOf(fake.get().melody, scope)!.over!.answerSec).toBe(35)
+  })
+})

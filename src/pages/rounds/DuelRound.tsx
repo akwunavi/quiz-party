@@ -3,7 +3,7 @@
 // цветом, анимацией и значками (баннер темы, две карточки по бокам циферблата, циферблат-секундомер, шкала отрывка).
 // Состояние — `melody.duel` (читать только через `duelOf`), модель экрана — `lib/duelView.ts`, запись — ТОЛЬКО через `lib/duelActions.ts`
 // (CAS). Проектор пишет: создание состояния (раз), разбор ставок с телефонов, переход «отрывок отыгран → приём ответа» (вместе с точкой
-// старта), «Пас» по истёкшему времени без ответа, кнопки ведущего «дальше». Ввод ставок и вердиктов — пульт (этап 4), не здесь.
+// старта), «Пас» по истёкшему времени без ответа, кнопки ведущего «дальше». Ввод ставок и ✓/✗ — пульт (`pages/admin/DuelControls.tsx`, этап 4), не здесь.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
@@ -15,9 +15,10 @@ import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
 import { useFitText } from '../../hooks/useFitText'
 import { useEnsureDuelSeed } from '../../hooks/useEnsureDuelSeed'
+import { useDuelAutoJudge } from '../../hooks/useDuelAutoJudge'
 import { TeamMark } from '../../components/TeamMark'
 import { duelOf, duelRowRef, duelSettingsOf, type DuelScope } from '../../lib/duel'
-import { answerLeft, duelAnswerText, duelView, type DuelTeamView, type DuelView } from '../../lib/duelView'
+import { answerLeft, duelAnswerText, duelTrackOf, duelView, type DuelTeamView, type DuelView } from '../../lib/duelView'
 import {
   duelScopeOf as scopeOfState, duelSnippetDoneAt, finishDuelRound, foldPhoneBids, openDuelBids, openNextMatch, passDuel,
 } from '../../lib/duelActions'
@@ -89,11 +90,11 @@ function FitBox({ className, text, deps }: { className: string; text: string; de
 
 export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round: LoadedRound; gameState: GameState }) {
   const scope: DuelScope = scopeOfState(gameState)
-  const st = duelSettingsOf(round.settings)
+  const d = duelOf(gameState.melody, scope)
+  const st = duelSettingsOf(round.settings, d?.over)    // с переопределением на игре (пульт, стадия темы)
   const paper = pack.settings?.play_mode === 'paper'
   const teams = useTeams(gameState.game_id)
   const answers = useAnswers(gameState.game_id, gameState.round_number)
-  const d = duelOf(gameState.melody, scope)
   const stage = d?.stage
   const q = d && d.track >= 0 ? round.questions[d.track] : undefined
   const url = q?.media.question?.[0] ? mediaUrl(q.media.question[0]) : null
@@ -102,6 +103,8 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
   const answersRef = useRef<Answer[]>(answers); answersRef.current = answers
   useAudioUnlock()
   useEnsureDuelSeed({ pack, gameState, teams, enabled: true })
+  // автопроверка ответа (запасной путь — пульт, с задержкой); на бумаге и при выключенной настройке — только ✓/✗ ведущего
+  useDuelAutoJudge({ gameState, settings: st, track: q ? duelTrackOf(q) : undefined, answers, enabled: !paper && !!st.autoJudge, who: 'projector' })
 
   // вкладка проектора вернулась из фона: эффекты со звуком/таймерами молчат на скрытой вкладке — перезапускаем их
   const [vis, setVis] = useState(0)
