@@ -71,8 +71,9 @@ export const duelAnswerRow = (answers: Answer[], round: number, track: number, t
 
 /** Кому предложить «✓ Всё-таки верно»: у команды есть ответ (текст), вердикт «неверно» уже стоит, очко матча никто не взял
  *  (решение ведущего 5: если очко взяла вторая — автоматически не начисляем, кнопки нет), и место позволяет очко — первая/вторая.
- *  Пока вторая слушает/отвечает — только первая; после разбора — любая из двух, у кого есть ответ. */
-export function duelOverrideTeams(d: DuelState, answers: Answer[], round: number): string[] {
+ *  Пока вторая слушает/отвечает — только первая; после разбора — любая из двух, у кого есть ответ.
+ *  `paper` — игра на бумаге: ответ вслух, строки нет; кнопка у каждой из кандидатов, очка которых ещё нет. */
+export function duelOverrideTeams(d: DuelState, answers: Answer[], round: number, paper = false): string[] {
   const order = d.order ?? []
   let cand: string[]
   if (d.stage === 'listen2' || d.stage === 'answering2') cand = order.slice(0, 1)
@@ -80,6 +81,8 @@ export function duelOverrideTeams(d: DuelState, answers: Answer[], round: number
   else return []
   return cand.filter(t => {
     const row = duelAnswerRow(answers, round, d.track, t)
+    // бумага (этап 7): ответ вслух, строки ответа после «✗» нет — «всё-таки верно» доступно команде, у которой очка ещё нет
+    if (paper) return !row || row.is_correct !== true
     return !!row && row.is_correct === false && !!row.answer_text?.trim()
   })
 }

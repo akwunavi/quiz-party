@@ -25,10 +25,11 @@ export function duelOf(m: MelodyState | undefined | null, scope: DuelScope): Due
   return d
 }
 
-/** Настройки раунда с переопределением на игре (`DuelState.over`, пульт на стадии темы): время на ответ и режим торга. */
-export const duelSettingsOf = (s: unknown, over?: DuelState['over']): Required<Pick<DuelSettings, 'secondListenSec' | 'maxBidSec' | 'circles' | 'answerSec'>> & DuelSettings => {
+/** Настройки раунда с переопределением на игре (`DuelState.over`, пульт на стадии темы): время на ответ и режим торга. `paper` (игра
+ *  `play_mode: paper`, этап 7) — торг ВСЕГДА вслух, что бы ни лежало в раунде/`over`. */
+export const duelSettingsOf = (s: unknown, over?: DuelState['over'], paper = false): Required<Pick<DuelSettings, 'secondListenSec' | 'maxBidSec' | 'circles' | 'answerSec'>> & DuelSettings => {
   const x = { ...((s ?? {}) as DuelSettings), ...(over?.answerSec != null ? { answerSec: over.answerSec } : {}),
-    ...(over?.bidMode ? { bidMode: over.bidMode } : {}) }
+    ...(over?.bidMode ? { bidMode: over.bidMode } : {}), ...(paper ? { bidMode: 'voice' as const } : {}) }   // paper: телефонов нет — торг только вслух
   const num = (v: unknown, def: number, lo: number, hi: number) => {
     const n = Number(v)
     return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, Math.round(n))) : def

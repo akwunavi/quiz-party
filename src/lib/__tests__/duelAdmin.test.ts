@@ -107,6 +107,18 @@ describe('«всё-таки верно»', () => {
     expect(duelOverrideTeams(secondWon, rows, 3)).toEqual([])
     expect(duelOverrideTeams(first, rows, 3)).toEqual([])                                     // идёт ответ первой — это обычный ✓
   })
+  it('paper: строки ответа нет (ответ вслух) — кнопка у каждой, у кого очка ещё нет', () => {
+    const d = ok(duelVerdict(answering(), false)); const first = d.order![0]
+    expect(duelOverrideTeams(d, [], 3, true)).toEqual([first])                                // вторая слушает — только первая
+    expect(duelOverrideTeams(d, [], 3)).toEqual([])                                           // онлайн без строки — по-прежнему нет
+    expect(duelOverrideTeams(d, [row(first, { is_correct: true })], 3, true)).toEqual([])
+    const f = answering(); const [x, y] = f.order!
+    const none = ok(duelVerdict(ok(duelStartAnswer(ok(duelVerdict(f, false)), 'T')), false))
+    expect(duelOverrideTeams(none, [], 3, true).sort()).toEqual([x, y].sort())
+    const secondWon = ok(duelVerdict(ok(duelStartAnswer(ok(duelVerdict(f, false)), 'T')), true))
+    expect(duelOverrideTeams(secondWon, [], 3, true)).toEqual([])                             // решение 5
+    expect(duelOverrideTeams(f, [], 3, true)).toEqual([])                                     // идёт ответ первой — обычный ✓
+  })
   it('строка ответа команды ищется по раунду/треку', () => {
     expect(duelAnswerRow([row('a')], 3, 0, 'a')?.id).toBe('r-a')
     expect(duelAnswerRow([row('a')], 3, 1, 'a')).toBeUndefined()

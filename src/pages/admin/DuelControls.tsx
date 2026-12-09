@@ -14,7 +14,7 @@ import { useEnsureDuelSeed } from '../../hooks/useEnsureDuelSeed'
 import { runAction } from '../../lib/actionStatus'
 import { getRoomId } from '../../lib/room'
 import { room } from '../../lib/transport'
-import { duelOf, duelSettingsOf } from '../../lib/duel'
+import { duelOf, duelRowRef, duelSettingsOf } from '../../lib/duel'
 import {
   DUEL_STEPS, duelAnswerRow, duelAnswerTime, duelBidChoices, duelBidControls, duelLastBid, duelMain, duelOverrideTeams, duelStep,
 } from '../../lib/duelAdmin'
@@ -71,8 +71,8 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
     && fresh.state_rev > (typeof polled.state_rev === 'number' ? polled.state_rev : -1) ? fresh : polled
   const scope = duelScopeOf(gameState)
   const d = duelOf(gameState.melody, scope)
-  const st = duelSettingsOf(round.settings, d?.over)
   const paper = pack.settings?.play_mode === 'paper'
+  const st = duelSettingsOf(round.settings, d?.over, paper)
   const teams = useTeams(gameState.game_id)
   const answers = useAnswers(gameState.game_id, gameState.round_number)
   const hint = useHint(7000)
@@ -121,8 +121,8 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const ans = duelAnswerRow(answers, gameState.round_number, d.track, actorId)
   const jNow = autoJudge ? currentDuelJudge(d, scope) : null
   const answering = stage === 'answering' || stage === 'answering2'
-  const showAnswer = answering || stage === 'listen' || stage === 'listen2'
-  const overrides = duelOverrideTeams(d, answers, gameState.round_number)
+  const showAnswer = answering || (!paper && (stage === 'listen' || stage === 'listen2'))
+  const overrides = duelOverrideTeams(d, answers, gameState.round_number, paper)
   const took = ans ? duelAnswerTime(ans, d.deadline, st.answerSec) : null
   const matchIds = view.teams.map(t => t.id)
   const correctText = q ? duelAnswerText(q.answer) : ''
@@ -158,6 +158,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
     else if (main.kind === 'close_bids') onClose()
     else if (main.kind === 'finish') go('завершение раунда', () => finishDuelRound(gsRef.current, pack))
     else if (main.kind === 'playing') hint.show('Отрывок играет на проекторе сам — когда закончится, откроется приём ответа.')
+    else if (paper) hint.show('Команда отвечает вслух: услышали верный ответ — «Верно», нет — «Нет». Время на проекторе само ничего не закроет.')
     else hint.show(ans?.answer_text ? 'Ответ получен — решите: «Верно» или «Нет» ниже. Без решения время само закроет приём.' : 'Ждём ответ команды: время идёт на проекторе. Ответила вслух — жмите «Верно».')
   }
   const grade = (correct: boolean) => {
@@ -174,8 +175,10 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   }
   const override = (team: string) => {
     const row = duelAnswerRow(answers, gameState.round_number, d.track, team)
-    if (!row) return
-    go('засчитать после промаха', () => overrideDuelMissClick(gsRef.current, row, answers))
+    // бумага: после «✗» вслух строки ответа нет — «всё-таки верно» создаст её (как обычный «✓» вслух)
+    const target = row ?? (paper ? { team_id: team, question_ref: duelRowRef(gameState.round_number, d.track) } : null)
+    if (!target) return
+    go('засчитать после промаха', () => overrideDuelMissClick(gsRef.current, target, answers))
   }
   const setOver = (patch: { answerSec?: number; bidMode?: 'voice' | 'phones' }) =>
     go('настройка дуэли', () => setDuelOver(gsRef.current, patch))
@@ -242,8 +245,8 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
 
       {showAnswer && (
         <div className={`dla-ans${answering ? ' on' : ''}`} style={{ '--c': colorOf(actor) } as CSSProperties} data-testid="duel-answer">
-          <div className="dla-cap">Ответ {actor?.name ?? '—'} · виден только вам</div>
-          <div className="dla-ans-t">{ans?.answer_text?.trim() ? `«${ans.answer_text.trim()}»` : '—'}</div>
+          <div className="dla-cap">{paper ? `Отвечает ${actor?.name ?? '—'} · вслух` : `Ответ ${actor?.name ?? '—'} · виден только вам`}</div>
+          {!paper && <div className="dla-ans-t">{ans?.answer_text?.trim() ? `«${ans.answer_text.trim()}»` : '—'}</div>}
           {answering && (
             <div className="dla-tbar" style={{ '--w': `${Math.round(left.frac * 100)}%` } as CSSProperties}>
               <i />
@@ -310,11 +313,13 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
             <button type="button" className="dla-ghost" aria-label="больше" data-testid="duel-sec-plus"
               onClick={() => setOver({ answerSec: st.answerSec + 5 })}>+</button>
           </div>
-          <div className="dla-cap">Торг</div>
-          <div className="dla-seg" role="group" aria-label="режим торга">
-            <button type="button" aria-pressed={st.bidMode !== 'phones'} data-testid="duel-mode-voice" onClick={() => setOver({ bidMode: 'voice' })}>вслух</button>
-            <button type="button" aria-pressed={st.bidMode === 'phones'} data-testid="duel-mode-phones" onClick={() => setOver({ bidMode: 'phones' })}>с телефонов</button>
-          </div>
+          {!paper && <>
+            <div className="dla-cap">Торг</div>
+            <div className="dla-seg" role="group" aria-label="режим торга">
+              <button type="button" aria-pressed={st.bidMode !== 'phones'} data-testid="duel-mode-voice" onClick={() => setOver({ bidMode: 'voice' })}>вслух</button>
+              <button type="button" aria-pressed={st.bidMode === 'phones'} data-testid="duel-mode-phones" onClick={() => setOver({ bidMode: 'phones' })}>с телефонов</button>
+            </div>
+          </>}
         </div>
       )}
 

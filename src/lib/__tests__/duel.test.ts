@@ -229,3 +229,13 @@ describe('пульт (10.128): закрыть торг и настройки н�
     expect(ok(duelNext(s, rng)).over).toEqual({ answerSec: 35 })
   })
 })
+
+describe('duelSettingsOf: paper (этап 7)', () => {
+  it('на бумаге торг всегда вслух — и из настроек раунда, и из переопределения на игре', async () => {
+    const { duelSettingsOf } = await import('../duel')
+    expect(duelSettingsOf({ bidMode: 'phones' }).bidMode).toBe('phones')
+    expect(duelSettingsOf({ bidMode: 'phones' }, { bidMode: 'phones' }, true).bidMode).toBe('voice')
+    expect(duelSettingsOf({}, undefined, true).bidMode).toBe('voice')
+    expect(duelSettingsOf({ answerSec: 45 }, undefined, true).answerSec).toBe(45)
+  })
+})

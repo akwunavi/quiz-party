@@ -399,6 +399,60 @@ describe('телефонные ставки', () => {
   })
 })
 
+describe('paper (этап 7): ответ вслух, строки ответа нет', () => {
+  const target = (team: string, track = 0) => ({ team_id: team, question_ref: `q-duel-1-${track}` })
+  it('✓ вслух: строка создаётся ПОСЛЕ CAS, очки первой = 2', async () => {
+    const { gradeDuel } = await import('../duelActions')
+    const d = answering(); fake.set(gsWith(d)); const first = firstOf(d)
+    await gradeDuel(fake.get(), undefined, first, true)
+    expect(events).toEqual(['cas', 'upsert'])
+    expect(upserts[0]).toMatchObject({ team_id: first, question_ref: 'q-duel-1-0', is_correct: true, stake: 2, answer_text: '(вслух)' })
+  })
+  it('✗ вслух: ход ушёл ко второй, строка не создаётся', async () => {
+    const { gradeDuel } = await import('../duelActions')
+    const d = answering(); fake.set(gsWith(d))
+    await gradeDuel(fake.get(), undefined, firstOf(d), false)
+    expect(events).toEqual(['cas']); expect(upserts).toHaveLength(0)
+    expect(duelOf(fake.get().melody, scope)!.stage).toBe('listen2')
+  })
+  it('«всё-таки верно» у первой без строки (вторая слушает): CAS, потом создаётся строка с 2 очками', async () => {
+    const { overrideDuelMiss } = await import('../duelActions')
+    const d = listen2(answering()); fake.set(gsWith(d)); const first = firstOf(d)
+    expect(await overrideDuelMiss(fake.get(), target(first), [])).toBe('done')
+    expect(events).toEqual(['cas', 'upsert'])
+    expect(upserts[0]).toMatchObject({ team_id: first, is_correct: true, stake: 2 })
+    const n = duelOf(fake.get().melody, scope)!
+    expect(n.stage).toBe('result'); expect(n.pts[first]).toBe(2)
+  })
+  it('на разборе без очка: второй дописывается 1, строка создаётся; повтор — taken, второй записи нет', async () => {
+    const { overrideDuelMiss } = await import('../duelActions')
+    const d = ok(duelVerdict(answering2(answering()), false)); const first = firstOf(d), second = secondOf(d)
+    fake.set(gsWith(d))
+    expect(await overrideDuelMiss(fake.get(), target(second), [])).toBe('done')
+    expect(upserts).toHaveLength(1); expect(upserts[0]).toMatchObject({ team_id: second, is_correct: true, stake: 1 })
+    expect(await overrideDuelMiss(fake.get(), target(first), [])).toBe('taken')
+    expect(upserts).toHaveLength(1); expect(events.filter(e => e === 'cas')).toHaveLength(1)
+  })
+  it('решение 5 и в paper: вторая взяла очко → у первой «всё-таки верно» не пишет ничего', async () => {
+    const { overrideDuelMiss } = await import('../duelActions')
+    const d = ok(duelVerdict(answering2(answering()), true)); fake.set(gsWith(d))
+    expect(await overrideDuelMiss(fake.get(), target(firstOf(d)), [])).toBe('taken')
+    expect(events).toEqual([]); expect(upserts).toHaveLength(0)
+  })
+  it('трек давно ушёл, а строки нет — читаемая ошибка, ничего не пишется', async () => {
+    const { overrideDuelMiss } = await import('../duelActions')
+    const d = answering(); fake.set(gsWith(d))
+    await expect(overrideDuelMiss(fake.get(), target(firstOf(d), 7), [])).rejects.toThrow(/устарела/)
+    expect(events).toEqual([]); expect(upserts).toHaveLength(0)
+  })
+  it('строка ответа найдена по ссылке в answers, если цель без id', async () => {
+    const { overrideDuelMiss } = await import('../duelActions')
+    const d = listen2(answering()); fake.set(gsWith(d)); const first = firstOf(d)
+    await overrideDuelMiss(fake.get(), target(first), [row(first, 0, { is_correct: false, stake: 0 })])
+    expect(events).toEqual(['cas', 'patchAnswer']); expect(upserts).toHaveLength(0)
+  })
+})
+
 describe('overrideDuelMiss: «всё-таки верно»', () => {
   it('команда сейчас отвечает → обычное ✓', async () => {
     const { overrideDuelMiss } = await import('../duelActions')

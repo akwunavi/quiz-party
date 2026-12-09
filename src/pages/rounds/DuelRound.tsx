@@ -94,8 +94,8 @@ function FitBox({ className, text, deps }: { className: string; text: string; de
 export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPack; round: LoadedRound; gameState: GameState; preview?: PreviewCtx }) {
   const scope: DuelScope = scopeOfState(gameState)
   const d = duelOf(gameState.melody, scope)
-  const st = duelSettingsOf(round.settings, d?.over)    // с переопределением на игре (пульт, стадия темы)
   const paper = pack.settings?.play_mode === 'paper'
+  const st = duelSettingsOf(round.settings, d?.over, paper)    // с переопределением на игре (пульт, стадия темы)
   const liveTeams = useTeams(preview ? null : gameState.game_id)
   const liveAnswers = useAnswers(preview ? null : gameState.game_id, gameState.round_number)
   const teams = preview ? preview.teams : liveTeams
@@ -184,9 +184,11 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   }, [playKey, url, vis])
 
   // ── время на ответ вышло, а ответа нет — ход уходит сам (ответ есть — судит ведущий/автомат, этап 4) ──
+  // На бумаге (этап 7) ответа в базе не бывает вовсе: команда отвечает вслух, и решает ведущий (✓/✗ на пульте), а не часы —
+  // автопас закрыл бы ход под рукой у ведущего, пока он слушает. Таймер просто доходит до нуля.
   const answerKey = d && (stage === 'answering' || stage === 'answering2') ? `${d.track}-${stage}-${d.turn ?? 0}-${d.deadline}` : ''
   useEffect(() => {
-    if (preview || !d || !answerKey || !d.deadline || document.hidden) return
+    if (preview || paper || !d || !answerKey || !d.deadline || document.hidden) return
     const dl = new Date(d.deadline).getTime()
     const t = window.setTimeout(() => {
       const gs = gsRef.current

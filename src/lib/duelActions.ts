@@ -239,6 +239,9 @@ export async function healDuelWin(gs: GameState, answers: Answer[]): Promise<num
 }
 
 const REF = /^q-duel-(\d+)-(\d+)$/
+/** Кому писать «всё-таки верно»: строка ответа (онлайн) или только команда + ссылка на трек (бумага, ответ вслух — строки нет:
+ *  `writeVerdictRow` создаст её ПОСЛЕ CAS, как и у обычного «✓»). */
+export type OverrideTarget = Pick<Answer, 'team_id' | 'question_ref'> & Partial<Answer>
 const clampPts = (n: number | null | undefined) => Math.min(DUEL_FIRST_POINTS, Math.max(DUEL_SECOND_POINTS, Math.round(Number(n) || 0)))
 
 /** «Верно»/«неверно» ЗАДНИМ ЧИСЛОМ по строке ответа (общий разбор после раунда). Очки верного — по месту команды в матче
@@ -267,7 +270,7 @@ export async function markDuelAfterTheFact(a: Answer, correct: boolean, ctx: {
  *  (в) матч сыгран (`result`), очка не взял никто — команде дописываются очки её места; очко уже взяла другая (в т.ч. вторая) —
  *      `taken` (решение ведущего 5: автоматически не начисляем);
  *  (г) трек давно ушёл — `markDuelAfterTheFact`. Автопередача успела (`skipped`) — состояние перечитывается, один повтор. */
-export async function overrideDuelMiss(gs: GameState, ans: Answer, answers: Answer[]): Promise<'done' | 'taken'> {
+export async function overrideDuelMiss(gs: GameState, ans: OverrideTarget, answers: Answer[]): Promise<'done' | 'taken'> {
   for (let attempt = 0; ; attempt++) {
     const fresh = (await room.readSession(getRoomId())) ?? gs
     try {
@@ -278,13 +281,16 @@ export async function overrideDuelMiss(gs: GameState, ans: Answer, answers: Answ
   }
 }
 
-async function overrideOnce(fresh: GameState, ans: Answer, answers: Answer[]): Promise<'done' | 'taken'> {
+async function overrideOnce(fresh: GameState, target: OverrideTarget, answers: Answer[]): Promise<'done' | 'taken'> {
   const scope = duelScopeOf(fresh)
   const d = duelOf(fresh.melody, scope)
-  const team = ans.team_id
-  const m = REF.exec(ans.question_ref)
+  const team = target.team_id
+  // строка ответа: переданная, иначе найденная по ссылке (после «✗» вслух её может не быть вовсе)
+  const ans: Answer | undefined = target.id ? target as Answer : answers.find(a => a.team_id === team && a.question_ref === target.question_ref)
+  const m = REF.exec(target.question_ref)
   const track = m ? Number(m[2]) : -1
   if (!d || !m || Number(m[1]) !== fresh.round_number || d.track !== track) {
+    if (!ans) throw new Error(STALE_CLICK)           // трек ушёл, а строки нет: править нечего
     return markDuelAfterTheFact(ans, true, { answers, duel: d, round: fresh.round_number, game: fresh.game_id })
   }
   if ((d.stage === 'answering' || d.stage === 'answering2') && duelActiveTeam(d) === team) {
@@ -294,7 +300,7 @@ async function overrideOnce(fresh: GameState, ans: Answer, answers: Answer[]): P
   if ((d.stage === 'listen2' || d.stage === 'answering2') && d.order?.[0] === team) {
     const r = await updateDuel(fresh, cur => duelOverrideFirst(cur, team))
     if (r.status !== 'written') throw new Error(STALE_CLICK)
-    await room.patchAnswer(ans.id, { is_correct: true, stake: DUEL_FIRST_POINTS })
+    await writeVerdictRow(fresh, ans, team, track, true, DUEL_FIRST_POINTS)
     return 'done'
   }
   if (d.stage === 'result') {
@@ -307,14 +313,15 @@ async function overrideOnce(fresh: GameState, ans: Answer, answers: Answer[]): P
       return next
     })
     if (r.status !== 'written') throw new Error(STALE_CLICK)
-    await room.patchAnswer(ans.id, { is_correct: true, stake: pts })
+    await writeVerdictRow(fresh, ans, team, track, true, pts)
     return 'done'
   }
+  if (!ans) throw new Error(STALE_CLICK)
   return markDuelAfterTheFact(ans, true, { answers, duel: d, round: fresh.round_number, game: fresh.game_id })
 }
 
 /** Для кнопок пульта: то же, что `overrideDuelMiss`, но «очко уже взяла другая команда» — читаемая ошибка. */
-export async function overrideDuelMissClick(gs: GameState, ans: Answer, answers: Answer[]): Promise<void> {
+export async function overrideDuelMissClick(gs: GameState, ans: OverrideTarget, answers: Answer[]): Promise<void> {
   if ((await overrideDuelMiss(gs, ans, answers)) === 'taken') throw new Error(DUEL_TAKEN)
 }
 

@@ -1296,6 +1296,8 @@ function PaperScores({ pack, gameState, teams }: {
     setTimeout(() => setSaved(v => ({ ...v, [teamId]: false })), 1500)
   }
 
+  const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel'
+  const duelAuto = isDuel ? computeRoundScores(pack, teams, answers) : new Map<string, number[]>()
   const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
   const sum = teams.reduce((acc, t) => acc + (Number(vals[t.id] ?? stored.get(t.id) ?? 0) || 0), 0)
 
@@ -1316,15 +1318,20 @@ function PaperScores({ pack, gameState, teams }: {
         && pack.rounds[ri]?.mechanic === 'stakes_unique' &&
         <div className="adm-warn">В этом раунде включён штраф за непоставленные ставки. На бумаге он
           сам не считается — впишите баллы уже с учётом штрафа.</div>}
+      {/* «Дуэль мелодий» на бумаге считается сама (✓ на пульте); введённое здесь ЗАМЕНИТ счёт раунда у команды (HANDOFF §3hd, этап 7) */}
+      {pack.rounds[ri]?.mechanic === 'melody_duel' &&
+        <div className="adm-warn">Баллы дуэли считаются сами — по «Верно» на пульте. Число, внесённое здесь,
+          ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
       {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
         const has = stored.has(t.id)
+        const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
         return (
           <div key={t.id} className="paper-row">
             <span style={{ color: t.color, flex: 1 }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
             <input inputMode="numeric" className={has ? 'has' : ''}
               style={{ width: 80, textAlign: 'center' }}
               value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
-              placeholder="—"
+              placeholder={auto != null ? String(auto) : '—'}
               onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
             <button className={`adm-btn ok${saved[t.id] ? ' flash' : ''}`}
               style={{ flex: '0 0 auto', padding: '8px 14px' }}

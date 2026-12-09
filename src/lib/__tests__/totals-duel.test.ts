@@ -100,3 +100,19 @@ describe('мутационная проверка: обе функции дей�
     expect(per(pack('standard'), a)).toBe(0)
   })
 })
+
+describe('paper (этап 7): ответ вслух и бумажные баллы', () => {
+  const voice = (team: string, track: number, pts: number) => ({ ...row(team, track, true, pts), answer_text: '(вслух)' })
+  const paperRow = (team: string, pts: number): Answer =>
+    ({ id: `p${n++}`, team_id: team, game_id: 'g', question_ref: 'q-paper-1', round_number: 1, answer_text: String(pts), stake: pts, is_correct: true, updated_at: '' } as Answer)
+  it('строки «(вслух)» считаются как обычные: 2 первой, 1 второй — в обеих функциях', () => {
+    const a = [voice('t1', 0, 2), voice('t2', 1, 1)]
+    expect(total(pack(), a, 't1')).toBe(2); expect(per(pack(), a, 't1')).toBe(2)
+    expect(total(pack(), a, 't2')).toBe(1); expect(per(pack(), a, 't2')).toBe(1)
+  })
+  it('бумажные баллы заменяют счёт раунда ТОЛЬКО у той команды, у которой введены (так задумано — пульт предупреждает)', () => {
+    const a = [voice('t1', 0, 2), voice('t2', 0, 1), paperRow('t1', 5)]
+    expect(total(pack(), a, 't1')).toBe(5)
+    expect(total(pack(), a, 't2')).toBe(1)
+  })
+})
