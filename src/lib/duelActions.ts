@@ -8,12 +8,10 @@ import { getRoomId } from './room'
 import { room } from './transport'
 import { updateMelodyBag, type BagResult } from './sessionBag'
 import { serverIso } from './serverClock'
-import { navFrom, patchSessionFrom } from './navGuard'
-import { afterRoundStep } from './flow'
-import { finishGame, showScoreboard, startBreak } from './gameActions'
+import { afterRoundPlan } from './afterRound'
 import { afterDuelFinished } from './duelPool'
 import {
-  DUEL_FIRST_POINTS, DUEL_SECOND_POINTS, duelActiveTeam, duelBid, duelCloseBids, duelFoldBids, duelGuessedTracks, duelNext, duelOf, duelOpenBids, duelOverrideFirst,
+  DUEL_FIRST_POINTS, DUEL_SECOND_POINTS, duelActiveTeam, duelBid, duelCloseBids, duelEnd, duelFoldBids, duelGuessedTracks, duelNext, duelOf, duelOpenBids, duelOverrideFirst,
   duelPass, duelReopenResult, duelRowRef, duelSetStart, duelSetOver, duelStartAnswer, duelTrackWinner, duelUndoBid, duelVerdict, duelBidRef,
   newDuel, type DuelScope,
 } from './duel'
@@ -89,12 +87,24 @@ export const setDuelOver = (gs: GameState | null, patch: NonNullable<DuelState['
 }
 
 /** idle/result → тема следующего матча (или конец дуэли, когда круги кончились). */
-export const openNextMatch = (gs: GameState | null, rng: () => number = Math.random) =>
-  duelClick(gs, d => duelNext(d, rng))
+export const openNextMatch = (gs: GameState | null, rng: () => number = Math.random, tracks?: number) =>
+  duelClick(gs, d => duelNext(d, rng, tracks))
 
 /** Тихая версия для автоперехода проектора. */
-export const openNextMatchQuiet = (gs: GameState | null, rng: () => number = Math.random) =>
-  updateDuel(gs, d => duelNext(d, rng))
+export const openNextMatchQuiet = (gs: GameState | null, rng: () => number = Math.random, tracks?: number) =>
+  updateDuel(gs, d => duelNext(d, rng, tracks))
+
+/** АВАРИЙНО: завершить дуэль в любой стадии (кнопка пульта с подтверждением). Без «откуда жали» по стадии — на отрывке, который завис,
+ *  снимок пульта мог отстать; защита раунда/игры — `guardSession`. Очки сыгранных матчей остаются, идущий матч не засчитывается. */
+export const finishDuel = (gs: GameState | null): Promise<BagResult> => {
+  if (!gs) return Promise.resolve({ status: 'skipped' })
+  const scope = duelScopeOf(gs)
+  return updateMelodyBag(gs, cur => {
+    const d = duelOf(cur, scope)
+    const next = d && duelEnd(d)
+    return next ? { ...cur, duel: next } : null
+  }, 3, guardOf(scope))
+}
 
 /** topic → торг. */
 export const openDuelBids = (gs: GameState | null) => duelClick(gs, duelOpenBids)
@@ -111,7 +121,11 @@ export const closeDuelBids = (gs: GameState | null) => duelClick(gs, duelCloseBi
 export async function foldPhoneBids(gs: GameState | null, answers: Answer[], max?: number): Promise<BagResult> {
   if (!gs) return { status: 'skipped' }
   const round = gs.round_number
-  return updateDuel(gs, d => (d.stage === 'bidding' ? duelFoldBids(d, answers, round, max) : null))
+  // опрос проектора отстаёт: ставку, которую ведущий только что отменил, он ещё держит в списке. Перед свёрткой читаем строки заново;
+  // отменённые ставки сверх того помечены в состоянии (`voided`) — свёртка их не применит, даже если и чтение устарело (10.132)
+  let rows = answers
+  try { rows = await room.listAnswers(gs.game_id, round) } catch { /* остаёмся на опросе: `voided` страхует */ }
+  return updateDuel(gs, d => (d.stage === 'bidding' ? duelFoldBids(d, rows, round, max) : null))
 }
 
 /** Отмена последней ставки. Ставка с телефона после отмены погашается (строка очищается), иначе свёртка применила бы её снова:
@@ -119,7 +133,7 @@ export async function foldPhoneBids(gs: GameState | null, answers: Answer[], max
 export async function duelUndoAction(gs: GameState | null, answers: Answer[] = []): Promise<void> {
   let undone: string | null = null
   const r = await updateDuel(gs, d => {
-    const next = duelUndoBid(d)
+    const next = duelUndoBid(d, serverIso())
     undone = next ? d.bids[d.bids.length - 1].team : null
     return next
   }, { withBids: true })
@@ -154,6 +168,12 @@ async function writeVerdictRow(gs: GameState, ans: Answer | undefined, team: str
   correct: boolean, pts: number): Promise<void> {
   if (ans) return room.patchAnswer(ans.id, { is_correct: correct, stake: pts })
   if (!correct) return                       // промах без строки: оценивать нечего
+  // строка с телефона могла дойти, пока мы решали (позднее письмо / двойной ✓): её текст не затираем — только вердикт
+  try {
+    const rows = await room.listAnswers(gs.game_id, gs.round_number, team)
+    const mine = rows.find(a => a.question_ref === duelRowRef(gs.round_number, track))
+    if (mine) return room.patchAnswer(mine.id, { is_correct: true, stake: pts })
+  } catch { /* не вышло прочитать — создаём как раньше */ }
   await room.upsertAnswers([{
     team_id: team, game_id: gs.game_id, question_ref: duelRowRef(gs.round_number, track), round_number: gs.round_number,
     answer_text: VOICE_TEXT, stake: pts, is_correct: true, updated_at: serverIso(),
@@ -329,16 +349,9 @@ export async function overrideDuelMissClick(gs: GameState, ans: OverrideTarget, 
  *  `StaleNavError`, и банк НЕ трогается; после успешного перехода неугаданные/неигравшие треки возвращаются в банк (ошибка банка
  *  не мешает игре — в консоль). */
 export async function finishDuelRound(gs: GameState, pack: LoadedPack): Promise<void> {
-  const from = navFrom(gs)
   const d = duelOf(gs.melody, duelScopeOf(gs))
-  const step = afterRoundStep(pack, gs.round_number, 'show_answers')
-  if (step.kind === 'scoreboard') await showScoreboard(from)
-  else if (step.kind === 'break') await startBreak(from)
-  else if (step.kind === 'finale') await finishGame(gs.pack_id, pack.settings?.play_mode === 'paper', from)
-  else {
-    await patchSessionFrom(from, { phase: 'round_intro', round_number: gs.round_number + 1, question_index: 0,
-      timer_started_at: null, reveal: false, melody: {} })
-  }
+  // общий маршрут с пультом (lib/afterRound.ts): табло/перерыв/слайды/финал/следующий раунд, «откуда жали», штраф за ставки в `nav`
+  await afterRoundPlan(pack, gs, { phase: 'show_answers', resetMelody: true }).run()
   const round = pack.rounds[gs.round_number]
   if (d && round) {
     try { await afterDuelFinished(round.id, duelGuessedTracks(d)) } catch (e) { console.warn('банк дуэли:', e instanceof Error ? e.message : e) }

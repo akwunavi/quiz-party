@@ -79,3 +79,16 @@ describe('расписание дуэлей', () => {
     expect(duelTrackCount(1, 3)).toBe(0)
   })
 })
+
+describe('10.132: много команд не вешают перебор', () => {
+  it('16 команд с историей встреч — расписание строится быстро, каждая в одной паре, повторов нет, если их можно избежать', () => {
+    const ids = Array.from({ length: 16 }, (_, i) => 't' + String(i).padStart(2, '0'))
+    const first = planCircle(ids, [], {}, () => 0.5)
+    const t0 = Date.now()
+    const second = planCircle(ids, [first], {}, () => 0.5)
+    expect(Date.now() - t0).toBeLessThan(500)
+    const flat = second.flatMap(m => m.teams); expect(new Set(flat).size).toBe(16); expect(second).toHaveLength(8)
+    const met = metPairs([first])
+    expect(second.filter(m => met.has([...m.teams].sort().join('|'))).length).toBe(0)
+  })
+})

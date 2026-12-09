@@ -239,3 +239,39 @@ describe('duelSettingsOf: paper (этап 7)', () => {
     expect(duelSettingsOf({ answerSec: 45 }, undefined, true).answerSec).toBe(45)
   })
 })
+
+describe('10.132: конец треков, аварийное завершение, отменённые ставки', () => {
+  const mk = async () => {
+    const m = await import('../duel')
+    const rng = () => 0.5
+    return { m, rng, d0: m.newDuel({ round: 1, game: 'g' }, ['a', 'b'], {}, 2, rng) }
+  }
+  it('duelNext: нет трека с таким номером → done (не зависание на отрывке)', async () => {
+    const { m, rng, d0 } = await mk()
+    expect(m.duelNext(d0, rng, 0)!.stage).toBe('done')                         // пустой раунд
+    const t0 = m.duelNext(d0, rng, 1)!; expect(t0.stage).toBe('topic')         // один трек — первый матч есть
+    const res = { ...t0, stage: 'result' as const }
+    expect(m.duelNext(res, rng, 1)!.stage).toBe('done')                        // второго трека нет, хотя круг 2 есть
+    expect(m.duelNext(res, rng, 2)!.stage).toBe('topic')
+    expect(m.duelNext(res, rng)!.stage).toBe('topic')                          // без числа треков — как раньше
+  })
+  it('duelEnd: из любой стадии → done; повтор — null; очки сыгранного остаются', async () => {
+    const { m, rng, d0 } = await mk()
+    const l = { ...m.duelNext(d0, rng)!, stage: 'listen' as const, pts: { a: 2, b: 0 } }
+    const e = m.duelEnd(l)!; expect(e.stage).toBe('done'); expect(e.pts).toEqual({ a: 2, b: 0 }); expect(e.deadline).toBeUndefined()
+    expect(m.duelEnd(e)).toBeNull()
+  })
+  it('отменённая ставка с телефона не применяется повторно; новая (позже отмены) — применяется', async () => {
+    const { m, rng, d0 } = await mk()
+    let d = m.duelOpenBids(m.duelNext(d0, rng)!)!
+    const [x] = m.duelMatchOf(d)!.teams
+    d = m.duelFoldBids(d, [{ team_id: x, question_ref: m.duelBidRef(1, d.track), answer_text: '6', updated_at: '2026-01-01T10:00:00Z' }], 1)!
+    expect(d.bids).toHaveLength(1)
+    const u = m.duelUndoBid(d, '2026-01-01T10:00:05Z')!
+    expect(u.voided).toHaveLength(1); expect(u.bids).toHaveLength(0)
+    const stale = [{ team_id: x, question_ref: m.duelBidRef(1, d.track), answer_text: '6', updated_at: '2026-01-01T10:00:00Z' }]
+    expect(m.duelFoldBids(u, stale, 1)).toBeNull()                              // устаревший опрос
+    expect(m.duelFoldBids(u, [{ ...stale[0], updated_at: '2026-01-01T10:00:09Z' }], 1)!.bids).toHaveLength(1)   // команда поставила заново
+    expect(m.duelFoldBids(u, [{ ...stale[0], answer_text: '5' }], 1)!.bids[0].sec).toBe(5)                      // другая ставка — не отменённая
+  })
+})

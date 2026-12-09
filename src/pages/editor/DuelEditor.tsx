@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Question } from '../../types/quiz'
 import { createQuestion, deleteQuestion, updateQuestion, updateRound, swapQuestions } from '../../lib/editorApi'
-import { DUEL_LIMITS, duelSettingsView, duelTrackProblems, duelTracksNote, fitDuelSetting, type DuelNumKey } from '../../lib/duelEditor'
+import { DUEL_LIMITS, duelCorrectAnswer, duelSettingsView, duelTrackProblems, duelTracksNote, fitDuelSetting, type DuelNumKey } from '../../lib/duelEditor'
 import { duelBankCount, takeDuelFromBank } from '../../lib/duelPool'
 import { swapChain } from './roundTile'
 import { EdIcon, Field, Group, IconBtn, InfoPop, Seg } from './EdUi'
@@ -79,7 +79,7 @@ export function DuelEditor({ pack, round, locked, onChanged, setOpen, onPreview 
   }
 
   const patchQ = (q: Question, p: Partial<Question>) => void updateQuestion(q.id, p).then(onChanged)
-  const setCorrect = (q: Question, v: string) => patchQ(q, { answer: { ...(q.answer.mode === 'free_text' ? q.answer : { mode: 'free_text' as const }), mode: 'free_text', correct: v, display: v.split('/')[0].trim() } as Question['answer'] })
+  const setCorrect = (q: Question, v: string) => patchQ(q, { answer: duelCorrectAnswer(q.answer, v) })
   const setAccept = (q: Question, next: string[]) => {
     const a = q.answer.mode === 'free_text' ? q.answer : { mode: 'free_text' as const, correct: '', display: '' }
     const { accept: _drop, ...rest } = a; void _drop

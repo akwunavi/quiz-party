@@ -304,3 +304,12 @@ describe('предпросмотр не пишет и не играет (защ�
     expect(hook).toContain('readOnly || !needHeal')
   })
 })
+
+describe('duelCorrectAnswer (10.132)', () => {
+  it('display — весь ответ, «AC/DC — Highway to Hell» не обрезается; accept сохраняется', async () => {
+    const { duelCorrectAnswer } = await import('../duelEditor')
+    const a = duelCorrectAnswer({ mode: 'free_text', correct: 'x', display: 'x', accept: ['Эй-си/ди-си'] } as never, ' AC/DC — Highway to Hell ') as { correct: string; display: string; accept?: string[] }
+    expect(a.display).toBe('AC/DC — Highway to Hell'); expect(a.accept).toEqual(['Эй-си/ди-си'])
+    expect((duelCorrectAnswer({ mode: 'none', display: '' } as never, 'Нирвана') as { mode: string }).mode).toBe('free_text')
+  })
+})

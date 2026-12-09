@@ -18,8 +18,9 @@ export function duelStep(d: Pick<DuelState, 'stage'>): number {
 }
 
 /** Есть ли ещё матчи после текущего (кнопка «Следующая пара» или «К итогам»). */
-export function duelHasMore(d: DuelState): boolean {
+export function duelHasMore(d: DuelState, tracks?: number): boolean {
   if (d.stage === 'done') return false
+  if (tracks != null && d.track + 1 >= tracks) return false     // треки раунда кончились — «К итогам», а не новая пара без звука
   const len = d.schedule[d.circle]?.length ?? 0
   return d.match + 1 < len || d.circle + 1 < d.circles
 }
@@ -29,7 +30,7 @@ export type DuelMainKind = 'start' | 'to_bids' | 'close_bids' | 'playing' | 'wai
  *  объяснит, но ничего не пишет). `team` — чьё имя/цвет в подписи, `sec` — секунды в подписи. */
 export interface DuelMain { kind: DuelMainKind; live: boolean; team: string | null; sec: number | null }
 
-export function duelMain(d: DuelState, answerLeftSec: number, secondListenSec: number): DuelMain {
+export function duelMain(d: DuelState, answerLeftSec: number, secondListenSec: number, tracks?: number): DuelMain {
   const last = [...d.bids].reverse().find(b => b.sec != null)
   switch (d.stage) {
     case 'idle': return { kind: 'start', live: false, team: null, sec: null }
@@ -38,7 +39,7 @@ export function duelMain(d: DuelState, answerLeftSec: number, secondListenSec: n
     case 'listen': return { kind: 'playing', live: true, team: d.order?.[0] ?? null, sec: d.win?.sec ?? null }
     case 'listen2': return { kind: 'playing', live: true, team: d.order?.[1] ?? null, sec: secondListenSec }
     case 'answering': case 'answering2': return { kind: 'waiting', live: true, team: d.order?.[d.turn ?? 0] ?? null, sec: answerLeftSec }
-    case 'result': return { kind: duelHasMore(d) ? 'next' : 'to_final', live: false, team: null, sec: null }
+    case 'result': return { kind: duelHasMore(d, tracks) ? 'next' : 'to_final', live: false, team: null, sec: null }
     default: return { kind: 'finish', live: false, team: null, sec: null }
   }
 }
@@ -69,7 +70,7 @@ export const duelBidLog = (d: Pick<DuelState, 'bids'>): DuelBid[] => d.bids
 export const duelAnswerRow = (answers: Answer[], round: number, track: number, team: string | null | undefined): Answer | undefined =>
   team ? answers.find(a => a.team_id === team && a.question_ref === duelRowRef(round, track)) : undefined
 
-/** Кому предложить «✓ Всё-таки верно»: у команды есть ответ (текст), вердикт «неверно» уже стоит, очко матча никто не взял
+/** Кому предложить «✓ Всё-таки верно»: у команды есть ответ (текст), вердикт «неверно» уже стоит (или строка пришла позже хода — вердикта нет), очко матча никто не взял
  *  (решение ведущего 5: если очко взяла вторая — автоматически не начисляем, кнопки нет), и место позволяет очко — первая/вторая.
  *  Пока вторая слушает/отвечает — только первая; после разбора — любая из двух, у кого есть ответ.
  *  `paper` — игра на бумаге: ответ вслух, строки нет; кнопка у каждой из кандидатов, очка которых ещё нет. */
@@ -83,7 +84,8 @@ export function duelOverrideTeams(d: DuelState, answers: Answer[], round: number
     const row = duelAnswerRow(answers, round, d.track, t)
     // бумага (этап 7): ответ вслух, строки ответа после «✗» нет — «всё-таки верно» доступно команде, у которой очка ещё нет
     if (paper) return !row || row.is_correct !== true
-    return !!row && row.is_correct === false && !!row.answer_text?.trim()
+    // is_correct пуст — ответ дошёл ПОСЛЕ того, как ход ушёл по времени (позднее письмо с телефона): «всё-таки верно» тоже нужно (10.132)
+    return !!row && row.is_correct !== true && !!row.answer_text?.trim()
   })
 }
 

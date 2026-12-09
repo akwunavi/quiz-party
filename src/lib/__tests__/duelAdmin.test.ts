@@ -91,7 +91,7 @@ describe('«всё-таки верно»', () => {
   it('вторая слушает: кнопка только у первой, и только если у неё ответ с вердиктом «неверно»', () => {
     const d = ok(duelVerdict(answering(), false)); const first = d.order![0]
     expect(duelOverrideTeams(d, [row(first, { is_correct: false })], 3)).toEqual([first])
-    expect(duelOverrideTeams(d, [row(first, { is_correct: null })], 3)).toEqual([])          // вердикта ещё нет
+    expect(duelOverrideTeams(d, [row(first, { is_correct: null })], 3)).toEqual([first])    // строка пришла ПОЗЖЕ хода (10.132) — вердикта в ней нет, а «всё-таки верно» нужно
     expect(duelOverrideTeams(d, [row(first, { is_correct: false, answer_text: '  ' })], 3)).toEqual([])   // ответа не было (пас по времени)
     expect(duelOverrideTeams(d, [], 3)).toEqual([])
     expect(duelOverrideTeams(d, [row(first, { is_correct: false }, 5)], 3)).toEqual([])      // строка другого трека
@@ -150,5 +150,16 @@ describe('починка вердикта (duelNeedsHeal)', () => {
     const miss = ok(duelVerdict(ok(duelStartAnswer(ok(duelVerdict(answering(), false)), 'T')), false))
     expect(duelNeedsHeal({ round_number: 3, game_id: 'g', melody: { duel: miss } } as never, [])).toBe(false)
     expect(duelNeedsHeal({ round_number: 4, game_id: 'g', melody: { duel: d } } as never, [row(first)])).toBe(false)   // чужой раунд
+  })
+})
+
+describe('треки раунда кончились (10.132)', () => {
+  it('duelHasMore/duelMain: без следующего трека — «К итогам», а не «Следующая пара»', () => {
+    const d = ok(duelVerdict(ok(duelStartAnswer(ok(duelVerdict(answering(), false)), 'T')), true))
+    expect(d.stage).toBe('result')
+    expect(duelHasMore({ ...d, circles: 3 })).toBe(true)
+    expect(duelHasMore({ ...d, circles: 3 }, d.track + 1)).toBe(false)
+    expect(duelMain({ ...d, circles: 3 }, 0, 10, d.track + 1).kind).toBe('to_final')
+    expect(duelMain({ ...d, circles: 3 }, 0, 10, d.track + 2).kind).toBe('next')
   })
 })

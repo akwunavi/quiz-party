@@ -55,6 +55,13 @@ export function duelSettingsView(settings: unknown): typeof DUEL_ROUND_DEFAULTS 
 }
 
 /** Трек раунда — вопрос с темой, звуком и верным ответом. */
+/** Ответ трека при правке «верного ответа»: `display` = ВЕСЬ ответ («AC/DC — Highway to Hell»), а не часть до «/» — варианты написания
+ *  живут в `accept` (10.132; раньше «AC/DC…» обрезалось до «AC»). Остальные поля ответа (`accept`) сохраняются. */
+export function duelCorrectAnswer(prev: Question['answer'], v: string): Question['answer'] {
+  const base = prev.mode === 'free_text' ? prev : { mode: 'free_text' as const }
+  return { ...base, mode: 'free_text', correct: v, display: v.trim() } as Question['answer']
+}
+
 export interface DuelTrackLike { question_text: string; media: Question['media']; answer: Question['answer']; hidden?: boolean }
 
 /** Чего не хватает треку для игры (пусто — трек годен). Обязательны тема, аудио, верный ответ. */

@@ -10,10 +10,13 @@ import {
 } from '../duel'
 
 vi.mock('../room', () => ({ getRoomId: () => 'room1' }))
-const nav = vi.hoisted(() => ({ scoreboard: vi.fn(), brk: vi.fn(), finale: vi.fn(), fail: false }))
+const nav = vi.hoisted(() => ({ scoreboard: vi.fn(), brk: vi.fn(), finale: vi.fn(), slide: vi.fn(), round: vi.fn(), fail: false, slides: undefined as unknown }))
 vi.mock('../gameActions', () => ({
   showScoreboard: async (from: unknown) => { if (nav.fail) { const { StaleNavError } = await import('../navGuard'); throw new StaleNavError() } nav.scoreboard(from) },
   startBreak: (f: unknown) => nav.brk(f), finishGame: (...a: unknown[]) => nav.finale(...a),
+  showSlide: (...a: unknown[]) => nav.slide(...a), gotoRound: (...a: unknown[]) => nav.round(...a),
+  slideBeforeFinale: (s: { before_finale?: boolean; index?: number }[] | undefined) => (s ? 5 : null),
+  slideForRound: (s: unknown, r: number) => (s ? 100 + r : null),
 }))
 const pool = vi.hoisted(() => ({ after: vi.fn() }))
 vi.mock('../duelPool', () => ({ afterDuelFinished: (...a: unknown[]) => pool.after(...a) }))
@@ -27,6 +30,8 @@ const events: string[] = []
 const answerPatches: { id: string; patch: Record<string, unknown> }[] = []
 const upserts: AnswerUpsert[] = []
 let beforeCas: (() => void) | null = null
+let listed: Answer[] = []
+let listFails = false
 
 function makeRoom() {
   let session: GameState = { ...BASE }
@@ -47,6 +52,7 @@ function makeRoom() {
       return { ok: true, stateRev: session.state_rev as number }
     },
     async patchAnswer(id: string, patch: Record<string, unknown>) { events.push('patchAnswer'); answerPatches.push({ id, patch }) },
+    async listAnswers() { if (listFails) throw new Error('сеть'); return listed },
     async upsertAnswers(rows: AnswerUpsert[]) { events.push('upsert'); upserts.push(...rows) },
   }
 }
@@ -82,8 +88,8 @@ const listen2 = (d: DuelState) => ok(duelVerdict(d, false))
 const answering2 = (d: DuelState) => ok(duelStartAnswer(listen2(d), 'T2'))
 
 beforeEach(() => {
-  events.length = 0; answerPatches.length = 0; upserts.length = 0; beforeCas = null
-  nav.scoreboard.mockClear(); nav.brk.mockClear(); nav.finale.mockClear(); nav.fail = false; pool.after.mockClear()
+  events.length = 0; answerPatches.length = 0; upserts.length = 0; beforeCas = null; listed = []; listFails = false
+  nav.scoreboard.mockClear(); nav.brk.mockClear(); nav.finale.mockClear(); nav.slide.mockClear(); nav.round.mockClear(); nav.fail = false; pool.after.mockClear()
   fake.set({ ...BASE })
 })
 
@@ -369,28 +375,28 @@ describe('конфликт записи: параллельная запись m
   })
 })
 
+const foldL = async (gs: GameState, rows: Answer[]) => { listed = rows; return (await import('../duelActions')).foldPhoneBids(gs, rows) }
 describe('телефонные ставки', () => {
   it('foldPhoneBids сворачивает ставки по очереди; старая/чужая строка не проходит', async () => {
-    const { foldPhoneBids } = await import('../duelActions')
     let d = ok(duelNext(newDuel(scope, [A, B], {}, 1, rng), rng)); d = ok(duelOpenBids(d))
     fake.set(gsWith(d)); const [x, y] = duelMatchOf(d)!.teams
     const bid = (team: string, text: string, track = 0): Answer =>
       row(team, track, { question_ref: `q-duel-1-${track}-bid`, answer_text: text, id: `bid-${team}` })
-    expect((await foldPhoneBids(fake.get(), [bid(y, '4'), bid(x, '6', 5)])).status).toBe('skipped')   // ход x, строка x — чужого трека
-    expect((await foldPhoneBids(fake.get(), [bid(x, '6'), bid(y, '4')])).status).toBe('written')
+    expect((await foldL(fake.get(), [bid(y, '4'), bid(x, '6', 5)])).status).toBe('skipped')   // ход x, строка x — чужого трека
+    expect((await foldL(fake.get(), [bid(x, '6'), bid(y, '4')])).status).toBe('written')
     const n = duelOf(fake.get().melody, scope)!
     expect(n.bids).toEqual([{ team: x, sec: 6 }, { team: y, sec: 4 }])
     expect(n.stage).toBe('bidding')                                         // ход x: его старая «6» уже не строго меньше 4
-    expect((await foldPhoneBids(fake.get(), [bid(x, '6'), bid(y, '4')])).status).toBe('skipped')      // повтор
-    expect((await foldPhoneBids(fake.get(), [bid(x, 'pass'), bid(y, '4')])).status).toBe('written')
+    expect((await foldL(fake.get(), [bid(x, '6'), bid(y, '4')])).status).toBe('skipped')      // повтор
+    expect((await foldL(fake.get(), [bid(x, 'pass'), bid(y, '4')])).status).toBe('written')
     expect(duelOf(fake.get().melody, scope)!.stage).toBe('listen')
   })
   it('отмена ставки: состояние откатывается, строка телефона очищается ПОСЛЕ записи', async () => {
-    const { duelUndoAction, foldPhoneBids } = await import('../duelActions')
+    const { duelUndoAction } = await import('../duelActions')
     let d = ok(duelNext(newDuel(scope, [A, B], {}, 1, rng), rng)); d = ok(duelOpenBids(d))
     fake.set(gsWith(d)); const x = duelMatchOf(d)!.teams[0]
     const rows = [row(x, 0, { question_ref: 'q-duel-1-0-bid', answer_text: '7', id: 'bid-x' })]
-    await foldPhoneBids(fake.get(), rows); events.length = 0
+    await foldL(fake.get(), rows); events.length = 0
     await duelUndoAction(fake.get(), rows)
     expect(events).toEqual(['cas', 'patchAnswer'])
     expect(answerPatches[0]).toEqual({ id: 'bid-x', patch: { answer_text: '' } })
@@ -582,6 +588,24 @@ describe('finishDuelRound', () => {
   })
 })
 
+describe('finishDuelRound: общий маршрут (10.132)', () => {
+  const packOf = (extra: Record<string, unknown>, rounds = 3) => ({
+    id: 'p1', settings: extra, rounds: Array.from({ length: rounds }, (_, i) => ({ id: 'r' + i, settings: {} })),
+  }) as never
+  it('слайд перед финалом показывается, а не пропускается', async () => {
+    const { finishDuelRound } = await import('../duelActions')
+    fake.set(gsWith({ ...answering(), round: 1 }, { round_number: 1 }))
+    await finishDuelRound(fake.get(), packOf({ info_slides: [{}] }, 2))
+    expect(nav.slide).toHaveBeenCalledWith(5, expect.objectContaining({ round_number: 1 })); expect(nav.finale).not.toHaveBeenCalled()
+  })
+  it('следующий раунд: слайд перед ним и сброс melody', async () => {
+    const { finishDuelRound } = await import('../duelActions')
+    fake.set(gsWith({ ...answering(), round: 1 }, { round_number: 1 }))
+    await finishDuelRound(fake.get(), packOf({ info_slides: [{}] }))
+    expect(nav.round).toHaveBeenCalledWith(2, 102, expect.objectContaining({ round_number: 1 }), { melody: {} })
+  })
+})
+
 describe('пульт (10.128): закрыть торг, настройки на игре', () => {
   const bidding = (teams = [A, B]): DuelState => {
     let d = newDuel(scope, teams, {}, 1, rng)
@@ -616,5 +640,48 @@ describe('пульт (10.128): закрыть торг, настройки на 
     const d = ok(duelOpenBids(duelOf(fake.get().melody, scope)!)); fake.set(gsWith(d))
     expect((await setDuelOver(fake.get(), { answerSec: 60 })).status).toBe('skipped')
     expect(duelOf(fake.get().melody, scope)!.over!.answerSec).toBe(35)
+  })
+})
+
+describe('10.132: аварийное завершение, отмена ставки с телефона, свёртка по свежим строкам, текст ответа не затирается', () => {
+  const bidding = (): DuelState => ok(duelOpenBids(ok(duelNext(newDuel(scope, [A, B], {}, 1, rng), rng))))
+  it('finishDuel: из «отрывок завис» (listen) → done одной CAS-записью; повтор — skipped; чужой раунд — skipped', async () => {
+    const { finishDuel } = await import('../duelActions')
+    let d = bidding(); const [x] = duelMatchOf(d)!.teams; d = ok(duelBid(d, x, 5)); d = ok(duelPass(d, duelMatchOf(d)!.teams[1]))
+    expect(d.stage).toBe('listen'); fake.set(gsWith(d))
+    expect((await finishDuel(fake.get())).status).toBe('written')
+    expect(duelOf(fake.get().melody, scope)!.stage).toBe('done')
+    expect((await finishDuel(fake.get())).status).toBe('skipped')
+    fake.set(gsWith(d, { round_number: 2 })); expect((await finishDuel(fake.get())).status).toBe('skipped')
+  })
+  it('отмена ставки помечает её отменённой, и свёртка по устаревшему списку её НЕ возвращает', async () => {
+    const { duelUndoAction, foldPhoneBids } = await import('../duelActions')
+    let d = bidding(); const [x] = duelMatchOf(d)!.teams
+    const bidRow = { id: 'bid-x', team_id: x, game_id: 'g1', question_ref: `q-duel-1-${d.track}-bid`, round_number: 1, answer_text: '6', is_correct: null, stake: null, updated_at: '2020-01-01T00:00:00Z' } as Answer
+    d = ok(duelBid(d, x, 6)); fake.set(gsWith(d)); listed = [bidRow]
+    await duelUndoAction(fake.get(), [bidRow])
+    expect(duelOf(fake.get().melody, scope)!.bids).toHaveLength(0)
+    expect(duelOf(fake.get().melody, scope)!.voided).toHaveLength(1)
+    listed = [bidRow]                                          // читаем «до очистки строки» — гонка
+    await foldPhoneBids(fake.get(), [bidRow])
+    expect(duelOf(fake.get().melody, scope)!.bids).toHaveLength(0)
+  })
+  it('свёртка читает строки заново (опрос отстал), а при сбое чтения берёт опрос', async () => {
+    const { foldPhoneBids } = await import('../duelActions')
+    const d = bidding(); const [x] = duelMatchOf(d)!.teams; fake.set(gsWith(d))
+    const row = { id: 'b', team_id: x, game_id: 'g1', question_ref: `q-duel-1-${d.track}-bid`, round_number: 1, answer_text: '4', is_correct: null, stake: null, updated_at: 't' } as Answer
+    listed = [row]; await foldPhoneBids(fake.get(), [])
+    expect(duelOf(fake.get().melody, scope)!.bids).toHaveLength(1)
+    fake.set(gsWith(d)); listed = []; listFails = true
+    await foldPhoneBids(fake.get(), [row])
+    expect(duelOf(fake.get().melody, scope)!.bids).toHaveLength(1)
+  })
+  it('двойной ✓ вслух: строка с текстом ответа с телефона, пришедшая позже, не затирается «(вслух)»', async () => {
+    const { gradeDuel } = await import('../duelActions')
+    const d = answering(); fake.set(gsWith(d)); const first = firstOf(d)
+    listed = [row(first, 0, { answer_text: 'Пинк Флойд' })]
+    await gradeDuel(fake.get(), undefined, first, true)
+    expect(upserts).toHaveLength(0)
+    expect(answerPatches[0]).toEqual({ id: `ans-${first}-0`, patch: { is_correct: true, stake: 2 } })
   })
 })

@@ -260,6 +260,8 @@ export interface DuelState {
   done: DuelResult[]
   /** переопределение настроек на игре (пульт, стадия темы): сильнее настроек раунда, сохраняется на все матчи раунда */
   over?: { answerSec?: number; bidMode?: 'voice' | 'phones' }
+  /** отменённые ведущим ставки (10.132): строка телефона с этим текстом, записанная НЕ позже `at`, повторно не применяется */
+  voided?: { track: number; team: string; text: string; at: string }[]
 }
 /** Автопроверка ответа на трек мелодии (10.113, lib/melodyJudge.ts): вердикт и причина. */
 export type JudgeVerdict = 'ok' | 'maybe' | 'miss'

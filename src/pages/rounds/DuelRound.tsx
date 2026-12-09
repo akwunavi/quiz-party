@@ -9,6 +9,7 @@ import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
+import { room } from '../../lib/transport'
 import { serverNow } from '../../lib/serverClock'
 import { useAudioUnlock } from '../../components/AudioGate'
 import { useAnswers } from '../../hooks/useAnswers'
@@ -27,7 +28,7 @@ import type { PreviewCtx } from '../../lib/previewState'
 import type { Answer, GameState, Team } from '../../types/quiz'
 
 /** После дедлайна ответа ждём ещё столько: ответ, отправленный в последнюю секунду, доезжает по опросу (~2 с). */
-const ANSWER_GRACE_MS = 3000
+const ANSWER_GRACE_MS = 6000   // запас на опрос и на письмо с телефона, отправленное на последней секунде (10.132)
 const WAVE = Array.from({ length: 60 }, (_, i) => 18 + Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23)) * 80)
 
 const arc = (a0: number, a1: number, r: number) => {
@@ -138,7 +139,7 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   const loudPick = useRef<{ key: string; start: number } | null>(null)
   const playKey = d && (stage === 'listen' || stage === 'listen2') ? `${d.track}-${stage}-${d.turn ?? 0}` : ''
   useEffect(() => {
-    if (preview || !d || !playKey || !url) return
+    if (preview || !d || !playKey) return
     if (document.hidden) return                      // вернётся вкладка — `vis` перезапустит эффект
     const second = stage === 'listen2'
     const sec = second ? st.secondListenSec : (d.win?.sec ?? 1)
@@ -146,21 +147,35 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     let requested = d.startSec
     if (requested == null) {
       if (!loudPick.current || loudPick.current.key !== playKey) {
-        loudPick.current = { key: playKey, start: loudStartFor(url, st.maxBidSec) ?? Math.floor(Math.random() * 30) }
+        loudPick.current = { key: playKey, start: (url ? loudStartFor(url, st.maxBidSec) : null) ?? Math.floor(Math.random() * 30) }
       }
       requested = loudPick.current.start
     }
-    const h = playShared(url, { startAt: requested, keepTail: sec })
+    // нет файла у трека (пустое аудио) — отрывок «отыгран» без звука через короткую паузу, а не зависание на `listen` (10.132)
+    const h = url ? playShared(url, { startAt: requested, keepTail: second ? (d.win?.sec ?? sec) : sec }) : null   // вторая — с ТОЙ ЖЕ точки: тот же `keepTail`, что у первой
     let finalStart = requested
     let advanced = false
     let started = false
     let stopT: number | undefined
+    let cancelled = false
+    let retryT: number | undefined
+    // запись «отрывок отыгран» повторяется с отступом, пока стадия не сменилась: сетевой сбой не должен оставлять матч в `listen` навсегда
     const finish = () => {
       if (advanced) return
       advanced = true
-      h.stop()
-      const deadline = new Date(serverNow() + st.answerSec * 1000).toISOString()
-      void duelSnippetDoneAt(gsRef.current, deadline, second ? undefined : finalStart).catch(() => {})
+      h?.stop()
+      const attempt = (n: number) => {
+        if (cancelled) return
+        const deadline = new Date(serverNow() + st.answerSec * 1000).toISOString()
+        duelSnippetDoneAt(gsRef.current, deadline, second ? undefined : finalStart)
+          .then(r => { if (r.status === 'conflict' && n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
+          .catch(() => { if (n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
+      }
+      attempt(0)
+    }
+    if (!h) {
+      const t = window.setTimeout(finish, 1500)
+      return () => { cancelled = true; clearTimeout(t); clearTimeout(retryT); setSnip(null) }
     }
     void h.result.then(r => { if (r.ok && r.startAt != null) finalStart = r.startAt })
     // секунды считаются от РЕАЛЬНОГО начала звука; повторный `playing` (докачка) отсчёт не перезапускает
@@ -174,6 +189,8 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     // страховка: звук так и не пошёл (нет файла, автоплей запрещён) — не зависаем; метаданные файла ждутся до 6 с
     const guard = window.setTimeout(finish, (sec + 8) * 1000)
     return () => {
+      cancelled = true
+      clearTimeout(retryT)
       clearTimeout(guard)
       if (stopT) clearTimeout(stopT)
       offPlaying()
@@ -190,15 +207,26 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   useEffect(() => {
     if (preview || paper || !d || !answerKey || !d.deadline || document.hidden) return
     const dl = new Date(d.deadline).getTime()
-    const t = window.setTimeout(() => {
+    let cancelled = false
+    let retryT: number | undefined
+    // перед «Пасом» строка ответа ПЕРЕЧИТЫВАЕТСЯ с сервера (опрос отстаёт), а сбой записи повторяется, пока ход не ушёл
+    const attempt = async (n: number) => {
+      if (cancelled) return
       const gs = gsRef.current
       const cur = duelOf(gs.melody, scopeOfState(gs))
       const team = cur?.order?.[cur.turn ?? 0]
-      const mine = answersRef.current.find(a => a.team_id === team && a.question_ref === duelRowRef(gs.round_number, cur?.track ?? -1))
+      const ref = duelRowRef(gs.round_number, cur?.track ?? -1)
+      let rows = answersRef.current
+      try { rows = await room.listAnswers(gs.game_id, gs.round_number) } catch { /* остаёмся на опросе */ }
+      const mine = rows.find(a => a.team_id === team && a.question_ref === ref)
       if (mine?.is_correct != null || mine?.answer_text?.trim()) return
-      void passDuel(gs).catch(() => { /* ход уже ушёл — не ошибка */ })
-    }, Math.max(0, dl + ANSWER_GRACE_MS - serverNow()))
-    return () => clearTimeout(t)
+      try { await passDuel(gs) } catch (e) {
+        // «кнопка устарела» = ход уже ушёл (не ошибка); сеть — повторяем
+        if (!(e instanceof Error && /устарела|перешёл/.test(e.message)) && n < 20 && !cancelled) retryT = window.setTimeout(() => void attempt(n + 1), 2500)
+      }
+    }
+    const t = window.setTimeout(() => void attempt(0), Math.max(0, dl + ANSWER_GRACE_MS - serverNow()))
+    return () => { cancelled = true; clearTimeout(t); clearTimeout(retryT) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answerKey, vis])
 
@@ -400,9 +428,9 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
 
       {/* Кнопки ведущего: следующий матч / к торгу / завершить раунд. В предпросмотре — те же кнопки, но заморожены (`pv-actions-frozen`) */}
       <div className={`host-actions${preview ? ' pv-actions-frozen' : ''}`}>
-        {stage === 'idle' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState))}>Стартуем!</button>}
+        {stage === 'idle' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState, undefined, round.questions.length))}>Стартуем!</button>}
         {stage === 'topic' && <button onClick={preview ? undefined : () => click(() => openDuelBids(gameState))}>К торгу →</button>}
-        {stage === 'result' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState))}>Дальше →</button>}
+        {stage === 'result' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState, undefined, round.questions.length))}>Дальше →</button>}
         {stage === 'done' && <button onClick={preview ? undefined : () => click(() => finishDuelRound(gameState, pack))}>Завершить раунд →</button>}
       </div>
     </div>

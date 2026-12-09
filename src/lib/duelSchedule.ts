@@ -41,8 +41,22 @@ export function metPairs(history: DuelMatch[][]): Set<string> {
   return met
 }
 
+const BRUTE_MAX = 10
+
 /** Разбиение отсортированного списка на пары с наименьшим числом повторов; при равенстве — ближайшее к «соседям по списку». */
 function bestPairing(sorted: string[], met: Set<string>): string[][] {
+  // перебор растёт как (n−1)!!: на 12+ командах он «вешает» вкладку проектора — выше порога жадно (ближайший не игравший, иначе ближайший)
+  if (sorted.length > BRUTE_MAX) {
+    const rest = [...sorted]
+    const out: string[][] = []
+    while (rest.length > 1) {
+      const a = rest.shift() as string
+      let k = rest.findIndex(b => !met.has(pairKey(a, b)))
+      if (k < 0) k = 0
+      out.push([a, rest.splice(k, 1)[0]])
+    }
+    return out
+  }
   let best: string[][] = []
   let bestRepeats = Infinity
   let bestSpread = Infinity

@@ -208,3 +208,18 @@ describe('черновик ответа: ключ внутри значения'
     expect(DUEL_DRAFT_LS.startsWith('qp-answers-')).toBe(true)
   })
 })
+
+describe('10.132: отмена ставки ведущим оживляет кнопки', () => {
+  it('после отмены локальная отправка и «погашенная» строка больше не считаются отправленными', async () => {
+    const m = await import('../duel'); const p = await import('../duelPlayer')
+    const rng = () => 0.5
+    const d = m.duelOpenBids(m.duelNext(m.newDuel({ round: 1, game: 'g' }, ['a', 'b'], {}, 1, rng), rng)!)!
+    const turn = m.duelTurnTeam(d)!
+    const sent = { d, team: turn, rowText: '6', pending: false, localLen: 0, localAt: 1000, nowMs: 2000, localVoid: 0 }
+    expect(p.duelBidSubmitted(sent)).toBe(true)                                        // ушла, ход ещё не свёрнут
+    const undone = { ...d, voided: [{ track: d.track, team: turn, text: '6', at: 'z' }] }
+    expect(p.duelBidSubmitted({ ...sent, d: undone })).toBe(false)                       // отменена: строка погашена, локальная отметка устарела
+    expect(p.duelBidSubmitted({ ...sent, d: undone, rowText: null })).toBe(false)
+    expect(p.duelBidSubmitted({ ...sent, d: undone, localVoid: 1, localLen: 0, rowText: null })).toBe(true)   // а новая отправка ПОСЛЕ отмены — снова «ушла»
+  })
+})

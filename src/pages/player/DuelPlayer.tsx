@@ -16,7 +16,7 @@ import { duelBidRef, duelOf, duelSettingsOf } from '../../lib/duel'
 import { answerLeft, duelAnswerText } from '../../lib/duelView'
 import {
   duelAnswerPending, duelAutoSubmit, duelBidProblem, duelBidRow, duelBidSubmitted, duelDraftKey, duelMyAnswer, duelMyBidText,
-  duelPhoneGrid, duelPlayerResult, duelPlayerScreen, lastBid, readDuelDraft, writeDuelDraft,
+  duelPhoneGrid, duelPlayerResult, duelPlayerScreen, duelVoidCount, lastBid, readDuelDraft, writeDuelDraft,
 } from '../../lib/duelPlayer'
 import { serverNow } from '../../lib/serverClock'
 import type { LoadedRound } from '../../lib/packLoader'
@@ -81,7 +81,7 @@ export function DuelPlayer({ team, gameState, round }: { team: Team; gameState: 
 
   // ── ставка с телефона: выбор живёт вместе с ходом (трек + число ставок), не «переезжает» на следующий ход ──
   const [pick, setPick] = useState<{ track: number; len: number; v: number | 'pass' } | null>(null)
-  const [bidLocal, setBidLocal] = useState<{ track: number; len: number; at: number; v: number | 'pass' } | null>(null)
+  const [bidLocal, setBidLocal] = useState<{ track: number; len: number; at: number; v: number | 'pass'; voids: number } | null>(null)
   const [armed, setArmed] = useState<{ track: number; len: number } | null>(null)
   const pickV = pick && pick.track === track && pick.len === len ? pick.v : null
   const passArmed = !!armed && armed.track === track && armed.len === len
@@ -92,11 +92,11 @@ export function DuelPlayer({ team, gameState, round }: { team: Team; gameState: 
   }, [armed])
   const bidSubmitted = d ? duelBidSubmitted({
     d, team: team.id, rowText: duelMyBidText(rows, team.id, rn, track), pending: hasPending(team.id, duelBidRef(rn, track)),
-    localLen: bidLocal && bidLocal.track === track ? bidLocal.len : null, localAt: bidLocal?.at ?? 0, nowMs: now, max: st.maxBidSec,
+    localLen: bidLocal && bidLocal.track === track ? bidLocal.len : null, localAt: bidLocal?.at ?? 0, nowMs: now, max: st.maxBidSec, localVoid: bidLocal?.voids ?? 0,
   }) : false
   const sendBid = (v: number | 'pass') => {
     if (!d || bidSubmitted) return                      // защита от двойной отправки: пока ставка «принята», кнопки молчат
-    setBidLocal({ track, len, at: serverNow(), v })
+    setBidLocal({ track, len, at: serverNow(), v, voids: duelVoidCount(d, team.id) })
     void enqueueAnswer(duelBidRow(ids, v))
   }
 

@@ -13,11 +13,10 @@ import { loadPack, metaLine, displayRoundNumber, type LoadedPack } from '../lib/
 import {
   gotoRound, slideForRound, slideBeforeFinale, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
-  gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart, startBreak,
+  gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart,
   setFinaleStep, setFinaleMode, registerTeam, deleteTeam, renameTeam, startTimer, resetGameHard,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
-import { afterRoundStep } from '../lib/flow'
 import { clampStep, finalePlanFromGame, finaleFrom, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, setFinaleAuto } from '../lib/finaleActions'
 import { runAction } from '../lib/actionStatus'
@@ -36,6 +35,7 @@ import {
 } from '../lib/devSeed'
 import { teamColor, nextFreeColor } from '../lib/teamColors'
 import { computeTotals, computeRoundScores } from '../lib/totals'
+import { afterRoundPlan } from '../lib/afterRound'
 import {
   computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, teamAnswerCounts, markersToWrite, stakesRoundClosed, gameViewOf,
 } from '../lib/stakesPenalty'
@@ -371,20 +371,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   // шаг после раунда берём из общего модуля: раньше здесь была своя копия
   // логики, которая игнорировала перерыв и расходилась с проектором
   const runAfterRound = () => {
-    // 9.78: номер раунда — из снимка пульта; со старого снимка «дальше»
-    // откатило бы уже идущий раунд на заставку (lib/navGuard.ts)
-    const from = navFrom(gameState)
-    const st = afterRoundStep(pack, gameState.round_number, gameState.phase)
-    if (st.kind === 'scoreboard') return void runAction('показ табло', () => showScoreboard(from))
-    if (st.kind === 'break') return void runAction('начало перерыва', () => startBreak(from))
-    if (st.kind === 'finale') {
-      const sl = slideBeforeFinale(pack.settings?.info_slides)
-      return sl == null
-        ? void runAction('переход к финалу', () => finishGame(gameState.pack_id, paperMode, from))
-        : void runAction('показ слайда', () => showSlide(sl, from))
-    }
-    return void runAction('переход к раунду', () => gotoRound(gameState.round_number + 1,
-      slideForRound(pack.settings?.info_slides, gameState.round_number + 1) ?? undefined, from))
+    // 9.78: номер раунда — из снимка пульта; со старого снимка «дальше» откатило бы уже идущий раунд (lib/navGuard.ts);
+    // маршрут — общий с «Дуэлью» (lib/afterRound.ts, 10.132)
+    const plan = afterRoundPlan(pack, gameState)
+    return void runAction(plan.label, plan.run)
   }
   const endRound = runAfterRound
 

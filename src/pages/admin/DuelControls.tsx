@@ -19,7 +19,7 @@ import {
   DUEL_STEPS, duelAnswerRow, duelAnswerTime, duelBidChoices, duelBidControls, duelLastBid, duelMain, duelOverrideTeams, duelStep,
 } from '../../lib/duelAdmin'
 import {
-  closeDuelBids, duelBidAction, duelScopeOf, duelUndoAction, finishDuelRound, gradeDuel, openDuelBids, openNextMatch, overrideDuelMissClick,
+  closeDuelBids, duelBidAction, finishDuel, duelScopeOf, duelUndoAction, finishDuelRound, gradeDuel, openDuelBids, openNextMatch, overrideDuelMissClick,
   setDuelOver,
 } from '../../lib/duelActions'
 import { currentDuelJudge } from '../../lib/duelJudgeFlow'
@@ -112,7 +112,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const stage = d.stage
   const circle = d.schedule[d.circle]
   const left = answerLeft(d.deadline, now, st.answerSec)
-  const main = duelMain(d, left.left, st.secondListenSec)
+  const main = duelMain(d, left.left, st.secondListenSec, round.questions.length)
   const ctl = duelBidControls(d)
   const turnTeam = teamOf(ctl.team)
   const last = duelLastBid(d.bids)
@@ -128,7 +128,8 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const correctText = q ? duelAnswerText(q.answer) : ''
   const showTheme = d.track >= 0 && stage !== 'idle' && stage !== 'done' && !!q?.question_text
   const logOn = d.bids.length > 0 && stage !== 'idle' && stage !== 'topic'
-  const finalRows = Object.keys(d.pts).map(id => ({ id, pts: (d.startScores[id] ?? 0) + (d.pts[id] ?? 0), gain: d.pts[id] ?? 0 }))
+  const finalRows = Object.keys(d.pts).map(id => ({ id, pts: d.pts[id] ?? 0, gain: 0 }))   // как на проекторе и телефоне: очки РАУНДА (10.132)
+   
     .sort((a, b) => b.pts - a.pts)
 
   // ── действия ──
@@ -153,7 +154,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
     go('закрытие торга', () => closeDuelBids(gsRef.current))
   }
   const onMain = () => {
-    if (main.kind === 'start' || main.kind === 'next' || main.kind === 'to_final') go('следующая пара', () => openNextMatch(gsRef.current))
+    if (main.kind === 'start' || main.kind === 'next' || main.kind === 'to_final') go('следующая пара', () => openNextMatch(gsRef.current, undefined, round.questions.length))
     else if (main.kind === 'to_bids') go('к торгу', () => openDuelBids(gsRef.current))
     else if (main.kind === 'close_bids') onClose()
     else if (main.kind === 'finish') go('завершение раунда', () => finishDuelRound(gsRef.current, pack))
@@ -179,6 +180,16 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
     const target = row ?? (paper ? { team_id: team, question_ref: duelRowRef(gameState.round_number, d.track) } : null)
     if (!target) return
     go('засчитать после промаха', () => overrideDuelMissClick(gsRef.current, target, answers))
+  }
+  // аварийное «Завершить дуэль»: два нажатия подряд (6 с) — первое объясняет, второе пишет; живая кнопка в любой стадии
+  const onEnd = () => {
+    const a = armed.current
+    if (!a || a.key !== 'end' || Date.now() - a.at > NO_ANSWER_ARM_MS) {
+      armed.current = { key: 'end', at: Date.now() }
+      return hint.show('Завершить дуэль досрочно? Очки сыгранных матчей останутся, идущий матч не засчитается. Нажмите ещё раз в течение 6 секунд.')
+    }
+    armed.current = null
+    go('завершение дуэли', () => finishDuel(gsRef.current).then(r => { if (r.status !== 'written') throw new Error('Дуэль уже завершена или экран устарел') }))
   }
   const setOver = (patch: { answerSec?: number; bidMode?: 'voice' | 'phones' }) =>
     go('настройка дуэли', () => setDuelOver(gsRef.current, patch))
@@ -334,6 +345,9 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
         </div>
       )}
 
+      {stage !== 'done' && (
+        <button type="button" className="dla-ghost bad dla-end" data-testid="duel-end" onClick={onEnd}>Завершить дуэль</button>
+      )}
       <button type="button" className={`adm-btn primary dla-main${main.live ? ' live' : ''}`} data-testid="duel-main" data-kind={main.kind}
         onClick={onMain}>{mainText}</button>
       <Hint text={hint.text} />

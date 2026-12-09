@@ -122,3 +122,13 @@ describe('статус озвучек для пульта', () => {
     expect(mayWriteVoice(undefined, 'me', now)).toBe(true)
   })
 })
+
+describe('collectVoicePaths: дуэль (10.132)', () => {
+  it('полные треки «Дуэли мелодий» не считаются озвучками, а правила раунда — считаются', () => {
+    const pack = { rounds: [
+      { mechanic: 'melody_duel', rules_audio: 'r/duel.mp3', questions: [{ media: { question: ['t/full1.mp3'], voice: 'v/x.mp3' } }] },
+      { mechanic: 'standard', questions: [{ media: { question: ['s/a.mp3'] } }] },
+    ] }
+    expect(collectVoicePaths(pack, 0, 0)).toEqual(['r/duel.mp3', 's/a.mp3'])
+  })
+})

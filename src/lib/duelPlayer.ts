@@ -83,6 +83,7 @@ export function duelBidRowValid(d: DuelState, team: string, text: string | null 
   const m = duelMatchOf(d)
   const t = text?.trim().toLowerCase()
   if (d.stage !== 'bidding' || !m || !t) return false
+  if ((d.voided ?? []).some(v => v.track === d.track && v.team === team && v.text === (/^\d+$/.test(t) ? String(Number(t)) : t))) return false   // отменена ведущим
   if (t === DUEL_PASS_TEXT) return canPass(m.teams, d.bids, team)
   return /^\d{1,3}$/.test(t) && canBid(m.teams, d.bids, team, Number(t), max)
 }
@@ -93,12 +94,18 @@ export function duelBidRowValid(d: DuelState, team: string, text: string | null 
 export function duelBidSubmitted(o: {
   d: DuelState; team: string; rowText: string | null | undefined; pending: boolean
   localLen: number | null; localAt: number; nowMs: number; max?: number; graceMs?: number
+  /** сколько отмен моей ставки на этом треке было при отправке (`duelVoidCount`) — если стало больше, отправка отменена ведущим */
+  localVoid?: number
 }): boolean {
   if (duelTurnTeam(o.d) !== o.team) return false
   if (duelBidRowValid(o.d, o.team, o.rowText, o.max)) return true
   if (o.pending) return true
+  if (duelVoidCount(o.d, o.team) > (o.localVoid ?? 0)) return false
   return o.localLen != null && o.localLen === o.d.bids.length && o.nowMs - o.localAt < (o.graceMs ?? 10_000)
 }
+
+/** Сколько ставок этой команды ведущий отменил на текущем треке. */
+export const duelVoidCount = (d: DuelState, team: string): number => (d.voided ?? []).filter(v => v.track === d.track && v.team === team).length
 
 export function lastBid(bids: DuelBid[]): number | null {
   for (let i = bids.length - 1; i >= 0; i--) if (bids[i].sec != null) return bids[i].sec

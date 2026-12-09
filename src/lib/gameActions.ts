@@ -45,8 +45,9 @@ export async function setPhase(phase: string, from?: NavFrom) {
  *  Если на это место в игре назначен слайд-брифинг, сначала показываем его:
  *  ведущему не надо помнить про кнопку, слайд выходит сам там, где задуман.
  *  Индекс слайда кладём в question_index — как на экране финала. */
-export async function gotoRound(round_number: number, slideIndex?: number, from?: NavFrom) {
+export async function gotoRound(round_number: number, slideIndex?: number, from?: NavFrom, extra?: SessionPatch) {
   await nav({
+    ...extra,
     phase: slideIndex == null ? 'round_intro' : 'info',
     round_number,
     question_index: slideIndex ?? 0,

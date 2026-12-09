@@ -60,8 +60,10 @@ export function newDuel(
 }
 
 /** idle/result → topic следующего матча. Круг кончился — планируется следующий (по очкам раунда); круги кончились — `done`. */
-export function duelNext(d: DuelState, rng: () => number): DuelState | null {
+export function duelNext(d: DuelState, rng: () => number, tracks?: number): DuelState | null {
   if (d.stage !== 'idle' && d.stage !== 'result') return null
+  // трек с номером следующего матча в раунде есть? Нет (мало треков / пустой раунд) — дуэль кончается, а не зависает на отрывке (10.132)
+  if (tracks != null && d.track + 1 >= tracks) return duelEnd(d)
   let { circle, match } = d
   let schedule = d.schedule
   if (d.stage === 'result') {
@@ -79,7 +81,13 @@ export function duelNext(d: DuelState, rng: () => number): DuelState | null {
   }
   if (!schedule[circle]?.[match]) return null
   return { ...d, schedule, circle, match, track: d.track + 1, stage: 'topic', bids: [], win: undefined, order: undefined,
-    turn: undefined, startSec: undefined, deadline: undefined, judge: undefined }
+    turn: undefined, startSec: undefined, deadline: undefined, judge: undefined, voided: undefined }
+}
+
+/** Аварийное завершение дуэли (кнопка пульта в любой стадии): очки уже сыгранных матчей остаются, идущий матч не засчитывается. */
+export function duelEnd(d: DuelState): DuelState | null {
+  if (d.stage === 'done') return null
+  return { ...d, stage: 'done', bids: [], win: undefined, order: undefined, turn: undefined, startSec: undefined, deadline: undefined, judge: undefined }
 }
 
 /** topic → bidding. */
@@ -219,11 +227,14 @@ export function duelReopenResult(d: DuelState, track: number, team: string): Due
 }
 
 /** Отмена последней ставки/«Пас» (ведущий ошибся при вводе вслух). Возможна в торге и пока отрывок не начали играть. */
-export function duelUndoBid(d: DuelState): DuelState | null {
+export function duelUndoBid(d: DuelState, at?: string): DuelState | null {
   if (d.bids.length === 0) return null
   const ok = d.stage === 'bidding' || (d.stage === 'listen' && (d.turn ?? 0) === 0 && d.startSec == null)
   if (!ok) return null
-  return { ...d, stage: 'bidding', bids: d.bids.slice(0, -1), win: undefined, order: undefined, turn: undefined }
+  const gone = d.bids[d.bids.length - 1]
+  // ставка пришла со строки телефона — запоминаем: устаревший опрос проектора не вернёт её обратно (10.132)
+  const voided = at ? [...(d.voided ?? []), { track: d.track, team: gone.team, text: gone.sec == null ? DUEL_PASS_TEXT : String(gone.sec), at }].slice(-24) : d.voided
+  return { ...d, stage: 'bidding', bids: d.bids.slice(0, -1), win: undefined, order: undefined, turn: undefined, voided }
 }
 
 /** Ставка с телефона = строка ответа `q-duel-<раунд>-<трек>-bid` команды: `answer_text` — секунды или `pass` (в подсчёт не идёт:
@@ -232,16 +243,26 @@ export function duelUndoBid(d: DuelState): DuelState | null {
 export const duelBidRef = (round: number, track: number) => `q-duel-${round}-${track}-bid`
 export const DUEL_PASS_TEXT = 'pass'
 
+/** Строка телефона — отменённая ставка (написана не позже отмены)? Без метки времени строки — считаем отменённой. */
+export function isVoided(d: Pick<DuelState, 'voided' | 'track'>, team: string, text: string, rowAt?: string | null): boolean {
+  const t = text.trim().toLowerCase()
+  const key = /^\d+$/.test(t) ? String(Number(t)) : t
+  return (d.voided ?? []).some(v => v.track === d.track && v.team === team && v.text === key
+    && (!rowAt || !(Date.parse(rowAt) > Date.parse(v.at))))
+}
+
 /** Свернуть ставки с телефонов в журнал торга: пока у команды, чей ход, есть годная строка — применить. null — нечего писать. */
-export function duelFoldBids(d: DuelState, rows: Pick<Answer, 'team_id' | 'question_ref' | 'answer_text'>[],
+export function duelFoldBids(d: DuelState, rows: (Pick<Answer, 'team_id' | 'question_ref' | 'answer_text'> & Partial<Pick<Answer, 'accepted_at' | 'updated_at'>>)[],
   round: number, max = DUEL_MAX_BID): DuelState | null {
   let cur = d
   let changed = false
   for (let i = 0; i < 24; i++) {
     const team = duelTurnTeam(cur)
     if (!team) break
-    const txt = rows.find(r => r.team_id === team && r.question_ref === duelBidRef(round, cur.track))?.answer_text?.trim().toLowerCase()
+    const row = rows.find(r => r.team_id === team && r.question_ref === duelBidRef(round, cur.track))
+    const txt = row?.answer_text?.trim().toLowerCase()
     if (!txt) break
+    if (isVoided(cur, team, txt, row?.accepted_at ?? row?.updated_at)) break
     const next = txt === DUEL_PASS_TEXT ? duelPass(cur, team) : /^\d{1,3}$/.test(txt) ? duelBid(cur, team, Number(txt), max) : null
     if (!next) break
     cur = next

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { room } from '../lib/transport'
 import { duelScopeOf, ensureDuelSeed } from '../lib/duelActions'
 import { duelOf, duelSettingsOf } from '../lib/duel'
@@ -24,6 +24,7 @@ export async function startScoresOf(pack: LoadedPack, teams: Team[], gameId: str
 export function useEnsureDuelSeed(o: { pack: LoadedPack; gameState: GameState; teams: Team[]; enabled: boolean }) {
   const { pack, gameState, teams, enabled } = o
   const busy = useRef('')
+  const [tick, setTick] = useState(0)
   const have = !!duelOf(gameState.melody, duelScopeOf(gameState))
   const ids = teams.map(t => t.id).sort().join('|')
   const key = `${gameState.game_id}|${gameState.round_number}|${ids}`
@@ -35,10 +36,14 @@ export function useEnsureDuelSeed(o: { pack: LoadedPack; gameState: GameState; t
     void (async () => {
       try {
         const start = await startScoresOf(pack, teams, gameState.game_id, gameState.round_number)
-        await ensureDuelSeed(gsRef.current, teams.map(t => t.id), start, circles)
-      } catch (e) { console.warn('дуэль: создание состояния:', e instanceof Error ? e.message : e) }
-      finally { window.setTimeout(() => { if (busy.current === key) busy.current = '' }, 3000) }
+        const st = await ensureDuelSeed(gsRef.current, teams.map(t => t.id), start, circles)
+        if (st === 'conflict') throw new Error('конфликт записи')
+      } catch (e) {
+        // сбой сети/конфликт: без повтора экран остался бы без дуэли навсегда (10.132) — пробуем снова через 3 с, пока состояния нет
+        console.warn('дуэль: создание состояния:', e instanceof Error ? e.message : e)
+        window.setTimeout(() => setTick(n => n + 1), 3000)
+      } finally { window.setTimeout(() => { if (busy.current === key) busy.current = '' }, 2500) }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, have, key])
+  }, [enabled, have, key, tick])
 }
