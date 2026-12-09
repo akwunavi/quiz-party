@@ -7,7 +7,7 @@
 // Ход матча: idle/result → topic (объявлена тема) → bidding (торг) → listen (играет победитель торга, `win.sec` с)
 //   → answering (его ответ; верно — result, 2 очка; неверно/«Пас» — listen2) → listen2 (вторая слушает с ТОЙ ЖЕ точки)
 //   → answering2 (верно — 1 очко) → result. Остальные команды тройки очков не получают и не играют.
-import type { DuelBid, DuelMatch, DuelResult, DuelSettings, DuelState, MelodyState } from '../types/quiz'
+import type { Answer, DuelBid, DuelMatch, DuelResult, DuelSettings, DuelState, MelodyState } from '../types/quiz'
 import { DUEL_MAX_BID, duelBidTurn, duelOutcome, placeBid, placePass } from './duelAuction'
 import { planCircle, rankByScore } from './duelSchedule'
 
@@ -131,7 +131,7 @@ export function duelStartAnswer(d: DuelState, deadline: string): DuelState | nul
 function finish(d: DuelState, res: DuelResult['res']): DuelState {
   const pts = { ...d.pts }
   for (const r of res) pts[r.team] = (pts[r.team] ?? 0) + r.pts
-  const row: DuelResult = { track: d.track, circle: d.circle, res }
+  const row: DuelResult = { track: d.track, circle: d.circle, res, order: d.order }
   return { ...d, stage: 'result', pts, done: [...d.done.filter(x => x.track !== d.track), row], deadline: undefined, judge: undefined }
 }
 
@@ -161,6 +161,64 @@ export function duelVerdict(d: DuelState, correct: boolean, team?: string): Duel
 }
 
 // «Всё-таки верно» у первой после балла второй автоматически НЕ начисляем (решение ведущего 5): после `result` — только `q-adjust`.
+// Если вторая НЕ получила очко (обе промахнулись) — дописать очки можно: `duelReopenResult` (этап 2, 10.126).
+
+/** «Всё-таки верно» у ПЕРВОЙ, пока вторая ещё слушает/отвечает (вердикта второй нет): матч закрывается очками первой. */
+export function duelOverrideFirst(d: DuelState, team: string): DuelState | null {
+  if ((d.stage !== 'listen2' && d.stage !== 'answering2') || d.order?.[0] !== team) return null
+  return finish(d, resultRows(d, [{ team, pts: DUEL_FIRST_POINTS, correct: true }]))
+}
+
+/** Кто взял очко в сыгранном матче трека (null — никто). */
+export function duelTrackWinner(d: Pick<DuelState, 'done'>, track: number): string | null {
+  return d.done.find(r => r.track === track)?.res.find(x => x.correct === true)?.team ?? null
+}
+
+/** «Всё-таки верно» после `result`, когда НИКТО не взял очко: команде дописываются очки её места (первая 2, вторая 1).
+ *  Очко уже у кого-то (в том числе у второй) — null: автоматически не начисляем (решение ведущего 5). */
+export function duelReopenResult(d: DuelState, track: number, team: string): DuelState | null {
+  const row = d.done.find(r => r.track === track)
+  if (!row || row.res.some(x => x.correct === true)) return null
+  const place = (row.order ?? (track === d.track ? d.order : undefined))?.indexOf(team) ?? -1
+  const pts = place === 0 ? DUEL_FIRST_POINTS : place === 1 ? DUEL_SECOND_POINTS : 0
+  if (pts === 0) return null
+  const res = row.res.map(x => (x.team === team ? { ...x, pts, correct: true } : x))
+  if (!res.some(x => x.team === team)) return null
+  return { ...d, pts: { ...d.pts, [team]: (d.pts[team] ?? 0) + pts },
+    done: d.done.map(r => (r.track === track ? { ...r, res } : r)) }
+}
+
+/** Отмена последней ставки/«Пас» (ведущий ошибся при вводе вслух). Возможна в торге и пока отрывок не начали играть. */
+export function duelUndoBid(d: DuelState): DuelState | null {
+  if (d.bids.length === 0) return null
+  const ok = d.stage === 'bidding' || (d.stage === 'listen' && (d.turn ?? 0) === 0 && d.startSec == null)
+  if (!ok) return null
+  return { ...d, stage: 'bidding', bids: d.bids.slice(0, -1), win: undefined, order: undefined, turn: undefined }
+}
+
+/** Ставка с телефона = строка ответа `q-duel-<раунд>-<трек>-bid` команды: `answer_text` — секунды или `pass` (в подсчёт не идёт:
+ *  `is_correct` пустой = 0). Строка перезаписывается при каждой ставке команды; чужая/старая ставка сама не проходит
+ *  (ставка строго меньше предыдущей, трек в ссылке, ход строго по очереди). */
+export const duelBidRef = (round: number, track: number) => `q-duel-${round}-${track}-bid`
+export const DUEL_PASS_TEXT = 'pass'
+
+/** Свернуть ставки с телефонов в журнал торга: пока у команды, чей ход, есть годная строка — применить. null — нечего писать. */
+export function duelFoldBids(d: DuelState, rows: Pick<Answer, 'team_id' | 'question_ref' | 'answer_text'>[],
+  round: number, max = DUEL_MAX_BID): DuelState | null {
+  let cur = d
+  let changed = false
+  for (let i = 0; i < 24; i++) {
+    const team = duelTurnTeam(cur)
+    if (!team) break
+    const txt = rows.find(r => r.team_id === team && r.question_ref === duelBidRef(round, cur.track))?.answer_text?.trim().toLowerCase()
+    if (!txt) break
+    const next = txt === DUEL_PASS_TEXT ? duelPass(cur, team) : /^\d{1,3}$/.test(txt) ? duelBid(cur, team, Number(txt), max) : null
+    if (!next) break
+    cur = next
+    changed = true
+  }
+  return changed ? cur : null
+}
 
 /** Ряды для подсчёта (`answers`): по строке на команду, отвечавшую в матче. `stake` = очки (1–2), `is_correct` = исход. */
 export function duelAnswerRows(d: DuelState, round: number): { question_ref: string; team: string; is_correct: boolean; stake: number }[] {
@@ -170,4 +228,9 @@ export function duelAnswerRows(d: DuelState, round: number): { question_ref: str
     out.push({ question_ref: duelRowRef(round, r.track), team: x.team, is_correct: x.correct, stake: x.correct ? x.pts : 0 })
   }
   return out
+}
+
+/** Номера треков, угаданных кем-то верно (хоть первой, хоть второй командой) — для банка (`duelPool`). */
+export function duelGuessedTracks(d: Pick<DuelState, 'done'>): number[] {
+  return [...new Set(d.done.filter(r => r.res.some(x => x.correct === true)).map(r => r.track))]
 }

@@ -30,8 +30,12 @@ export function casEnabled(gs: GameState | null): boolean {
 
 let warnedNoCas = false
 
+/** Условие на всю СЕССИЮ (раунд, игра…), а не на мешок: проверяется на КАЖДОЙ попытке по свежему снимку, до `fn`.
+ *  `false` — `skipped`, ничего не пишется (10.126, «Дуэль мелодий»: пульт другого раунда не должен писать в мешок). */
+export type SessionGuard = (snap: GameState) => boolean
+
 export async function updateMelodyBag(
-  base: GameState | null, fn: BagFn, maxAttempts = 3,
+  base: GameState | null, fn: BagFn, maxAttempts = 3, guardSession?: SessionGuard,
 ): Promise<BagResult> {
   const roomId = getRoomId()
   let snap = base ?? await room.readSession(roomId)
@@ -53,6 +57,7 @@ export async function updateMelodyBag(
       )
     }
     const fresh = await room.readSession(roomId)
+    if (guardSession && (!fresh || !guardSession(fresh))) return { status: 'skipped' }
     const next = fn(fresh?.melody ?? {})
     if (next === null) return { status: 'skipped' }
     await room.patchSession(roomId, { melody: next })
@@ -60,6 +65,7 @@ export async function updateMelodyBag(
   }
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (guardSession && (!snap || !guardSession(snap))) return { status: 'skipped' }
     const next = fn(snap?.melody ?? {})
     if (next === null) return { status: 'skipped' }
 

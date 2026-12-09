@@ -15,20 +15,13 @@
 // Дубликаты не плодятся ни в одну сторону: вопрос с тем же текстом и
 // ответом уже в банке / уже в раунде — пропускается. Поэтому возврат можно
 // вызывать сколько угодно раз (проектор + кнопка) — результат тот же.
-import { supabase } from './supabase'
-import { getOrCreateBank } from './editorApi'
 import { isDevMode } from './devSeed'
-import type { Question } from '../types/quiz'
-
-type QRow = Pick<Question, 'id' | 'question_text' | 'media' | 'answer' | 'answer_note' | 'hidden'> & {
-  service?: unknown; is_final_question?: boolean; played_at?: string | null; position?: number
-}
+import {
+  type QRow, questionKey, questionsToTake, findRubric, getOrCreateRubric, listQuestions, insertCopies, removeFromBank,
+} from './questionPool'
 
 /** Ключ «тот же вопрос»: текст без регистра/лишних пробелов + ответ + медиа. */
-export function blitzKey(q: Pick<QRow, 'question_text' | 'answer' | 'media'>): string {
-  const text = (q.question_text ?? '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
-  return `${text}|${JSON.stringify(q.answer ?? null)}|${JSON.stringify(q.media?.question ?? [])}`
-}
+export const blitzKey = questionKey
 
 /** Что вернуть в банк: не скрытые, не показанные (ни по отметке в базе,
  *  ни по списку показанных в этой игре — отметка `played_at` пишется
@@ -45,70 +38,15 @@ export function blitzToReturn(round: QRow[], bank: QRow[], usedInGame: string[] 
   })
 }
 
-/** Что забрать из банка в раунд: не скрытые и которых в раунде ещё нет
- *  (среди ВИДИМЫХ вопросов раунда — скрытый двойник в раунде не повод
- *  удалить вопрос из банка, не скопировав его). */
-export function blitzToTake(bank: QRow[], round: QRow[]): QRow[] {
-  const inRound = new Set(round.filter(q => !q.hidden).map(blitzKey))
-  const seen = new Set<string>()
-  return bank.filter(q => {
-    if (q.hidden) return false
-    const k = blitzKey(q)
-    if (inRound.has(k) || seen.has(k)) return false
-    seen.add(k)
-    return true
-  })
-}
+/** Что забрать из банка в раунд: не скрытые и которых в раунде ещё нет. */
+export const blitzToTake = questionsToTake
 
-/** Рубрика «БЛИЦ» в банке, если она уже есть (без создания — просто
- *  открыть раунд в редакторе не должно ничего записывать). */
-export async function findBlitzRubric(): Promise<string | null> {
-  const { data: bank } = await supabase.from('packs').select('id')
-    .eq('status', 'bank').limit(1).maybeSingle()
-  if (!bank) return null
-  const { data: found } = await supabase.from('pack_rounds').select('id')
-    .eq('pack_id', (bank as { id: string }).id).eq('mechanic', 'blitz').order('position').limit(1).maybeSingle()
-  return found ? (found as { id: string }).id : null
-}
+/** Рубрика «БЛИЦ» в банке, если она уже есть (без создания). */
+export const findBlitzRubric = () => findRubric('blitz')
 
 /** Рубрика «БЛИЦ» в банке — найти или завести. */
-export async function getOrCreateBlitzRubric(): Promise<string> {
-  const bank = await getOrCreateBank()
-  const { data: found } = await supabase.from('pack_rounds').select('id')
-    .eq('pack_id', bank.id).eq('mechanic', 'blitz').order('position').limit(1).maybeSingle()
-  if (found) return (found as { id: string }).id
-  const { data: maxRow } = await supabase.from('pack_rounds').select('position')
-    .eq('pack_id', bank.id).order('position', { ascending: false }).limit(1).maybeSingle()
-  const { data, error } = await supabase.from('pack_rounds').insert({
-    pack_id: bank.id, position: ((maxRow as { position?: number } | null)?.position ?? -1) + 1,
-    mechanic: 'blitz', title_lines: ['БЛИЦ'], rules: [],
-    settings: { teamSeconds: 60, timeoutPenalty: 10 }, timer_seconds: 30,
-  }).select('id').single()
-  if (error) throw error
-  return (data as { id: string }).id
-}
-
-async function listQuestions(roundId: string): Promise<QRow[]> {
-  const { data, error } = await supabase.from('pack_questions').select('*')
-    .eq('round_id', roundId).order('position')
-  if (error) throw error
-  return (data ?? []) as QRow[]
-}
-
-async function insertCopies(roundId: string, rows: QRow[]): Promise<void> {
-  if (rows.length === 0) return
-  const { data: maxRow } = await supabase.from('pack_questions').select('position')
-    .eq('round_id', roundId).order('position', { ascending: false }).limit(1).maybeSingle()
-  let pos = ((maxRow as { position?: number } | null)?.position ?? -1) + 1
-  // одним запросом: позиции считаем сами подряд (unique round_id+position)
-  const { error } = await supabase.from('pack_questions').insert(rows.map(q => ({
-    round_id: roundId, position: pos++,
-    question_text: q.question_text, media: q.media, answer: q.answer,
-    answer_note: q.answer_note, service: q.service ?? {},
-    is_final_question: q.is_final_question ?? false,
-  })))
-  if (error) throw error
-}
+export const getOrCreateBlitzRubric = () =>
+  getOrCreateRubric('blitz', 'БЛИЦ', { teamSeconds: 60, timeoutPenalty: 10 }, 30)
 
 /** Вернуть неотыгранные вопросы раунда блица в банк. Возвращает, сколько
  *  вопросов добавлено (0 — всё уже там или возвращать нечего). */
@@ -138,22 +76,6 @@ export async function takeBlitzFromBank(roundId: string): Promise<number> {
     throw new Error(`скопировано ${rows.length}, но ${stuck} не удалось убрать из банка — нет прав на банк (они остались там, и следующий квиз заберёт их снова)`)
   }
   return rows.length
-}
-
-/** Убрать вопросы из банка: удалить, а где удалить нельзя — скрыть.
- *  Отказ RLS приходит НЕ ошибкой, а пустым результатом, поэтому сверяем,
- *  что реально изменилось. Возвращает, сколько так и остались видимыми. */
-async function removeFromBank(ids: string[]): Promise<number> {
-  if (ids.length === 0) return 0
-  const { data: del } = await supabase.from('pack_questions').delete().in('id', ids).select('id')
-  const deleted = new Set(((del ?? []) as { id: string }[]).map(r => r.id))
-  const left = ids.filter(id => !deleted.has(id))
-  if (left.length === 0) return 0
-  const { data: upd, error } = await supabase.from('pack_questions')
-    .update({ hidden: true }).in('id', left).select('id')
-  if (error) throw error
-  const hidden = new Set(((upd ?? []) as { id: string }[]).map(r => r.id))
-  return left.filter(id => !hidden.has(id)).length
 }
 
 /** Блиц закончился (кто бы ни записал итог — проектор или пульт):

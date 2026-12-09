@@ -226,7 +226,11 @@ export type DuelStage = 'idle' | 'topic' | 'bidding' | 'listen' | 'answering' | 
 /** Матч: две команды (пара) или три (торг по кругу), в порядке торга. */
 export interface DuelMatch { teams: string[] }
 /** Итог сыгранного матча: очки команд (2 — первая верно, 1 — вторая верно, 0 — остальные). */
-export interface DuelResult { track: number; circle: number; res: { team: string; pts: number; correct: boolean | null }[] }
+export interface DuelResult {
+  track: number; circle: number; res: { team: string; pts: number; correct: boolean | null }[]
+  /** очередь ответов матча (первая — победитель торга): по ней «задним числом» понятно, кто был первой (2 очка) и кто второй (1) */
+  order?: string[]
+}
 /** Состояние механики в мешке `melody.duel`. Читать ТОЛЬКО через `duelOf` (привязка к раунду и игре). */
 export interface DuelState {
   round?: number; game?: string
