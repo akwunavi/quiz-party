@@ -6,7 +6,7 @@ import type { MechanicKey } from '../../types/quiz'
 
 const ALL_MECHANICS: MechanicKey[] = [
   'standard', 'test_stop', 'rebus', 'jeopardy', 'stakes_unique', 'stakes_free',
-  'thematic_x2', 'crossword', 'sprint', 'melody', 'race', 'blitz', 'four_pics', 'anagram',
+  'thematic_x2', 'crossword', 'sprint', 'melody', 'race', 'blitz', 'four_pics', 'anagram', 'melody_duel',
 ]
 
 function fakeRound(mechanic: MechanicKey, over: Partial<LoadedRound> = {}): LoadedRound {
@@ -41,7 +41,7 @@ describe('previewStages', () => {
   })
 
   it('MechanicKey из типов не разъехался со списком в тесте (сверка на будущее)', () => {
-    expect(ALL_MECHANICS.length).toBe(14)
+    expect(ALL_MECHANICS.length).toBe(15)
   })
 })
 

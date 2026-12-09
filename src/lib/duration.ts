@@ -2,6 +2,7 @@
 // Отдельный модуль без зависимостей: его можно тестировать, не поднимая
 // клиент Supabase.
 import type { MechanicKey, JeopardySettings, MelodySettings } from '../types/quiz'
+import { duelSettingsOf } from './duel'
 
 /** Раунд для оценки времени: только то, что реально нужно формуле,
  *  не полный RoundBase — так функцию проще тестировать и переиспользовать. */
@@ -54,6 +55,15 @@ export function estimateRoundMinutes(round: DurationRound, teamCount?: number): 
     const perTrack = (s.spinSec ?? 5) + (s.bidSec ?? 10) + (s.answerSec ?? 30) + snippetSec
     const seconds = intro + tracksCount * perTrack
     return Math.max(1, Math.round(seconds / 60))
+  }
+
+  if (mechanic === 'melody_duel') {
+    // трек = матч: тема (≈10) + торг (≈30) + отрывок (≈8) + ответ первой + (вторая слушает и отвечает — не всегда, считаем половину) + разбор (≈10)
+    const n = round.questions.filter(q => !q.hidden).length
+    if (n === 0) return 0
+    const d = duelSettingsOf(round.settings)
+    const perTrack = 10 + 30 + 8 + d.answerSec + Math.round(0.5 * (d.secondListenSec + d.answerSec)) + 10
+    return Math.max(1, Math.round((intro + n * perTrack) / 60))
   }
 
   if (mechanic === 'four_pics') {

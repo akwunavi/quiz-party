@@ -8,7 +8,7 @@ import type { MechanicKey } from '../../types/quiz'
 
 const ALL: MechanicKey[] = ['standard', 'test_stop', 'rebus', 'jeopardy',
   'stakes_unique', 'stakes_free', 'thematic_x2', 'crossword', 'sprint',
-  'melody', 'race', 'blitz', 'four_pics', 'anagram']
+  'melody', 'race', 'blitz', 'four_pics', 'anagram', 'melody_duel']
 
 describe('поля вопроса по механикам', () => {
   it('кроссворду доступны и медиа вопроса, и озвучка', () => {
@@ -46,9 +46,9 @@ describe('поля вопроса по механикам', () => {
     for (const m of ALL) expect(questionFields(m).questionMedia).toBe(true)
   })
 
-  it('озвучка недоступна мелодии и «3 попыткам»', () => {
+  it('озвучка недоступна мелодии, дуэли и «3 попыткам»', () => {
     const without = ALL.filter(m => !questionFields(m).voice)
-    expect(without.sort()).toEqual(['four_pics', 'melody'])
+    expect(without.sort()).toEqual(['four_pics', 'melody', 'melody_duel'])
   })
 
   it('«3 попытки»: тип ответа задан механикой, до 4 картинок, без озвучки', () => {

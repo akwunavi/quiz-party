@@ -23,6 +23,7 @@ import {
   duelScopeOf as scopeOfState, duelSnippetDoneAt, finishDuelRound, foldPhoneBids, openDuelBids, openNextMatch, passDuel,
 } from '../../lib/duelActions'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
+import type { PreviewCtx } from '../../lib/previewState'
 import type { Answer, GameState, Team } from '../../types/quiz'
 
 /** После дедлайна ответа ждём ещё столько: ответ, отправленный в последнюю секунду, доезжает по опросу (~2 с). */
@@ -88,13 +89,17 @@ function FitBox({ className, text, deps }: { className: string; text: string; de
   return <div className={`${className}-box`}><div ref={ref} className={className}>{text}</div></div>
 }
 
-export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round: LoadedRound; gameState: GameState }) {
+/** `preview` — предпросмотр редактора (HANDOFF §3hd, этап 6): тот же экран на подставном состоянии, фиктивные команды; ни звука, ни записи,
+ *  ни опроса базы — каждый эффект ниже, который что-то пишет или играет, начинается с `if (preview) return`. */
+export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPack; round: LoadedRound; gameState: GameState; preview?: PreviewCtx }) {
   const scope: DuelScope = scopeOfState(gameState)
   const d = duelOf(gameState.melody, scope)
   const st = duelSettingsOf(round.settings, d?.over)    // с переопределением на игре (пульт, стадия темы)
   const paper = pack.settings?.play_mode === 'paper'
-  const teams = useTeams(gameState.game_id)
-  const answers = useAnswers(gameState.game_id, gameState.round_number)
+  const liveTeams = useTeams(preview ? null : gameState.game_id)
+  const liveAnswers = useAnswers(preview ? null : gameState.game_id, gameState.round_number)
+  const teams = preview ? preview.teams : liveTeams
+  const answers = preview ? preview.answers : liveAnswers
   const stage = d?.stage
   const q = d && d.track >= 0 ? round.questions[d.track] : undefined
   const url = q?.media.question?.[0] ? mediaUrl(q.media.question[0]) : null
@@ -102,9 +107,9 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
   const gsRef = useRef(gameState); gsRef.current = gameState
   const answersRef = useRef<Answer[]>(answers); answersRef.current = answers
   useAudioUnlock()
-  useEnsureDuelSeed({ pack, gameState, teams, enabled: true })
+  useEnsureDuelSeed({ pack, gameState, teams, enabled: !preview })
   // автопроверка ответа (запасной путь — пульт, с задержкой); на бумаге и при выключенной настройке — только ✓/✗ ведущего
-  useDuelAutoJudge({ gameState, settings: st, track: q ? duelTrackOf(q) : undefined, answers, enabled: !paper && !!st.autoJudge, who: 'projector' })
+  useDuelAutoJudge({ gameState, settings: st, track: q ? duelTrackOf(q) : undefined, answers, enabled: !preview && !paper && !!st.autoJudge, who: 'projector', readOnly: !!preview })
 
   // вкладка проектора вернулась из фона: эффекты со звуком/таймерами молчат на скрытой вкладке — перезапускаем их
   const [vis, setVis] = useState(0)
@@ -121,7 +126,7 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
   const trackUrls = round.questions.map(x => x.media.question?.[0]).filter((a): a is string => !!a).map(mediaUrl)
   const trackSig = trackUrls.join('|')
   useEffect(() => {
-    if (trackUrls.length === 0) return
+    if (preview || trackUrls.length === 0) return
     const stopWatch = watchTracks(trackUrls)
     const stopLoad = preloadAudioAll(trackUrls, () => {})
     return () => { stopWatch(); stopLoad() }
@@ -133,7 +138,7 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
   const loudPick = useRef<{ key: string; start: number } | null>(null)
   const playKey = d && (stage === 'listen' || stage === 'listen2') ? `${d.track}-${stage}-${d.turn ?? 0}` : ''
   useEffect(() => {
-    if (!d || !playKey || !url) return
+    if (preview || !d || !playKey || !url) return
     if (document.hidden) return                      // вернётся вкладка — `vis` перезапустит эффект
     const second = stage === 'listen2'
     const sec = second ? st.secondListenSec : (d.win?.sec ?? 1)
@@ -181,7 +186,7 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
   // ── время на ответ вышло, а ответа нет — ход уходит сам (ответ есть — судит ведущий/автомат, этап 4) ──
   const answerKey = d && (stage === 'answering' || stage === 'answering2') ? `${d.track}-${stage}-${d.turn ?? 0}-${d.deadline}` : ''
   useEffect(() => {
-    if (!d || !answerKey || !d.deadline || document.hidden) return
+    if (preview || !d || !answerKey || !d.deadline || document.hidden) return
     const dl = new Date(d.deadline).getTime()
     const t = window.setTimeout(() => {
       const gs = gsRef.current
@@ -198,7 +203,7 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
   // ── ставки с телефонов (режим «с телефонов»): применяются по очереди хода, повтор ничего не пишет ──
   const bidSig = answers.filter(a => a.question_ref.endsWith('-bid')).map(a => `${a.team_id}:${a.answer_text}`).join('|')
   useEffect(() => {
-    if (!d || st.bidMode !== 'phones' || stage !== 'bidding' || paper) return
+    if (preview || !d || st.bidMode !== 'phones' || stage !== 'bidding' || paper) return
     void foldPhoneBids(gsRef.current, answersRef.current, st.maxBidSec).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, d?.track, d?.bids.length, bidSig])
@@ -281,7 +286,7 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
   const finalRows = lastTeams.map(id => ({ id, pts: d.pts[id] ?? 0 })).sort((a, b) => b.pts - a.pts)
 
   return (
-    <div className="host-screen grid-bg duel-screen" onPointerDown={unlockAudio}>
+    <div className="host-screen grid-bg duel-screen" onPointerDown={preview ? undefined : unlockAudio}>
       <div className="duel-board">
         <div ref={stageRef} className="duel-stage" data-n={n} data-phase={phase} data-second={view.second ? 1 : 0}>
           <div className="dl-wash a" /><div className="dl-wash b" />
@@ -391,12 +396,12 @@ export function DuelBoard({ pack, round, gameState }: { pack: LoadedPack; round:
         </div>
       </div>
 
-      {/* Кнопки ведущего (пока без пульта — этап 4): следующий матч / к торгу / завершить раунд */}
-      <div className="host-actions">
-        {stage === 'idle' && <button onClick={() => click(() => openNextMatch(gameState))}>Стартуем!</button>}
-        {stage === 'topic' && <button onClick={() => click(() => openDuelBids(gameState))}>К торгу →</button>}
-        {stage === 'result' && <button onClick={() => click(() => openNextMatch(gameState))}>Дальше →</button>}
-        {stage === 'done' && <button onClick={() => click(() => finishDuelRound(gameState, pack))}>Завершить раунд →</button>}
+      {/* Кнопки ведущего: следующий матч / к торгу / завершить раунд. В предпросмотре — те же кнопки, но заморожены (`pv-actions-frozen`) */}
+      <div className={`host-actions${preview ? ' pv-actions-frozen' : ''}`}>
+        {stage === 'idle' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState))}>Стартуем!</button>}
+        {stage === 'topic' && <button onClick={preview ? undefined : () => click(() => openDuelBids(gameState))}>К торгу →</button>}
+        {stage === 'result' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState))}>Дальше →</button>}
+        {stage === 'done' && <button onClick={preview ? undefined : () => click(() => finishDuelRound(gameState, pack))}>Завершить раунд →</button>}
       </div>
     </div>
   )

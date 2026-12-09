@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import type { Pack, RoundBase, Question, MechanicKey, Answer, Team, PackPlay } from '../types/quiz'
 import type { LoadedPack } from './packLoader'
 import { shownKey } from './exportCsv'
+import { DUEL_ROUND_DEFAULTS } from './duelEditor'
 
 async function log(entity: string, entity_id: string, action: string, diff?: unknown) {
   const { data } = await supabase.auth.getUser()
@@ -138,6 +139,8 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
       ? { teamSeconds: 60, timeoutPenalty: 10 }
     : mechanic === 'anagram'
       ? { mode: 'standard', pointsPerQuestion: 1, hintIntervalSec: 10, maxEdits: 2 }
+    : mechanic === 'melody_duel'
+      ? { ...DUEL_ROUND_DEFAULTS }   // 10.130: автопроверка в шаблоне НОВОГО раунда включена (рекомендация, решение ведущего не принято)
     : {}
   const { data, error } = await supabase.from('pack_rounds').insert({
     pack_id, position, mechanic, title_lines: [title.toUpperCase()],

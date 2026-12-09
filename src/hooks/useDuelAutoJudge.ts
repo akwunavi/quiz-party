@@ -20,9 +20,11 @@ export function useDuelAutoJudge(o: {
   answers: Answer[]
   /** false на бумаге и при выключенной автопроверке */
   enabled: boolean
+  /** предпросмотр редактора (подставное состояние): не пишет вообще ничего, в т.ч. починку (этап 6) */
+  readOnly?: boolean
   who: 'projector' | 'admin'
 }): void {
-  const { gameState, settings, track, answers, enabled, who } = o
+  const { gameState, settings, track, answers, enabled, who, readOnly } = o
   const scope = duelScopeOf(gameState)
   const d = duelOf(gameState.melody, scope)
   const stageOk = d?.stage === 'answering' || d?.stage === 'answering2'
@@ -80,7 +82,7 @@ export function useDuelAutoJudge(o: {
   // 3) починка потерянного patchAnswer
   const needHeal = duelNeedsHeal(gameState, answers)
   useEffect(() => {
-    if (!needHeal || document.hidden) return
+    if (readOnly || !needHeal || document.hidden) return
     const t = window.setTimeout(() => {
       void healDuelWin(gsRef.current, answersRef.current).catch(() => { /* повторится на следующем опросе */ })
     }, healDelay)
