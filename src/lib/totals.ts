@@ -86,6 +86,16 @@ function scoreDuelRound(ri: number, teamId: string, answers: Answer[]): number {
   return scoreDuel(rows)
 }
 
+// ── «Лабиринт» (maze, 10.133, HANDOFF §3he) ────────────────────────────────
+// Очки раунда зависят от настроек на пульте и от хода игры, а totals видит только ответы: итог команды пишет тот, кто ведёт
+// раунд, одной строкой `q-maze-res-<раунд>` со `stake` = очки (как `q-blitz`). Строки ходов `q-maze-<раунд>-<ход>` в подсчёт
+// НЕ идут (телефон мог бы накрутить свой `stake`). Одна функция на обе таблицы.
+function scoreMazeRound(ri: number, teamId: string, answers: Answer[]): number {
+  const row = answers.find(a => a.team_id === teamId && a.question_ref === `q-maze-res-${ri}`)
+  const n = Number(row?.stake ?? 0)
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0
+}
+
 // ── Блиц «100 вопросов» ──────────────────────────────────────────────────
 // В раунде две валюты: ОЧКИ внутри раунда и БАЛЛЫ за место, которые уходят
 // в общий зачёт. Считать очки здесь нельзя — они живут в blitz_state, а не
@@ -162,6 +172,10 @@ export function computeTotals(
       }
       if (round.mechanic === 'melody_duel') {
         total += scoreDuelRound(ri, t.id, answers)
+        return
+      }
+      if (round.mechanic === 'maze') {
+        total += scoreMazeRound(ri, t.id, answers)
         return
       }
       if (round.mechanic === 'race') {
@@ -280,6 +294,10 @@ export function computeRoundScores(
       }
       if (round.mechanic === 'melody_duel') {
         per.push(scoreDuelRound(ri, t.id, answers))
+        return
+      }
+      if (round.mechanic === 'maze') {
+        per.push(scoreMazeRound(ri, t.id, answers))
         return
       }
       if (round.mechanic === 'race') {

@@ -10,7 +10,7 @@ import type { Answer } from '../types/quiz'
  *  ответы команд. Раньше `expectedForRound` считал `q-adjust-*` верными
  *  ответами (is_correct: true) и завышал ожидание. */
 export const isServiceRef = (ref: string): boolean =>
-  /^(q-paper-|q-adjust-|q-blitz)/.test(ref)
+  /^(q-paper-|q-adjust-|q-blitz|q-maze-res-)/.test(ref)
 
 /** Ответы команды в раунде без служебных строк. */
 export function answersOfTeam(answers: Answer[], teamId: string, roundNumber: number): Answer[] {
