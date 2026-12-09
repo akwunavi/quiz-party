@@ -1,0 +1,128 @@
+/* ═══ «Дуэль мелодий»: телефон игрока (10.129, HANDOFF §3hd, этап 5) ═══
+   Макет — docs-dev/plans/2026-12-07-melody-duel-mockup.html (PLAYER/SPECT). Классы — только из pages/player/DuelPlayer.tsx.
+   Цвет команды — инлайном `--c`; остальное — переменные темы (--fg/--muted/--dim/--ok/--danger/--bg). Все правила под `.dlp-root`
+   (вес 0,2,0 и выше): базовые `.pl-header`/`.pl-root` и темы ny_book/ny_home не должны их перебивать. Тач-цели ≥ 48 px. */
+.dlp-root { --dlp-ink: #06101c; --dlp-line: color-mix(in srgb, var(--fg) 16%, transparent); min-width: 0; }
+.dlp-root * { box-sizing: border-box; }
+.dlp-root .dlp-head { gap: 10px; padding-right: 30px; align-items: center; }
+.dlp-root .dlp-head .pl-hname { min-width: 0; display: inline-flex; align-items: center; overflow-wrap: anywhere; line-height: 1.15; }
+.dlp-root .dlp-head-r { flex: none; font-family: var(--font-mono); font-size: 13px; line-height: 1.15; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dlp-root .dlp-head-r b { color: var(--fg); font-size: 15px; }
+.dlp-root .dlp-body { flex: 1 1 auto; display: flex; flex-direction: column; padding: 14px 16px 22px; min-width: 0; }
+.dlp-root .dlp-center { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; min-width: 0; }
+.dlp-root .dlp-col { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; }
+.dlp-root .dlp-col > * { min-width: 0; }
+
+.dlp-root .dlp-badge { max-width: 100%; padding: 6px 14px; border-radius: 16px; border: 1.5px solid var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent);
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.25; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; text-align: center; overflow-wrap: anywhere; align-self: center; }
+.dlp-root .dlp-badge.mute { color: var(--muted); border-color: var(--dlp-line); background: transparent; }
+.dlp-root .dlp-badge.bad { color: var(--danger); border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.dlp-root .dlp-lab { display: block; font-family: var(--font-mono); font-size: 11px; line-height: 1.2; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+
+.dlp-root .dlp-theme { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.dlp-root .dlp-theme b { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: clamp(24px, 8vw, 32px); line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.dlp-root .dlp-theme.sm b { font-size: clamp(17px, 5vw, 20px); }
+.dlp-root .dlp-col .dlp-theme { align-items: flex-start; text-align: left; }
+
+.dlp-root .dlp-mark { --tm-d: 24px; font-size: 11px; flex: none; }
+.dlp-root .dlp-pair { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 100%; }
+.dlp-root .dlp-pair-t { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; color: var(--c); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.dlp-root .dlp-pair-n { min-width: 0; overflow-wrap: anywhere; }
+.dlp-root .dlp-swords { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.dlp-root .dlp-swords.mini { width: 16px; height: 16px; }
+.dlp-root .dlp-swords.big { width: 76px; height: 76px; color: var(--c); }
+.dlp-root .dlp-swords.pulse { animation: dlp-pulse 1.8s ease-in-out infinite; }
+@keyframes dlp-pulse { 50% { transform: scale(1.12); opacity: .6; } }
+
+/* торг: журнал ставок цепочкой чипов (цвет — команды) */
+.dlp-root .dlp-log { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
+.dlp-root .dlp-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 12px 3px 4px; border-radius: 99px; border: 1.5px solid var(--c); color: var(--c);
+  font-size: 17px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dlp-root .dlp-chip small { font-size: 12px; margin-left: -3px; }
+.dlp-root .dlp-chip .dlp-mark { --tm-d: 22px; align-self: center; }
+.dlp-root .dlp-chip.pass { border-style: dotted; color: var(--muted); border-color: var(--muted); font-size: 13px; }
+.dlp-root .dlp-chip.q { border-style: dashed; animation: dlp-q 1.1s ease-in-out infinite; }
+@keyframes dlp-q { 50% { box-shadow: 0 0 12px -2px var(--c); opacity: .7; } }
+
+.dlp-root .dlp-now { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; min-height: 32px; }
+.dlp-root .dlp-now b { font-family: 'Rajdhani', sans-serif; font-size: 30px; line-height: 1; color: var(--c); }
+.dlp-root .dlp-now small { font-size: 14px; color: var(--c); margin-left: -4px; }
+.dlp-root .dlp-now .dlp-mark { align-self: center; --tm-d: 24px; }
+
+.dlp-root .dlp-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.dlp-root .dlp-bid { min-height: 52px; padding: 0; border-radius: 12px; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); color: var(--c);
+  font: 700 22px/1 'Rajdhani', sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; transition: background .15s, transform .1s, color .15s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.dlp-root .dlp-bid:hover { background: color-mix(in srgb, var(--c) 22%, transparent); }
+.dlp-root .dlp-bid:active { transform: scale(.94); }
+.dlp-root .dlp-bid.sel, .dlp-root .dlp-bid.sel:hover { background: var(--c); color: var(--dlp-ink); box-shadow: 0 0 14px -2px var(--c); }
+.dlp-root .dlp-bid.off, .dlp-root .dlp-bid.off:hover { opacity: .3; border-color: var(--dlp-line); color: var(--muted); background: transparent; }
+.dlp-root .dlp-go { min-height: 54px; width: 100%; padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--c); background: var(--c); color: var(--dlp-ink);
+  font: 700 18px/1.2 'Rajdhani', sans-serif; letter-spacing: .04em; cursor: pointer; transition: transform .1s, filter .15s, background .2s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; clip-path: none; }
+.dlp-root .dlp-go:hover { filter: brightness(1.08); }
+.dlp-root .dlp-go:active { transform: scale(.98); }
+.dlp-root .dlp-go[aria-disabled="true"] { background: transparent; color: var(--c); border-style: dashed; opacity: .7; }
+.dlp-root .dlp-pass { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; width: 100%; padding: 6px 14px; border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--danger) 60%, transparent);
+  background: transparent; color: var(--danger); font: 600 15px/1.25 var(--font-mono, sans-serif); cursor: pointer; overflow-wrap: anywhere; transition: background .15s, color .15s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; clip-path: none; }
+.dlp-root .dlp-pass:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.dlp-root .dlp-pass.off, .dlp-root .dlp-pass.off:hover { opacity: .4; border-color: var(--dlp-line); color: var(--muted); background: transparent; }
+.dlp-root .dlp-pass.armed, .dlp-root .dlp-pass.armed:hover { background: var(--danger); color: #fff; animation: dlp-q 1s ease-in-out infinite; --c: var(--danger); }
+
+.dlp-root .dlp-turn { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: clamp(26px, 8vw, 34px); line-height: 1.15; color: var(--c); overflow-wrap: anywhere; max-width: 100%; }
+.dlp-root .dlp-turn.my { padding: 10px 22px; border-radius: 18px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); animation: dlp-q 1.4s ease-in-out infinite; }
+
+.dlp-root .dlp-big { display: flex; align-items: baseline; justify-content: center; gap: 6px; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 92px; line-height: 1;
+  color: var(--c); font-variant-numeric: tabular-nums; }
+.dlp-root .dlp-big small { font-size: 30px; }
+.dlp-root .dlp-big.ok { color: var(--ok); font-size: 64px; }
+.dlp-root .dlp-big.sm { font-size: 52px; } .dlp-root .dlp-big.sm small { font-size: 22px; }
+
+/* отрывок: эквалайзер цветом играющей команды */
+.dlp-root .dlp-eq { display: flex; gap: 7px; align-items: flex-end; height: 72px; }
+.dlp-root .dlp-eq i { width: 9px; height: 30%; border-radius: 5px; background: var(--c); animation: dlp-eq 1s ease-in-out infinite; box-shadow: 0 0 10px -2px var(--c); }
+.dlp-root .dlp-eq i:nth-child(2) { animation-delay: .15s; } .dlp-root .dlp-eq i:nth-child(3) { animation-delay: .3s; }
+.dlp-root .dlp-eq i:nth-child(4) { animation-delay: .45s; } .dlp-root .dlp-eq i:nth-child(5) { animation-delay: .6s; }
+@keyframes dlp-eq { 50% { height: 100%; } }
+
+/* время на ответ */
+.dlp-root .dlp-timer { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 76px; line-height: 1; text-align: center; align-self: center; color: var(--c); font-variant-numeric: tabular-nums; transition: color .3s; }
+.dlp-root .dlp-timer.low { color: var(--danger); animation: dlp-pulse 1s ease-in-out infinite; }
+.dlp-root .dlp-bar { height: 7px; border-radius: 9px; background: var(--dlp-line); overflow: hidden; }
+.dlp-root .dlp-bar i { display: block; height: 100%; width: var(--w); border-radius: inherit; background: var(--c); transition: width .3s linear, background .3s; }
+.dlp-root .dlp-bar.low i { background: var(--danger); }
+.dlp-root .dlp-input { width: 100%; min-height: 52px; padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 6%, transparent); color: var(--fg);
+  font: 600 17px/1.3 var(--font-body, inherit); transition: box-shadow .2s, opacity .2s; }
+.dlp-root .dlp-input:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent); }
+.dlp-root .dlp-input:disabled, .dlp-root .dlp-input.locked { opacity: .75; border-style: dashed; }
+.dlp-root .dlp-input.locked { display: flex; align-items: center; overflow-wrap: anywhere; word-break: break-word; }
+.dlp-root .dlp-input::placeholder { color: var(--muted); font-weight: 400; }
+
+/* итоги */
+.dlp-root .dlp-res { width: 36px; height: 36px; flex: none; }
+.dlp-root .dlp-res.big { width: 84px; height: 84px; align-self: center; }
+.dlp-root .dlp-res.sent { animation: dlp-pulse 1.6s ease-in-out infinite; }
+.dlp-root .dlp-won { display: inline-flex; align-items: center; gap: 8px; color: var(--c); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dlp-root .dlp-won b { font-family: 'Rajdhani', sans-serif; line-height: 1.1; }
+.dlp-root .dlp-mine, .dlp-root .dlp-key { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.dlp-root .dlp-mine b { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; color: var(--muted); }
+.dlp-root .dlp-key { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--ok) 55%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+.dlp-root .dlp-key b { font-family: 'Rajdhani', sans-serif; font-size: 22px; line-height: 1.2; color: var(--ok); overflow-wrap: anywhere; }
+.dlp-root .dlp-next { display: inline-flex; align-items: center; gap: 12px; }
+.dlp-root .dlp-mini-t { font-family: 'Rajdhani', sans-serif; font-size: 34px; line-height: 1; color: var(--c); font-variant-numeric: tabular-nums; }
+.dlp-root .dlp-mini-t.low { color: var(--danger); }
+.dlp-root .dlp-next .dlp-eq { height: 36px; }
+.dlp-root .dlp-state { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
+
+.dlp-root .dlp-final { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.dlp-root .dlp-final-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--dlp-line); text-align: left; }
+.dlp-root .dlp-final-row.me { border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.dlp-root .dlp-final-n { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
+.dlp-root .dlp-final-p { flex: none; font-family: 'Rajdhani', sans-serif; font-size: 26px; line-height: 1.1; color: var(--c); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dlp-root .dlp-eq i, .dlp-root .dlp-swords.pulse, .dlp-root .dlp-res.sent, .dlp-root .dlp-chip.q, .dlp-root .dlp-turn.my,
+  .dlp-root .dlp-pass.armed, .dlp-root .dlp-timer.low { animation: none; }
+  .dlp-root .dlp-eq i { height: 60%; }
+}
