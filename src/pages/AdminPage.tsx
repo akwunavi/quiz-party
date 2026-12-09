@@ -360,7 +360,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   // игра на бумаге (бар): вопрос читает ведущий вслух, поэтому таймер,
   // музыку и звук вопроса он запускает сам — кнопкой ниже
   const paperMode = pack.settings?.play_mode === 'paper'
-  const isInteractive = isJeopardy || isBlitz || isMelody || isFourPics || round.mechanic === 'race'
+  const isInteractive = isJeopardy || isBlitz || isMelody || isFourPics || round.mechanic === 'race' || round.mechanic === 'melody_duel'
   // «120 секунд»: все вопросы раунда на одном слайде (см. HostScreen.tsx),
   // а не по одному — обычный «Дальше» листал их по одному 5 раз подряд,
   // хотя на экране они и так все сразу. У раунда свой пульт: назад — на
@@ -655,6 +655,13 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             «← НАЗАД» у скачек и «Своей игры» рисуется впервые (её не было
             вообще, только «Завершить раунд») — ведёт на заставку раунда, то
             же место, куда уводит «Назад» у «120 секунд». */}
+        {/* «Дуэль мелодий»: пульт — этап 4 (HANDOFF §3hd). Пока раунд ведёт проектор (кнопки справа внизу на его экране); здесь — только
+            выход, чтобы раунд не оставался без навигации. */}
+        {round.mechanic === 'melody_duel' && phase === 'question' && (
+          <div className="adm-row-btns">
+            <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>
+          </div>
+        )}
         {round.mechanic === 'race' && phase === 'question' && (
           <div className="adm-row-btns">
             <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>

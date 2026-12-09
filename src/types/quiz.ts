@@ -211,6 +211,8 @@ export interface DuelSettings {
   bidMode?: 'voice' | 'phones'
   /** сколько кругов (число матчей на команду фиксирует ведущий); по умолчанию 1 */
   circles?: number
+  /** время на ответ после отрывка, с (по умолчанию и минимум 20: набрать на телефоне; зажим — `duelSettingsOf`) */
+  answerSec?: number
   autoJudge?: boolean
   judgeParts?: 'any' | 'all'
 }

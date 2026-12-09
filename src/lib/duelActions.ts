@@ -123,6 +123,12 @@ export const startDuelSnippet = (gs: GameState | null, startSec: number) =>
 export const duelSnippetDone = (gs: GameState | null, deadline: string) =>
   updateDuel(gs, d => duelStartAnswer(d, deadline))
 
+/** То же, но точка старта (если её ещё нет — отрывок первой команды) пишется В ТОЙ ЖЕ записи, что и переход к ответу: вторая
+ *  команда обязана слушать с этой же точки, а отдельная запись `startSec` после перехода уже не прошла бы (стадия не `listen`).
+ *  Точка уже выбрана — остаётся прежней (`duelSetStart` вернёт null, берётся состояние как есть). Дубль таймера → `skipped`. */
+export const duelSnippetDoneAt = (gs: GameState | null, deadline: string, startSec?: number | null) =>
+  updateDuel(gs, d => duelStartAnswer(startSec != null ? (duelSetStart(d, startSec) ?? d) : d, deadline))
+
 /** Очки текущего ответа на свежем состоянии: первая команда 2, вторая 1, неверно 0. */
 const pointsFor = (d: DuelState, correct: boolean) =>
   correct ? (d.stage === 'answering' ? DUEL_FIRST_POINTS : DUEL_SECOND_POINTS) : 0

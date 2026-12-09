@@ -171,6 +171,9 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
     return <MelodyPlayer team={team} gameState={gameState} voidTies={!!(round.settings as MelodySettings).voidTies}
       autoJudge={!!(round.settings as MelodySettings).autoJudge}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
+  // «Дуэль мелодий»: экран игрока — этап 5 (HANDOFF §3hd); общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
+  if (phase === 'question' && round?.mechanic === 'melody_duel')
+    return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
   if (phase === 'question' && round?.mechanic === 'four_pics')
     return <RevealPlayer team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />

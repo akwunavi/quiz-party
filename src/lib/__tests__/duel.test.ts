@@ -176,4 +176,13 @@ describe('строки для подсчёта и настройки', () => {
     expect(duelSettingsOf(undefined)).toMatchObject({ secondListenSec: 10, maxBidSec: 10, circles: 1 })
     expect(duelSettingsOf({ secondListenSec: 999, circles: 0, maxBidSec: 'x' })).toMatchObject({ secondListenSec: 60, circles: 1, maxBidSec: 10 })
   })
+  it('duelSettingsOf: время на ответ — по умолчанию и минимум 20 с (10.127)', () => {
+    expect(duelSettingsOf(undefined).answerSec).toBe(20)
+    expect(duelSettingsOf({ answerSec: 5 }).answerSec).toBe(20)
+    expect(duelSettingsOf({ answerSec: 0 }).answerSec).toBe(20)
+    expect(duelSettingsOf({ answerSec: 'x' }).answerSec).toBe(20)
+    expect(duelSettingsOf({ answerSec: 45 }).answerSec).toBe(45)
+    expect(duelSettingsOf({ answerSec: 29.6 }).answerSec).toBe(30)
+    expect(duelSettingsOf({ answerSec: 99999 }).answerSec).toBe(300)
+  })
 })

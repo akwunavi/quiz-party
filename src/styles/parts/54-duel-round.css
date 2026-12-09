@@ -1,0 +1,161 @@
+/* ═══ «Дуэль мелодий»: проектор (10.127, HANDOFF §3hd, этап 3) ═══
+   Макет — docs-dev/plans/2026-12-07-melody-duel-mockup.html. Весь экран — 16:9-сцена `.duel-stage` внутри `.duel-board`; размеры в `cqw`
+   от ширины сцены (на любой панели один и тот же вид). Цвета — переменные темы; цвет команды приходит инлайном (`--c`).
+   Баннер темы и «монета» — свои переменные ниже (пурпур и золото не входят в палитру тем). Правил под несуществующие классы нет:
+   все имена — из DuelRound.tsx. */
+.host-screen.duel-screen.grid-bg { padding: 0; gap: 0; justify-content: flex-start; align-items: stretch; text-align: left;
+  --dl-ban: #ff4fd8; --dl-gold: #ffcf4d;
+  --dl-line: color-mix(in srgb, var(--accent2) 30%, transparent); --dl-panel: color-mix(in srgb, var(--panel) 86%, transparent);
+  --dl-dim: color-mix(in srgb, var(--fg) 55%, transparent); }
+/* прямой ребёнок .grid-bg: position: relative у него уже есть (15-projector-interactive), свой не задаём */
+.duel-screen > .duel-board { flex: 1 1 0; min-height: 0; width: 100%; padding-bottom: 3vh; container-type: size; display: grid; place-items: center; }
+.duel-stage { position: relative; width: min(100cqw, 177.7778cqh); aspect-ratio: 16 / 9; container-type: inline-size; color: var(--fg);
+  font-family: var(--font-display, inherit); }
+.duel-stage *, .duel-stage *::before, .duel-stage *::after { box-sizing: border-box; }
+
+.dl-wash { position: absolute; top: 5cqw; width: 46cqw; height: 44cqw; pointer-events: none; }
+.dl-wash.a { left: -14cqw; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent2) 14%, transparent), transparent); }
+.dl-wash.b { right: -14cqw; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 14%, transparent), transparent); }
+.dl-top { position: absolute; left: 3cqw; right: 3cqw; top: 2cqw; display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 1.4cqw; line-height: 1.2; color: var(--dl-dim); letter-spacing: .14em; text-transform: uppercase; }
+.dl-top b { color: var(--accent2); font-weight: 600; }
+
+/* баннер темы */
+.dl-ban { position: absolute; left: 6cqw; right: 6cqw; top: 5.2cqw; height: 10.4cqw; padding: 1.1cqw 2cqw 1.2cqw; text-align: center;
+  display: flex; flex-direction: column; align-items: center; border-radius: 1.6cqw; border: .25cqw solid var(--dl-ban);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dl-ban) 16%, transparent), color-mix(in srgb, var(--dl-ban) 4%, transparent));
+  box-shadow: 0 0 3cqw -.8cqw var(--dl-ban), inset 0 0 2.4cqw -1.2cqw var(--dl-ban); transition: opacity .5s; }
+.dl-ban.off { opacity: 0; }
+.dl-tag { flex: none; display: inline-block; background: var(--dl-ban); color: #1a0716; padding: .15cqw 1.2cqw; border-radius: 99cqw;
+  font-weight: 700; font-size: 1.05cqw; line-height: 1.3; letter-spacing: .24em; margin-top: -2.1cqw; position: relative; }
+.dl-tag.ok { background: var(--ok); color: #04140a; margin-top: 0; }
+.dl-theme-box { flex: 1 1 0; min-height: 0; width: 100%; padding: .35cqw 0; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-top: .4cqw; }
+.dl-theme { font-weight: 700; line-height: 1.1; font-size: 3.9cqw; text-wrap: balance; overflow-wrap: anywhere; max-width: 100%; }
+
+/* карточки команд */
+.dl-card { position: absolute; top: 17.5cqw; height: 22cqw; width: 32cqw; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .7cqw; padding: 1.4cqw 1.6cqw; text-align: center; border: .2cqw solid var(--dl-line); background: var(--dl-panel); border-radius: 1.2cqw;
+  transition: opacity .5s, border-color .4s, box-shadow .4s; }
+.dl-card[data-slot="0"] { left: 3cqw; } .dl-card[data-slot="1"] { right: 3cqw; }
+.dl-card.on { border-color: var(--c); box-shadow: 0 0 2.4cqw -.6cqw var(--c), inset 0 0 2cqw -1cqw var(--c); }
+.dl-card.dim { opacity: .55; }
+.dl-card .dl-mark { --tm-d: 5cqw; font-size: 2.2cqw; flex: none; }
+.dl-nm-box { flex: 0 0 6.2cqw; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.dl-nm { font-size: 2.6cqw; font-weight: 600; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; max-width: 100%; }
+.dl-pts { flex: none; font-size: 1.5cqw; line-height: 1.2; color: var(--dl-dim); }
+.dl-pts b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dl-pts.pop { animation: dl-pop .6s ease-out; }
+.dl-brow { flex: none; display: flex; align-items: center; justify-content: center; gap: 1.4cqw; min-height: 4.6cqw; margin-top: .4cqw; }
+.dl-chip { display: inline-flex; align-items: baseline; gap: .5cqw; padding: .45cqw 1.8cqw; border-radius: 99cqw; border: .15cqw solid var(--c);
+  color: var(--c); font-size: 2.8cqw; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dl-chip b { font-weight: 700; }
+.dl-chip.q { border-style: dashed; animation: dl-pq 1.1s ease-in-out infinite; }
+.dl-chip.pass { color: var(--dl-dim); border-color: var(--dl-dim); font-size: 2cqw; }
+.dl-was { font-size: 1.7cqw; color: var(--dl-dim); margin-left: .6cqw; text-decoration: line-through; }
+.dl-dash { font-size: 1.5cqw; color: var(--dl-dim); }
+.dl-res { width: 3.6cqw; height: 3.6cqw; flex: none; }
+.dl-res.ok { filter: drop-shadow(0 0 .25cqw var(--ok)); } .dl-res.bad { filter: drop-shadow(0 0 .25cqw var(--danger)); }
+/* чей ход в торге: лёгкий глитч/дрожание рамки раз в пару секунд (макет, `.card.wait`) */
+.dl-card.wait { animation: dl-gl 2.6s infinite; }
+.dl-card.wait::before, .dl-card.wait::after { content: ''; position: absolute; inset: -.25cqw; border-radius: inherit; border: .22cqw solid;
+  pointer-events: none; opacity: 0; animation: dl-gl2 2.6s infinite; }
+.dl-card.wait::before { border-color: var(--c); } .dl-card.wait::after { border-color: var(--dl-ban); animation-delay: .04s; }
+
+/* циферблат */
+.dl-dial { position: absolute; left: 50%; top: 17.5cqw; width: 22cqw; height: 22cqw; margin-left: -11cqw; transition: opacity .5s, transform .6s cubic-bezier(.5, 0, .5, 1); }
+.dl-dial.gone { transform: scale(.3); opacity: 0; }
+.dl-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dl-seg { fill: none; stroke-width: 7; stroke-linecap: butt; transition: stroke .5s, opacity .5s; }
+.dl-ring { fill: none; stroke-width: 1.6; transition: opacity .5s; }
+.dl-ring[data-on="dim"] { opacity: .25; }
+.dl-ring[data-on="think"] { animation: dl-pq 1.1s ease-in-out infinite; }
+.dl-ttrack { fill: none; stroke-width: 7; stroke: color-mix(in srgb, var(--fg) 9%, transparent); transition: opacity .4s; }
+.dl-tprog { fill: none; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 245.04 245.04; animation-name: dl-ring; animation-timing-function: linear;
+  animation-fill-mode: forwards; transition: stroke .4s; }
+.dl-dg { transform-origin: 50px 50px; animation-name: dl-spin; animation-timing-function: linear; animation-fill-mode: forwards; }
+.dl-mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; }
+.dl-num { font-size: 6.2cqw; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; animation: dl-pop .35s ease-out; }
+.dl-num small { font-size: 3cqw; font-weight: 600; }
+.dl-swords { width: 7cqw; height: 7cqw; color: var(--dl-dim); }
+
+/* монета и разбор */
+.dl-coin { position: absolute; left: 50cqw; top: 28.5cqw; width: 6cqw; height: 6cqw; margin: -3cqw 0 0 -3cqw; border-radius: 50%; z-index: 3;
+  background: radial-gradient(circle at 35% 30%, #fff1c2, var(--dl-gold) 60%, color-mix(in srgb, var(--dl-gold) 70%, #6b4300));
+  box-shadow: 0 0 3cqw .4cqw color-mix(in srgb, var(--dl-gold) 70%, transparent); display: grid; place-items: center; font-weight: 700; font-size: 2.6cqw;
+  line-height: 1; color: #2a1a00; pointer-events: none; }
+.dl-rev { position: absolute; left: 6cqw; right: 6cqw; top: 41.2cqw; height: 11cqw; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .5cqw; text-align: center; transition: opacity .7s .2s; pointer-events: none; }
+.dl-ans-box { flex: 1 1 0; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.dl-ans { font-size: 4.2cqw; font-weight: 700; line-height: 1.1; color: var(--ok); text-wrap: balance; overflow-wrap: anywhere; max-width: 100%; }
+.dl-note { flex: none; font-size: 1.5cqw; line-height: 1.2; color: var(--dl-dim); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* шкала отрывка */
+.dl-strip { position: absolute; left: 6cqw; right: 6cqw; top: 44.2cqw; height: 6cqw; border-radius: 1cqw; border: .2cqw solid var(--dl-line); background: var(--dl-panel);
+  transition: opacity .6s; }
+.dl-clip { position: absolute; inset: 0; border-radius: .8cqw; overflow: hidden; }
+.dl-wave { position: absolute; inset: .9cqw 1.2cqw; display: flex; align-items: center; gap: .2cqw; }
+.dl-wave i { flex: 1; background: var(--dl-line); border-radius: 99cqw; min-height: .4cqw; }
+.dl-wave.br { animation: dl-clip linear forwards; clip-path: inset(0 100% 0 0); }
+.dl-wave.br i { background: var(--wc, var(--accent2)); box-shadow: 0 0 .8cqw var(--wc, var(--accent2)); }
+.dl-lock { position: absolute; top: 0; bottom: 0; right: 0; border-left: .2cqw solid color-mix(in srgb, var(--danger) 50%, transparent);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--danger) 16%, transparent) 0 .5cqw, color-mix(in srgb, var(--danger) 4%, transparent) .5cqw 1cqw);
+  transition: left .9s cubic-bezier(.3, 1.2, .5, 1), opacity .5s; }
+.dl-zone { position: absolute; top: 0; bottom: 0; left: 0; border-radius: .8cqw 0 0 .8cqw; opacity: .28; transition: width .9s cubic-bezier(.3, 1.2, .5, 1), opacity .5s; }
+.dl-hand { position: absolute; top: -1.1cqw; bottom: -1.1cqw; width: .5cqw; margin-left: -.25cqw; background: var(--c); border-radius: .3cqw;
+  box-shadow: 0 0 1.6cqw var(--c); transition: left .9s cubic-bezier(.3, 1.3, .5, 1), opacity .5s, background .5s, box-shadow .5s; }
+.dl-hand b { position: absolute; top: -3.1cqw; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 1.5cqw; line-height: 1.2; color: var(--bg);
+  background: var(--c); padding: .2cqw .9cqw; border-radius: .7cqw; transition: background .5s; }
+.dl-flag { position: absolute; top: 0; bottom: 0; width: .18cqw; margin-left: -.09cqw; background: var(--c); transition: left .7s, opacity .4s; }
+.dl-flag em { position: absolute; top: .5cqw; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 1.4cqw; line-height: 1.2; font-weight: 700;
+  color: var(--c); border: .14cqw solid var(--c); border-radius: .6cqw; padding: .05cqw .8cqw; background: var(--bg); white-space: nowrap; }
+.dl-flag em:empty { display: none; }
+.dl-flag.q { background: transparent; border-left: .18cqw dashed var(--c); animation: dl-pq 1.1s ease-in-out infinite; }
+.dl-head { position: absolute; top: -.4cqw; bottom: -.4cqw; width: .3cqw; background: #fff; box-shadow: 0 0 1.2cqw #fff; left: 0; border-radius: .2cqw;
+  animation: dl-head linear forwards; }
+.dl-ticks { position: absolute; left: 6cqw; right: 6cqw; top: 50.9cqw; display: flex; justify-content: space-between; font-size: 1.2cqw; line-height: 1.2;
+  color: var(--dl-dim); font-variant-numeric: tabular-nums; padding: 0 .2cqw; transition: opacity .6s; }
+
+/* итог круга: все команды дуэлей раунда */
+.dl-final { position: absolute; left: 12cqw; right: 12cqw; top: 19cqw; display: flex; flex-direction: column; gap: 1cqw; }
+.dl-final-row { display: flex; align-items: center; gap: 1.6cqw; padding: .9cqw 2cqw; border: .2cqw solid var(--c); border-radius: 1.2cqw; background: var(--dl-panel); }
+.dl-final-row .dl-mark { --tm-d: 3.6cqw; font-size: 1.6cqw; }
+.dl-final-nm { flex: 1; min-width: 0; font-size: 2.4cqw; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-final-pts { font-size: 3cqw; line-height: 1.1; color: var(--c); font-variant-numeric: tabular-nums; }
+.dl-final[data-n="5"], .dl-final[data-n="6"] { gap: .6cqw; } .dl-final[data-n="5"] .dl-final-row, .dl-final[data-n="6"] .dl-final-row { padding: .5cqw 2cqw; }
+
+/* тройка: циферблат меньше по центру, три равных карточки рядом под ним (в макете троек нет — запасная раскладка) */
+.duel-stage[data-n="3"] .dl-dial { top: 15.8cqw; width: 15.2cqw; height: 15.2cqw; margin-left: -7.6cqw; }
+.duel-stage[data-n="3"] .dl-coin { top: 23.4cqw; }
+.duel-stage[data-n="3"] .dl-card { top: 31.8cqw; height: 8.4cqw; width: 28.6cqw; flex-direction: row; gap: 1cqw; padding: .8cqw 1.4cqw; justify-content: flex-start; text-align: left; }
+.duel-stage[data-n="3"] .dl-card[data-slot="0"] { left: 6cqw; } .duel-stage[data-n="3"] .dl-card[data-slot="1"] { left: 35.7cqw; right: auto; }
+.duel-stage[data-n="3"] .dl-card[data-slot="2"] { left: 65.4cqw; }
+.duel-stage[data-n="3"] .dl-card .dl-mark { --tm-d: 4cqw; font-size: 1.7cqw; }
+.duel-stage[data-n="3"] .dl-nm-box { flex: 1 1 0; min-width: 0; height: 100%; width: auto; justify-content: flex-start; }
+.duel-stage[data-n="3"] .dl-nm { font-size: 1.9cqw; text-align: left; }
+.duel-stage[data-n="3"] .dl-pts { position: absolute; right: 1.4cqw; top: .5cqw; font-size: 1.2cqw; }
+.duel-stage[data-n="3"] .dl-brow { min-height: 0; margin: 0; gap: .8cqw; }
+.duel-stage[data-n="3"] .dl-chip { font-size: 2cqw; padding: .3cqw 1.2cqw; } .duel-stage[data-n="3"] .dl-chip.pass { font-size: 1.5cqw; }
+.duel-stage[data-n="3"] .dl-was { font-size: 1.2cqw; }
+.duel-stage[data-n="3"] .dl-res { width: 2.6cqw; height: 2.6cqw; }
+.duel-stage[data-n="3"] .dl-num { font-size: 4.4cqw; } .duel-stage[data-n="3"] .dl-num small { font-size: 2.1cqw; }
+.duel-stage[data-n="3"] .dl-swords { width: 5cqw; height: 5cqw; }
+.duel-stage[data-n="3"] .dl-rev { top: 42cqw; height: 10cqw; } .duel-stage[data-n="3"] .dl-strip { top: 45.2cqw; } .duel-stage[data-n="3"] .dl-ticks { top: 51.9cqw; }
+
+@keyframes dl-pq { 50% { box-shadow: 0 0 1.6cqw -.2cqw var(--c, var(--accent2)); opacity: .7; } }
+@keyframes dl-pop { 0% { transform: scale(1); } 45% { transform: scale(1.5); } 100% { transform: scale(1); } }
+@keyframes dl-gl { 0%, 84%, 100% { transform: none; } 86% { transform: translate(.35cqw, -.1cqw); } 88% { transform: translate(-.4cqw, .1cqw) skewX(-1.4deg); }
+  90% { transform: translate(.25cqw, .15cqw); } 92% { transform: translate(-.1cqw, 0); } 94% { transform: none; } }
+@keyframes dl-gl2 { 0%, 84%, 100% { opacity: 0; transform: none; } 86% { opacity: .9; transform: translate(.6cqw, 0); } 88% { opacity: .75; transform: translate(-.6cqw, .1cqw); }
+  91% { opacity: .5; transform: translate(.3cqw, -.1cqw); } 94% { opacity: 0; } }
+@keyframes dl-ring { from { stroke-dasharray: 245.04 245.04; } to { stroke-dasharray: 0 245.04; } }
+@keyframes dl-spin { from { transform: rotate(0deg); } to { transform: rotate(var(--turn, 360deg)); } }
+@keyframes dl-head { from { left: 0; } to { left: var(--to, 100%); } }
+@keyframes dl-clip { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 calc(100% - var(--to, 100%)) 0 0); } }
+/* «Уменьшить движение»: тот же селектор, что у гасимого правила (CLAUDE.md §5) — глитч и мигание останавливаем, секундомер остаётся */
+@media (prefers-reduced-motion: reduce) {
+  .dl-card.wait, .dl-card.wait::before, .dl-card.wait::after { animation: none; }
+  .dl-chip.q, .dl-flag.q, .dl-ring[data-on="think"] { animation: none; }
+  .dl-pts.pop, .dl-num { animation: none; }
+}
+/* «Новый год» и новогодние миры: гирлянда/рамка книги занимают верх и ложились на строку «круг · дуэль» — в этих темах строки нет; «Книга»/«Тёплый дом» целиком — этап 7 (скин) */
+.theme-new_year .dl-top, .theme-ny_book .dl-top, .theme-ny_home .dl-top { display: none; }

@@ -179,6 +179,40 @@ describe('startDuelSnippet / duelSnippetDone', () => {
   })
 })
 
+describe('duelSnippetDoneAt (10.127)', () => {
+  const listenState = () => {
+    let d = ok(duelNext(newDuel(scope, [A, B], {}, 1, rng), rng)); d = ok(duelOpenBids(d))
+    const [x, y] = duelMatchOf(d)!.teams
+    d = ok(duelBid(d, x, 3)); return ok(duelPass(d, y))
+  }
+  it('точка старта и переход к ответу — ОДНОЙ записью; дубль → skipped, точка остаётся первой', async () => {
+    const { duelSnippetDoneAt } = await import('../duelActions')
+    fake.set(gsWith(listenState())); const gs = fake.get()
+    expect((await duelSnippetDoneAt(gs, 'T1', 37)).status).toBe('written')
+    expect(events.filter(e => e === 'cas')).toHaveLength(1)
+    const d = duelOf(fake.get().melody, scope)!
+    expect([d.stage, d.startSec, d.deadline]).toEqual(['answering', 37, 'T1'])
+    expect((await duelSnippetDoneAt(gs, 'T2', 99)).status).toBe('skipped')
+    expect(duelOf(fake.get().melody, scope)!.startSec).toBe(37)
+  })
+  it('точка уже выбрана раньше — не перезаписывается; без точки — только переход', async () => {
+    const { duelSnippetDoneAt } = await import('../duelActions')
+    fake.set(gsWith(ok(duelSetStart(listenState(), 12))))
+    await duelSnippetDoneAt(fake.get(), 'T1', 99)
+    expect(duelOf(fake.get().melody, scope)!.startSec).toBe(12)
+    fake.set(gsWith(listenState()))
+    expect((await duelSnippetDoneAt(fake.get(), 'T1')).status).toBe('written')
+    expect(duelOf(fake.get().melody, scope)!.startSec).toBeUndefined()
+  })
+  it('вторая команда (listen2): та же точка, дедлайн ответа записывается', async () => {
+    const { duelSnippetDoneAt } = await import('../duelActions')
+    const a = answering(); fake.set(gsWith(listen2(a)))
+    expect((await duelSnippetDoneAt(fake.get(), 'T9', 5)).status).toBe('written')
+    const d = duelOf(fake.get().melody, scope)!
+    expect([d.stage, d.startSec, d.deadline]).toEqual(['answering2', 12, 'T9'])
+  })
+})
+
 describe('autoJudgeDuel', () => {
   it('ok первой: сначала CAS (результат, 2 очка), потом patchAnswer; вердикта в состоянии нет, матч закрыт', async () => {
     const { autoJudgeDuel } = await import('../duelActions')

@@ -15,6 +15,8 @@ export interface DuelScope { round: number; game: string }
 export const DUEL_FIRST_POINTS = 2
 export const DUEL_SECOND_POINTS = 1
 export const DUEL_SECOND_LISTEN_SEC = 10
+/** Время на ответ: по умолчанию и минимум (успеть набрать на телефоне), с. */
+export const DUEL_ANSWER_SEC = 20
 
 /** Привязка к раунду и игре: мешок между раундами не чистится, ключи повторяются (HANDOFF §3gv, 10.115). Старая/чужая запись — null. */
 export function duelOf(m: MelodyState | undefined | null, scope: DuelScope): DuelState | null {
@@ -23,14 +25,15 @@ export function duelOf(m: MelodyState | undefined | null, scope: DuelScope): Due
   return d
 }
 
-export const duelSettingsOf = (s: unknown): Required<Pick<DuelSettings, 'secondListenSec' | 'maxBidSec' | 'circles'>> & DuelSettings => {
+export const duelSettingsOf = (s: unknown): Required<Pick<DuelSettings, 'secondListenSec' | 'maxBidSec' | 'circles' | 'answerSec'>> & DuelSettings => {
   const x = (s ?? {}) as DuelSettings
   const num = (v: unknown, def: number, lo: number, hi: number) => {
     const n = Number(v)
     return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, Math.round(n))) : def
   }
   return { ...x, secondListenSec: num(x.secondListenSec, DUEL_SECOND_LISTEN_SEC, 1, 60),
-    maxBidSec: num(x.maxBidSec, DUEL_MAX_BID, 1, 30), circles: num(x.circles, 1, 1, 20) }
+    maxBidSec: num(x.maxBidSec, DUEL_MAX_BID, 1, 30), circles: num(x.circles, 1, 1, 20),
+    answerSec: num(x.answerSec, DUEL_ANSWER_SEC, DUEL_ANSWER_SEC, 300) }
 }
 
 /** Матч, который идёт сейчас (или null, если расписание кончилось). */
