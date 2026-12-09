@@ -159,3 +159,6 @@
 }
 /* «Новый год» и новогодние миры: гирлянда/рамка книги занимают верх и ложились на строку «круг · дуэль» — в этих темах строки нет; «Книга»/«Тёплый дом» целиком — этап 7 (скин) */
 .theme-new_year .dl-top, .theme-ny_book .dl-top, .theme-ny_home .dl-top { display: none; }
+/* «Книга»/«Тёплый дом» (этап 7): сугроб внизу экрана закрывал метки шкалы — метки выше слоя декора, чернилами темы, с «обводкой» цвета бумаги */
+.theme-ny_book .duel-stage .dl-ticks, .theme-ny_home .duel-stage .dl-ticks { z-index: 60; color: var(--fg); font-weight: 600;
+  text-shadow: 0 0 .5cqw var(--bg), 0 0 .5cqw var(--bg), 0 0 .9cqw var(--bg); }
