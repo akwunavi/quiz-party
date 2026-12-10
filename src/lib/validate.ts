@@ -7,6 +7,7 @@ import { variantCollisions } from './melodyJudge'
 import { anagramTemplate, anagramOrderValid } from './anagram'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions } from './stakesPenalty'
 import { duelDuplicateTopics, duelSettingsView, duelTrackProblems, duelTracksNote, duelVariantWarnings } from './duelEditor'
+import { MAZE_THEME_OK, mazeSettingsView, mazeTrackProblems, mazeTracksNote, mazeVariantWarnings } from './mazeEditor'
 
 export interface Problem {
   roundIdx: number
@@ -22,6 +23,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
   const seen = new Map<string, string>()
   pack.rounds.forEach((r, ri) => r.questions.filter(q => !q.hidden).forEach((q, qi) => {
     if (r.mechanic === 'melody_duel') return   // у дуэли свой разбор тем (validateDuel): повтор темы между раундами — не ошибка
+    if (r.mechanic === 'maze') return          // у лабиринта темы нет вовсе (validateMaze)
     const key = q.question_text.trim().toLowerCase()
     if (!key) return
     if (seen.has(key)) problems.push({ roundIdx: ri, questionIdx: qi,
@@ -40,13 +42,14 @@ export function validatePack(pack: LoadedPack): Problem[] {
       problems.push({ roundIdx: ri, text: 'Нет вопросов' })
     if (round.mechanic === 'melody') validateMelody(round, ri, problems, pack.settings?.play_mode === 'paper')
     if (round.mechanic === 'melody_duel') validateDuel(round, ri, pack.settings?.play_mode === 'paper', problems)
+    if (round.mechanic === 'maze') validateMaze(round, ri, pack.theme, pack.settings?.play_mode === 'paper', problems)
     if (round.title_lines.length === 0 || !round.title_lines.join('').trim())
       problems.push({ roundIdx: ri, text: 'Нет заголовка раунда' })
     if (round.rules.length === 0)
       problems.push({ roundIdx: ri, text: 'Не заполнены правила раунда' })
     if (round.rules.some(r => !r.trim()))
       problems.push({ roundIdx: ri, text: 'Есть пустые строки правил' })
-    if (round.timer_seconds < 10 && round.mechanic !== 'jeopardy' && round.mechanic !== 'four_pics' && round.mechanic !== 'melody_duel')
+    if (round.timer_seconds < 10 && round.mechanic !== 'jeopardy' && round.mechanic !== 'four_pics' && round.mechanic !== 'melody_duel' && round.mechanic !== 'maze')
       problems.push({ roundIdx: ri, text: `Таймер ${round.timer_seconds} сек — слишком мало` })
     if (round.off_scoreboard && ri === pack.rounds.length - 1)
       problems.push({ roundIdx: ri, text: 'Последний раунд помечен «вне зачёта» — так задумано?' })
@@ -68,7 +71,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
       const bad = stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length)
       if (bad) problems.push({ roundIdx: ri, text: `Штраф за ставки: ${bad} — штраф за непоставленные ставки не начислится` })
     }
-    if (round.mechanic !== 'melody_duel') round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))
+    if (round.mechanic !== 'melody_duel' && round.mechanic !== 'maze') round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))
   })
   return problems
 }
@@ -231,6 +234,21 @@ function validateDuel(round: LoadedRound, ri: number, paper: boolean, out: Probl
     out.push({ roundIdx: ri, questionIdx: g.tracks[1] - 1, text: `Дуэль: тема «${g.topic}» повторяется (треки ${g.tracks.join(', ')}) — зал не отличит один трек от другого` })
   if (paper) out.push({ roundIdx: ri, text: 'Дуэль: в режиме «бумага» ответ с телефона не приходит и автопроверка не работает — ведущий судит вручную (✓/✗ на пульте)' })
   if (cfg.autoJudge) for (const w of duelVariantWarnings(qs)) out.push({ roundIdx: ri, text: `Дуэль: ${w}` })
+}
+
+/** «Лабиринт» (10.139): трек = вопрос без темы. Обязательны аудио и верный ответ; остальное — предупреждения (блокирующего нет). */
+function validateMaze(round: LoadedRound, ri: number, theme: string | undefined, paper: boolean, out: Problem[]) {
+  const qs = round.questions
+  const cfg = mazeSettingsView(round.settings)
+  qs.forEach((q, qi) => {
+    for (const why of mazeTrackProblems(q)) out.push({ roundIdx: ri, questionIdx: qi, text: `Лабиринт: трек ${qi + 1}: ${why}` })
+  })
+  if (qs.length === 0) out.push({ roundIdx: ri, text: 'Лабиринт: нет треков' })
+  else { const note = mazeTracksNote(qs.length, cfg.pathLen); if (note) out.push({ roundIdx: ri, text: `Лабиринт: ${note}` }) }
+  if (theme && theme !== MAZE_THEME_OK)
+    out.push({ roundIdx: ri, text: 'Лабиринт оформлен только для классики: в других темах он покажется в классическом виде' })
+  if (paper) out.push({ roundIdx: ri, text: 'Лабиринт: в режиме «бумага» ответ с телефона не приходит, автопроверки нет и дорогу выбирают только вслух — ведущий судит вручную (✓/✗ на пульте)' })
+  if (cfg.autoJudge) for (const w of mazeVariantWarnings(qs)) out.push({ roundIdx: ri, text: `Лабиринт: ${w}` })
 }
 
 function validateFourPics(round: LoadedRound, ri: number, out: Problem[]) {

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лабиринт — три варианта</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#f3f5f8;--fg:#14202b;--mut:#5c6b79;--ta:#22e1ff;--tb:#ffb020;--tc:#ff4fd8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1118;--fg:#e6edf3;--mut:#93a3b3;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1118;--fg:#e6edf3;--mut:#93a3b3;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 Rubik,system-ui,sans-serif;padding:20px max(16px,env(safe-area-inset-right,0px)) 60px max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:34px}
+h1{font:700 26px/1.2 Rubik,sans-serif;margin:0}h2{font:600 19px/1.3 Rubik,sans-serif;margin:0}
+.cap{color:var(--mut);font-size:14px;max-width:86ch;margin:6px 0 0}.cap b{color:var(--fg)}
+.proj{container-type:inline-size;position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;border:1px solid #1d2840;color:#eaf0fa;background:#05070d;--c:var(--ta)}
+.banner{position:absolute;left:50%;top:1.8cqw;transform:translateX(-50%);z-index:3;text-align:center;font-weight:600;font-size:2.3cqw;line-height:1.15;padding:.6cqw 2.2cqw;border-radius:99cqw;border:.2cqw solid var(--c);background:rgba(8,12,22,.85);box-shadow:0 0 2.6cqw -1cqw var(--c)}
+.banner small{display:block;font-size:1.05cqw;color:#7d8aa3;font-weight:400;margin-bottom:.1cqw}
+.stage{position:absolute;inset:0}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.teams{position:absolute;left:3cqw;right:3cqw;bottom:1.8cqw;z-index:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6cqw}
+.tc{display:flex;align-items:center;gap:1.2cqw;height:8.4cqw;padding:0 1.5cqw;border-radius:1.1cqw;border:.2cqw solid #1f2a44;background:rgba(10,15,27,.9)}
+.tc.on{border-color:var(--c);box-shadow:0 0 2.4cqw -.8cqw var(--c)}.tc.dim{opacity:.55}
+.tc .dot{width:3.3cqw;height:3.3cqw;border-radius:50%;flex:none;border:.28cqw solid var(--c);background:radial-gradient(circle at 35% 30%,var(--c),transparent 70%)}
+.tc .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:.6cqw}
+.tc .nm{font-size:1.8cqw;font-weight:600;line-height:1;white-space:nowrap}
+.pips{display:flex;gap:.34cqw}.pips i{width:1.1cqw;height:1.1cqw;border-radius:50%;border:.15cqw solid #34415f}.pips i.f{background:var(--c);border-color:var(--c)}
+.tc .pts{font-size:2.4cqw;font-weight:700;font-variant-numeric:tabular-nums}
+.vig{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(110% 90% at 50% 45%,transparent 50%,rgba(0,0,0,.75) 100%)}
+.scan{position:absolute;inset:0;pointer-events:none;z-index:2;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
+.pulse{animation:pulse 1.3s ease-in-out infinite}@keyframes pulse{50%{opacity:.4}}
+.flow{animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-28}}
+.ring{transform-box:fill-box;transform-origin:center;animation:ring 2.4s cubic-bezier(.2,.6,.3,1) infinite;opacity:0}
+@keyframes ring{0%{transform:scale(.3);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+.tilt{position:absolute;inset:-8% -4% 4% -4%;transform:perspective(1100px) rotateX(52deg) scale(1.08);transform-origin:50% 60%}
+.tilt svg{position:absolute;inset:0}
+@media (prefers-reduced-motion:reduce){.pulse,.flow,.ring{animation:none}}
+</style></head><body><div class="wrap">
+<div><h1>Лабиринт — три киберпанк-варианта</h1>
+<p class="cap">Теперь это настоящий лабиринт из клеток и стен. Один и тот же момент во всех трёх: команда стоит на развилке, три двери с цифрами, дальше туман. Различается мир вокруг.</p></div>
+
+<section><h2>А · Неоновые стены</h2><div class="proj" id="A"></div>
+<p class="cap"><b>Вид сверху.</b> Тёмный пол с точечной сеткой, стены горят неоном и видны только в радиусе света команды. За ним туман. Нить — след в цвете команды. Самый читаемый «лабиринт» из трёх, зал сразу понимает, где стены.</p></section>
+
+<section><h2>Б · Голографический стол</h2><div class="proj" id="B"></div>
+<p class="cap"><b>Тот же лабиринт, наклонённый как голограмма на столе.</b> Перспектива даёт глубину, стены толще и светятся, свет ведёт взгляд вверх по карте. Эффектнее, но цифры на дверях искажены наклоном.</p></section>
+
+<section><h2>В · Печатная плата</h2><div class="proj" id="C"></div>
+<p class="cap"><b>Лабиринт как плата.</b> Дороги — дорожки схемы, развилки — контактные площадки, стены — тёмные чипы. Нить — ток, он бежит бегущими штрихами. Тупик — обрыв дорожки. Самый «хакерский» и самый тихий по картинке.</p></section>
+</div>
+<script>
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+// лабиринт
+const W=22,H=8,CS=42,OX=(1000-W*CS)/2,OY=98;
+let seed=7;const rnd=()=>(seed=(seed*1664525+1013904223)>>>0)/4294967296;
+const open=Array.from({length:W*H},()=>({}));
+const id=(x,y)=>y*W+x,seen=new Set([0]),st=[[0,0]];
+const D=[[0,-1,'n','s'],[1,0,'e','w'],[0,1,'s','n'],[-1,0,'w','e']];
+while(st.length){const [x,y]=st[st.length-1];const nb=D.map(d=>[x+d[0],y+d[1],d]).filter(([a,b])=>a>=0&&b>=0&&a<W&&b<H&&!seen.has(id(a,b)));
+ if(!nb.length){st.pop();continue}const [a,b,d]=nb[Math.floor(rnd()*nb.length)];open[id(x,y)][d[2]]=1;open[id(a,b)][d[3]]=1;seen.add(id(a,b));st.push([a,b])}
+// пара лишних проходов — петли и развилки
+for(let k=0;k<10;k++){const x=1+Math.floor(rnd()*(W-2)),y=1+Math.floor(rnd()*(H-2));const d=D[Math.floor(rnd()*4)];open[id(x,y)][d[2]]=1;open[id(x+d[0],y+d[1])][d[3]]=1}
+const S=id(0,3),E=id(W-1,4);
+// кратчайший путь
+function bfs(a,b){const prev=new Map([[a,null]]),q=[a];while(q.length){const c=q.shift();if(c===b)break;const x=c%W,y=(c/W)|0;for(const d of D)if(open[c][d[2]]){const n=id(x+d[0],y+d[1]);if(!prev.has(n)){prev.set(n,c);q.push(n)}}}
+ const p=[];for(let c=b;c!=null;c=prev.get(c))p.unshift(c);return p}
+const sol=bfs(S,E);
+// голова — первая развилка с 3 выходами в нужной зоне пути
+let hi=sol.findIndex((c,i)=>i>9&&Object.keys(open[c]).length>=3);if(hi<0)hi=8;
+const head=sol[hi],trail=sol.slice(0,hi+1);
+const ctr=c=>[OX+(c%W+.5)*CS,OY+((c/W|0)+.5)*CS];
+const hx=ctr(head);
+const exits=D.filter(d=>open[head][d[2]]&&!(trail[hi-1]!=null&&id((head%W)+d[0],((head/W)|0)+d[1])===trail[hi-1])).map(d=>({d,c:id((head%W)+d[0],((head/W)|0)+d[1])}));
+
+function defs(svg,uid,col,R){const d=el('defs',{},svg);
+ const g=el('filter',{id:'g'+uid,x:'-50%',y:'-50%',width:'200%',height:'200%'},d);el('feGaussianBlur',{stdDeviation:'3.5',result:'b'},g);const m=el('feMerge',{},g);el('feMergeNode',{in:'b'},m);el('feMergeNode',{in:'SourceGraphic'},m);
+ const f=el('filter',{id:'f'+uid,x:'-50%',y:'-50%',width:'200%',height:'200%'},d);el('feGaussianBlur',{stdDeviation:'26'},f);
+ const mk=el('mask',{id:'k'+uid,maskUnits:'userSpaceOnUse',x:0,y:0,width:1000,height:540},d);el('rect',{width:1000,height:540,fill:'#000'},mk);
+ const h=el('g',{filter:`url(#f${uid})`},mk);
+ for(const c of trail)el('circle',{cx:ctr(c)[0],cy:ctr(c)[1],r:c===head?R:R*.5,fill:'#fff'},h);
+ return d}
+function walls(g,col,sw,glow,uid){ // стены лабиринта
+ const l=(x1,y1,x2,y2)=>el('line',{x1,y1,x2,y2,stroke:col,'stroke-width':sw,'stroke-linecap':'round',filter:glow?`url(#g${uid})`:null},g);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=id(x,y),px=OX+x*CS,py=OY+y*CS;
+  if(!open[c].n&&!(c===S&&0))l(px,py,px+CS,py);if(!open[c].w&&c!==S)l(px,py,px,py+CS);
+  if(y===H-1&&!open[c].s)l(px,py+CS,px+CS,py+CS);if(x===W-1&&!open[c].e&&c!==E)l(px+CS,py,px+CS,py+CS)}}
+function doors(g,col,uid,flat){exits.forEach((e,i)=>{const [x,y]=ctr(e.c);const k=g.appendChild(el('g',{class:'pulse'}));
+ el('circle',{cx:x,cy:y,r:14,fill:'#060a14',stroke:col,'stroke-width':2.2},k);
+ const t=el('text',{x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':700,fill:'#fff','font-family':'Rubik,sans-serif'},k);t.textContent=[2,1,3][i%3]})}
+function thread(g,col,dash){const pts=trail.map(c=>ctr(c).join(',')).join(' ');
+ el('polyline',{points:pts,fill:'none',stroke:col,'stroke-width':4,'stroke-linecap':'round','stroke-linejoin':'round',filter:`url(#g${g.dataset.uid})`},g);
+ el('polyline',{points:pts,fill:'none',stroke:'#fff','stroke-opacity':.8,'stroke-width':1.8,'stroke-dasharray':dash?'6 8':null,class:dash?'flow':null,'stroke-linecap':'round','stroke-linejoin':'round'},g);
+ el('circle',{cx:hx[0],cy:hx[1],r:6,fill:col,filter:`url(#g${g.dataset.uid})`},g);el('circle',{cx:hx[0],cy:hx[1],r:2.4,fill:'#fff'},g);
+ for(let i=0;i<3;i++)el('circle',{class:'ring',cx:hx[0],cy:hx[1],r:34,fill:'none',stroke:col,'stroke-width':1.6,style:`animation-delay:${i*.8}s`},g)}
+function exitGate(g,col){const [x,y]=ctr(E);el('circle',{cx:x,cy:y,r:15,fill:'#0b0a05',stroke:'#ffd86b','stroke-width':3,class:'pulse'},g);el('path',{d:`M${x-6},${y+7}V${y-2}a6,6 0 0 1 12,0V${y+7}z`,fill:'none',stroke:'#ffd86b','stroke-width':2.4},g)}
+function teams(p){p.insertAdjacentHTML('beforeend',`<div class="banner"><small>тема мелодии</small>Песня о зиме и трёх единицах</div>
+ <div class="teams">${[['Бульдоги','#22e1ff',18,4,1],['Хмели','#ffb020',14,2,0],['Совы','#ff4fd8',11,5,0]].map(([n,c,pt,pr,on])=>`<div class="tc ${on?'on':'dim'}" style="--c:${c}"><div class="dot"></div><div class="mid"><div class="nm">${n}</div><div class="pips">${Array.from({length:10},(_,k)=>`<i class="${k<pr?'f':''}"></i>`).join('')}</div></div><div class="pts">${pt}</div></div>`).join('')}</div><div class="vig"></div><div class="scan"></div>`)}
+
+/* ===== А: неоновые стены ===== */
+(()=>{const p=document.getElementById('A'),col='#22e1ff';const box=document.createElement('div');box.className='stage';p.appendChild(box);
+ const svg=el('svg',{viewBox:'0 0 1000 540',preserveAspectRatio:'xMidYMid meet'},box);defs(svg,'a',col,175);
+ // точечная сетка пола
+ const fl=el('g',{mask:'url(#ka)'},svg);for(let y=0;y<H*2+1;y++)for(let x=0;x<W*2+1;x++)el('circle',{cx:OX+x*CS/2,cy:OY+y*CS/2,r:1.1,fill:'#27406a'},fl);
+ const wl=el('g',{mask:'url(#ka)'},svg);walls(wl,'#1fc7e6',2.6,true,'a');walls(wl,'#c9f6ff',.8,false,'a');
+ const g=el('g',{'data-uid':'a'},svg);doors(g,col,'a');thread(g,col,true);exitGate(g,col);teams(p)})();
+
+/* ===== Б: голографический стол ===== */
+(()=>{const p=document.getElementById('B'),col='#22e1ff';const box=document.createElement('div');box.className='stage';p.appendChild(box);
+ const t=document.createElement('div');t.className='tilt';box.appendChild(t);
+ const svg=el('svg',{viewBox:'0 0 1000 540',preserveAspectRatio:'xMidYMid meet'},t);defs(svg,'b',col,190);
+ el('rect',{x:OX-20,y:OY-20,width:W*CS+40,height:H*CS+40,rx:8,fill:'rgba(34,225,255,.05)',stroke:'#1a6f86','stroke-width':2},svg);
+ const wl=el('g',{mask:'url(#kb)'},svg);
+ // «высота» стен: сдвинутая копия под основной линией
+ const sh=el('g',{transform:'translate(0,14)',opacity:.55},wl);walls(sh,'#0b5a70',6,false,'b');
+ walls(wl,'#27d6f5',4.6,true,'b');walls(wl,'#e7fbff',1.2,false,'b');
+ const g=el('g',{'data-uid':'b'},svg);doors(g,col,'b');thread(g,col,true);exitGate(g,col);teams(p)})();
+
+/* ===== В: печатная плата ===== */
+(()=>{const p=document.getElementById('C'),col='#22e1ff';const box=document.createElement('div');box.className='stage';p.appendChild(box);
+ const svg=el('svg',{viewBox:'0 0 1000 540',preserveAspectRatio:'xMidYMid meet'},box);defs(svg,'c',col,180);
+ const bg=el('g',{mask:'url(#kc)'},svg);
+ // «чипы» = стены: тёмные блоки с контактами
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=id(x,y);if(rnd()<.5)continue;const px=OX+x*CS+6,py=OY+y*CS+6;
+  el('rect',{x:px,y:py,width:CS-12,height:CS-12,rx:2,fill:'#0d1424',stroke:'#1c2c4a','stroke-width':1.5},bg);
+  for(let k=0;k<3;k++)el('line',{x1:px+6+k*8,y1:py,x2:px+6+k*8,y2:py-4,stroke:'#2a4166','stroke-width':1.5},bg)}
+ // дорожки = проходы
+ const tr=el('g',{mask:'url(#kc)'},svg);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=id(x,y),[cx,cy]=ctr(c);
+  if(open[c].e)el('line',{x1:cx,y1:cy,x2:cx+CS,y2:cy,stroke:'#2a8aa6','stroke-width':3,'stroke-linecap':'round'},tr);
+  if(open[c].s)el('line',{x1:cx,y1:cy,x2:cx,y2:cy+CS,stroke:'#2a8aa6','stroke-width':3,'stroke-linecap':'round'},tr);
+  el('circle',{cx,cy,r:Object.keys(open[c]).length>=3?5:3,fill:'#0b1326',stroke:'#2a8aa6','stroke-width':2},tr)}
+ const g=el('g',{'data-uid':'c'},svg);doors(g,col,'c');thread(g,col,true);exitGate(g,col);teams(p)})();
+</script></body></html>

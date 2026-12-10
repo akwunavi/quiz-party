@@ -30,6 +30,19 @@ export function questionsToTake(bank: QRow[], round: QRow[]): QRow[] {
   })
 }
 
+/** Что вернуть в банк (дуэль и лабиринт, 10.135): не скрытые, не угаданные (по id) и которых в банке ещё нет. Сыгранные неугаданные возвращаются. */
+export function poolToReturn(round: QRow[], bank: QRow[], guessedIds: string[] = []): QRow[] {
+  const inBank = new Set(bank.filter(q => !q.hidden).map(questionKey))
+  const seen = new Set<string>()
+  return round.filter(q => {
+    if (q.hidden || guessedIds.includes(q.id)) return false
+    const k = questionKey(q)
+    if (inBank.has(k) || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
 /** Рубрика механики в банке, если она уже есть (без создания — просто открыть раунд в редакторе ничего не пишет). */
 export async function findRubric(mechanic: string): Promise<string | null> {
   const { data: bank } = await supabase.from('packs').select('id')

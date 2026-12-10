@@ -100,6 +100,7 @@ export type MechanicKey =
   | 'four_pics'     // «3 попытки»: 2–4 картинки → слово, 2/1/0.5 балла по фазе
   | 'anagram'       // «Скрэмбл»: буквы фразы перемешаны, собрать обратно; режим standard/race
   | 'melody_duel'   // «Дуэль мелодий»: пары/тройка торгуются секундами, одна попытка (lib/duel*.ts, HANDOFF §3hd)
+  | 'maze'          // «Лабиринт»: у каждой команды свой лабиринт, дорога = мелодия (lib/maze*.ts, HANDOFF §3he)
 
 export type AnswersReveal = 'after_question' | 'after_round' | 'never'
 
@@ -263,6 +264,73 @@ export interface DuelState {
   /** отменённые ведущим ставки (10.132): строка телефона с этим текстом, записанная НЕ позже `at`, повторно не применяется */
   voided?: { track: number; team: string; text: string; at: string }[]
 }
+/** «Лабиринт» (`maze`, 10.133, HANDOFF §3he). Каждый трек раунда — вопрос: звук `media.question[0]`, ответ `answer.correct` (+ `accept`). */
+export interface MazeSettings {
+  /** мелодий на пути = развилок на команду (3–30, по умолчанию 10); на экранах НЕ показывается */
+  pathLen?: number
+  /** пауза между выбором дороги и треком, с (1–10, по умолчанию 3) */
+  pauseSec?: number
+  /** время на ответ ПОСЛЕ конца отрывка, с (10–60, по умолчанию 15) */
+  answerSec?: number
+  /** показ лабиринта целиком перед ПЕРВЫМ ходом каждой команды, с (0–60, по умолчанию 20; 0 = без показа; решение 12в) */
+  previewSec?: number
+  /** отрывок звучит случайные listenMin…listenMax секунд (по умолчанию 15…30) */
+  listenMin?: number
+  listenMax?: number
+  /** очки за каждый верный ответ на пути (тупики тоже), шаг 0,5, по умолчанию 0,5 */
+  perCorrect?: number
+  /** очки за места (по умолчанию 5/3/2), до 4 значений */
+  placePoints?: number[]
+  /** выбор дороги: вслух (ведущий) или с телефона; по умолчанию вслух */
+  chooseMode?: 'voice' | 'phones'
+  autoJudge?: boolean
+  judgeParts?: 'any' | 'all'
+}
+export type MazeStage = 'idle' | 'preview' | 'choose' | 'pause' | 'listen' | 'answering' | 'verdict' | 'done'
+/** Вердикт автопроверки ответа в лабиринте: ключ — ход (трек может выпасть команде повторно). */
+export interface MazeJudge {
+  team: string; track: number; turn: number; text: string
+  verdict: JudgeVerdict; reason: JudgeReason; at: string; by?: 'auto' | 'host'
+  round?: number; game?: string
+}
+/** Факт хода. `forward` — верно и дорога вперёд; `dead` — верно, но тупик (+0,5, ход сгорел, дверь закрыта навсегда);
+ *  `miss` — неверно (ничего не закрывается, трек вернулся в пул). */
+export interface MazeMove {
+  turn: number; team: string; fork: number; door: number; track: number
+  ok: boolean; outcome: 'forward' | 'dead' | 'miss'; by: 'auto' | 'host'
+}
+/** Настройки, которые ведущий меняет на игре (пульт): сильнее настроек раунда. */
+export type MazeOver = Pick<MazeSettings, 'pathLen' | 'pauseSec' | 'previewSec' | 'answerSec' | 'listenMin' | 'listenMax' | 'perCorrect' | 'placePoints' | 'chooseMode'>
+/** Состояние механики в мешке `melody.maze`. Читать ТОЛЬКО через `mazeOf` (привязка к раунду и игре). Лабиринт в состоянии НЕ хранится:
+ *  он выводится из сидов (`lib/mazeGen.ts`), в состоянии лишь сиды и факты ходов. */
+export interface MazeState {
+  round?: number; game?: string
+  /** общий сид раунда → профиль развилок (одинаковый у всех команд) */
+  seed: number
+  /** сид команды → геометрия и раздача цифр дверям */
+  teamSeeds: Record<string, number>
+  /** очередь ходов (слабейшая первой), фиксируется при севе */
+  order: string[]
+  startScores: Record<string, number>
+  /** номер текущего (или следующего) хода = число уже сыгранных ходов в `idle`/`verdict` после открытия */
+  turn: number
+  stage: MazeStage
+  cur?: {
+    team: string; turn: number; fork: number; door?: number; track?: number
+    pauseUntil?: string; previewUntil?: string; startSec?: number; listenSec?: number; deadline?: string
+    judge?: MazeJudge; nextAt?: string
+  }
+  moves: MazeMove[]
+  /** треки, угаданные верно (выбыли из банка раунда) */
+  guessed: number[]
+  /** номер хода, в котором вышла команда (ключ — команда) */
+  exits?: Record<string, number>
+  /** последний ход текущего круга: ставится в той же записи, где случился ПЕРВЫЙ выход */
+  lastTurn?: number
+  over?: MazeOver
+  /** отменённые выборы с телефона: строка с этим текстом, записанная не позже `at`, повторно не применяется */
+  voided?: { turn: number; team: string; text: string; at: string }[]
+}
 /** Автопроверка ответа на трек мелодии (10.113, lib/melodyJudge.ts): вердикт и причина. */
 export type JudgeVerdict = 'ok' | 'maybe' | 'miss'
 export type JudgeReason = 'exact' | 'typo' | 'part' | 'near' | 'many' | 'short'
@@ -274,7 +342,7 @@ export interface MelodyTheme {
 export type MechanicSettings =
   | StandardSettings | TestStopSettings | StakesSettings
   | JeopardySettings | CrosswordSettings | SprintSettings | MelodySettings | RaceSettings
-  | RevealSettings | AnagramSettings | DuelSettings
+  | RevealSettings | AnagramSettings | DuelSettings | MazeSettings
   | Record<string, never>
 
 // ── Кроссворд ──────────────────────────────────────────
@@ -475,6 +543,8 @@ export interface MelodyState {
   rv?: RevealState
   /** «Дуэль мелодий» (10.125): читать только через `duelOf` (lib/duel.ts) — состояние привязано к раунду и игре. */
   duel?: DuelState
+  /** «Лабиринт» (10.133): читать только через `mazeOf` (lib/maze.ts). */
+  maze?: MazeState
 }
 
 /** «3 попытки»: фаза 1 (2 картинки) → 2 (3) → 3 (4) → 'review' (разбор).

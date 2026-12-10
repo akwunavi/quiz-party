@@ -7,6 +7,7 @@ import { STAKES_PENALTY_RULE } from './stakesPenalty'
 import { clampStarCount } from './melodyStars'
 import { scoreStakesFree, scoreStakesUnique } from './scoring'
 import { duelSettingsView } from './duelEditor'
+import { mazeSettingsView } from './mazeEditor'
 
 export type RuleTopic = 'judge' | 'time' | 'points' | 'stakes' | 'penalty' | 'top' | 'void' | 'stars' | 'bids' | 'bonus' | 'race' | 'misc'
 export type RuleLine = { topic: RuleTopic; text: string }
@@ -38,6 +39,8 @@ export function plural(n: number, f: readonly [string, string, string]): string 
   return a > 10 && a < 20 ? f[2] : b === 1 ? f[0] : b >= 2 && b <= 4 ? f[1] : f[2]
 }
 const pts = (n: number) => `${n} ${plural(n, ['балл', 'балла', 'баллов'])}`
+/** Очки с половинками (лабиринт: 0,5 за верный ответ): «0,5 балла», «2,5 балла», «5 баллов». */
+const ptsHalf = (n: number) => Number.isInteger(n) ? pts(n) : `${String(n).replace('.', ',')} балла`
 /** Очки за вопрос со ставкой по РЕАЛЬНЫМ формулам подсчёта (scoring.ts), а не по памяти: верно/неверно. */
 export function stakesExample(mechanic: 'stakes_unique' | 'stakes_free', stake: number): { right: number; wrong: number } {
   const f = mechanic === 'stakes_unique' ? scoreStakesUnique : scoreStakesFree
@@ -100,6 +103,16 @@ export function generateRoundRules(round: RoundLike): RuleLine[] {
       out.push({ topic: 'points', text: 'Первая верно — 2 балла, вторая — 1. Неверный ответ ничего не отнимает; сколько секунд поставили — на очки не влияет.' })
       if (d.autoJudge) out.push({ topic: 'judge', text: MELODY_JUDGE_RULE })
       if (d.circles > 1) out.push({ topic: 'misc', text: `Кругов — ${d.circles}: после каждого круга пары собираются заново по очкам раунда.` })
+      break
+    }
+    case 'maze': {
+      const m = mazeSettingsView(s)
+      const place = m.placePoints.slice(0, 3).map((v, i) => `${i + 1} место — ${ptsHalf(v)}`).join(', ')
+      out.push({ topic: 'misc', text: 'У каждой команды свой лабиринт, и он скрыт туманом. На каждой развилке — две-три дороги с цифрами: команда выбирает цифру, дальше звучит мелодия.' })
+      out.push({ topic: 'time', text: `Выбор дороги — ${m.chooseMode === 'phones' ? 'с телефона' : 'вслух'}; перед треком пауза ${sec(m.pauseSec)}, на ответ — ${sec(m.answerSec)} после отрывка.` })
+      out.push({ topic: 'points', text: `Верно — дорога открывается: ведёт вперёд — шаг вперёд, тупик — ход сгорает, но ${ptsHalf(m.perCorrect)} за верный ответ всё равно ваши. Неверно — дорога не открывается, мелодия может выпасть снова. Ходим по кругу.` })
+      out.push({ topic: 'bonus', text: `Кто вышел первым, остальные доигрывают круг. Очки за места: ${place || '—'}; не вышедшие — по пройденным развилкам.` })
+      if (m.autoJudge) out.push({ topic: 'judge', text: MELODY_JUDGE_RULE })
       break
     }
     case 'race':

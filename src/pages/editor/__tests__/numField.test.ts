@@ -22,4 +22,11 @@ describe('NumField: разбор черновика и шаги (10.98)', () => 
     expect(stepNumDraft('', 5, -1, 1, 0, 9)).toBe(4)
     expect(stepNumDraft('9', 5, 1, 10, 0, 9)).toBe(9)
   })
+  it('шаг 0,5 («Лабиринт»): округляет до половинки, по умолчанию — до целого, как раньше', () => {
+    expect(parseNumDraft('2,3', 0, 50, 0.5)).toBe(2.5)
+    expect(parseNumDraft('2.2', 0, 50, 0.5)).toBe(2)
+    expect(parseNumDraft('99', 0, 50, 0.5)).toBe(50)
+    expect(parseNumDraft('2,6', 0, 9)).toBe(3)
+    expect(stepNumDraft('2', 2, 1, 0.5, 0, 50)).toBe(2.5)
+  })
 })

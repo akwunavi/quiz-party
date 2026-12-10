@@ -17,7 +17,7 @@ import { NumField } from './NumField'
 import { Hint, useHint } from '../../components/Hint'
 
 /** Поле, которое пишет на сервер при уходе из него (Enter — тоже уход). Пока в фокусе — не перезаписывается значением из базы. */
-function CommitInput({ value, onSave, disabled, label, placeholder, className, testId }: {
+export function CommitInput({ value, onSave, disabled, label, placeholder, className, testId }: {
   value: string; onSave: (v: string) => void; disabled?: boolean; label: string; placeholder?: string; className?: string; testId?: string
 }) {
   const [v, setV] = useState(value)

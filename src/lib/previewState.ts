@@ -23,6 +23,7 @@ import { clampStarCount, normStarMult } from './melodyStars'
 import { resolveTopLimits } from './melodyAuction'
 import { serverNow, serverIso } from './serverClock'
 import { DUEL_PREVIEW_STAGES, previewDuelState } from './previewDuel'
+import { MAZE_PREVIEW_STAGES, previewMazeState } from './previewMaze'
 
 export interface PreviewCtx {
   teams: Team[]
@@ -81,6 +82,8 @@ export function previewStages(mech: MechanicKey, settings?: unknown): { key: str
     }
     case 'melody_duel':
       return DUEL_PREVIEW_STAGES.map(x => ({ key: x.key, label: x.label }))
+    case 'maze':
+      return MAZE_PREVIEW_STAGES.map(x => ({ key: x.key, label: x.label }))
     case 'anagram':
       return [
         { key: 'question', label: 'Вопрос' },
@@ -174,9 +177,13 @@ export function previewGameState(
 ): GameState {
   const q = round.questions[qIndex]
   // «Дуэль мелодий»: состояние в `melody.duel` (экран читает его через duelOf с game_id '' и номером раунда — см. previewDuelState)
+  // «Лабиринт»: то же — `melody.maze` (экран читает его через mazeOf с game_id '' и номером раунда — см. previewMazeState)
   const melody0: MelodyState = round.mechanic === 'melody_duel'
     ? { duel: previewDuelState(round.settings, roundIdx, qIndex, stage ?? 'topic', previewTeams().map(t => t.id), serverNow()) }
-    : withPreviewStars(previewMelody(round, q?.id, stage), round, roundIdx)
+    : round.mechanic === 'maze'
+      ? { maze: previewMazeState(round.settings, roundIdx, qIndex, stage ?? 'preview', previewTeams().map(t => t.id), serverNow(),
+        round.questions.filter(x => !x.hidden).length) }
+      : withPreviewStars(previewMelody(round, q?.id, stage), round, roundIdx)
   // вердикт предпросмотра принадлежит ЭТОМУ (фиктивному) раунду/игре — иначе экран с областью (10.118) его не признал бы своим
   const melody = melody0.judge ? { ...melody0, judge: { ...melody0.judge, round: roundIdx, game: '' } } : melody0
   return {

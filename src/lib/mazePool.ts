@@ -1,0 +1,56 @@
+// ═══ БАНК «ЛАБИРИНТА»: неугаданные и неигравшие треки переезжают между квизами (10.135, HANDOFF §3he) ═══
+// По образцу блица (blitzPool.ts), рубрика «ЛАБИРИНТ» (механика `maze`) в банке. Правила словами:
+//  • в банк уходит всё, что НЕ угадали: не сыгранные (до них не дошли) и сыгранные, но никто не ответил верно;
+//  • угаданное остаётся в квизе и в банк не возвращается; его копии, если лежат в банке, оттуда убираются;
+//  • скрытые вопросы не возвращаются; тот же вопрос (`questionKey`) не задваивается ни в одну сторону;
+//  • в режиме репетиции (`?dev=1`) не делается ничего: репетиция не игра.
+// Трек №N состояния лабиринта = N-й ВИДИМЫЙ (не скрытый) вопрос раунда по позиции — так же его видит загрузчик пака.
+import { isDevMode } from './devSeed'
+import {
+  type QRow, questionKey, poolToReturn, questionsToTake, findRubric, getOrCreateRubric, listQuestions, insertCopies, removeFromBank,
+} from './questionPool'
+import { mazeGuessedTracks } from './maze'
+
+export { mazeGuessedTracks }
+
+export const findMazeRubric = () => findRubric('maze')
+export const getOrCreateMazeRubric = () =>
+  getOrCreateRubric('maze', 'ЛАБИРИНТ', { pathLen: 10 }, 30)
+
+/** Лабиринт закончился (кто бы ни нажал — проектор или пульт): копии УГАДАННЫХ вопросов убираются из банка,
+ *  остальное возвращается. Идемпотентна: повтор ничего не задваивает и не удаляет лишнего. Ошибки — вызывающему. */
+export async function afterMazeFinished(roundId: string, guessedTracks: number[]): Promise<void> {
+  if (isDevMode()) return
+  const rubric = await getOrCreateMazeRubric()
+  if (rubric === roundId) return                 // сам банк в банк не возвращаем
+  const [round, bank] = await Promise.all([listQuestions(roundId), listQuestions(rubric)])
+  const visible = round.filter(q => !q.hidden)
+  const guessed = guessedTracks.map(t => visible[t]).filter((q): q is QRow => !!q)
+  const guessedKeys = new Set(guessed.map(questionKey))
+  const stuck = await removeFromBank(bank.filter(q => !q.hidden && guessedKeys.has(questionKey(q))).map(q => q.id))
+  const fresh = bank.filter(q => !guessedKeys.has(questionKey(q)))
+  await insertCopies(rubric, poolToReturn(round, fresh, guessed.map(q => q.id)))
+  if (stuck > 0) throw new Error(`угаданных копий не удалось убрать из банка: ${stuck} — нет прав на банк`)
+}
+
+/** Забрать все вопросы из банка лабиринта в раунд (переезд: в банке их больше нет). Возвращает, сколько добавлено. */
+export async function takeMazeFromBank(roundId: string): Promise<number> {
+  const rubric = await getOrCreateMazeRubric()
+  if (rubric === roundId) return 0
+  const [bank, round] = await Promise.all([listQuestions(rubric), listQuestions(roundId)])
+  const rows = questionsToTake(bank, round)
+  await insertCopies(roundId, rows)
+  const inRound = new Set([...round.filter(q => !q.hidden), ...rows].map(questionKey))
+  const stuck = await removeFromBank(bank.filter(q => !q.hidden && inRound.has(questionKey(q))).map(q => q.id))
+  if (stuck > 0) {
+    throw new Error(`скопировано ${rows.length}, но ${stuck} не удалось убрать из банка — нет прав на банк (они остались там, и следующий квиз заберёт их снова)`)
+  }
+  return rows.length
+}
+
+/** Сколько вопросов ждёт в банке дуэли (для подписи кнопки). Ничего не создаёт. */
+export async function mazeBankCount(): Promise<number> {
+  const rubric = await findMazeRubric()
+  if (!rubric) return 0
+  return (await listQuestions(rubric)).filter(q => !q.hidden).length
+}

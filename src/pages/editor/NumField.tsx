@@ -9,13 +9,14 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** Черновик → число для записи: null — разбор не удался (вернуть прежнее). Зажим в min/max и округление. */
-export function parseNumDraft(draft: string, min?: number, max?: number): number | null {
+export function parseNumDraft(draft: string, min?: number, max?: number, step = 1): number | null {
   const raw = draft.trim().replace(',', '.')
   let n = Number(raw)
   if (raw === '' || Number.isNaN(n)) return null
   if (min != null) n = Math.max(min, n)
   if (max != null) n = Math.min(max, n)
-  return Math.round(n)
+  // шаг меньше 1 (0,5 очка в «Лабиринте»): округляем до ближайшего шага, не до целого
+  return step === 1 ? Math.round(n) : Math.round(n / step) * step
 }
 
 /** Шаг стрелкой: от черновика (пустой/мусор — от сохранённого значения; ноль — это ноль, а не «пусто»), с зажимом в min/max —
@@ -29,11 +30,13 @@ export function stepNumDraft(draft: string, value: number, dir: 1 | -1, step: nu
   return next
 }
 
-export function NumField({ value, onCommit, min, max, disabled, suffix, width }: {
+export function NumField({ value, onCommit, min, max, disabled, suffix, width, step = 1 }: {
   value: number
   onCommit: (v: number) => void
   min?: number
   max?: number
+  /** шаг значения и стрелок (по умолчанию 1; 0,5 — очки «Лабиринта») */
+  step?: number
   disabled?: boolean
   suffix?: string
   width?: number
@@ -47,7 +50,7 @@ export function NumField({ value, onCommit, min, max, disabled, suffix, width }:
 
   const commit = () => {
     editing.current = false
-    const n = parseNumDraft(draft, min, max)
+    const n = parseNumDraft(draft, min, max, step)
     if (n === null) { setDraft(String(value)); return }
     setDraft(String(n))
     if (n !== value) onCommit(n)
@@ -57,7 +60,7 @@ export function NumField({ value, onCommit, min, max, disabled, suffix, width }:
     <span className="num-field">
       <input
         type="text"
-        inputMode="numeric"
+        inputMode={step < 1 ? 'decimal' : 'numeric'}
         value={draft}
         disabled={disabled}
         style={width ? { width } : undefined}
@@ -70,9 +73,9 @@ export function NumField({ value, onCommit, min, max, disabled, suffix, width }:
           // стрелки всё равно работают — но шагом, а не дёргая сервер
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault()
-            const step = e.shiftKey ? 10 : 1
+            const st = e.shiftKey ? 10 * step : step
             editing.current = true
-            setDraft(String(stepNumDraft(draft, value, e.key === 'ArrowUp' ? 1 : -1, step, min, max)))
+            setDraft(String(stepNumDraft(draft, value, e.key === 'ArrowUp' ? 1 : -1, st, min, max)))
           }
         }} />
       {suffix && <span className="num-suffix">{suffix}</span>}

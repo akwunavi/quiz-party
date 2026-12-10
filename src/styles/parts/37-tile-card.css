@@ -69,19 +69,31 @@
  * вход (cbModalBoot/mgCondense — теми же файлами, см. `:not(.qt-grow)`
  * в 32-cyber-motion.css/35-magic-surfaces.css). */
 @keyframes qtGrowFromTile {
-  0% { transform: scale(.12); opacity: 0; filter: brightness(1.6); }
+  0% { transform: translate(var(--qt-dx, 0px), var(--qt-dy, 0px)) scale(.12); opacity: 0; filter: brightness(1.6); }
   55% { opacity: 1; }
-  100% { transform: scale(1); opacity: 1; filter: brightness(1); }
+  100% { transform: translate(0, 0) scale(1); opacity: 1; filter: brightness(1); }
 }
-.jp-modal.qt-grow {
+/* «Лабиринт» (10.136): модалка растёт из цифры-маяка и СВОРАЧИВАЕТСЯ обратно в неё. У «Своей игры» `--qt-dx/--qt-dy` НЕ задаются вовсе
+ * (`useGrowFrom` без `shiftCenter`, 10.141) — translate в кадре 0% равен 0, рост прежний: от точки клика через transform-origin (`--qt-ox/--qt-oy`).
+ * У `.mz-modal` центр сдвигается к цифре (`--qt-dx/--qt-dy` — `shiftCenter`), origin — центр. */
+@keyframes qtShrinkToTile {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; filter: brightness(1); }
+  100% { transform: translate(var(--qt-dx, 0px), var(--qt-dy, 0px)) scale(.12); opacity: 0; filter: brightness(1.6); }
+}
+.jp-modal.qt-grow, .mz-modal.qt-grow {
   transform-origin: var(--qt-ox, 50%) var(--qt-oy, 50%);
   animation: qtGrowFromTile .38s cubic-bezier(.2,.8,.3,1) both;
 }
+.mz-modal.qt-grow { transform-origin: 50% 50%; animation-duration: .56s; }
+.mz-modal.qt-shrink { transform-origin: 50% 50%; animation: qtShrinkToTile .52s cubic-bezier(.6,0,.8,.4) both; }
 @media (prefers-reduced-motion: reduce) {
-  .jp-modal.qt-grow { animation: none; }
+  .jp-modal.qt-grow, .mz-modal.qt-grow { animation: none; }
+  .mz-modal.qt-shrink { animation: none; }
 }
 /* Форс-кнопка ScreenFx (✨) возвращает переход даже при reduced-motion —
  * по аналогии с уже существующими форс-правилами тем (32/35). */
-html.fx-force-motion .jp-modal.qt-grow {
+html.fx-force-motion .jp-modal.qt-grow, html.fx-force-motion .mz-modal.qt-grow {
   animation: qtGrowFromTile .38s cubic-bezier(.2,.8,.3,1) both;
 }
+html.fx-force-motion .mz-modal.qt-grow { animation-duration: .56s; }
+html.fx-force-motion .mz-modal.qt-shrink { animation: qtShrinkToTile .52s cubic-bezier(.6,0,.8,.4) both; }

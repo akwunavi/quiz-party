@@ -22,7 +22,9 @@ import { returnUnplayedBlitz, takeBlitzFromBank, blitzBankCount, blitzPlayedCoun
 import { AiRoundReview } from './AiReview'
 import { MelodyVariants } from './MelodyVariants'
 import { DuelEditor } from './DuelEditor'
+import { MazeEditor } from './MazeEditor'
 import { duelSettingsView } from '../../lib/duelEditor'
+import { mazeSettingsView } from '../../lib/mazeEditor'
 import { estimateRoundMinutes } from '../../lib/duration'
 import { useHint, Hint } from '../../components/Hint'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions, STAKES_PENALTY_RULE } from '../../lib/stakesPenalty'
@@ -78,6 +80,9 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   // «Дуэль мелодий»: треки — вопросы раунда, но правятся строками прямо в раунде (DuelEditor), а не списком с модальной формой;
   // общий таймер/показ ответов/фон вопросов ей не нужны (свои настройки — в DuelEditor)
   const isDuel = round.mechanic === 'melody_duel'
+  // «Лабиринт» (10.139): то же, что у дуэли, — треки строками прямо в раунде (MazeEditor), общие блоки времени/ответов/звука не нужны
+  const isMaze = round.mechanic === 'maze'
+  const ownTracks = isDuel || isMaze
 
   const patch = async (p: Parameters<typeof updateRound>[1]) => {
     await updateRound(round.id, p); onChanged()
@@ -86,7 +91,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   const addQuestion = async () => {
     await createQuestion(round.id, defaultModeFor(round.mechanic))
     onChanged()
-    if (!isDuel) setOpenQIdx(round.questions.length)
+    if (!ownTracks) setOpenQIdx(round.questions.length)
   }
   const canPreview = noQuestions || round.questions.length > 0
   // штраф за ставки: предупреждение видно сразу при открытии раунда, а не в свёрнутых настройках (10.108)
@@ -106,7 +111,8 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
     stakesWarn ? '⚠ штраф за ставки не начислится' : null,
     round.off_scoreboard ? 'разогрев' : null,
     isDuel ? `ответ ${duelSettingsView(round.settings).answerSec} с · кругов ${duelSettingsView(round.settings).circles}` : null,
-    round.timer_seconds && !noQuestions && !isBlitz && !isFourPics && !isDuel ? `таймер ${round.timer_seconds} с` : null,
+    isMaze ? `путь ${mazeSettingsView(round.settings).pathLen} · ответ ${mazeSettingsView(round.settings).answerSec} с` : null,
+    round.timer_seconds && !noQuestions && !isBlitz && !isFourPics && !ownTracks ? `таймер ${round.timer_seconds} с` : null,
     round.rules.some(r => r.trim()) ? `правил: ${round.rules.filter(r => r.trim()).length}` : null,
   ].filter(Boolean).join(' · ')
 
@@ -142,7 +148,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         {canPreview && <button className="ico ed-ib ed-hd-eye" aria-label="Просмотр" data-tip="Просмотр" onClick={() => setPreviewIdx(0)}><EdIcon name="eye" /></button>}
       </header>
       <EdToolbar label="Действия раунда" compactMobile items={[
-        { key: 'add', icon: 'plus', label: isDuel ? 'Добавить трек' : 'Добавить вопрос', short: isDuel ? 'Трек' : 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
+        { key: 'add', icon: 'plus', label: ownTracks ? 'Добавить трек' : 'Добавить вопрос', short: ownTracks ? 'Трек' : 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
         { key: 'addtheme', icon: 'plus', label: 'Добавить тему', short: 'Тема', hidden: !(isJeopardy || round.mechanic === 'melody') || locked,
           onClick: () => { setView('questions'); addThemeRef.current?.() } },
         { key: 'questions', icon: 'list', label: 'Вопросы', active: view === 'questions', onClick: () => setView('questions') },
@@ -179,7 +185,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               onChange={e => void patch({ off_scoreboard: e.target.checked })} /><span>Разогрев: баллы не идут в общий зачёт</span></label>} />
         </Group>
 
-        {!noQuestions && !isBlitz && !isFourPics && !isDuel &&
+        {!noQuestions && !isBlitz && !isFourPics && !ownTracks &&
           <Group title="Время и ответы">
             <Field label="Таймер" help="Секунды, можно ввести с клавиатуры (5–600).">
               <NumField value={round.timer_seconds} min={5} max={600} disabled={locked}
@@ -210,11 +216,11 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
             </Field>
             {!isAnagram && recapField}
           </Group>}
-        {noQuestions && !isAnagram && !isBlitz && !isFourPics && !isDuel && <Group title="Перед ответами">{recapField}</Group>}
+        {noQuestions && !isAnagram && !isBlitz && !isFourPics && !ownTracks && <Group title="Перед ответами">{recapField}</Group>}
 
         {/* Музыка блицу как раз нужна (в отличие от таймера/автопролистывания — у него свой таймер на КОМАНДУ):
             раньше поле было скрыто вместе со всем остальным блоком, и раунд играл в тишине. */}
-        {!noQuestions && !isDuel &&
+        {!noQuestions && !ownTracks &&
           <Group title="Звук" className="ed-music">
             <Field label={isFourPics ? 'Фон раунда' : isBlitz ? 'Фон блица' : 'Фон вопросов'} wide
               help={isFourPics
@@ -314,8 +320,10 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
 
       {isDuel &&
         <DuelEditor pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} onPreview={setPreviewIdx} />}
+      {isMaze &&
+        <MazeEditor pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} onPreview={setPreviewIdx} />}
 
-      {!noQuestions && !isDuel && <>
+      {!noQuestions && !ownTracks && <>
         <section className="ed-card"><div className="ed-ch"><h4>Вопросы · {round.questions.filter(q => !q.hidden).length}</h4>
           {isBlitz && (() => {
             const played = round.questions.filter(q => !q.hidden && q.played_at).length

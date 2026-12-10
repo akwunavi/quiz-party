@@ -2,9 +2,10 @@ import { jeopardyRef } from './jeopardyRef'
 import { room } from './transport'
 import { registerTeam } from './gameActions'
 import { computeTotals } from './totals'
-import { answersOfTeam, expectedStakesBase, expectedStakesPenalty, remapStakesRef } from './devSeedCheck'
+import { answersOfTeam, expectedMaze, expectedStakesBase, expectedStakesPenalty, remapStakesRef } from './devSeedCheck'
 // только генерация ответов сида; сверка ниже считает гонку своим кодом
 import { anagramTemplate, anagramTiles } from './anagram'
+import { mazeSeedRows } from './mazeSeed'
 import type { LoadedPack } from './packLoader'
 import type { Answer, Question, JeopardyTheme } from '../types/quiz'
 
@@ -167,6 +168,10 @@ export async function seedRoundAnswers(
           answer_text: okSecond ? 'верный ответ' : pick(WRONG_TEXT), is_correct: okSecond, ...(okSecond ? { stake: 1 } : {}), updated_at: now() })
       }
     })
+  } else if (round.mechanic === 'maze') {
+    // «Лабиринт» (10.139): раунд проигрывается настоящими переходами со случайными вердиктами (`mazeSeedRows`): строка на каждый ход
+    // `q-maze-<раунд>-<ход>` и итог команды `q-maze-res-<раунд>` (stake = очки). Играют демо-команды (минимум две).
+    rows.push(...mazeSeedRows(round, roundNumber, gameId, demo.map(t => t.id), Math.random, now()))
   } else {
     const stakesPool = (round.settings as { stakesValues?: number[] }).stakesValues
     const questions = round.questions.filter(q => !q.hidden)
@@ -296,6 +301,9 @@ function expectedForRound(
       // правило словами (независимо от scoring.ts): исход матча записан строкой `q-duel-<раунд>-<трек>`; верно — очки из ставки
       // строки (2 — первая команда матча, 1 — вторая), неверно/не проверено — 0. Строки ставок (`…-bid`) не считаются.
       return right.filter(a => /^q-duel-\d+-\d+$/.test(a.question_ref)).reduce((acc, a) => acc + (Number(a.stake) === 2 ? 2 : 1), 0)
+    case 'maze':
+      // правило словами (независимо от maze.ts/totals.ts), см. expectedMaze в devSeedCheck.ts
+      return expectedMaze(round.settings, roundNumber, teamId, answers)
     case 'four_pics':
       // правило словами (независимо от scoring.ts): верный ответ даёт
       // 2 балла при stake=1 (фаза 1), 1 балл при stake=2 (фаза 2),

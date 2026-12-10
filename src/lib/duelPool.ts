@@ -7,24 +7,13 @@
 // Трек №N состояния дуэли = N-й ВИДИМЫЙ (не скрытый) вопрос раунда по позиции — так же его видит загрузчик пака.
 import { isDevMode } from './devSeed'
 import {
-  type QRow, questionKey, questionsToTake, findRubric, getOrCreateRubric, listQuestions, insertCopies, removeFromBank,
+  type QRow, questionKey, poolToReturn, questionsToTake, findRubric, getOrCreateRubric, listQuestions, insertCopies, removeFromBank,
 } from './questionPool'
 import { duelGuessedTracks } from './duel'
 
 export { duelGuessedTracks }
 
-/** Что вернуть в банк: не скрытые, не угаданные (по id) и которых в банке ещё нет. Сыгранные неугаданные возвращаются. */
-export function duelToReturn(round: QRow[], bank: QRow[], guessedIds: string[] = []): QRow[] {
-  const inBank = new Set(bank.filter(q => !q.hidden).map(questionKey))
-  const seen = new Set<string>()
-  return round.filter(q => {
-    if (q.hidden || guessedIds.includes(q.id)) return false
-    const k = questionKey(q)
-    if (inBank.has(k) || seen.has(k)) return false
-    seen.add(k)
-    return true
-  })
-}
+export { poolToReturn as duelToReturn }
 
 export const findDuelRubric = () => findRubric('melody_duel')
 export const getOrCreateDuelRubric = () =>
@@ -42,7 +31,7 @@ export async function afterDuelFinished(roundId: string, guessedTracks: number[]
   const guessedKeys = new Set(guessed.map(questionKey))
   const stuck = await removeFromBank(bank.filter(q => !q.hidden && guessedKeys.has(questionKey(q))).map(q => q.id))
   const fresh = bank.filter(q => !guessedKeys.has(questionKey(q)))
-  await insertCopies(rubric, duelToReturn(round, fresh, guessed.map(q => q.id)))
+  await insertCopies(rubric, poolToReturn(round, fresh, guessed.map(q => q.id)))
   if (stuck > 0) throw new Error(`угаданных копий не удалось убрать из банка: ${stuck} — нет прав на банк`)
 }
 

@@ -4,7 +4,7 @@
 // предпросмотру в редакторе нужен ровно этот компонент, не копия.
 import { BookTimer } from '../../ny/book/BookTimer'
 import { ScrollModal } from '../../ny/book/ScrollModal'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TileCard } from '../../components/TileCard'
 import { AfterRoundNav } from '../../components/AfterRoundNav'
 import { setPhase } from '../../lib/gameActions'
@@ -13,6 +13,7 @@ import { jeopardyOpened, openJeopardyTile, closeJeopardyTile, showJeopardyAnswer
 import { mediaUrl } from '../../lib/media'
 import { useScrambleReveal } from '../../hooks/useScrambleReveal'
 import { useAnswers } from '../../hooks/useAnswers'
+import { useGrowFrom } from '../../hooks/useGrowFrom'
 import { useTeams } from '../../hooks/useTeams'
 import { probeMedia, playSynced, type SyncedHandle } from '../../lib/audioSource'
 import { room } from '../../lib/transport'
@@ -259,20 +260,8 @@ function useTileModal({ round, gameState, tile, tileIndex, replayNonce, origin, 
   const clipSeconds = (round.settings as { clipSeconds?: number }).clipSeconds ?? 30
   // одна ручка на текущий трек: она глушит и звук, и отсчёт
   const handleRef = useRef<SyncedHandle | null>(null)
-  const modalRef = useRef<HTMLDivElement>(null)
-  // Локальные px клика ОТНОСИТЕЛЬНО модалки (не viewport) — transform-origin
-  // принимает офсеты именно в системе координат самого элемента. Меряем
-  // ПОСЛЕ монтирования (useLayoutEffect — до отрисовки кадра, без мигания).
-  const [growVars, setGrowVars] = useState<CSSProperties | undefined>(undefined)
-  useLayoutEffect(() => {
-    if (!origin || !modalRef.current) { setGrowVars(undefined); return }
-    const r = modalRef.current.getBoundingClientRect()
-    setGrowVars({
-      '--qt-ox': `${origin.x - r.left}px`,
-      '--qt-oy': `${origin.y - r.top}px`,
-    } as CSSProperties)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tileIndex])
+  // Рост из плитки — общий хук (10.136: вынесен без изменения поведения; им же пользуется «Лабиринт»).
+  const { modalRef, growVars } = useGrowFrom(origin, tileIndex)
   const [remaining, setRemaining] = useState(clipSeconds)
   const [playing, setPlaying] = useState(false)
   const liveAnswers = useAnswers(preview ? null : gameState.game_id, gameState.round_number)

@@ -20,7 +20,7 @@ function roundVoices(r: VoicePackLike['rounds'][number], fromQuestion = 0): stri
   const out: string[] = []
   if (fromQuestion === 0 && r.rules_audio) out.push(r.rules_audio)
   // у «Дуэли мелодий» звуки вопросов — ПОЛНЫЕ треки (их грузит сам экран через `preloadAudioAll`): как озвучки они качались бы дважды и портили строку «загружено N из M» (10.132)
-  if (r.mechanic === 'melody_duel') return out
+  if (r.mechanic === 'melody_duel' || r.mechanic === 'maze') return out   // «Лабиринт» (10.136) — то же: полные треки грузит экран
   r.questions.filter(q => !q.hidden).forEach((q, i) => {
     if (i < fromQuestion) return
     const m = q.media

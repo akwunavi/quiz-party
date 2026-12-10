@@ -258,6 +258,11 @@ export function buildPack({ paper = false, audioExt = 'mp3', theme = 'ny_book', 
       ['Тема', 'Ёлочка', ''],
     ].map(([t, a, note], k) => q(rid, k, t, { media: { question: [m(`mel-0-${k % 4}.${audioExt}`)] }, answer: free(a, a), note: note || null })),
     { maxBidSec: 10, secondListenSec: 10, circles: 2, answerSec: 20, autoJudge: true }, { timer: 60 })] : []),
+    // 10.136 («Лабиринт», e2e/maze): QP_MAZE=1 добавляет раунд-лабиринт в конец пакета (индекс 15 в обычном, 20 в «all»; при QP_DUEL — на одну позицию дальше); 14 треков без темы
+    ...(process.env.QP_MAZE ? [round(id, (all ? 20 : 15) + (process.env.QP_DUEL ? 1 : 0), 'maze', 'Лабиринт', ['Выберите дорогу цифрой', 'Верный ответ открывает путь'], rid =>
+      ['Три белых коня', 'Ёлочка', 'Пять минут', 'Last Christmas', 'Jingle Bells', 'Щелкунчик', 'Снегурочка', 'Новый год', 'Дед Мороз', 'Метель', 'Хоровод', 'Подарок', 'Звёздочка', 'Каникулы']
+        .map((a, k) => q(rid, k, '', { media: { question: [m(`mel-0-${k % 4}.${audioExt}`)] }, answer: free(a, a) })),
+    { pathLen: 4, previewSec: 20, answerSec: 15, listenMin: 5, listenMax: 8, autoJudge: true }, { timer: 60 })] : []),
   ]
   return {
     id, name: all ? 'Стенд «Книга» · все механики' : paper ? 'Стенд «Книга» · бумага' : 'Стенд «Книга» · телефоны', status: 'ready', theme,

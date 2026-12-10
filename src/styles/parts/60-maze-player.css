@@ -1,0 +1,107 @@
+/* ═══ «Лабиринт»: телефон игрока (10.138, HANDOFF §3he, этап 5) ═══
+   Макет — docs-dev/plans/2026-12-09-maze-holo-mockup.html (телефон). Классы — только из pages/player/MazePlayer.tsx.
+   Цвет команды — инлайном `--c`; остальное — переменные темы (--fg/--muted/--dim/--ok/--danger). Все правила под `.mzp-root`
+   (вес 0,2,0 и выше): базовые `.pl-header`/`.pl-root` и темы ny_book/ny_home не должны их перебивать. Тач-цели ≥ 48 px.
+   Лабиринта и числа мелодий на пути на телефоне нет — только цифры дверей. */
+.mzp-root { --mzp-ink: #06101c; --mzp-line: color-mix(in srgb, var(--fg) 16%, transparent); min-width: 0; }
+.mzp-root * { box-sizing: border-box; }
+.mzp-root .mzp-head { gap: 10px; padding-right: 30px; align-items: center; }
+.mzp-root .mzp-head .pl-hname { min-width: 0; display: inline-flex; align-items: center; overflow-wrap: anywhere; line-height: 1.15; }
+.mzp-root .mzp-head-r { flex: none; font-family: var(--font-mono); font-size: 13px; line-height: 1.15; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mzp-root .mzp-head-r b { color: var(--fg); font-size: 15px; }
+.mzp-root .mzp-body { flex: 1 1 auto; display: flex; flex-direction: column; padding: 14px 16px 22px; min-width: 0; }
+.mzp-root .mzp-center { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; min-width: 0; }
+.mzp-root .mzp-col { display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; }
+.mzp-root .mzp-col > * { min-width: 0; }
+
+.mzp-root .mzp-badge { max-width: 100%; padding: 6px 14px; border-radius: 16px; border: 1.5px solid var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent);
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.25; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; text-align: center; overflow-wrap: anywhere; align-self: center; }
+.mzp-root .mzp-badge.mute { color: var(--muted); border-color: var(--mzp-line); background: transparent; }
+.mzp-root .mzp-badge.bad { color: var(--danger); border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+
+.mzp-root .mzp-mark { --tm-d: 24px; font-size: 11px; flex: none; }
+.mzp-root .mzp-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; color: var(--c); font-weight: 600; font-size: 15px; line-height: 1.2; }
+.mzp-root .mzp-who-n { min-width: 0; overflow-wrap: anywhere; }
+.mzp-root .mzp-ico { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.mzp-root .mzp-ico.big { width: 84px; height: 84px; color: var(--c); }
+.mzp-root .mzp-ico.big.ok { color: var(--ok); }
+.mzp-root .mzp-ico.pulse { animation: mzp-pulse 1.8s ease-in-out infinite; }
+@keyframes mzp-pulse { 50% { transform: scale(1.12); opacity: .6; } }
+@keyframes mzp-q { 50% { box-shadow: 0 0 12px -2px var(--c); opacity: .7; } }
+
+/* выбор дороги: равные колонки по числу дверей (--k), цвет команды */
+.mzp-root .mzp-doors { display: grid; grid-template-columns: repeat(var(--k, 2), minmax(0, 1fr)); gap: 10px; }
+.mzp-root .mzp-door { min-height: 96px; padding: 0; border-radius: 16px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); color: var(--c);
+  font: 700 46px/1 'Rajdhani', sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; transition: background .15s, transform .1s, box-shadow .2s, color .15s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; clip-path: none; }
+.mzp-root .mzp-door:hover { background: color-mix(in srgb, var(--c) 22%, transparent); }
+.mzp-root .mzp-door:active { transform: scale(.95); }
+.mzp-root .mzp-door.sel, .mzp-root .mzp-door.sel:hover { background: var(--c); color: var(--mzp-ink); box-shadow: 0 0 22px -4px var(--c); }
+.mzp-root .mzp-door.off, .mzp-root .mzp-door.off:hover { opacity: .3; border-color: var(--mzp-line); color: var(--muted); background: transparent; text-decoration: line-through; }
+.mzp-root .mzp-chips { display: grid; grid-template-columns: repeat(var(--k, 2), minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 320px; }
+.mzp-root .mzp-chip { display: grid; place-items: center; min-height: 64px; border-radius: 14px; border: 1.5px solid var(--c); color: var(--c); font: 700 34px/1 'Rajdhani', sans-serif; opacity: .85; }
+.mzp-root .mzp-chip.off { opacity: .3; border-color: var(--mzp-line); color: var(--muted); text-decoration: line-through; }
+
+.mzp-root .mzp-go { min-height: 54px; width: 100%; padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--c); background: var(--c); color: var(--mzp-ink);
+  font: 700 18px/1.2 'Rajdhani', sans-serif; letter-spacing: .04em; cursor: pointer; transition: transform .1s, filter .15s, background .2s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; clip-path: none; overflow-wrap: anywhere; }
+.mzp-root .mzp-go:hover { filter: brightness(1.08); }
+.mzp-root .mzp-go:active { transform: scale(.98); }
+.mzp-root .mzp-go[aria-disabled="true"] { background: transparent; color: var(--c); border-style: dashed; opacity: .7; }
+
+.mzp-root .mzp-turn { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: clamp(26px, 8vw, 34px); line-height: 1.15; color: var(--c); overflow-wrap: anywhere; max-width: 100%; }
+.mzp-root .mzp-turn.my { padding: 10px 22px; border-radius: 18px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); animation: mzp-q 1.4s ease-in-out infinite; }
+
+.mzp-root .mzp-big { display: flex; align-items: baseline; justify-content: center; gap: 6px; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 96px; line-height: 1;
+  color: var(--c); font-variant-numeric: tabular-nums; }
+.mzp-root .mzp-big.ok { color: var(--ok); font-size: 64px; }
+.mzp-root .mzp-big.pulse { animation: mzp-pulse 1.6s ease-in-out infinite; }
+
+/* пауза: кольцо с цифрой двери */
+.mzp-root .mzp-ring { position: relative; width: 168px; height: 168px; flex: none; }
+.mzp-root .mzp-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.mzp-root .mzp-ring-bg { fill: none; stroke: var(--mzp-line); stroke-width: 6; }
+.mzp-root .mzp-ring-fg { fill: none; stroke: var(--c); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
+.mzp-root .mzp-ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 72px/1 'Rajdhani', sans-serif; color: var(--c); font-variant-numeric: tabular-nums; }
+
+/* трек и ответ */
+.mzp-root .mzp-top { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.mzp-root .mzp-dn { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; border: 2.5px solid var(--c); color: var(--c); font: 700 30px/1 'Rajdhani', sans-serif;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 40%, transparent), transparent 70%); }
+.mzp-root .mzp-eq { display: flex; gap: 7px; align-items: flex-end; height: 56px; }
+.mzp-root .mzp-eq i { width: 9px; height: 30%; border-radius: 5px; background: var(--c); animation: mzp-eq 1s ease-in-out infinite; box-shadow: 0 0 10px -2px var(--c); }
+.mzp-root .mzp-eq i:nth-child(2) { animation-delay: .15s; } .mzp-root .mzp-eq i:nth-child(3) { animation-delay: .3s; }
+.mzp-root .mzp-eq i:nth-child(4) { animation-delay: .45s; } .mzp-root .mzp-eq i:nth-child(5) { animation-delay: .6s; }
+@keyframes mzp-eq { 50% { height: 100%; } }
+.mzp-root .mzp-timer { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 76px; line-height: 1; text-align: center; align-self: center; color: var(--c); font-variant-numeric: tabular-nums; transition: color .3s; }
+.mzp-root .mzp-timer.low { color: var(--danger); animation: mzp-pulse 1s ease-in-out infinite; }
+.mzp-root .mzp-bar { width: 100%; height: 7px; border-radius: 9px; background: var(--mzp-line); overflow: hidden; }
+.mzp-root .mzp-bar i { display: block; height: 100%; width: var(--w); border-radius: inherit; background: var(--c); transition: width .3s linear, background .3s; }
+.mzp-root .mzp-bar.low i { background: var(--danger); }
+.mzp-root .mzp-input { width: 100%; min-height: 52px; padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 6%, transparent); color: var(--fg);
+  font: 600 17px/1.3 var(--font-body, inherit); transition: box-shadow .2s, opacity .2s; }
+.mzp-root .mzp-input:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent); }
+.mzp-root .mzp-input.locked { display: flex; align-items: center; overflow-wrap: anywhere; word-break: break-word; opacity: .75; border-style: dashed; }
+.mzp-root .mzp-input::placeholder { color: var(--muted); font-weight: 400; }
+
+/* итоги хода */
+.mzp-root .mzp-res { width: 36px; height: 36px; flex: none; }
+.mzp-root .mzp-res.big { width: 96px; height: 96px; align-self: center; }
+.mzp-root .mzp-res.sent { animation: mzp-pulse 1.6s ease-in-out infinite; }
+.mzp-root .mzp-state { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
+
+/* конец раунда: место и очки */
+.mzp-root .mzp-place { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--c); }
+.mzp-root .mzp-place small { font: 700 12px/1.2 var(--font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.mzp-root .mzp-place b { font: 700 96px/1 'Rajdhani', sans-serif; font-variant-numeric: tabular-nums; }
+.mzp-root .mzp-final { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.mzp-root .mzp-final-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--mzp-line); text-align: left; }
+.mzp-root .mzp-final-row.me { border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.mzp-root .mzp-final-i { flex: none; width: 18px; font: 700 15px/1.2 var(--font-mono); color: var(--muted); text-align: center; }
+.mzp-root .mzp-final-n { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
+.mzp-root .mzp-final-p { flex: none; font-family: 'Rajdhani', sans-serif; font-size: 26px; line-height: 1.1; color: var(--c); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mzp-root .mzp-eq i, .mzp-root .mzp-ico.pulse, .mzp-root .mzp-res.sent, .mzp-root .mzp-turn.my, .mzp-root .mzp-big.pulse, .mzp-root .mzp-timer.low { animation: none; }
+  .mzp-root .mzp-eq i { height: 60%; }
+}

@@ -89,6 +89,7 @@ import { IntroScreen } from '../components/IntroScreen'
 import { FinalCinematic } from '../components/FinalCinematic'
 import { MelodyBoard } from './rounds/MelodyRound'
 // «Дуэль мелодий» (10.127): отдельный чанк — механика редкая, остальным проекторам её код не нужен (CLAUDE.md §5, экраны отдельными файлами)
+const MazeBoard = lazy(() => import('./rounds/MazeRound').then(m => ({ default: m.MazeBoard })))
 const DuelBoard = lazy(() => import('./rounds/DuelRound').then(m => ({ default: m.DuelBoard })))
 import { RaceBoard } from './rounds/RaceRound'
 import { RevealBoard } from './rounds/RevealRound'
@@ -540,6 +541,13 @@ function HostInner({ gameState, pack }: {
   if (gameState.phase === 'question' && round.mechanic === 'melody_duel') {
     return <Suspense fallback={<div className="host-screen grid-bg" />}>
       <DuelBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
+    </Suspense>
+  }
+
+  // ── «Лабиринт» (10.136): всегда оформлен под классику, что бы ни выбрала тема пакета ──
+  if (gameState.phase === 'question' && round.mechanic === 'maze') {
+    return <Suspense fallback={<div className="host-screen grid-bg" />}>
+      <MazeBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
     </Suspense>
   }
 
