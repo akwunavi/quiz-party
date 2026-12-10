@@ -591,3 +591,33 @@ describe('finishMazeRound: итоги ДО навигации', () => {
     expect(events.filter(e => e === 'cas' || e === 'upsert')).toEqual([])
   })
 })
+
+// ── этап 7: paper (HANDOFF §3he) ──
+describe('paper: всё вслух, строк ответа нет', () => {
+  const paperCtx = { ...ctxOf({ chooseMode: 'phones', autoJudge: true }), paper: true }
+  it('настройки раунда «с телефонов» и «автопроверка» на бумаге не действуют', () => {
+    const c = mazeSettingsOf({ chooseMode: 'phones', autoJudge: true }, { chooseMode: 'phones' }, true)
+    expect(c.chooseMode).toBe('voice'); expect(c.autoJudge).toBe(false)
+  })
+  it('выбор двери вслух на пульте (chooseDoor) работает и в paper', async () => {
+    const { chooseDoor } = await import('../mazeActions')
+    const d = atChoose(); fake.set(gsWith(d))
+    await chooseDoor(fake.get(), B, forwardDigit(d, B), paperCtx)
+    expect(mazeNow().stage).toBe('pause'); expect(mazeNow().cur?.door).toBe(forwardDigit(d, B))
+  })
+  it('✓ вслух создаёт «(вслух)» ПОСЛЕ CAS; ✗ вслух — ничего; «всё-таки верно» без строки — строка создаётся после CAS', async () => {
+    const { gradeMaze, overrideMazeMiss } = await import('../mazeActions')
+    fake.set(gsWith(atAnswering()))
+    await gradeMaze(fake.get(), undefined, B, true, paperCtx)
+    expect(events).toEqual(['cas', 'upsert']); expect(upserts[0]).toMatchObject({ answer_text: '(вслух)', is_correct: true })
+    fake.set(gsWith(atAnswering())); events.length = 0; upserts.length = 0
+    await gradeMaze(fake.get(), undefined, B, false, paperCtx)
+    expect(events).toEqual(['cas']); expect(upserts).toEqual([])
+    expect(mazeNow().moves[0].outcome).toBe('miss')
+    events.length = 0
+    expect(await overrideMazeMiss(fake.get(), { team_id: B, question_ref: 'q-maze-1-0' }, [], paperCtx)).toBe('done')
+    expect(events).toEqual(['cas', 'upsert'])
+    expect(upserts[0]).toMatchObject({ team_id: B, question_ref: 'q-maze-1-0', answer_text: '(вслух)', is_correct: true })
+    expect(mazeNow().moves[0]).toMatchObject({ ok: true, by: 'host' })
+  })
+})

@@ -44,3 +44,19 @@ describe('MazeRound: предпросмотр не пишет и не играе
     expect(src).not.toContain('pips')
   })
 })
+
+describe('paper (этап 7): экран и пульт без телефонного ответа', () => {
+  const modal = readFileSync(join(here, '..', '..', 'pages', 'rounds', 'maze', 'MazeModal.tsx'), 'utf8')
+  const admin = readFileSync(join(here, '..', '..', 'pages', 'AdminPage.tsx'), 'utf8')
+  it('проектор: модалка получает paper и не рисует «•••» с курсором — вместо него значок микрофона', () => {
+    expect(src).toMatch(/<MazeModal[^]*paper=\{paper\}/)
+    expect(modal).toMatch(/p\.paper\s*\n?\s*\?[^]*mz-mic[^]*:\s*<div className="mz-mans"/)
+  })
+  it('проектор: сборка выбора двери с телефона и автопроверка выключены на бумаге', () => {
+    expect(src).toMatch(/cfg\.chooseMode !== 'phones' \|\| stage !== 'choose' \|\| paper/)
+    expect(src).toContain('enabled: !preview && !paper')
+  })
+  it('PaperScores предупреждает, что внесённое заменит счёт лабиринта', () => {
+    expect(admin).toMatch(/mechanic === 'maze' &&\s*\n\s*<div className="adm-warn">Баллы лабиринта считаются сами/)
+  })
+})

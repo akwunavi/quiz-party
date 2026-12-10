@@ -431,7 +431,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       {presence.mounted && modalStage && digit != null && (
         <MazeModal stage={modalStage} closing={presence.closing} digit={digit} color={color} name={viewing?.name ?? ''}
           pauseUntil={cur?.pauseUntil} pauseSec={cfg.pauseSec} deadline={cur?.deadline} answerSec={cfg.answerSec}
-          outcome={scr.outcome} answer={answerStr} origin={origin} turnKey={`${cur?.turn}`} now={now}
+          outcome={scr.outcome} answer={answerStr} origin={origin} turnKey={`${cur?.turn}`} now={now} paper={paper}
           container={preview ? document.querySelector<HTMLElement>('.pv-backdrop') : null} />
       )}
 

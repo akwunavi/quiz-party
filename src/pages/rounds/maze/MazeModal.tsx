@@ -30,6 +30,8 @@ export interface MazeModalProps {
   origin: () => GrowOrigin | null
   /** предпросмотр редактора: окно живёт ВНУТРИ `.pv-backdrop` (в `body` оно оказалось бы под ним, z-index 120) */
   container?: HTMLElement | null
+  /** игра на бумаге: ответ говорят вслух — вместо «•••» с курсором (поле ответа с телефона) стоит значок микрофона (этап 7) */
+  paper?: boolean
   /** ключ — ход: на новый ход модалка пересчитывает точку роста */
   turnKey: string
   now: number
@@ -96,7 +98,14 @@ export function MazeModal(p: MazeModalProps) {
         </>}
         {st === 'answering' && <>
           <div className="mz-dsm">{p.digit}</div>
-          <div className="mz-mans" aria-label="ответ команды">•••<span className="mz-cur" /></div>
+          {p.paper
+            ? (
+              <svg className="mz-mic" viewBox="0 0 24 24" role="img" aria-label="отвечает вслух">
+                <rect x="9" y="2.5" width="6" height="12" rx="3" className="mz-mic-b" />
+                <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" className="mz-mic-p" />
+              </svg>
+            )
+            : <div className="mz-mans" aria-label="ответ команды">•••<span className="mz-cur" /></div>}
         </>}
         {st === 'verdict' && <>
           <svg className={`mz-vd ${p.outcome === 'miss' ? 'bad' : 'ok'}`} viewBox="0 0 100 100" role="img" aria-label={p.outcome === 'miss' ? 'не угадали' : 'угадали'}>

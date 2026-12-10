@@ -1297,7 +1297,7 @@ function PaperScores({ pack, gameState, teams }: {
     setTimeout(() => setSaved(v => ({ ...v, [teamId]: false })), 1500)
   }
 
-  const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel'
+  const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel' || pack.rounds[ri]?.mechanic === 'maze'
   const duelAuto = isDuel ? computeRoundScores(pack, teams, answers) : new Map<string, number[]>()
   const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
   const sum = teams.reduce((acc, t) => acc + (Number(vals[t.id] ?? stored.get(t.id) ?? 0) || 0), 0)
@@ -1323,6 +1323,10 @@ function PaperScores({ pack, gameState, teams }: {
       {pack.rounds[ri]?.mechanic === 'melody_duel' &&
         <div className="adm-warn">Баллы дуэли считаются сами — по «Верно» на пульте. Число, внесённое здесь,
           ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
+      {/* «Лабиринт» на бумаге: очки раунда пишет проектор в `q-maze-res-<раунд>`, введённое здесь ЗАМЕНИТ их (HANDOFF §3he, этап 7) */}
+      {pack.rounds[ri]?.mechanic === 'maze' &&
+        <div className="adm-warn">Баллы лабиринта считаются сами — по «Верно» на пульте и местам на выходе. Число,
+          внесённое здесь, ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
       {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
         const has = stored.has(t.id)
         const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
