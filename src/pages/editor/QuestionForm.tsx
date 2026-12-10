@@ -13,6 +13,7 @@ import { anagramTemplate, anagramShuffle, anagramOrderValid, anagramTiles, hashS
 import { useHint, Hint } from '../../components/Hint'
 import type { AnswerSpec, ChoiceOption, MechanicKey, Question } from '../../types/quiz'
 import { AiQuestionReview } from './AiReview'
+import { moveItem, nearestIndex, type Rect } from './mediaOrder'
 
 // ═══ Форма вопроса: контент · ответ · превью ═══
 // Автосохранение при каждом изменении (с дебаунсом через кнопку «Сохранить» + on-blur).
@@ -565,10 +566,22 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
     if (busy !== busyRef.current) { busyRef.current = busy; onBusyRef.current?.(busy) }
   }, [busy])
   useEffect(() => () => { if (busyRef.current) { busyRef.current = false; onBusyRef.current?.(false) } }, [])
+  // Перетаскивание за «ручку» (порядок = порядок показа): тянем указателем (мышь и палец), ближайшая плитка — место вставки.
+  // Ручка с touch-action: none, остальная плитка прокручивает страницу как обычно.
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  const [drag, setDrag] = useState<{ from: number; over: number; dx: number; dy: number } | null>(null)
+  const dragRef = useRef<{ from: number; over: number; x0: number; y0: number; rects: Rect[] } | null>(null)
+  // места плиток замеряем ОДИН раз в начале тяги: тянущаяся плитка едет за пальцем (transform) и иначе сама была бы «ближайшей»
+  const dragOver = (e: { clientX: number; clientY: number }) => {
+    const d = dragRef.current
+    const i = d ? nearestIndex(d.rects, e.clientX, e.clientY) : -1
+    return i < 0 ? d?.from ?? 0 : i
+  }
+  const canSort = !iconOnly && paths.length > 1
   return (
     <div className={`media-slot${compact ? ' media-slot-compact' : ''}${iconOnly ? ' media-slot-ico' : ''}`} style={compact ? undefined : { margin: '8px 0' }}>
       {!compact && <label className="ed-q-lbl">{label}</label>}
-      <div className="media-slot-row ed-media-row">
+      <div className="media-slot-row ed-media-row" ref={rowRef}>
         {paths.length < max && (
           <div className="ed-media-add">
             <label className={`ed-ibtn${busy ? ' is-busy' : ''}`} title="Загрузить файл с устройства" data-tip={busy && iconOnly ? 'Загружаю…' : 'Загрузить файл с устройства'}>
@@ -619,8 +632,43 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
               <button type="button" className="media-del ed-ibtn" title="Убрать файл" data-tip="Убрать файл" aria-label={`Убрать файл ${fname}`} onClick={removeIt}><EdIcon name="close" /></button>
             </span>
           )
+          const dragging = drag?.from === i
           return (
-          <span key={i} className="media-chip">
+          <span key={i} className={`media-chip${dragging ? ' is-dragging' : ''}${drag && !dragging && drag.over === i ? ' is-drop' : ''}`}
+            style={dragging ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}>
+            {canSort && (
+              <button type="button" className="media-grip" title="Перетащить, чтобы поменять порядок" data-tip="Перетащить (или стрелки ↑ ↓)"
+                aria-label={`Файл ${i + 1} из ${paths.length}: перетащить, чтобы поменять порядок`}
+                onPointerDown={e => {
+                  if (e.button !== 0 && e.pointerType === 'mouse') return
+                  e.preventDefault()
+                  try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* без захвата тоже работает в пределах кнопки */ }
+                  const chips = Array.from(rowRef.current?.querySelectorAll<HTMLElement>('.media-chip') ?? [])
+                  dragRef.current = { from: i, over: i, x0: e.clientX, y0: e.clientY, rects: chips.map(c => c.getBoundingClientRect()) }
+                  setDrag({ from: i, over: i, dx: 0, dy: 0 })
+                }}
+                onPointerMove={e => {
+                  const d = dragRef.current
+                  if (!d) return
+                  d.over = dragOver(e)
+                  setDrag({ from: d.from, over: d.over, dx: e.clientX - d.x0, dy: e.clientY - d.y0 })
+                }}
+                onPointerUp={e => {
+                  const d = dragRef.current
+                  if (!d) return
+                  const to = dragOver(e)
+                  dragRef.current = null; setDrag(null)
+                  if (to !== d.from) onChange(moveItem(pathsRef.current, d.from, to))
+                }}
+                onPointerCancel={() => { dragRef.current = null; setDrag(null) }}
+                onKeyDown={e => {
+                  const step = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : 0
+                  if (!step) return
+                  e.preventDefault()
+                  const to = i + step
+                  if (to >= 0 && to < paths.length) onChange(moveItem(paths, i, to))
+                }}><EdIcon name="grip" /></button>
+            )}
             <span className="ed-media-thumb">{/\.(mp3|wav)$/i.test(p) ? <EdIcon name="note" /> : /\.(mp4|webm)$/i.test(p) ? <EdIcon name="play" />
               : <img src={mediaUrl(p)} alt="" />}</span>
             <span className="media-name" title={p.split('/').pop()}>{p.split('/').pop()}</span>
