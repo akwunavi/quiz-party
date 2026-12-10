@@ -91,6 +91,7 @@ import { serverNow } from '../lib/serverClock'
 import { TeamMark } from '../components/TeamMark'
 import { SecretAnswer } from '../components/SecretAnswer'
 import { DuelControls } from './admin/DuelControls'
+import { MazeControls } from './admin/MazeControls'
 import { useHideAnswers } from '../hooks/useHideAnswers'
 
 // ═══ Админка (телефон ведущего) — перенос структуры старого AdminPage ═══
@@ -570,6 +571,10 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
           <DuelControls pack={pack} round={round} gameState={gameState} />
         )}
 
+        {round.mechanic === 'maze' && phase === 'question' && (
+          <MazeControls pack={pack} round={round} gameState={gameState} />
+        )}
+
         {isMelody && phase === 'question' && (
           <MelodyControls round={round} gameState={gameState} onFinish={endRound} paper={paperMode} />
         )}
@@ -657,7 +662,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>
           </div>
         )}
-        {/* «Лабиринт» (10.136, этап 3): пульт — этап 4; пока только выход на заставку раунда */}
+        {/* «Лабиринт» (10.137, этап 4): пульт — `pages/admin/MazeControls.tsx`; здесь остаётся только выход на заставку раунда */}
         {round.mechanic === 'maze' && phase === 'question' && (
           <div className="adm-row-btns">
             <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>

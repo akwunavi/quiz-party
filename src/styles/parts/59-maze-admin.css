@@ -1,0 +1,122 @@
+/* ═══ «Лабиринт»: пульт ведущего (10.137, этап 4, HANDOFF §3he) ═══
+   Классы — только из pages/admin/MazeControls.tsx. Панель — колонка внутри `.adm-footer`: у `.adm-footer > div` (07.67) flex-wrap: wrap,
+   колонке он вреден (CLAUDE.md §5), поэтому `nowrap` и min-width: 0 у детей. Цвет команды — инлайном `--c`; остальное — переменные темы.
+   Двери — РАВНЫЕ колонки (`--k` = число дверей 2–3). Состояния — цветом/пиктограммой/анимацией, пояснения — короткие подписи. */
+.adm-footer > .adm-maze { flex-direction: column; flex-wrap: nowrap; gap: 10px; min-width: 0; }
+.adm-maze > * { min-width: 0; }
+.adm-maze { --mza-line: #26344f; --mza-panel: #0e182b; }
+
+.adm-maze .mza-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 1.3;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.adm-maze .mza-head b { color: var(--accent); font-weight: 700; }
+.adm-maze .mza-head .mza-who { color: var(--c); overflow-wrap: anywhere; letter-spacing: .04em; }
+.adm-maze .mza-fork { flex: none; white-space: nowrap; }
+.adm-maze .mza-cap { font-size: 11px; line-height: 1.3; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere; }
+.adm-maze .mza-cap-c { color: var(--c); }
+.adm-maze .mza-sm { font-size: 13px; line-height: 1.3; color: var(--muted); }
+
+/* лента стадий */
+.adm-maze .mza-bar { display: flex; gap: 4px; }
+.adm-maze .mza-bar i { flex: 1; height: 5px; border-radius: 9px; background: var(--mza-line); transition: background .3s; }
+.adm-maze .mza-bar i.d { background: color-mix(in srgb, var(--accent) 45%, var(--mza-line)); }
+.adm-maze .mza-bar i.c { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.adm-maze .mza-lab { display: flex; justify-content: space-between; margin-top: 3px; font-size: 11px; line-height: 1.2; color: var(--muted); }
+.adm-maze .mza-lab .c { color: var(--accent); }
+
+/* карточки команд: значок · имя · баллы · место/флаг — в одну линию */
+.adm-maze .mza-card { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--mza-line);
+  background: var(--mza-panel); transition: border-color .3s, box-shadow .3s, opacity .4s; }
+.adm-maze .mza-card.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset, 0 0 12px -4px var(--c); }
+.adm-maze .mza-card.dim { opacity: .6; }
+.adm-maze .mza-mark { flex: none; width: 24px; height: 24px; }
+.adm-maze .mza-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.adm-maze .mza-nm { flex: 0 1 auto; min-width: 0; font-weight: 600; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.adm-maze .mza-pts { flex: none; font-size: 15px; line-height: 1.25; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.adm-maze .mza-r { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 24px; justify-content: flex-end; }
+.adm-maze .mza-place { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+  border: 1.5px solid var(--c); color: var(--c); font-weight: 700; font-size: 14px; line-height: 1; }
+.adm-maze .mza-exit { color: var(--ok); font-size: 18px; line-height: 1; }
+.adm-maze .mza-res { width: 24px; height: 24px; flex: none; }
+
+/* показ карты и таймеры */
+.adm-maze .mza-prev { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--c); background: var(--mza-panel); }
+.adm-maze .mza-tbar { height: 8px; border-radius: 9px; background: var(--mza-line); overflow: hidden; }
+.adm-maze .mza-tbar i { display: block; height: 100%; background: var(--c); width: var(--w); transition: width .5s linear; }
+
+/* двери: равные колонки, цвет команды, чей ход */
+.adm-maze .mza-doors { display: flex; flex-direction: column; gap: 8px; }
+.adm-maze .mza-grid { display: grid; grid-template-columns: repeat(var(--k, 3), minmax(0, 1fr)); gap: 8px; }
+.adm-maze .mza-door { position: relative; min-height: 64px; padding: 0; border-radius: 12px; font: 700 28px 'Rajdhani', sans-serif; font-variant-numeric: tabular-nums;
+  background: #12213a; border: 1px solid var(--c); color: var(--c); transition: background .15s, transform .1s, opacity .2s; }
+.adm-maze .mza-door:hover { background: color-mix(in srgb, var(--c) 18%, #12213a); }
+.adm-maze .mza-door:active { transform: scale(.96); }
+.adm-maze .mza-door.sel { background: color-mix(in srgb, var(--c) 30%, #12213a); box-shadow: 0 0 0 1px var(--c) inset, 0 0 12px -3px var(--c); }
+.adm-maze .mza-door.dim { opacity: .4; }
+.adm-maze .mza-door.off { opacity: .4; border-color: var(--mza-line); color: var(--muted); text-decoration: line-through; }
+.adm-maze .mza-door.off:hover, .adm-maze .mza-door.dim:hover { background: #12213a; }
+.adm-maze .mza-x { position: absolute; top: 4px; right: 8px; font-size: 13px; line-height: 1; color: var(--danger); text-decoration: none; }
+.adm-maze .mza-dot { flex: none; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--c); animation: mza-pq 1.1s ease-in-out infinite; }
+@keyframes mza-pq { 50% { box-shadow: 0 0 10px -1px var(--c); opacity: .55; } }
+
+.adm-maze .mza-row { display: flex; gap: 8px; }
+.adm-maze .mza-row > * { flex: 1 1 0; min-width: 0; }
+.adm-maze .mza-ghost { min-height: 44px; padding: 8px 10px; border-radius: 10px; background: transparent; border: 1px solid var(--mza-line);
+  color: var(--fg); font-weight: 600; font-size: 14px; line-height: 1.2; overflow-wrap: anywhere; transition: background .15s, border-color .15s; }
+.adm-maze .mza-ghost:hover { border-color: var(--accent); }
+.adm-maze .mza-ghost.bad { border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); }
+.adm-maze .mza-ghost.off { opacity: .35; border-color: var(--mza-line); color: var(--muted); }
+.adm-maze .mza-ghost.off:hover { border-color: var(--mza-line); }
+
+/* панель ответа */
+.adm-maze .mza-ans { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--mza-line); background: var(--mza-panel); }
+.adm-maze .mza-ans.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+.adm-maze .mza-ans-t { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.adm-maze .mza-key { font-size: 14px; line-height: 1.3; color: #ffd700; overflow-wrap: anywhere; }
+.adm-maze .mza-judge { font-size: 13px; line-height: 1.3; padding: 6px 10px; border-radius: 8px; text-align: center; border: 1px solid var(--muted); color: var(--muted); }
+.adm-maze .mza-judge.ok { color: var(--ok); border-color: var(--ok); }
+.adm-maze .mza-judge.wait { color: #ffd700; border-color: #ffd700; }
+.adm-maze .mza-judge.bad { color: var(--danger); border-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+
+/* вердикт ведущего и итог хода */
+.adm-maze .mza-yes, .adm-maze .mza-no { min-height: 48px; padding: 8px 10px; border-radius: 12px; font-weight: 700; font-size: 16px; line-height: 1.2;
+  display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; overflow-wrap: anywhere; transition: filter .15s, transform .1s; }
+.adm-maze .mza-yes { background: color-mix(in srgb, var(--ok) 18%, #0b1220); border: 1px solid var(--ok); color: var(--ok); }
+.adm-maze .mza-no { background: transparent; border: 1px solid color-mix(in srgb, var(--danger) 60%, transparent); color: var(--danger); }
+.adm-maze .mza-yes:hover, .adm-maze .mza-no:hover { filter: brightness(1.2); }
+.adm-maze .mza-yes:active, .adm-maze .mza-no:active { transform: scale(.98); }
+.adm-maze .mza-yes.soft { background: transparent; font-size: 14px; }
+.adm-maze .mza-over { display: flex; flex-direction: column; gap: 6px; }
+.adm-maze .mza-out { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--mza-line); background: var(--mza-panel);
+  font-weight: 600; font-size: 15px; line-height: 1.3; }
+.adm-maze .mza-out.ok { border-color: var(--ok); color: var(--ok); }
+.adm-maze .mza-out.bad { border-color: color-mix(in srgb, var(--danger) 60%, transparent); color: var(--danger); }
+
+/* настройки: раскрывающийся блок */
+.adm-maze .mza-set { display: flex; flex-direction: column; gap: 8px; }
+.adm-maze .mza-set-t { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; }
+.adm-maze .mza-set.open .mza-set-t { border-color: var(--accent); }
+.adm-maze .mza-set-b { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--mza-line); background: var(--mza-panel); }
+.adm-maze .mza-srow { display: flex; flex-direction: column; gap: 6px; }
+.adm-maze .mza-step { display: flex; align-items: center; gap: 8px; }
+.adm-maze .mza-step .mza-ghost { flex: 1 1 0; font-size: 20px; }
+.adm-maze .mza-step-v { flex: 2 1 0; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; }
+.adm-maze .mza-seg { display: flex; gap: 6px; }
+.adm-maze .mza-seg button { flex: 1 1 0; min-height: 44px; border-radius: 10px; background: transparent; border: 1px solid var(--mza-line); color: var(--fg);
+  font-weight: 600; font-size: 14px; transition: background .15s, border-color .15s; }
+.adm-maze .mza-seg button:hover { border-color: var(--accent); }
+.adm-maze .mza-seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1a0a02; }
+
+/* главная кнопка: «живая» — состояние (пауза/играет/ждём), не серая */
+.adm-footer .adm-maze .adm-btn.mza-main { flex: none; width: 100%; min-height: 50px; padding: 10px 12px; white-space: normal; line-height: 1.25; font-size: 16px; }
+.adm-footer .adm-maze .adm-btn.mza-main.live { background: color-mix(in srgb, var(--accent) 22%, #0b1220); color: var(--accent); animation: mza-live 1.6s ease-in-out infinite; }
+@keyframes mza-live { 50% { box-shadow: 0 0 14px -2px var(--accent); } }
+
+.adm-maze .mza-wait { display: flex; justify-content: center; padding: 20px 0; }
+.adm-maze .mza-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--mza-line); border-top-color: var(--accent); animation: mza-rot 1s linear infinite; }
+@keyframes mza-rot { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-maze .mza-dot, .adm-footer .adm-maze .adm-btn.mza-main.live, .adm-maze .mza-spin { animation: none; }
+  .adm-maze .mza-tbar i { transition: none; }
+}
+.adm-maze .mza-yes .mza-dot { margin-right: 0; animation: none; }
