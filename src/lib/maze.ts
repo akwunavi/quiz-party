@@ -3,12 +3,13 @@
 // состояние и возвращает НОВОЕ или null — «нечего писать» (не та стадия, не тот ход, повтор): дубль таймера на втором
 // экране не откатывает и не задваивает эффект (CLAUDE.md §5, мешок `melody`). Запись через CAS — этап 2.
 //
-// Ход: idle/verdict → choose (команда выбирает дверь цифрой) → pause (пауза перед треком) → listen (звучит отрывок
+// Ход: idle/verdict → [preview: ПЕРВЫЙ ход команды — её лабиринт целиком `previewSec` с, решение 12в] → choose (команда выбирает дверь цифрой) → pause (пауза перед треком) → listen (звучит отрывок
 // 15–30 с, поле ответа открыто) → answering (ответ ещё `answerSec` с) → verdict → следующий ход.
 // Исходы (решение ведущего 12а): верно + дорога вперёд = `forward`; верно + тупик = `dead` (+0,5, ход сгорел, ЭТА дверь закрыта
 // навсегда); неверно = `miss` (НИЧЕГО не закрывается, трек возвращается в пул). Верная дверь закрыться не может → застрять нельзя.
 // Когда первая команда вышла, остальные доигрывают текущий круг (`lastTurn`).
-import type { MazeMove, MazeOver, MazeSettings, MazeState, MelodyState } from '../types/quiz'
+import type { Answer, MazeMove, MazeOver, MazeSettings, MazeState, MelodyState } from '../types/quiz'
+import type { AnswerUpsert } from './transport/types'
 import { mazeDoors } from './mazeGen'
 import { biddingOrder } from './duelSchedule'
 
@@ -23,12 +24,12 @@ export function mazeOf(m: MelodyState | undefined | null, scope: MazeScope): Maz
 
 // ── настройки ───────────────────────────────────────────
 export const MAZE_LIMITS = {
-  pathLen: [3, 30], pauseSec: [1, 10], answerSec: [10, 60], listenMin: [5, 60], listenMax: [5, 120], perCorrect: [0, 10], place: [0, 50],
+  pathLen: [3, 30], pauseSec: [1, 10], previewSec: [0, 60], answerSec: [10, 60], listenMin: [5, 60], listenMax: [5, 120], perCorrect: [0, 10], place: [0, 50],
 } as const
-export const MAZE_DEFAULTS = { pathLen: 10, pauseSec: 3, answerSec: 15, listenMin: 15, listenMax: 30, perCorrect: 0.5, placePoints: [5, 3, 2] }
+export const MAZE_DEFAULTS = { pathLen: 10, pauseSec: 3, previewSec: 20, answerSec: 15, listenMin: 15, listenMax: 30, perCorrect: 0.5, placePoints: [5, 3, 2] }
 export const MAZE_MAX_PLACES = 4
 
-export type MazeCfg = Required<Pick<MazeSettings, 'pathLen' | 'pauseSec' | 'answerSec' | 'listenMin' | 'listenMax' | 'perCorrect' | 'placePoints' | 'chooseMode' | 'autoJudge' | 'judgeParts'>>
+export type MazeCfg = Required<Pick<MazeSettings, 'pathLen' | 'pauseSec' | 'previewSec' | 'answerSec' | 'listenMin' | 'listenMax' | 'perCorrect' | 'placePoints' | 'chooseMode' | 'autoJudge' | 'judgeParts'>>
 
 function fit(v: unknown, def: number, lim: readonly [number, number], step: number): number {
   const ok = typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')
@@ -49,6 +50,7 @@ export function mazeSettingsOf(s: unknown, over?: MazeOver, paper = false): Maze
   return {
     pathLen: fit(x.pathLen, MAZE_DEFAULTS.pathLen, MAZE_LIMITS.pathLen, 1),
     pauseSec: fit(x.pauseSec, MAZE_DEFAULTS.pauseSec, MAZE_LIMITS.pauseSec, 1),
+    previewSec: fit(x.previewSec, MAZE_DEFAULTS.previewSec, MAZE_LIMITS.previewSec, 1),
     answerSec: fit(x.answerSec, MAZE_DEFAULTS.answerSec, MAZE_LIMITS.answerSec, 1),
     listenMin, listenMax,
     perCorrect: fit(x.perCorrect, MAZE_DEFAULTS.perCorrect, MAZE_LIMITS.perCorrect, 0.5),
@@ -122,14 +124,26 @@ export function mazeEnd(d: MazeState): MazeState | null {
 }
 
 // ── ход ─────────────────────────────────────────────────
-/** idle/verdict → choose следующей команды. Круг доигран, все вышли или треки кончились → `done`. */
-export function mazeOpenTurn(d: MazeState, tracks?: number): MazeState | null {
+/** idle/verdict → choose следующей команды. Круг доигран, все вышли или треки кончились → `done`. Если передан `previewUntil` (серверное
+ *  время конца показа; `previewSec > 0`) и у команды ещё нет ни одного хода — сначала `preview` (карта целиком, один раз на команду). */
+export function mazeOpenTurn(d: MazeState, tracks?: number, previewUntil?: string): MazeState | null {
   if (d.stage !== 'idle' && d.stage !== 'verdict') return null
   const team = mazeNextTeam(d)
   const turn = d.moves.length
   if (!team || (d.lastTurn != null && turn > d.lastTurn)) return doneState(d)
   if (tracks != null && mazeTrackPool(d, tracks).length === 0) return doneState(d)
-  return { ...d, stage: 'choose', turn, cur: { team, turn, fork: mazeForwards(d, team) } }
+  const cur = { team, turn, fork: mazeForwards(d, team) }
+  if (previewUntil && mazeMovesOf(d, team).length === 0) return { ...d, stage: 'preview', turn, cur: { ...cur, previewUntil } }
+  return { ...d, stage: 'choose', turn, cur }
+}
+
+/** preview → choose: показ кончился (таймер проектора) или «Пропустить» на пульте. С `now` (мс, серверные часы) раньше `previewUntil`
+ *  не пускает — устаревший таймер второго экрана не обрывает показ; без `now` — безусловно (кнопка). Повтор → null. */
+export function mazePreviewDone(d: MazeState, now?: number): MazeState | null {
+  const cur = d.cur
+  if (d.stage !== 'preview' || !cur) return null
+  if (now != null && cur.previewUntil && Date.parse(cur.previewUntil) > now) return null
+  return { ...d, stage: 'choose', cur: { team: cur.team, turn: cur.turn, fork: cur.fork } }
 }
 
 /** choose → pause: команда выбрала дверь (цифра). Закрытая (тупик) дверь и чужая цифра не принимаются. Трек выбирается ЗДЕСЬ,
@@ -145,11 +159,41 @@ export function mazeChoose(d: MazeState, team: string, digit: number, tracks: nu
   return { ...d, stage: 'pause', cur: { ...cur, door: digit, track, pauseUntil } }
 }
 
-/** pause → choose: ведущий ошибся дверью (до звука). */
-export function mazeUndoChoice(d: MazeState): MazeState | null {
+/** pause → choose: ведущий ошибся дверью (до звука). С `at` (серверное время отмены) выбор запоминается в `voided`: если дверь пришла
+ *  строкой с телефона, устаревший опрос не применит её снова (как у дуэли, 10.132). */
+export function mazeUndoChoice(d: MazeState, at?: string): MazeState | null {
   const cur = d.cur
   if (d.stage !== 'pause' || !cur) return null
-  return { ...d, stage: 'choose', cur: { team: cur.team, turn: cur.turn, fork: cur.fork } }
+  const voided = at && cur.door != null
+    ? [...(d.voided ?? []), { turn: cur.turn, team: cur.team, text: String(cur.door), at }].slice(-MAZE_VOIDED_MAX) : d.voided
+  return { ...d, stage: 'choose', cur: { team: cur.team, turn: cur.turn, fork: cur.fork }, voided }
+}
+
+/** Выбор двери с телефона = строка ответа `q-maze-<раунд>-<ход>-door` команды (`answer_text` — цифра). В подсчёт не идёт
+ *  (`is_correct` пуст, `stake` нет). Ссылка несёт ХОД, поэтому строка прошлого хода сама не сработает. */
+export const mazeDoorRef = (round: number, turn: number) => `q-maze-${round}-${turn}-door`
+export const MAZE_VOIDED_MAX = 24
+
+/** Строка телефона — отменённый выбор (написана не позже отмены)? Без метки времени строки — считаем отменённой. */
+export function isMazeVoided(d: Pick<MazeState, 'voided' | 'cur'>, team: string, text: string, rowAt?: string | null): boolean {
+  const t = text.trim()
+  const key = /^\d+$/.test(t) ? String(Number(t)) : t
+  const turn = d.cur?.turn
+  return (d.voided ?? []).some(v => v.turn === turn && v.team === team && v.text === key
+    && (!rowAt || !(Date.parse(rowAt) > Date.parse(v.at))))
+}
+
+/** Свернуть выбор с телефона: у команды, чей ход (`choose`), есть годная строка `-door` — выбрать эту дверь (`mazeChoose`).
+ *  Мусор, закрытая/чужая цифра, отменённый выбор — null (нечего писать). */
+export function mazeFoldDoor(d: MazeState, rows: (Pick<Answer, 'team_id' | 'question_ref' | 'answer_text'> & Partial<Pick<Answer, 'accepted_at' | 'updated_at'>>)[],
+  round: number, tracks: number, rng: () => number, pauseUntil: string): MazeState | null {
+  const cur = d.cur
+  if (d.stage !== 'choose' || !cur) return null
+  const row = rows.find(r => r.team_id === cur.team && r.question_ref === mazeDoorRef(round, cur.turn))
+  const txt = row?.answer_text?.trim()
+  if (!row || !txt || !/^\d{1,2}$/.test(txt)) return null
+  if (isMazeVoided(d, cur.team, txt, row.accepted_at ?? row.updated_at)) return null
+  return mazeChoose(d, cur.team, Number(txt), tracks, rng, pauseUntil)
 }
 
 /** pause → listen: началось воспроизведение; точка старта и длина отрывка фиксируются здесь. */
@@ -222,6 +266,7 @@ export function mazeSetOver(d: MazeState, patch: MazeOver, roundSettings?: unkno
   const next: MazeOver = { ...d.over }
   if (patch.pathLen != null) next.pathLen = fitMazePathLen(d, patch.pathLen, cur.pathLen).value
   if (patch.pauseSec != null) next.pauseSec = fit(patch.pauseSec, cur.pauseSec, MAZE_LIMITS.pauseSec, 1)
+  if (patch.previewSec != null) next.previewSec = fit(patch.previewSec, cur.previewSec, MAZE_LIMITS.previewSec, 1)
   if (patch.answerSec != null) next.answerSec = fit(patch.answerSec, cur.answerSec, MAZE_LIMITS.answerSec, 1)
   if (patch.listenMin != null) next.listenMin = fit(patch.listenMin, cur.listenMin, MAZE_LIMITS.listenMin, 1)
   if (patch.listenMax != null) next.listenMax = fit(patch.listenMax, cur.listenMax, MAZE_LIMITS.listenMax, 1)
@@ -251,4 +296,26 @@ export function mazeScores(d: MazeState, cfg: Pick<MazeCfg, 'perCorrect' | 'plac
     res[team] = { correct, place: i + 1, pts: correct * cfg.perCorrect + (cfg.placePoints[i] ?? 0) }
   })
   return res
+}
+
+// ── строки-итоги для подсчёта (HANDOFF §3he) ────────────
+/** Итог каждой команды одной строкой `q-maze-res-<раунд>`: `stake` = очки раунда (то, что читает `totals.ts`), `answer_text` = JSON
+ *  `{place, correct, moves, exitTurn}` (для экспорта и независимой сверки). Строки пишутся ОДНИМ `upsertAnswers`. */
+export function mazeResultRows(d: MazeState, round: number, game: string, cfg: Pick<MazeCfg, 'perCorrect' | 'placePoints'>, at: string): AnswerUpsert[] {
+  const sc = mazeScores(d, cfg)
+  return d.order.map(team => ({
+    team_id: team, game_id: game, question_ref: mazeResRef(round), round_number: round, is_correct: null, updated_at: at,
+    stake: sc[team]?.pts ?? 0,
+    answer_text: JSON.stringify({ place: sc[team]?.place ?? 0, correct: sc[team]?.correct ?? 0, moves: mazeMovesOf(d, team).length, exitTurn: d.exits?.[team] ?? null }),
+  }))
+}
+
+/** Состояние `done`, а строк-итогов нет или их `stake` не равен очкам при ТЕКУЩИХ настройках — итоги надо (пере)записать. */
+export function mazeResultsStale(d: MazeState, rows: Pick<Answer, 'team_id' | 'question_ref' | 'stake'>[], round: number, cfg: Pick<MazeCfg, 'perCorrect' | 'placePoints'>): boolean {
+  if (d.stage !== 'done') return false
+  const sc = mazeScores(d, cfg)
+  return d.order.some(team => {
+    const r = rows.find(a => a.team_id === team && a.question_ref === mazeResRef(round))
+    return !r || Number(r.stake ?? NaN) !== (sc[team]?.pts ?? 0)
+  })
 }

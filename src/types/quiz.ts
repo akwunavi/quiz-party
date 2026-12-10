@@ -272,6 +272,8 @@ export interface MazeSettings {
   pauseSec?: number
   /** время на ответ ПОСЛЕ конца отрывка, с (10–60, по умолчанию 15) */
   answerSec?: number
+  /** показ лабиринта целиком перед ПЕРВЫМ ходом каждой команды, с (0–60, по умолчанию 20; 0 = без показа; решение 12в) */
+  previewSec?: number
   /** отрывок звучит случайные listenMin…listenMax секунд (по умолчанию 15…30) */
   listenMin?: number
   listenMax?: number
@@ -284,7 +286,7 @@ export interface MazeSettings {
   autoJudge?: boolean
   judgeParts?: 'any' | 'all'
 }
-export type MazeStage = 'idle' | 'choose' | 'pause' | 'listen' | 'answering' | 'verdict' | 'done'
+export type MazeStage = 'idle' | 'preview' | 'choose' | 'pause' | 'listen' | 'answering' | 'verdict' | 'done'
 /** Вердикт автопроверки ответа в лабиринте: ключ — ход (трек может выпасть команде повторно). */
 export interface MazeJudge {
   team: string; track: number; turn: number; text: string
@@ -298,7 +300,7 @@ export interface MazeMove {
   ok: boolean; outcome: 'forward' | 'dead' | 'miss'; by: 'auto' | 'host'
 }
 /** Настройки, которые ведущий меняет на игре (пульт): сильнее настроек раунда. */
-export type MazeOver = Pick<MazeSettings, 'pathLen' | 'pauseSec' | 'answerSec' | 'listenMin' | 'listenMax' | 'perCorrect' | 'placePoints' | 'chooseMode'>
+export type MazeOver = Pick<MazeSettings, 'pathLen' | 'pauseSec' | 'previewSec' | 'answerSec' | 'listenMin' | 'listenMax' | 'perCorrect' | 'placePoints' | 'chooseMode'>
 /** Состояние механики в мешке `melody.maze`. Читать ТОЛЬКО через `mazeOf` (привязка к раунду и игре). Лабиринт в состоянии НЕ хранится:
  *  он выводится из сидов (`lib/mazeGen.ts`), в состоянии лишь сиды и факты ходов. */
 export interface MazeState {
@@ -315,7 +317,7 @@ export interface MazeState {
   stage: MazeStage
   cur?: {
     team: string; turn: number; fork: number; door?: number; track?: number
-    pauseUntil?: string; startSec?: number; listenSec?: number; deadline?: string
+    pauseUntil?: string; previewUntil?: string; startSec?: number; listenSec?: number; deadline?: string
     judge?: MazeJudge; nextAt?: string
   }
   moves: MazeMove[]

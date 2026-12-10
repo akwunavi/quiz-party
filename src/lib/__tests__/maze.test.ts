@@ -4,6 +4,7 @@ import {
   mazeOf, mazeSettingsOf, newMaze, mazeOpenTurn, mazeChoose, mazeUndoChoice, mazeStartListen, mazeListenDone, mazeVerdict, mazeEnd,
   mazeSetOver, fitMazePathLen, mazePlaces, mazeScores, mazeGuessedTracks, mazeNextTeam, mazeTrackPool, mazePickListen,
   mazeForwards, mazeClosedDoors, mazeMaxFork, MAZE_LIMITS, type MazeCfg,
+  mazePreviewDone, mazeFoldDoor, isMazeVoided, mazeDoorRef, mazeResultRows, mazeResultsStale,
 } from '../maze'
 import { mazeDoors, buildMaze } from '../mazeGen'
 import { mazeVisible, mazeScreen } from '../mazeView'
@@ -244,7 +245,7 @@ describe('места и очки', () => {
 
 describe('настройки', () => {
   it('значения по умолчанию', () => {
-    expect(mazeSettingsOf(undefined)).toEqual({ pathLen: 10, pauseSec: 3, answerSec: 15, listenMin: 15, listenMax: 30, perCorrect: 0.5, placePoints: [5, 3, 2], chooseMode: 'voice', autoJudge: false, judgeParts: 'any' })
+    expect(mazeSettingsOf(undefined)).toEqual({ pathLen: 10, pauseSec: 3, previewSec: 20, answerSec: 15, listenMin: 15, listenMax: 30, perCorrect: 0.5, placePoints: [5, 3, 2], chooseMode: 'voice', autoJudge: false, judgeParts: 'any' })
   })
   it('весь диапазон зажимается в границы; мусор — значение по умолчанию; шаг 0,5', () => {
     const L = MAZE_LIMITS
@@ -388,5 +389,143 @@ describe('случайные партии', () => {
       expect(d.stage).toBe('done')
       expect(Object.keys(d.exits ?? {}).length).toBeGreaterThan(0)
     }
+  })
+})
+
+/** Дожать ход со стадии `choose` до вердикта (без выбора двери: она уже выбрана или берётся по forward). */
+const finishTurn = (c: MazeState, ok: boolean, digit?: number): MazeState => {
+  const team = c.cur!.team
+  let s = mazeChoose(c, team, digit ?? forwardDigit(c, team), T, rng(1), 'p')!
+  s = mazeListenDone(mazeStartListen(s, 3, 20)!, 'dl')!
+  return mazeVerdict(s, team, ok, 'auto', 'n', cfg())!
+}
+const stepOf = (d: MazeState, ok: boolean) => finishTurn(mazeOpenTurn(d, T)!, ok)
+
+describe('показ карты перед первым ходом (preview, 12в)', () => {
+  const UNTIL = '2099-01-01T00:00:00.000Z'
+  it('первый ход команды с previewUntil → preview (дедлайн в cur); без previewUntil (previewSec 0) → сразу выбор', () => {
+    const d = seeded()
+    const p = mazeOpenTurn(d, T, UNTIL)!
+    expect(p.stage).toBe('preview'); expect(p.cur).toMatchObject({ team: 'b', turn: 0, fork: 0, previewUntil: UNTIL })
+    expect(mazeOpenTurn(d, T)!.stage).toBe('choose')
+    expect(mazeOpenTurn(p, T, UNTIL)).toBeNull()                         // из preview открыть ход нельзя
+    expect(mazeChoose(p, 'b', forwardDigit(p, 'b'), T, rng(1), 'p')).toBeNull()   // пока идёт показ, дверь не выбирают
+  })
+  it('preview → choose: по таймеру (с now не раньше дедлайна) и безусловно кнопкой; повтор — null; previewUntil уходит', () => {
+    const p = mazeOpenTurn(seeded(), T, UNTIL)!
+    expect(mazePreviewDone(p, Date.parse(UNTIL) - 1)).toBeNull()
+    const c = mazePreviewDone(p, Date.parse(UNTIL))!
+    expect(c.stage).toBe('choose'); expect(c.cur).toEqual({ team: 'b', turn: 0, fork: 0 })
+    expect(mazePreviewDone(p)!.stage).toBe('choose')
+    expect(mazePreviewDone(c)).toBeNull(); expect(mazePreviewDone(seeded())).toBeNull()
+  })
+  it('показ один раз на команду; следующая команда получает свой; дальше — никогда, даже после промаха и тупика', () => {
+    let d = seeded()
+    const p1 = mazeOpenTurn(d, T, UNTIL)!                                // b: показ
+    d = finishTurn(mazePreviewDone(p1)!, false)        // b промахнулась (ходов теперь 1)
+    const p2 = mazeOpenTurn(d, T, UNTIL)!                                // c: свой показ
+    expect(p2.stage).toBe('preview'); expect(p2.cur!.team).toBe('c')
+    d = finishTurn(mazePreviewDone(p2)!, true)
+    const p3 = mazeOpenTurn(d, T, UNTIL)!                                // a: свой показ
+    expect(p3.stage).toBe('preview'); expect(p3.cur!.team).toBe('a')
+    d = finishTurn(mazePreviewDone(p3)!, false)
+    for (let i = 0; i < 6; i++) {                                         // круги дальше: у всех уже есть ходы
+      const o = mazeOpenTurn(d, T, UNTIL)!
+      expect(o.stage).toBe('choose')
+      d = finishTurn(o, false)
+    }
+  })
+  it('отмена выбора возвращает в choose, а не в preview (показ уже был)', () => {
+    const c = mazePreviewDone(mazeOpenTurn(seeded(), T, UNTIL)!)!
+    const p = mazeChoose(c, 'b', forwardDigit(c, 'b'), T, rng(1), 'p')!
+    expect(mazeUndoChoice(p)!.stage).toBe('choose')
+  })
+  it('аварийное завершение работает и из preview', () => {
+    expect(mazeEnd(mazeOpenTurn(seeded(), T, UNTIL)!)!.stage).toBe('done')
+  })
+  it('previewSec: по умолчанию 20, 0…60, мусор → 20; на пульте меняется (в том числе 0)', () => {
+    expect(mazeSettingsOf({}).previewSec).toBe(20)
+    expect(mazeSettingsOf({ previewSec: 0 }).previewSec).toBe(0)
+    expect(mazeSettingsOf({ previewSec: 99 }).previewSec).toBe(60)
+    expect(mazeSettingsOf({ previewSec: -5 }).previewSec).toBe(0)
+    expect(mazeSettingsOf({ previewSec: 'x' }).previewSec).toBe(20)
+    expect(MAZE_LIMITS.previewSec).toEqual([0, 60])
+    const d = mazeSetOver(seeded(), { previewSec: 0 })!
+    expect(d.over).toEqual({ previewSec: 0 }); expect(mazeSettingsOf({}, d.over).previewSec).toBe(0)
+    expect(mazeSetOver(d, { previewSec: 0 })).toBeNull()
+    expect(mazeSetOver(d, { previewSec: 90 })!.over!.previewSec).toBe(60)
+  })
+})
+
+describe('выбор двери с телефона (строка -door) и voided', () => {
+  const choose = () => mazeOpenTurn(seeded(), T)!
+  const rowOf = (team: string, text: string, turn = 0, at = '2099-01-01T00:00:00Z') =>
+    ({ team_id: team, question_ref: mazeDoorRef(2, turn), answer_text: text, updated_at: at })
+  it('годная строка команды, чей ход, превращается в выбор', () => {
+    const c = choose(); const dg = forwardDigit(c, 'b')
+    const n = mazeFoldDoor(c, [rowOf('b', String(dg))], 2, T, rng(1), 'p')!
+    expect(n.stage).toBe('pause'); expect(n.cur!.door).toBe(dg)
+  })
+  it('мусор, пустая строка, чужая команда, строка прошлого хода, несуществующая или закрытая цифра, не та стадия — null', () => {
+    const c = choose(); const dg = forwardDigit(c, 'b')
+    for (const r of [rowOf('b', ''), rowOf('b', 'abc'), rowOf('b', '9'), rowOf('c', String(dg)), rowOf('b', String(dg), 5)])
+      expect(mazeFoldDoor(c, [r], 2, T, rng(1), 'p')).toBeNull()
+    expect(mazeFoldDoor(c, [rowOf('b', String(dg))], 3, T, rng(1), 'p')).toBeNull()    // другой раунд в ссылке
+    expect(mazeFoldDoor(seeded(), [rowOf('b', String(dg))], 2, T, rng(1), 'p')).toBeNull()
+    const closed = play(seeded(), deadDigits(choose(), 'b')[0], true)                  // тупик закрыл дверь
+    expect(mazeClosedDoors(closed, 'b', 0)).toHaveLength(1)
+  })
+  it('отмена с `at` запоминает выбор: та же строка (старее отмены) не применяется, новее — применяется', () => {
+    const c = choose(); const dg = forwardDigit(c, 'b')
+    const p = mazeChoose(c, 'b', dg, T, rng(1), 'p')!
+    const u = mazeUndoChoice(p, '2026-12-10T10:00:00.000Z')!
+    expect(u.voided).toEqual([{ turn: 0, team: 'b', text: String(dg), at: '2026-12-10T10:00:00.000Z' }])
+    expect(isMazeVoided(u, 'b', String(dg), '2026-12-10T09:59:00Z')).toBe(true)
+    expect(isMazeVoided(u, 'b', ` ${dg} `, '2026-12-10T09:59:00Z')).toBe(true)
+    expect(isMazeVoided(u, 'b', String(dg), '2026-12-10T10:00:05Z')).toBe(false)
+    expect(isMazeVoided(u, 'b', String(dg), null)).toBe(true)
+    expect(isMazeVoided(u, 'c', String(dg), '2026-12-10T09:59:00Z')).toBe(false)
+    expect(mazeFoldDoor(u, [rowOf('b', String(dg), 0, '2026-12-10T09:59:00Z')], 2, T, rng(1), 'p')).toBeNull()
+    expect(mazeFoldDoor(u, [rowOf('b', String(dg), 0, '2026-12-10T10:00:05Z')], 2, T, rng(1), 'p')).not.toBeNull()
+    expect(mazeUndoChoice(p)!.voided).toBeUndefined()                                  // без `at` журнал не ведётся
+  })
+  it('журнал отмен ограничен', () => {
+    let d = choose()
+    for (let i = 0; i < 40; i++) {
+      d = mazeChoose(d, 'b', forwardDigit(d, 'b'), T, rng(1), 'p')!
+      d = mazeUndoChoice(d, `2026-12-10T10:00:${String(i).padStart(2, '0')}Z`)!
+    }
+    expect(d.voided!.length).toBeLessThanOrEqual(24)
+  })
+})
+
+describe('строки-итоги', () => {
+  const finishedD = (): MazeState => {
+    let d = seeded(['a', 'b'], { a: 0, b: 1 })               // очередь a, b
+    for (let i = 0; i < 3; i++) {
+      d = stepOf(d, true)
+      d = stepOf(d, false)
+    }
+    return mazeOpenTurn(d, T)!
+  }
+  it('по строке на команду: stake = очки, answer_text — JSON {place, correct, moves, exitTurn}', () => {
+    const d = finishedD(); expect(d.stage).toBe('done')
+    const rows = mazeResultRows(d, 2, 'g1', cfg(), 'AT')
+    expect(rows.map(r => r.team_id)).toEqual(['a', 'b'])
+    expect(rows.every(r => r.question_ref === 'q-maze-res-2' && r.round_number === 2 && r.game_id === 'g1' && r.updated_at === 'AT')).toBe(true)
+    expect(rows[0]).toMatchObject({ stake: 5 + 3 * 0.5 })
+    expect(JSON.parse(rows[0].answer_text)).toEqual({ place: 1, correct: 3, moves: 3, exitTurn: 4 })
+    expect(rows[1]).toMatchObject({ stake: 3 })
+    expect(JSON.parse(rows[1].answer_text)).toEqual({ place: 2, correct: 0, moves: 3, exitTurn: null })
+  })
+  it('mazeResultsStale: нет строк / очки не те → да; совпали → нет; не done → нет; смена настроек делает строки устаревшими', () => {
+    const d = finishedD(); const c = cfg()
+    const good = mazeResultRows(d, 2, 'g1', c, 'AT').map(r => ({ team_id: r.team_id, question_ref: r.question_ref, stake: r.stake ?? null }))
+    expect(mazeResultsStale(d, [], 2, c)).toBe(true)
+    expect(mazeResultsStale(d, good, 2, c)).toBe(false)
+    expect(mazeResultsStale(d, good.slice(1), 2, c)).toBe(true)
+    expect(mazeResultsStale(d, good, 2, cfg({ placePoints: [9, 3, 2] }))).toBe(true)
+    expect(mazeResultsStale(d, good, 3, c)).toBe(true)                    // строки другого раунда
+    expect(mazeResultsStale(seeded(), [], 2, c)).toBe(false)
   })
 })
