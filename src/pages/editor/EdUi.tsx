@@ -45,6 +45,7 @@ const P: Record<string, string> = {
   moveth: 'M4 7h10M4 12h6M4 17h10M17 8l3 4-3 4',
   variants: 'M4 6h10M4 12h7M4 18h5M18 10v8M14 14h8',
   clock: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4.5l3 1.8',
+  grip: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
 }
 
@@ -52,7 +53,7 @@ const P: Record<string, string> = {
 export function EdIcon({ name, size = 20 }: { name: keyof typeof P | string; size?: number }) {
   return (
     <svg className="ed-ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={name === 'dots' ? 3.4 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      strokeWidth={name === 'dots' || name === 'grip' ? 3.4 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d={P[name] ?? P.dots} />
     </svg>
   )

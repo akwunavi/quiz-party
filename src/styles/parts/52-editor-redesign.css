@@ -172,3 +172,12 @@
 .ed-page button.ed-round-open:hover { background: transparent; box-shadow: none; }
 .ed-page button.ed-round-open:focus-visible { outline: 2px solid var(--neon); outline-offset: 4px; border-radius: 8px; }
 .ed-page button.ed-round-open .ed-row-main { flex: 1 1 auto; }
+
+/* ═══ порядок файлов в слоте медиа: ручка + перетаскивание (10.142) ═══ */
+.media-chip .media-grip { flex: 0 0 auto; width: 28px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 8px; color: var(--muted, #8a97ad); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.media-chip .media-grip:hover { color: var(--accent, #38bdf8); background: rgba(255, 255, 255, .06); }
+.media-chip .media-grip:focus-visible { outline: 2px solid var(--neon, var(--accent)); outline-offset: 1px; }
+.media-chip .media-grip:active { cursor: grabbing; }
+.media-chip .media-grip .ed-ic { width: 18px; height: 18px; }
+.ed-page .media-chip.is-dragging, .qm-window .media-chip.is-dragging { position: relative; z-index: 5; opacity: .92; box-shadow: 0 8px 22px rgba(0, 0, 0, .45); border-color: var(--accent, #38bdf8); pointer-events: none; transition: none; }
+.ed-page .media-chip.is-drop, .qm-window .media-chip.is-drop { border-color: var(--accent, #38bdf8); box-shadow: 0 -2px 0 var(--accent, #38bdf8); }
