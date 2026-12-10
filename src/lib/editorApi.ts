@@ -4,6 +4,7 @@ import type { Pack, RoundBase, Question, MechanicKey, Answer, Team, PackPlay } f
 import type { LoadedPack } from './packLoader'
 import { shownKey } from './exportCsv'
 import { DUEL_ROUND_DEFAULTS } from './duelEditor'
+import { MAZE_ROUND_DEFAULTS } from './mazeEditor'
 
 async function log(entity: string, entity_id: string, action: string, diff?: unknown) {
   const { data } = await supabase.auth.getUser()
@@ -141,6 +142,8 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
       ? { mode: 'standard', pointsPerQuestion: 1, hintIntervalSec: 10, maxEdits: 2 }
     : mechanic === 'melody_duel'
       ? { ...DUEL_ROUND_DEFAULTS }   // 10.130: автопроверка в шаблоне НОВОГО раунда включена (рекомендация, решение ведущего не принято)
+    : mechanic === 'maze'
+      ? { ...MAZE_ROUND_DEFAULTS, placePoints: [...MAZE_ROUND_DEFAULTS.placePoints] }   // 10.139: то же про автопроверку, что у дуэли
     : {}
   const { data, error } = await supabase.from('pack_rounds').insert({
     pack_id, position, mechanic, title_lines: [title.toUpperCase()],

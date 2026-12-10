@@ -3,6 +3,7 @@
 // клиент Supabase.
 import type { MechanicKey, JeopardySettings, MelodySettings } from '../types/quiz'
 import { duelSettingsOf } from './duel'
+import { mazeSettingsOf } from './maze'
 
 /** Раунд для оценки времени: только то, что реально нужно формуле,
  *  не полный RoundBase — так функцию проще тестировать и переиспользовать. */
@@ -64,6 +65,17 @@ export function estimateRoundMinutes(round: DurationRound, teamCount?: number): 
     const d = duelSettingsOf(round.settings)
     const perTrack = 10 + 30 + 8 + d.answerSec + Math.round(0.5 * (d.secondListenSec + d.answerSec)) + 10
     return Math.max(1, Math.round((intro + n * perTrack) / 60))
+  }
+
+  if (mechanic === 'maze') {
+    // ход: выбор двери (≈15 с вслух) + пауза + отрывок (середина listenMin…listenMax) + ответ + вердикт (6 с); ходов на команду ≈ путь × 1,75,
+    // команд — 3 (число команд редактор не знает); раунд идёт, пока все не выйдут, но последние доигрывают лишь круг — берём 3 × путь × 1,75 ходов
+    const n = round.questions.filter(q => !q.hidden).length
+    if (n === 0) return 0
+    const d = mazeSettingsOf(round.settings)
+    const perMove = 15 + d.pauseSec + Math.round((d.listenMin + d.listenMax) / 2) + d.answerSec + 6
+    const moves = Math.round(3 * d.pathLen * 1.75)
+    return Math.max(1, Math.round((intro + 3 * d.previewSec + moves * perMove) / 60))
   }
 
   if (mechanic === 'four_pics') {

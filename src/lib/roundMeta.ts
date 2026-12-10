@@ -50,6 +50,13 @@ export function metaLine(round: LoadedRound): string {
       : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ТРЕКА' : 'ТРЕКОВ'
     return `${n} ${word} · ТОРГ СЕКУНДАМИ · 2 / 1 БАЛЛА`
   }
+  if (round.mechanic === 'maze') {
+    const n = round.questions.filter(q => !q.hidden).length
+    const word = n % 10 === 1 && n % 100 !== 11 ? 'ТРЕК'
+      : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ТРЕКА' : 'ТРЕКОВ'
+    // длина пути (N) на проекторе не показывается (решение 12.5) — в подписи её нет
+    return `${n} ${word} · ВЫБЕРИ ДОРОГУ · НАЙДИ ВЫХОД`
+  }
   if (round.mechanic === 'four_pics') {
     const n = round.questions.filter(q => !q.hidden).length
     return `${n} ВОПРОСОВ · 4 КАРТИНКИ · 2 / 1 / 0.5 БАЛЛА`

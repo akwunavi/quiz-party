@@ -28,6 +28,8 @@ export interface MazeModalProps {
   answer: string
   /** откуда растёт/куда сворачивается (центр монеты) — вычисляется в момент монтирования/закрытия; null — без анимации роста */
   origin: () => GrowOrigin | null
+  /** предпросмотр редактора: окно живёт ВНУТРИ `.pv-backdrop` (в `body` оно оказалось бы под ним, z-index 120) */
+  container?: HTMLElement | null
   /** ключ — ход: на новый ход модалка пересчитывает точку роста */
   turnKey: string
   now: number
@@ -70,7 +72,7 @@ export function MazeModal(p: MazeModalProps) {
   const cls = `mz-modal${grow ? ' qt-grow' : ''}${shrink ? ' qt-shrink' : ''}`
   const st = p.stage
   return (
-    <ScrollModal theme="classic" kind="mz" modalRef={modalRef} className={cls} style={style}>
+    <ScrollModal theme="classic" kind="mz" modalRef={modalRef} className={cls} style={style} container={p.container}>
       <div className="mz-mhead">
         <span className="mz-note" aria-hidden="true">♪</span>
         {st === 'answering' && (

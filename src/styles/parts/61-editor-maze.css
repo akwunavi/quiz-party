@@ -1,0 +1,12 @@
+/* ═══ 10.139: «Лабиринт» в редакторе — строка трека: файл + верный ответ (темы нет) ═══
+   Разметка (pages/editor/MazeEditor.tsx): .ed-trwrap > .ed-trow.ed-trow-m.ed-trow-maze > ⋮⋮ · № · значок файла (+ ✕) · .ed-ans · .ed-rowacts.
+   Строка целиком наследует правила .ed-trow-m (53-editor-fidelity.css, §3gz): ответ — главное поле (`flex: 1`), на телефоне линия 1 — № + ответ,
+   линия 2 — значок файла слева и действия справа. Здесь — только то, чего в 53-м нет: ответ не уже 220 px на десктопе (одно поле на всю строку,
+   тема не отнимает ширину), подсказка-предупреждение берёт стиль `.ed-duel-note` из 57-го. Вес — не ниже .ed-page .ed-trow.ed-trow-m … */
+.ed-page .ed-trow.ed-trow-maze .ed-ans { flex: 1 1 0; min-width: 220px; }
+@media (max-width: 720px) {
+  .ed-page .ed-trow.ed-trow-maze .ed-ans { flex: 1 1 calc(100% - 40px); order: 1; min-width: 0; }
+}
+@media (min-width: 1600px) {
+  .ed-page .ed-trow.ed-trow-maze .ed-ans { min-width: calc(220 * var(--u)); }
+}

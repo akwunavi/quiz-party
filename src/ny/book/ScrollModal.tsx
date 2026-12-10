@@ -29,7 +29,7 @@ export function pickFitStep(need: (k: number) => number, room: number): number {
   return FIT_STEPS[FIT_STEPS.length - 1]
 }
 
-export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '', style, onClose, children }: {
+export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '', style, onClose, container, children }: {
   theme: string | undefined
   kind: ScrollKind
   load?: 'm' | 'l'
@@ -39,6 +39,8 @@ export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '',
   style?: CSSProperties
   /** клик по затемнению (только «Книга») закрывает модалку; клик внутри свитка не всплывает */
   onClose?: () => void
+  /** куда вынести окно (по умолчанию `body`). Предпросмотр редактора (`.pv-backdrop`, z-index 120) закрывал бы окно, вынесенное в `body` (10.139) */
+  container?: HTMLElement | null
   children: ReactNode
 }) {
   const book = theme === 'ny_book'
@@ -95,6 +97,6 @@ export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '',
       : <div className={`${kind}-overlay ${th}`}>
           <div ref={modalRef} className={`${kind}-modal ${className}`.trim()} style={style}>{children}</div>
         </div>,
-    document.body,
+    container ?? document.body,
   )
 }

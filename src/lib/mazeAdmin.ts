@@ -135,14 +135,15 @@ export function fitMazeSetting(d: MazeState, key: MazeSettingKey, want: number, 
     }
     case 'listenMin': {
       const v = num(want, L.listenMin, 1)
-      if (v !== Math.round(want)) return { value: v, note: `Отрывок — не короче ${L.listenMin[0]} и не длиннее ${L.listenMin[1]} секунд.` }
+      // «от» не больше «до» проверяется ПЕРВЫМ: зажатое в границы значение тоже может обогнать «до» (игра читала бы тогда другое число, 10.139)
       if (v > cfg.listenMax) return { value: cfg.listenMin, note: `Нижняя граница отрывка не может быть больше верхней (${cfg.listenMax} с) — сначала поднимите «до».` }
+      if (v !== Math.round(want)) return { value: v, note: `Отрывок — не короче ${L.listenMin[0]} и не длиннее ${L.listenMin[1]} секунд.` }
       return { value: v }
     }
     case 'listenMax': {
       const v = num(want, L.listenMax, 1)
-      if (v !== Math.round(want)) return { value: v, note: `Отрывок — не длиннее ${L.listenMax[1]} секунд.` }
       if (v < cfg.listenMin) return { value: cfg.listenMax, note: `Верхняя граница отрывка не может быть меньше нижней (${cfg.listenMin} с) — сначала опустите «от».` }
+      if (v !== Math.round(want)) return { value: v, note: `Отрывок — не длиннее ${L.listenMax[1]} секунд.` }
       return { value: v }
     }
   }

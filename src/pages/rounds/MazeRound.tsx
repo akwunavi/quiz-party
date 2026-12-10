@@ -285,7 +285,8 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
 
   // ── хореография вердикта: ✓/✗ в модалке → модалка сворачивается в цифру → дорога открывается (только если переход увидела эта вкладка) ──
   const verdictTurn = d && stage === 'verdict' && cur ? cur.turn : null
-  const [collapsedTurn, setCollapsedTurn] = useState<number | null>(verdictTurn)   // на перезагрузке посреди вердикта — сразу «свёрнуто»
+  // на перезагрузке посреди вердикта — сразу «свёрнуто»; в предпросмотре — наоборот: показываем всю хореографию (✓/✗ → дорога), состояния боевого экрана это не меняет
+  const [collapsedTurn, setCollapsedTurn] = useState<number | null>(preview ? null : verdictTurn)
   useEffect(() => {
     if (verdictTurn == null || collapsedTurn === verdictTurn) return
     const t = window.setTimeout(() => setCollapsedTurn(verdictTurn), VERDICT_SHOW_MS)
@@ -430,7 +431,8 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       {presence.mounted && modalStage && digit != null && (
         <MazeModal stage={modalStage} closing={presence.closing} digit={digit} color={color} name={viewing?.name ?? ''}
           pauseUntil={cur?.pauseUntil} pauseSec={cfg.pauseSec} deadline={cur?.deadline} answerSec={cfg.answerSec}
-          outcome={scr.outcome} answer={answerStr} origin={origin} turnKey={`${cur?.turn}`} now={now} />
+          outcome={scr.outcome} answer={answerStr} origin={origin} turnKey={`${cur?.turn}`} now={now}
+          container={preview ? document.querySelector<HTMLElement>('.pv-backdrop') : null} />
       )}
 
       {/* Кнопки ведущего: «Старт» (idle), «Завершить раунд» (done). В предпросмотре — те же, но заморожены (`pv-actions-frozen`) */}

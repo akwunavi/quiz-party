@@ -30,6 +30,10 @@ function describeSpecialRef(ref: string, text?: string | null): string {
     return text === 'open' ? 'Штраф за ставки — раунд снова принимает ответы (штрафа нет)' : 'Штраф за ставки — раунд закрыт (размер считается из ответов)'
   if (ref.startsWith('q-adjust-')) return 'Ручная коррекция'
   if (ref.startsWith('q-race-')) return 'Скачки — ставка'
+  // «Лабиринт» (10.139): итог команды (ставка = очки раунда), выбор двери с телефона, ответ на ходу
+  if (ref.startsWith('q-maze-res-')) return 'Лабиринт — итог команды (очки раунда — в «ставке»)'
+  if (/^q-maze-\d+-\d+-door$/.test(ref)) return 'Лабиринт — выбор двери'
+  if (/^q-maze-\d+-\d+$/.test(ref)) return 'Лабиринт — ответ на ходу'
   if (ref.startsWith('q-mel-') && ref.endsWith('-bid')) return 'Мелодия — заявка (сек.)'
   if (ref.startsWith('q-mel-')) return 'Мелодия — трек'
   if (/^q-t\d/.test(ref)) return 'Своя игра — плитка'

@@ -99,7 +99,7 @@ export interface PresentationPlan {
  *  раунды в презентации не появляются ВООБЩЕ — ни заголовка, ни заглушки,
  *  как будто их и нет (не путать с более ранней версией, где здесь был
  *  слайд-заглушка «этот раунд сегодня пропускаем»). */
-const SKIPPED_MECHANICS: readonly MechanicKey[] = ['jeopardy', 'melody', 'race', 'blitz']
+const SKIPPED_MECHANICS: readonly MechanicKey[] = ['jeopardy', 'melody', 'race', 'blitz', 'maze']   // лабиринт (10.139): карта, дороги и туман на слайдах не воспроизвести
 
 function mediaKind(path: string): MediaKind {
   if (/\.(mp3|wav)$/i.test(path)) return 'audio'
