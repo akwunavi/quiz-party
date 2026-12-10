@@ -60,3 +60,14 @@ describe('paper (этап 7): экран и пульт без телефонно
     expect(admin).toMatch(/mechanic === 'maze' &&\s*\n\s*<div className="adm-warn">Баллы лабиринта считаются сами/)
   })
 })
+
+describe('MazeRound: `skipped` не считается завершённым (10.141)', () => {
+  it('конец отрывка и таймер показа карты повторяются на `skipped`, пока снимок на том же ходе', () => {
+    expect(src).toMatch(/r\.status === 'skipped' && still/)
+    expect(src).toMatch(/r\.status === 'skipped' && mazeOf/)
+  })
+  it('MazeCard: замер двух строк — на смене имени, resize подписан один раз', () => {
+    expect(src).toContain('}, [name])')
+    expect(src).not.toMatch(/window\.addEventListener\('resize', mark\)/)
+  })
+})

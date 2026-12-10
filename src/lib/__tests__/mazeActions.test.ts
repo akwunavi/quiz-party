@@ -199,6 +199,10 @@ describe('показ карты (preview, решение 12в)', () => {
     fake.set(gsWith(late))
     expect((await finishMazePreview(fake.get())).status).toBe('written')
     expect(mazeNow().stage).toBe('choose')
+    const edge = ok(mazeOpenTurn(seeded(), 10, new Date(Date.now() + 100).toISOString()))   // таймер на пару мс раньше из-за поправки часов
+    fake.set(gsWith(edge))
+    expect((await finishMazePreview(fake.get())).status).toBe('written')
+    fake.set(gsWith(late)); await finishMazePreview(fake.get())
     expect((await finishMazePreview(fake.get())).status).toBe('skipped')      // повтор: уже choose
     fake.set(gsWith(pv)); const stale = fake.get()
     await skipMazePreview(stale)
@@ -287,6 +291,18 @@ describe('foldPhoneDoor / mazeUndoChoiceAction', () => {
     listed = [fresh]
     expect((await foldPhoneDoor(fake.get(), [prow], phones)).status).toBe('written')
   })
+  it('отмена гасит СВЕЖУЮ строку телефона (перечитана), а не ту, что была в снимке', async () => {
+    const { foldPhoneDoor, mazeUndoChoiceAction } = await import('../mazeActions')
+    const d = atChoose(); fake.set(gsWith(d))
+    const dg = forwardDigit(d, B)
+    const prow = phoneRow(B, String(dg), '2020-01-01T00:00:00Z')
+    listed = [prow]
+    await foldPhoneDoor(fake.get(), [prow], phones)
+    events.length = 0
+    listed = [{ ...prow, id: 'fresh-id' }]
+    await mazeUndoChoiceAction(fake.get(), [])
+    expect(answerPatches[0]).toEqual({ id: 'fresh-id', patch: { answer_text: '' } })
+  })
   it('устаревшая отмена бросает и ничего не гасит', async () => {
     const { mazeUndoChoiceAction } = await import('../mazeActions')
     fake.set(gsWith(atChoose()))
@@ -313,6 +329,21 @@ describe('отрывок', () => {
     expect((await mazeListenDoneAt(fake.get(), 'DL2', { startSec: 7, listenSec: 18 })).status).toBe('written')
     expect(events).toEqual(['cas'])
     expect(mazeNow().cur).toMatchObject({ startSec: 7, listenSec: 18, deadline: 'DL2' })
+  })
+  it('снимок экрана ещё `pause`, а в базе уже `listen` (проектор сам написал начало отрывка) — конец отрывка проходит, не skipped', async () => {
+    const { mazeListenDoneAt } = await import('../mazeActions')
+    const snap = gsWith(atPause())
+    fake.set(gsWith(atListen(), { state_rev: 1 }))                // в базе версия новее снимка — запись идёт по свежему
+    const r = await mazeListenDoneAt(snap, 'DL', { startSec: 99, listenSec: 99 })
+    expect(r.status).toBe('written')
+    expect(mazeNow().stage).toBe('answering'); expect(mazeNow().cur).toMatchObject({ startSec: 12, listenSec: 20, deadline: 'DL' })
+  })
+  it('другой ход/команда по-прежнему отсекается, даже если стадия отрывка совпала', async () => {
+    const { mazeListenDoneAt } = await import('../mazeActions')
+    const old = atPause()
+    const next = { ...atListen(), turn: (old.turn ?? 0) + 1 }
+    fake.set(gsWith(next, { state_rev: 1 }))
+    expect((await mazeListenDoneAt(gsWith(old), 'DL')).status).toBe('skipped')
   })
   it('если запись о начале уже есть, точка старта остаётся прежней', async () => {
     const { mazeListenDoneAt } = await import('../mazeActions')

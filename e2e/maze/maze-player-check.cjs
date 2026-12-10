@@ -218,7 +218,12 @@ async function main() {
     const doorPosts = writes.filter(w => w.i === phones.indexOf(T1) && /-door/.test(w.body))
     console.log('  строк двери в базе:', doorRows.length, '· запросов на запись двери с телефона:', doorPosts.length); if (doorRows.length !== 1) fail('flow: двойной тап «Выбрать» — строк ' + doorRows.length); if (doorPosts.length !== 1) fail('flow: двойной тап — запросов ' + doorPosts.length)
     if (doorRows[0] && /stake/.test(JSON.stringify(doorRows[0])) && doorRows[0].stake != null) fail('flow: у строки двери есть stake')
-    if (pz) { await wk(T1, 'pause', 4000); const dn = await T1.p.locator('.mzp-ring b').textContent().catch(() => null); if (Number(dn) !== fwd) fail('flow: цифра в кольце паузы ' + dn) }
+    // пауза на стенде короче опроса телефона (2 с): экран «пауза» ловим, только если успели; «слушайте» уже значит, что пауза прошла
+    if (pz) {
+      const sawPause = await waitFor(async () => (await kindOf(T1.p)) === 'pause', 3000)
+      if (sawPause) { const dn = await T1.p.locator('.mzp-ring b').textContent({ timeout: 2000 }).catch(() => null); if (Number(dn) !== fwd) fail('flow: цифра в кольце паузы ' + dn) }
+      else console.log('  пауза короче опроса телефона — экран паузы не пойман (не ошибка)')
+    }
     await wk(T1, 'listen', 25000)
     await T1.p.screenshot({ path: path.join(OUT, `${THEME}-flow-listen.png`) }).catch(() => {})
     // поле открыто со стартом трека; черновик переживает перезагрузку

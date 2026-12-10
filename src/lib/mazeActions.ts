@@ -28,6 +28,9 @@ const VOICE_TEXT = '(вслух)'
 /** Сколько висит вердикт, прежде чем ход перейдёт сам (`cur.nextAt`). */
 export const MAZE_VERDICT_HOLD_MS = 6000
 
+/** Запас таймера показа карты: поправка серверных часов могла сдвинуться, и таймер сработал бы на мс раньше `previewUntil`. */
+export const PREVIEW_SLACK_MS = 300
+
 export type MazeWrite = 'written' | 'skipped' | 'conflict'
 
 export const mazeScopeOf = (gs: Pick<GameState, 'round_number' | 'game_id'>): MazeScope =>
@@ -36,8 +39,10 @@ export const mazeScopeOf = (gs: Pick<GameState, 'round_number' | 'game_id'>): Ma
 const guardOf = (scope: MazeScope) => (s: GameState) => s.round_number === scope.round && s.game_id === scope.game
 
 /** Условие «это то же место, что видел экран»: стадия, ход, команда и выбранная дверь. */
-function sameSpot(cur: MazeState, ref: MazeState): boolean {
-  return cur.stage === ref.stage && (cur.turn ?? 0) === (ref.turn ?? 0)
+function sameSpot(cur: MazeState, ref: MazeState, clip = false): boolean {
+  // `clip`: pause и listen — одна «стадия отрывка»: снимок проектора отстаёт от его же записи `pause → listen` (опрос 2–10 с)
+  const clipStage = (x: MazeState) => (x.stage === 'pause' || x.stage === 'listen' ? 'clip' : x.stage)
+  return (clip ? clipStage(cur) === clipStage(ref) : cur.stage === ref.stage) && (cur.turn ?? 0) === (ref.turn ?? 0)
     && cur.cur?.team === ref.cur?.team && cur.cur?.door === ref.cur?.door
 }
 
@@ -48,14 +53,15 @@ const inSec = (sec: number) => new Date(serverNow() + sec * 1000).toISOString()
 
 /** Записать переход `fn` в `melody.maze`. Нет состояния лабиринта этого раунда/игры в снимке экрана — `skipped`. Тихая версия —
  *  для автопереходов (эффекты проектора): устаревшая попытка просто ничего не пишет. */
-export async function updateMaze(gs: GameState | null, fn: (d: MazeState, cur: MelodyState) => MazeState | null): Promise<BagResult> {
+export async function updateMaze(gs: GameState | null, fn: (d: MazeState, cur: MelodyState) => MazeState | null,
+  o: { clip?: boolean } = {}): Promise<BagResult> {
   if (!gs) return { status: 'skipped' }
   const scope = mazeScopeOf(gs)
   const ref = mazeOf(gs.melody, scope)
   if (!ref) return { status: 'skipped' }
   return updateMelodyBag(gs, cur => {
     const d = mazeOf(cur, scope)
-    if (!d || !sameSpot(d, ref)) return null
+    if (!d || !sameSpot(d, ref, o.clip)) return null
     const next = fn(d, cur)
     return next ? { ...cur, maze: next } : null
   }, 3, guardOf(scope))
@@ -110,7 +116,7 @@ function openPreview(d: MazeState, ctx: MazeCtx): string | undefined {
 
 /** preview → choose. Таймер проектора (`early: false`): не раньше `previewUntil` по серверным часам; «Пропустить» на пульте — сразу. */
 export const finishMazePreview = (gs: GameState | null, o: { early?: boolean } = {}) =>
-  updateMaze(gs, d => mazePreviewDone(d, o.early ? undefined : serverNow()))
+  updateMaze(gs, d => mazePreviewDone(d, o.early ? undefined : serverNow() + PREVIEW_SLACK_MS))
 export const skipMazePreview = (gs: GameState | null) => mazeClick(gs, d => mazePreviewDone(d))
 
 /** Выбор двери ведущим вслух. Пауза и трек считаются на свежем состоянии (трек — жребий `ctx.rng` внутри условия). */
@@ -143,19 +149,21 @@ export async function mazeUndoChoiceAction(gs: GameState | null, answers: Answer
   const w = who as { team: string; turn: number } | null
   if (w && gs) {
     const ref = mazeDoorRef(gs.round_number, w.turn)
-    const row = answers.find(a => a.team_id === w.team && a.question_ref === ref)
+    let rows = answers
+    try { rows = await room.listAnswers(gs.game_id, gs.round_number, w.team) } catch { /* остаёмся на переданном снимке */ }
+    const row = rows.find(a => a.team_id === w.team && a.question_ref === ref)
     if (row && row.answer_text) await room.patchAnswer(row.id, { answer_text: '' })
   }
 }
 
 /** pause → listen: отрывок пошёл; точка старта и длина фиксируются здесь ОДИН раз. Повтор/второй экран → `skipped`. */
 export const startMazeListen = (gs: GameState | null, startSec: number, listenSec: number) =>
-  updateMaze(gs, d => mazeStartListen(d, startSec, listenSec))
+  updateMaze(gs, d => mazeStartListen(d, startSec, listenSec), { clip: true })
 
 /** Отрывок отыгран → приём ответа до `deadline`. Если запись о начале отрывка не дошла (стадия ещё `pause`), точка старта и длина
  *  пишутся В ТОЙ ЖЕ записи, что и переход к ответу (`start`); иначе остаются прежними. Дубль таймера → `skipped`. */
 export const mazeListenDoneAt = (gs: GameState | null, deadline: string, start?: { startSec: number; listenSec: number } | null) =>
-  updateMaze(gs, d => mazeListenDone(start && d.stage === 'pause' ? (mazeStartListen(d, start.startSec, start.listenSec) ?? d) : d, deadline))
+  updateMaze(gs, d => mazeListenDone(start && d.stage === 'pause' ? (mazeStartListen(d, start.startSec, start.listenSec) ?? d) : d, deadline), { clip: true })
 
 /** Крайний срок ответа: `answerSec` с от «сейчас» (серверные часы). */
 export const mazeDeadline = (cfg: Pick<MazeCfg, 'answerSec'>): string => inSec(cfg.answerSec)

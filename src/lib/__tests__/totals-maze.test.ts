@@ -114,3 +114,13 @@ describe('независимая формула: 1000 случайных пар�
     }
   })
 })
+
+describe('зажим очков раунда — одна функция (10.141)', () => {
+  it('карточки и итоги (mazeScores) зажимают те же 0…100, что и подсчёт', () => {
+    const d = newMaze({ round: 1, game: 'g' }, ['t1', 't2'], {}, rng(3))
+    const sc = mazeScores({ ...d, moves: [], order: ['t1', 't2'], exits: { t1: 0 } }, { perCorrect: 500, placePoints: [900, 0] })
+    expect(sc.t1.pts).toBeLessThanOrEqual(100)
+    expect(total(pack(), [res('t1', sc.t1.pts)], 't1')).toBe(sc.t1.pts)
+    expect(total(pack(), [res('t1', 250)], 't1')).toBe(100)
+  })
+})

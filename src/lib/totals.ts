@@ -6,6 +6,7 @@ import { finalQuestionOf, scoringQuestionsOf } from './thematic'
 import { autocheck } from './autocheck'
 import { anagramWinner, isAnagramCorrect } from './anagram'
 import { stakesPenaltyApplied } from './stakesPenalty'
+import { clampMazePts } from './maze'
 import type { AnagramSettings } from '../types/quiz'
 import {
   scoreStandard, scoreTestStop, scoreStakesUnique, scoreStakesFree,
@@ -92,8 +93,7 @@ function scoreDuelRound(ri: number, teamId: string, answers: Answer[]): number {
 // НЕ идут (телефон мог бы накрутить свой `stake`). Одна функция на обе таблицы.
 function scoreMazeRound(ri: number, teamId: string, answers: Answer[]): number {
   const row = answers.find(a => a.team_id === teamId && a.question_ref === `q-maze-res-${ri}`)
-  const n = Number(row?.stake ?? 0)
-  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0
+  return clampMazePts(Number(row?.stake ?? 0))
 }
 
 // ── Блиц «100 вопросов» ──────────────────────────────────────────────────

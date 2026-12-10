@@ -48,7 +48,7 @@ function Ring({ total, left, color, big }: { total: number; left: number; color:
 }
 
 export function MazeModal(p: MazeModalProps) {
-  const { modalRef, growVars } = useGrowFrom(p.origin, p.turnKey)
+  const { modalRef, growVars } = useGrowFrom(p.origin, p.turnKey, true)
   // кольца: берём остаток ОДИН раз по дедлайну (useMemo), иначе тик перезапускал бы анимацию
   const pause = useMemo(() => {
     const total = Math.max(1, p.pauseSec)
@@ -65,7 +65,7 @@ export function MazeModal(p: MazeModalProps) {
   useLayoutEffect(() => {
     if (!p.closing) { setShrinkVars(undefined); return }
     const o = p.origin(), el = modalRef.current
-    setShrinkVars(o && el ? growVarsFor(el, o) : undefined)
+    setShrinkVars(o && el ? growVarsFor(el, o, true) : undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.closing])
   const grow = !p.closing && growVars

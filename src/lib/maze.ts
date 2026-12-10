@@ -287,13 +287,16 @@ export function mazePlaces(d: MazeState): string[] {
   return [...exited, ...rest]
 }
 
+/** Очки раунда в зачёте — 0…100 (так их читает `totals.ts`). ОДНА функция зажима для подсчёта, итогов и карточек экранов. */
+export const clampMazePts = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0)
+
 export interface MazeScore { correct: number; place: number; pts: number }
 /** Очки раунда: верных × perCorrect (тупики тоже) + очки за место (мест больше, чем чисел в таблице, — 0). */
 export function mazeScores(d: MazeState, cfg: Pick<MazeCfg, 'perCorrect' | 'placePoints'>): Record<string, MazeScore> {
   const res: Record<string, MazeScore> = {}
   mazePlaces(d).forEach((team, i) => {
     const correct = d.moves.filter(m => m.team === team && m.ok).length
-    res[team] = { correct, place: i + 1, pts: correct * cfg.perCorrect + (cfg.placePoints[i] ?? 0) }
+    res[team] = { correct, place: i + 1, pts: clampMazePts(correct * cfg.perCorrect + (cfg.placePoints[i] ?? 0)) }
   })
   return res
 }

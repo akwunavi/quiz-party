@@ -8,23 +8,27 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 
 export interface GrowOrigin { x: number; y: number }
 
-export function growVarsFor(modal: HTMLElement, o: GrowOrigin): CSSProperties {
+/** `shiftCenter` — сдвинуть центр модалки к точке в первом кадре (`--qt-dx/--qt-dy`, «Лабиринт»). «Своя игра» растёт от точки клика
+ *  через `transform-origin` БЕЗ сдвига — для неё переменные не задаются вовсе (по умолчанию выкл.). */
+export function growVarsFor(modal: HTMLElement, o: GrowOrigin, shiftCenter = false): CSSProperties {
   const r = modal.getBoundingClientRect()
   return {
     '--qt-ox': `${o.x - r.left}px`,
     '--qt-oy': `${o.y - r.top}px`,
-    '--qt-dx': `${o.x - (r.left + r.width / 2)}px`,
-    '--qt-dy': `${o.y - (r.top + r.height / 2)}px`,
+    ...(shiftCenter ? {
+      '--qt-dx': `${o.x - (r.left + r.width / 2)}px`,
+      '--qt-dy': `${o.y - (r.top + r.height / 2)}px`,
+    } : {}),
   } as CSSProperties
 }
 
-export function useGrowFrom(origin: GrowOrigin | null | (() => GrowOrigin | null), key: unknown) {
+export function useGrowFrom(origin: GrowOrigin | null | (() => GrowOrigin | null), key: unknown, shiftCenter = false) {
   const modalRef = useRef<HTMLDivElement>(null)
   const [growVars, setGrowVars] = useState<CSSProperties | undefined>(undefined)
   useLayoutEffect(() => {
     const o = typeof origin === 'function' ? origin() : origin
     if (!o || !modalRef.current) { setGrowVars(undefined); return }
-    setGrowVars(growVarsFor(modalRef.current, o))
+    setGrowVars(growVarsFor(modalRef.current, o, shiftCenter))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return { modalRef, growVars }

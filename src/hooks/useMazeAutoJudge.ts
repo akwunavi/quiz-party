@@ -81,13 +81,17 @@ export function useMazeAutoJudge(o: {
   }, [miss?.track, miss?.turn, miss?.team, miss?.at, vis])
 
   // 3) починка итогов
+  // Сбой записи сам эффект не перезапускает (`needHeal` остаётся true) — поэтому счётчик `healTry`: до 6 повторов с нарастающей паузой.
   const needHeal = !!d && d.stage === 'done' && mazeResultsStale(d, answers, gameState.round_number, cfg)
+  const [healTry, setHealTry] = useState(0)
+  useEffect(() => { if (!needHeal) setHealTry(0) }, [needHeal])
   useEffect(() => {
     if (readOnly || !needHeal || document.hidden) return
     const t = window.setTimeout(() => {
-      void healMazeResults(gsRef.current, answersRef.current, ctxRef.current).catch(() => { /* повторится на следующем опросе */ })
-    }, healDelay)
+      void healMazeResults(gsRef.current, answersRef.current, ctxRef.current)
+        .catch(() => { setHealTry(n => (n < 6 ? n + 1 : n)) })
+    }, healDelay + healTry * 3000)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needHeal, vis])
+  }, [needHeal, vis, healTry])
 }

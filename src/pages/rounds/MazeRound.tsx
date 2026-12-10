@@ -78,18 +78,22 @@ function MazeCard({ c, team, popKey, cardRef, showMedal, finished }: {
   const fit = useFitText<HTMLDivElement>([name])
   // имя в две строки: числа ряда по центру, а не на базовой линии первой строки (CLAUDE.md, «baseline ряда»)
   const rowRef = useRef<HTMLDivElement>(null)
+  const markRef = useRef(() => {})
+  markRef.current = () => {
+    const n = fit.current, row = rowRef.current
+    if (!n || !row) return
+    const lh = parseFloat(getComputedStyle(n).lineHeight) || n.offsetHeight
+    row.dataset.two = n.offsetHeight > lh * 1.5 ? '1' : '0'
+  }
   useLayoutEffect(() => {
-    const mark = () => {
-      const n = fit.current, row = rowRef.current
-      if (!n || !row) return
-      const lh = parseFloat(getComputedStyle(n).lineHeight) || n.offsetHeight
-      row.dataset.two = n.offsetHeight > lh * 1.5 ? '1' : '0'
-    }
-    mark()
-    void document.fonts?.ready.then(mark)
-    window.addEventListener('resize', mark)
-    return () => window.removeEventListener('resize', mark)
-  })
+    markRef.current()
+    void document.fonts?.ready.then(() => markRef.current())
+  }, [name])
+  useLayoutEffect(() => {
+    const on = () => markRef.current()
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
   return (
     <div ref={cardRef} className={`mz-tc${c.active ? ' on' : ''}${!c.active && !finished ? ' dim' : ''}${showMedal ? ' won' : ''}`}
       data-team={c.id} style={{ '--c': team?.color || 'var(--accent2)' } as CSSProperties}>
@@ -155,12 +159,17 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   const previewKey = d && stage === 'preview' && cur?.previewUntil ? `${cur.turn}-${cur.previewUntil}` : ''
   useEffect(() => {
     if (preview || !previewKey || !cur?.previewUntil || document.hidden) return
-    const until = new Date(cur.previewUntil).getTime()
+    const until = new Date(cur.previewUntil).getTime(), turn = cur.turn
     let cancelled = false, retryT: number | undefined
     const attempt = (n: number) => {
       if (cancelled) return
       finishMazePreview(gsRef.current)
-        .then(r => { if (r.status === 'conflict' && n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
+        .then(r => {
+          // `skipped` при снимке, который всё ещё на показе этого хода, — таймер сработал на мс раньше `previewUntil` или опрос отстал: повтор
+          const again = r.status === 'conflict' || (r.status === 'skipped' && mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))?.stage === 'preview'
+            && mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))?.cur?.turn === turn)
+          if (again && n < 30) retryT = window.setTimeout(() => attempt(n + 1), r.status === 'skipped' ? 1000 : 2000)
+        })
         .catch(() => { if (n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
     }
     const t = window.setTimeout(() => attempt(0), Math.max(0, until - serverNow()))
@@ -188,6 +197,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     let stopT: number | undefined, guard: number | undefined, retryT: number | undefined
     let offPlaying = () => {}
     let startSec = 0, listenSec = 0, wrote = false
+    const turn0 = cur?.turn
     const finish = () => {
       if (advanced) return
       advanced = true
@@ -195,7 +205,12 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       const attempt = (n: number) => {
         if (cancelled) return
         mazeListenDoneAt(gsRef.current, mazeDeadline(cfgRef.current), wrote ? null : { startSec, listenSec })
-          .then(r => { if (r.status === 'conflict' && n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
+          .then(r => {
+            // `skipped` не значит «готово»: снимок мог отстать, а запись — отклониться. Пока снимок всё ещё на отрывке ЭТОГО хода — повтор
+            const c = mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))
+            const still = !!c && (c.stage === 'pause' || c.stage === 'listen') && c.cur?.turn === turn0
+            if ((r.status === 'conflict' || (r.status === 'skipped' && still)) && n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000)
+          })
           .catch(() => { if (n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
       }
       attempt(0)

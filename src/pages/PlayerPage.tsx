@@ -178,7 +178,8 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
     return <DuelPlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
   // «Лабиринт» (10.138, HANDOFF §3he): свой экран игрока; общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
   if (phase === 'question' && round?.mechanic === 'maze')
-    return <MazePlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
+    return <MazePlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round}
+      paper={pack?.settings?.play_mode === 'paper'} />
   if (phase === 'question' && round?.mechanic === 'four_pics')
     return <RevealPlayer team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />

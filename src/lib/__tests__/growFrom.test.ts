@@ -12,13 +12,25 @@ const el = (left: number, top: number, w: number, h: number) =>
 
 describe('growVarsFor', () => {
   it('точка роста — в локальных px модалки (как делал useTileModal), плюс сдвиг центра модалки к точке', () => {
-    const v = growVarsFor(el(400, 200, 600, 300), { x: 450, y: 700 }) as Record<string, string>
+    const v = growVarsFor(el(400, 200, 600, 300), { x: 450, y: 700 }, true) as Record<string, string>
     expect(v['--qt-ox']).toBe('50px'); expect(v['--qt-oy']).toBe('500px')
     expect(v['--qt-dx']).toBe(`${450 - 700}px`); expect(v['--qt-dy']).toBe(`${700 - 350}px`)
   })
   it('центр модалки = точка → сдвиг ноль (центр в первом кадре совпадает с маяком по построению)', () => {
-    const v = growVarsFor(el(100, 100, 400, 200), { x: 300, y: 200 }) as Record<string, string>
+    const v = growVarsFor(el(100, 100, 400, 200), { x: 300, y: 200 }, true) as Record<string, string>
     expect(v['--qt-dx']).toBe('0px'); expect(v['--qt-dy']).toBe('0px')
+  })
+})
+
+describe('«Своя игра»: рост без сдвига центра (10.141)', () => {
+  it('по умолчанию --qt-dx/--qt-dy НЕ задаются (иначе кадр 0% уезжает от точки клика), --qt-ox/--qt-oy на месте', () => {
+    const v = growVarsFor(el(400, 200, 600, 300), { x: 450, y: 700 }) as Record<string, string>
+    expect(v['--qt-ox']).toBe('50px'); expect(v['--qt-oy']).toBe('500px')
+    expect('--qt-dx' in v).toBe(false); expect('--qt-dy' in v).toBe(false)
+  })
+  it('сдвиг центра включает только «Лабиринт»', () => {
+    expect(read('pages', 'rounds', 'maze', 'MazeModal.tsx')).toContain('useGrowFrom(p.origin, p.turnKey, true)')
+    expect(read('pages', 'rounds', 'JeopardyRound.tsx')).toContain('useGrowFrom(origin, tileIndex)')
   })
 })
 

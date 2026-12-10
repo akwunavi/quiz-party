@@ -73,8 +73,9 @@
   55% { opacity: 1; }
   100% { transform: translate(0, 0) scale(1); opacity: 1; filter: brightness(1); }
 }
-/* «Лабиринт» (10.136): модалка растёт из цифры-маяка и СВОРАЧИВАЕТСЯ обратно в неё. У «Своей игры» `--qt-dx/--qt-dy` не заданы (0) — её
- * анимация прежняя: рост от точки клика через transform-origin. У `.mz-modal` центр сдвинут к цифре (`--qt-dx/--qt-dy`), origin — центр. */
+/* «Лабиринт» (10.136): модалка растёт из цифры-маяка и СВОРАЧИВАЕТСЯ обратно в неё. У «Своей игры» `--qt-dx/--qt-dy` НЕ задаются вовсе
+ * (`useGrowFrom` без `shiftCenter`, 10.141) — translate в кадре 0% равен 0, рост прежний: от точки клика через transform-origin (`--qt-ox/--qt-oy`).
+ * У `.mz-modal` центр сдвигается к цифре (`--qt-dx/--qt-dy` — `shiftCenter`), origin — центр. */
 @keyframes qtShrinkToTile {
   0% { transform: translate(0, 0) scale(1); opacity: 1; filter: brightness(1); }
   100% { transform: translate(var(--qt-dx, 0px), var(--qt-dy, 0px)) scale(.12); opacity: 0; filter: brightness(1.6); }

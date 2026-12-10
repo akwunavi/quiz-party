@@ -98,10 +98,10 @@ function Ring({ color, frac, children, size }: { color: string; frac: number; ch
   )
 }
 
-export function MazePlayer({ team, gameState, round }: { team: Team; gameState: GameState; round: LoadedRound }) {
+export function MazePlayer({ team, gameState, round, paper }: { team: Team; gameState: GameState; round: LoadedRound; paper?: boolean }) {
   const gid = gameState.game_id, rn = gameState.round_number
   const d = mazeOf(gameState.melody, { round: rn, game: gid })
-  const st = mazeSettingsOf(round.settings, d?.over)
+  const st = mazeSettingsOf(round.settings, d?.over, paper)
   const teams = useTeams(gid)
   const live = !!d && d.stage !== 'idle' && d.stage !== 'done'
   const rows = useAnswers(live ? gid : null, rn, 2000, team.id)
