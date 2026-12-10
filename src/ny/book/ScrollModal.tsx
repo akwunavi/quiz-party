@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 
-export type ScrollKind = 'mel' | 'jp' | 'grp'
+export type ScrollKind = 'mel' | 'jp' | 'grp' | 'mz'
 
 /** Ступени «ужима» содержимого свитка: масштаб единицы --u внутри `.bk-sm-in` (кегль, отступы, плитки — всё в calc(N * var(--u)), значит ужимается разом). */
 export const FIT_STEPS = [1, .94, .88, .82, .76, .7, .64] as const

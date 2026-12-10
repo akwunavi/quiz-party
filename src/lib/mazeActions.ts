@@ -26,7 +26,7 @@ const STALE_CLICK = 'Экран уже перешёл дальше — кноп�
 export const MAZE_LATE = 'Ход уже сыгран дальше: позиция команды не меняется, ответ отмечен верным. Очки добавьте вручную'
 const VOICE_TEXT = '(вслух)'
 /** Сколько висит вердикт, прежде чем ход перейдёт сам (`cur.nextAt`). */
-export const MAZE_VERDICT_HOLD_MS = 4000
+export const MAZE_VERDICT_HOLD_MS = 6000
 
 export type MazeWrite = 'written' | 'skipped' | 'conflict'
 

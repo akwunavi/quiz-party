@@ -2,7 +2,7 @@
 // Всё выводится из `MazeState` и лабиринта команды — экраны ничего не хранят у себя. Число мелодий на пути (N) в модели
 // НЕ участвует и на экране не показывается (решение ведущего 12.5): ни «из N», ни пипсов.
 import type { MazeMove, MazeState } from '../types/quiz'
-import { mazeScores, mazeMovesOf, type MazeCfg } from './maze'
+import { mazeScores, mazeMovesOf, mazeNextTeam, mazePlaces, type MazeCfg } from './maze'
 import { MAZE_FOG, type Cell, type Maze } from './mazeGen'
 
 const keyOf = (m: Maze, c: Cell) => c.y * m.w + c.x
@@ -78,6 +78,30 @@ export function mazeScreen(d: MazeState, cfg: Pick<MazeCfg, 'perCorrect' | 'plac
       pts: (d.startScores[t] ?? 0) + (finished ? sc[t]?.pts ?? 0 : (sc[t]?.correct ?? 0) * cfg.perCorrect),
     })),
   }
+}
+
+/** Чья карта на экране: ходящая команда (выбор…вердикт, показ карты); до старта — первая в очереди; после конца — победитель. */
+export function mazeViewTeam(d: MazeState): string | null {
+  if (d.stage === 'done') return mazePlaces(d)[0] ?? d.order[0] ?? null
+  if (d.cur && d.stage !== 'idle') return d.cur.team
+  return mazeNextTeam(d) ?? d.order[0] ?? null
+}
+
+/** Ходы команды для РИСОВАНИЯ карты: пока на экране модалка вердикта (`hideCurrent`), исход текущего хода на карте ещё не показан
+ *  (карта «опаздывает» за модалкой: сначала ✓/✗, потом модалка сворачивается в цифру и дорога открывается). */
+export function mazeDisplayMoves(d: MazeState, team: string, hideCurrent: boolean): MazeMove[] {
+  const mv = mazeMovesOf(d, team)
+  if (!hideCurrent || d.stage !== 'verdict' || !d.cur || d.cur.team !== team) return mv
+  return mv.filter(m => m.turn !== d.cur!.turn)
+}
+
+/** Выбор дверей на развилке команды: номер развилки, цифры и закрытые (тупики) — для маяков. */
+export function mazeBeaconDoors(maze: Maze, moves: MazeMove[]): { fork: number; doors: { digit: number; dead: boolean; cell: Cell }[] } | null {
+  const f = moves.filter(m => m.outcome === 'forward').length
+  const fork = maze.forks[f]
+  if (!fork) return null
+  const dead = new Set(moves.filter(m => m.fork === f && m.outcome === 'dead').map(m => m.door))
+  return { fork: f, doors: fork.doors.map(x => ({ digit: x.digit, dead: dead.has(x.digit), cell: x.cells[0] })) }
 }
 
 export { mazeMovesOf }

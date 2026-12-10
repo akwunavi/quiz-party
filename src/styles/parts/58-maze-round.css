@@ -1,0 +1,172 @@
+/* ═══ «Лабиринт»: проектор (10.136, HANDOFF §3he, этап 3) ═══
+   Макет — docs-dev/plans/2026-12-09-maze-holo-mockup.html (голографический стол). Сцена `.mz-stage` — 16:9, все размеры в `cqw` от её ширины;
+   модалка живёт в портале (вне сцены), поэтому её размеры — в `--mzu` (1% ширины сцены по окну). Оформлено ТОЛЬКО для классики: сцена обёрнута в
+   `.theme-classic`, модалка получает `theme="classic"`. Все имена — из MazeRound.tsx/MazeTable.tsx/MazeModal.tsx. */
+.host-screen.mz-screen.grid-bg { padding: 0; gap: 0; justify-content: flex-start; align-items: stretch; text-align: left;
+  --mz-gold: #ffd86b; --mz-ink: #05070d; }
+/* прямой ребёнок .grid-bg: position: relative у него уже есть (15-projector-interactive) */
+.mz-screen > .mz-board { flex: 1 1 0; min-height: 0; width: 100%; padding-bottom: 3vh; container-type: size; display: grid; place-items: center; }
+.mz-screen > .mz-board.theme-classic { background: none; min-height: 0; }   /* .theme-classic красит фон и тянет на 100vh: здесь нужны только его переменные */
+.mz-stage { position: relative; width: min(100cqw, 177.7778cqh); aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden; color: var(--fg);
+  font-family: var(--font-display, inherit); background: var(--mz-ink); border-radius: .8cqw; border: .1cqw solid #1d2840;
+  background-image: radial-gradient(70cqw 40cqw at 50% 38%, #0c1a2c 0, transparent 75%); }
+.mz-stage *, .mz-stage *::before, .mz-stage *::after { box-sizing: border-box; }
+
+/* ── стол: перспектива → якорь наклона → слой карты ── */
+.mz-table { position: absolute; inset: 0; --c: var(--accent2); }
+.mz-persp { position: absolute; inset: 0; perspective: 70cqw; perspective-origin: 50cqw 11cqw; }
+.mz-tilt { position: absolute; left: 50cqw; top: 27.5cqw; width: 0; height: 0; transform-origin: 0 0; transform-style: flat;
+  transition: transform 1.3s cubic-bezier(.4, 0, .2, 1); }
+.mz-cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; transition: transform 1s cubic-bezier(.3, .6, .2, 1) .35s; }
+.mz-view { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.mz-fx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.mz-vig { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(110% 90% at 50% 40%, transparent 50%, rgba(0,0,0,.75) 100%); }
+.mz-scan { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 3px); }
+
+/* нить, тупики, выход (SVG в клетках карты; свечение — широкая полупрозрачная линия, без фильтров) */
+.mz-th { fill: none; stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; }
+.mz-th.g1 { stroke-width: .62; opacity: .22; } .mz-th.g2 { stroke-width: .26; opacity: .55; } .mz-th.g3 { stroke: #fff; stroke-width: .09; opacity: .85; }
+.mz-seg .mz-th, .mz-dfx .mz-th { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: mz-draw 1.1s cubic-bezier(.3, .6, .2, 1) forwards; }
+.mz-dfx .mz-th { animation: mz-draw 1.1s cubic-bezier(.3, .6, .2, 1) forwards, mz-dim .6s ease 1.5s forwards; }
+.mz-dpath { fill: none; stroke: var(--c); stroke-width: .3; stroke-linecap: round; stroke-linejoin: round; opacity: .3; }
+.mz-wall rect { fill: #1a2234; stroke: #7e8fb5; stroke-width: .12; } .mz-wall path { fill: none; stroke: #7e8fb5; stroke-width: .1; }
+.mz-wall.dim { opacity: .55; }
+.mz-wall-in { opacity: 0; transform-box: fill-box; transform-origin: center; animation: mz-wall .45s cubic-bezier(.2, 1.4, .4, 1) 1.1s forwards; }
+.mz-gate circle { fill: #0b0a05; stroke: var(--mz-gold); stroke-width: .2; } .mz-gate path { fill: none; stroke: var(--mz-gold); stroke-width: .17; }
+.mz-fork { fill: none; stroke: #fff; stroke-width: .1; opacity: .5; }
+.mz-num circle { fill: #06101f; stroke: var(--c); stroke-width: .12; } .mz-num text { fill: #fff; font: 700 .95px var(--font-digits, sans-serif); }
+
+/* голова, кольца дверей, вспышка выхода — HTML в плоскости карты: анимируются transform/opacity, чисто на композиторе */
+.mz-head { position: absolute; width: 2.9cqw; height: 2.9cqw; transform: translate(-50%, -50%); pointer-events: none; animation: mz-headin .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.mz-head i { position: absolute; inset: 18%; border-radius: 50%; background: radial-gradient(circle, #fff 0 22%, var(--c) 26% 100%); box-shadow: 0 0 1.6cqw var(--c); }
+.mz-head b { position: absolute; inset: 0; border-radius: 50%; border: .22cqw solid var(--c); animation: mz-ring 2.4s cubic-bezier(.2, .6, .3, 1) infinite; }
+.mz-ring { position: absolute; width: 2.7cqw; height: 2.7cqw; transform: translate(-50%, -50%); border-radius: 50%; border: .22cqw solid var(--c);
+  background: rgba(6, 10, 20, .6); pointer-events: none; animation: mz-pulse 1.3s ease-in-out infinite; transition: opacity .4s; }
+.mz-ring.dim { opacity: .3; animation: none; }
+.mz-pin { position: absolute; width: .12cqw; height: .12cqw; transform: translate(-50%, -50%); pointer-events: none; }
+.mz-burst { position: absolute; width: 3cqw; height: 3cqw; transform: translate(-50%, -50%); pointer-events: none; }
+.mz-burst i { position: absolute; inset: 0; border-radius: 50%; border: .3cqw solid var(--mz-gold); opacity: 0; animation: mz-burst 1.4s cubic-bezier(.1, .7, .2, 1) forwards; }
+.mz-burst i:nth-child(2) { animation-delay: .12s; background: rgba(255, 216, 107, .35); } .mz-burst i:nth-child(3) { animation-delay: .28s; }
+
+/* маяки: парящие монеты-цифры НАД картой, не наклонены вместе со столом */
+.mz-bcn { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.mz-beacon { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); transition: opacity .45s;
+  perspective: 40cqw; --cs: 4.4cqw; }
+.mz-beacon .mz-bob { animation: mz-bob 2.4s ease-in-out infinite; }   /* качается только монета: ножка стоит на двери */
+.mz-beacon .mz-coin { position: relative; width: var(--cs); height: var(--cs); transform-style: preserve-3d; animation: mz-spin 6s linear infinite; }
+.mz-beacon .mz-coin i { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: calc(var(--cs) * .6); line-height: 1;
+  color: #fff; border: calc(var(--cs) * .06) solid var(--c); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 45%, #0a1020), #070b16 75%);
+  box-shadow: 0 0 calc(var(--cs) * .5) calc(var(--cs) * -.1) var(--c); text-shadow: 0 0 .6cqw var(--c); backface-visibility: hidden; }
+.mz-beacon .mz-coin i + i { transform: rotateY(180deg); }
+.mz-beacon .mz-stem { width: max(1px, .22cqw); height: calc(2.4cqw + var(--lift, 0cqw)); background: linear-gradient(var(--c), transparent); opacity: .85; }
+.mz-beacon.dim { opacity: .3; }
+.mz-beacon.hid { visibility: hidden; }
+.mz-beacon.shake { animation: mz-shake .5s cubic-bezier(.36, .07, .19, .97) both; }
+/* режим «лёгкий» (?lite=1 или кадр > 40 мс в первые 2 с): статичная цифра, без вращения монет и пульсаций */
+.mz-table.lite .mz-beacon .mz-bob, .mz-table.lite .mz-beacon .mz-coin, .mz-table.lite .mz-head b, .mz-table.lite .mz-ring { animation: none; }
+.mz-table.lite .mz-beacon .mz-coin i + i { display: none; }
+.mz-table.lite .mz-beacon .mz-coin i { box-shadow: none; text-shadow: none; }
+
+/* показ карты целиком: подпись команды и кольцо-таймер (без текста) */
+.mz-prev { position: absolute; left: 50%; top: 2cqw; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 1.6cqw;
+  padding: .9cqw 1.6cqw .9cqw 2cqw; border-radius: 99cqw; background: rgba(5, 8, 16, .84); border: .2cqw solid var(--c); box-shadow: 0 0 3cqw -1cqw var(--c);
+  animation: mz-fadein .6s ease both; }
+.mz-prev .mz-mark { --tm-d: 4.2cqw; font-size: 1.9cqw; flex: none; }
+.mz-prev-nm { font-size: 3cqw; font-weight: 700; line-height: 1.1; color: var(--c); max-width: 64cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mz-prev-ring { width: 5.2cqw; height: 5.2cqw; transform: rotate(-90deg); flex: none; }
+.mz-rtrack { fill: none; stroke: rgba(255, 255, 255, .14); stroke-width: 7; }
+.mz-rprog { fill: none; stroke-width: 7; stroke-linecap: round; stroke-dashoffset: 0; animation: mz-drain linear forwards; }
+
+/* вспышка выхода */
+.mz-flash { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 42%, rgba(255, 216, 107, .55), transparent 70%); animation: mz-flash 1.4s ease-out; }
+.mz-stage[data-phase="done"]::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(60cqw 30cqw at 50% 30%, rgba(255, 216, 107, .12), transparent 70%); }
+.mz-fly { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; font-weight: 700; font-size: 2.6cqw; line-height: 1; color: var(--ok); text-shadow: 0 0 1cqw rgba(56, 224, 123, .7); font-variant-numeric: tabular-nums; }
+
+/* карточки команд: имя · очки на одной базовой линии, без «из N» и пипсов */
+.mz-teams { position: absolute; left: 3cqw; right: 3cqw; bottom: 1.8cqw; z-index: 3; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.6cqw; transition: opacity .5s; }
+.mz-tc { position: relative; display: flex; align-items: center; gap: 1.3cqw; height: 8.4cqw; padding: 0 1.8cqw; border-radius: 1.1cqw; border: .2cqw solid #1f2a44;
+  background: rgba(10, 15, 27, .9); transition: opacity .5s, border-color .4s, box-shadow .4s; }
+.mz-tc.on { border-color: var(--c); box-shadow: 0 0 2.4cqw -.8cqw var(--c); }
+.mz-tc.dim { opacity: .55; }
+.mz-tc .mz-mark { --tm-d: 4.6cqw; font-size: 2cqw; flex: none; }
+.mz-tc-line { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 1.2cqw; }
+.mz-nm-box { flex: 1 1 0; min-width: 0; max-height: 4.9cqw; }   /* блок, не flex и без overflow: первая базовая линия имени = линия ряда */
+.mz-tc-line[data-two="1"] { align-items: center; }
+.mz-nm { font-size: 2.1cqw; font-weight: 600; line-height: 1.08; max-width: 100%; text-wrap: balance; overflow-wrap: anywhere; }
+.mz-pts { flex: none; font-size: 3cqw; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mz-pts.pop { animation: mz-bump .5s cubic-bezier(.2, 1.6, .4, 1); }
+.mz-medal { position: absolute; right: 1.2cqw; top: -1.7cqw; width: 3.4cqw; height: 3.4cqw; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.8cqw;
+  color: #2a1c00; background: radial-gradient(circle at 35% 30%, #fff3b8, var(--mz-gold) 55%, #c48a1a); box-shadow: 0 0 1.8cqw -.2cqw var(--mz-gold);
+  transform: scale(0); transition: transform .5s cubic-bezier(.2, 1.7, .4, 1); }
+.mz-tc.won .mz-medal { transform: scale(1); }
+
+/* ── модалка (портал в body, класс темы classic на оверлее) ──
+   Оверлей НИЖЕ `.host-actions` (70) и не ловит нажатий: кнопки ведущего остаются доступны. Единица `--mzu` — 1% ширины сцены по окну. */
+.mz-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; padding: 0;
+  --mzw: min(100vw, 177.7778vh); --mzu: calc(var(--mzw) / 100); animation: mz-shade .4s ease both; }
+.mz-overlay.theme-classic { background: rgba(3, 5, 10, .62); min-height: 0; }
+.mz-overlay:has(.mz-modal.qt-shrink) { animation: mz-shade-out .52s ease both; }
+.mz-modal { position: relative; width: calc(var(--mzu) * 40); max-height: none; overflow: visible; display: flex; flex-direction: column; align-items: center; gap: calc(var(--mzu) * 1.4);
+  padding: calc(var(--mzu) * 1.5) calc(var(--mzu) * 2.4) calc(var(--mzu) * 2.4); border-radius: calc(var(--mzu) * 2); border: calc(var(--mzu) * .25) solid var(--c);
+  background: linear-gradient(#0b1424, #070b14); color: #eaf0fa; pointer-events: none; font-family: var(--font-display, inherit);
+  box-shadow: 0 0 calc(var(--mzu) * 5) calc(var(--mzu) * -1) var(--c), inset 0 0 calc(var(--mzu) * 3) calc(var(--mzu) * -2) var(--c); }
+.mz-modal * { box-sizing: border-box; }
+.mz-mhead { align-self: stretch; display: flex; justify-content: space-between; align-items: center; min-height: calc(var(--mzu) * 5.6); font-size: calc(var(--mzu) * 2.4); color: #9fb0cc; }
+.mz-mtimer { position: relative; width: calc(var(--mzu) * 5.6); height: calc(var(--mzu) * 5.6); }
+.mz-mtimer b { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--mzu) * 2.3); font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+.mz-ringsvg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.mz-mbody { align-self: stretch; min-height: calc(var(--mzu) * 16); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--mzu) * 1.6); }
+.mz-orb { position: relative; width: calc(var(--mzu) * 12); height: calc(var(--mzu) * 12); display: grid; place-items: center; }
+.mz-orb b { font-size: calc(var(--mzu) * 6.4); font-weight: 700; line-height: 1; }
+.mz-dsm { width: calc(var(--mzu) * 6.4); height: calc(var(--mzu) * 6.4); border-radius: 50%; border: calc(var(--mzu) * .3) solid var(--c); display: grid; place-items: center;
+  font-size: calc(var(--mzu) * 3.4); font-weight: 700; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 40%, transparent), transparent 70%); }
+.mz-eq { display: flex; align-items: flex-end; gap: calc(var(--mzu) * .8); height: calc(var(--mzu) * 7); }
+.mz-eq i { width: calc(var(--mzu) * 1.4); height: 18%; border-radius: calc(var(--mzu) * .5); background: var(--c); box-shadow: 0 0 calc(var(--mzu)) calc(var(--mzu) * -.1) var(--c); animation: mz-eq .9s ease-in-out infinite; }
+.mz-eq i:nth-child(1) { animation-delay: -.1s; } .mz-eq i:nth-child(2) { animation-delay: -.45s; } .mz-eq i:nth-child(3) { animation-delay: -.25s; } .mz-eq i:nth-child(4) { animation-delay: -.6s; }
+.mz-eq i:nth-child(5) { animation-delay: -.35s; } .mz-eq i:nth-child(6) { animation-delay: -.7s; } .mz-eq i:nth-child(7) { animation-delay: -.05s; }
+.mz-mans { min-width: calc(var(--mzu) * 24); text-align: center; font-size: calc(var(--mzu) * 2.8); font-weight: 600; padding: calc(var(--mzu) * .6) calc(var(--mzu) * 1.8);
+  border-bottom: calc(var(--mzu) * .22) solid #34415f; line-height: 1.2; }
+.mz-cur { display: inline-block; width: calc(var(--mzu) * .25); height: calc(var(--mzu) * 2.6); background: var(--c); margin-left: calc(var(--mzu) * .3); vertical-align: calc(var(--mzu) * -.4); animation: mz-blink 1s steps(2) infinite; }
+.mz-vd { width: calc(var(--mzu) * 12); height: calc(var(--mzu) * 12); animation: mz-vdin .48s ease-out both; }
+.mz-vd-c { stroke-width: 5; } .mz-vd-p { fill: none; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+.mz-vd.ok .mz-vd-c { fill: rgba(56, 224, 123, .16); stroke: var(--ok); } .mz-vd.ok .mz-vd-p { stroke: var(--ok); }
+.mz-vd.bad .mz-vd-c { fill: rgba(255, 84, 112, .16); stroke: var(--danger); } .mz-vd.bad .mz-vd-p { stroke: var(--danger); }
+.mz-mname-box { width: 100%; height: calc(var(--mzu) * 4); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.mz-mname { font-size: calc(var(--mzu) * 3.2); font-weight: 700; line-height: 1.1; color: var(--c); white-space: nowrap; text-align: center; max-width: 100%; }
+.mz-ans-box { width: 100%; height: calc(var(--mzu) * 4.6); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.mz-ans { font-size: calc(var(--mzu) * 2.8); font-weight: 600; line-height: 1.1; text-align: center; max-width: 100%; overflow-wrap: anywhere; color: #9fb0cc; }
+/* кнопки ведущего над оверлеем (в потто вес правил темы был бы ниже) */
+.host-screen.mz-screen .host-actions { z-index: 70; }
+
+@keyframes mz-draw { to { stroke-dashoffset: 0; } }
+@keyframes mz-dim { to { opacity: .3; } }
+@keyframes mz-wall { 0% { opacity: 0; transform: scale(1.8); } 60% { opacity: 1; transform: scale(.92); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes mz-ring { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes mz-headin { 0% { transform: translate(-50%, -50%) scale(.2); } 100% { transform: translate(-50%, -50%) scale(1); } }
+@keyframes mz-pulse { 50% { opacity: .4; } }
+@keyframes mz-burst { 0% { transform: scale(.2); opacity: .95; } 100% { transform: scale(6); opacity: 0; } }
+@keyframes mz-spin { to { transform: rotateY(360deg); } }
+@keyframes mz-bob { 50% { transform: translateY(calc(var(--cs) * -.16)); } }
+@keyframes mz-shake { 0% { transform: translate(-50%, -100%); } 20%, 60% { transform: translate(calc(-50% - .5cqw), -100%); } 40%, 80% { transform: translate(calc(-50% + .5cqw), -100%); }
+  100% { transform: translate(-50%, -100%); opacity: .25; } }
+@keyframes mz-drain { to { stroke-dashoffset: 276.46; } }
+@keyframes mz-flash { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes mz-bump { 40% { transform: scale(1.3); } }
+@keyframes mz-fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mz-shade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mz-shade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mz-eq { 0%, 100% { height: 18%; } 50% { height: 100%; } }
+@keyframes mz-blink { 50% { opacity: 0; } }
+@keyframes mz-vdin { 0% { transform: scale(.4); opacity: 0; } 50% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+
+/* «уменьшить движение»: без вращения, качания, пульсаций и роста (селекторы — те же, что у правил выше: вес не ниже) */
+@media (prefers-reduced-motion: reduce) {
+  .mz-beacon .mz-bob, .mz-beacon .mz-coin, .mz-head b, .mz-ring, .mz-head, .mz-prev, .mz-flash, .mz-burst i, .mz-vd, .mz-pts.pop { animation: none; }
+  .mz-beacon.shake { animation: none; opacity: .25; }
+  .mz-seg .mz-th, .mz-dfx .mz-th { animation: none; stroke-dashoffset: 0; }
+  .mz-wall-in { animation: none; opacity: 1; }
+  .mz-eq i { animation: none; height: 60%; }
+  .mz-cur { animation: none; }
+  .mz-overlay, .mz-overlay:has(.mz-modal.qt-shrink) { animation: none; }
+  .mz-tilt, .mz-cam { transition: none; }
+}
