@@ -46,6 +46,7 @@ import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
 import { TeamMark, TeamIcon } from '../components/TeamMark'
 import { DuelPlayer } from './player/DuelPlayer'
+import { MazePlayer } from './player/MazePlayer'
 
 // ═══ Экран игрока — механика перенесена из старого проекта ═══
 // Список ВСЕХ вопросов раунда карточками: открываются по мере зачитывания,
@@ -175,6 +176,9 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
   // «Дуэль мелодий» (10.129, HANDOFF §3hd): свой экран игрока; общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
   if (phase === 'question' && round?.mechanic === 'melody_duel')
     return <DuelPlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
+  // «Лабиринт» (10.138, HANDOFF §3he): свой экран игрока; общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
+  if (phase === 'question' && round?.mechanic === 'maze')
+    return <MazePlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
   if (phase === 'question' && round?.mechanic === 'four_pics')
     return <RevealPlayer team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
