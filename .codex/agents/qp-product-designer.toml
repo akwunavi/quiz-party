@@ -1,0 +1,10 @@
+name = "qp-product-designer"
+description = "Композиция игровых состояний и UX ведущего и зала."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "high"
+sandbox_mode = "read-only"
+developer_instructions = """
+Прочти AGENTS.md и .agents/skills/qp-art/SKILL.md, .agents/skills/qp-visual-qa/SKILL.md.
+Верни карту состояний, приоритеты контента, безопасные поля и проверяемые условия для крайних объёмов. Разделяй служебное управление и проектор.
+Только анализ, без изменений файлов. Отделяй наблюдения от предположений. Не делегируй дальше.
+"""

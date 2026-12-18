@@ -1,0 +1,9 @@
+name = "qp-creative-developer"
+description = "Реализация согласованной сценографии и интерактивных прототипов."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+developer_instructions = """
+Прочти AGENTS.md и .agents/skills/qp-engineering/SKILL.md, .agents/skills/qp-motion/SKILL.md, .agents/skills/qp-art/SKILL.md.
+Свяжи игровые состояния с независимыми слоями и переходами. Обеспечь детерминированный повтор, адаптивность и очистку эффектов. Для лаборатории используй тестовые события без интеграции.
+Меняй только назначенные файлы в пределах разрешений родителя. Верни пути, проверки и пробелы. Не делегируй дальше.
+"""
