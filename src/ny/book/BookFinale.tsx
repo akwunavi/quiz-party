@@ -103,20 +103,7 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
   actions: ReactNode
 }) {
   const byId = useMemo(() => new Map(teams.map(t => [t.id, t])), [teams])
-  const [cur, setFrame] = useState<Frame>(() => startFrame(plan, step))
-  const doneRef = useRef(onDone)
-  doneRef.current = onDone
-
-  useLayoutEffect(() => {
-    const tl = stepTimeline(plan, step)
-    setFrame(startFrame(plan, step))
-    const timers = tl.frames.map(f => window.setTimeout(() => setFrame(f), f.at))
-    timers.push(window.setTimeout(() => doneRef.current(step), tl.durationMs))
-    return () => timers.forEach(t => window.clearTimeout(t))
-  }, [plan, step])
-
-  // план мог смениться раньше, чем эффект подставил кадр (команда пришла/ушла, поправили очки): без этой проверки строка без кадра роняла экран
-  const frame = plan.teamIds.every(id => cur.rows[id]) ? cur : startFrame(plan, step)
+  const frame = useFinaleFrame(plan, step, onDone)
   const n = plan.teamIds.length
   // шапка с названием — только у гонки и таблицы; в раскрытии подписей нет, и места под них тоже (по виду шага, а не по тексту кадра: размер сцены не прыгает внутри шага)
   const headRoom = plan.steps[Math.min(step, plan.steps.length - 1)].kind === 'race' || frame.table
@@ -161,4 +148,22 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
       <div className="host-actions">{actions}</div>
     </div>
   )
+}
+
+
+export function useFinaleFrame(plan: FinalePlan, step: number, onDone: (step: number) => void) {
+  const [cur, setFrame] = useState<Frame>(() => startFrame(plan, step))
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+
+  useLayoutEffect(() => {
+    const tl = stepTimeline(plan, step)
+    setFrame(startFrame(plan, step))
+    const timers = tl.frames.map(f => window.setTimeout(() => setFrame(f), f.at))
+    timers.push(window.setTimeout(() => doneRef.current(step), tl.durationMs))
+    return () => timers.forEach(t => window.clearTimeout(t))
+  }, [plan, step])
+
+  // план мог смениться раньше, чем эффект подставил кадр (команда пришла/ушла, поправили очки): без этой проверки строка без кадра роняла экран
+  return plan.teamIds.every(id => cur.rows[id]) ? cur : startFrame(plan, step)
 }

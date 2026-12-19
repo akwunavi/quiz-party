@@ -1,3 +1,4 @@
+import { MainButton } from './Dock'
 // ═══ «ДУЭЛЬ МЕЛОДИЙ»: пульт ведущего (10.128, этап 4, HANDOFF §3hd) ═══
 // Макет утверждён: docs-dev/plans/2026-12-07-melody-duel-mockup.html (функции ADM / teamCard / steps / answerPanel / mainAction).
 // Лента стадий + карточки команд + ввод ставок вслух + панель ответа + главная кнопка. Состояние — `melody.duel` (читать только
@@ -348,8 +349,8 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
       {stage !== 'done' && (
         <button type="button" className="dla-ghost bad dla-end" data-testid="duel-end" onClick={onEnd}>Завершить дуэль</button>
       )}
-      <button type="button" className={`adm-btn primary dla-main${main.live ? ' live' : ''}`} data-testid="duel-main" data-kind={main.kind}
-        onClick={onMain}>{mainText}</button>
+      <MainButton type="button" className={`adm-btn primary dla-main${main.live ? ' live' : ''}`} data-testid="duel-main" data-kind={main.kind}
+        onClick={onMain}>{mainText}</MainButton>
       <Hint text={hint.text} />
     </div>
   )

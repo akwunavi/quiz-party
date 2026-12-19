@@ -51,7 +51,7 @@ export function BoardScreen({ v, rootRef, reveal }: { v: BoardView; rootRef: Rea
   const isIn = (i: number) => !game || i >= n - reveal!
   const fonts = useFontsReady()
   // длинные названия: в две строки, а если и так выше листа — кегль меньше (лабораторные влезают — ничего не меняется)
-  const nameKey = rows.map(r => r.name).join('|')
+  const nameKey = rows.map(r => r.name + (r.secret?.delta ?? "")).join('|')
   useLayoutEffect(() => {
     const el = rootRef.current
     if (!el) return
@@ -62,7 +62,7 @@ export function BoardScreen({ v, rootRef, reveal }: { v: BoardView; rootRef: Rea
     })
   }, [nameKey, rh, custom, lay.nameFs, fonts, rootRef])
   const rects: Rect[] = [{ x: 200, y: 20, w: 1520, h: 1040 }]
-  const tieKnots = rows.map((r, i) => (i > 0 && rows[i - 1].place === r.place ? i : -1)).filter(i => i >= 0)
+  const tieKnots = rows.map((r, i) => (i > 0 && r.place > 0 && rows[i - 1].place === r.place ? i : -1)).filter(i => i >= 0)
   const st = (s: CSSProperties) => (custom ? s : undefined)
   return (
     <S1Screen rects={rects} n={null} rootRef={rootRef} cls={`s5 bd bd-${v.kind}${big ? ' big' : ''}${game ? ' bd-game' : ''}${game && reveal! >= n ? ' all-in' : ''}`}>
@@ -73,16 +73,16 @@ export function BoardScreen({ v, rootRef, reveal }: { v: BoardView; rootRef: Rea
       </div>
       {rows.map((r, i) => {
         const delta = r.delta ?? 0
-        return <div key={r.id} className={`bd-row${r.place <= 3 ? ' pod p' + r.place : ''}${game && isIn(i) ? ' is-in' : ''}`} data-i={i} style={{ top: y0 + i * (rh + gap), height: rh, ...(custom ? { ['--rh' as string]: `${rh}px` } : {}) }}>
+        return <div key={r.id} className={`bd-row${r.place > 0 && r.place <= 3 ? ' pod p' + r.place : ''}${game && isIn(i) ? ' is-in' : ''}`} data-i={i} style={{ top: y0 + i * (rh + gap), height: rh, ...(custom ? { ['--rh' as string]: `${rh}px` } : {}) }}>
           <svg className="bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden><path d={LEAF} /></svg>
-          <span className={`bd-med ${MED[r.place] ?? ''}`} style={st({ fontSize: lay.medFs })}>{r.place}</span>
+          <span className={`bd-med ${MED[r.place] ?? ''}`} style={st({ fontSize: lay.medFs })}>{r.place || '·'}</span>
           <span className="bd-chip" style={delta === 0 ? { visibility: 'hidden', ...st({ fontSize: Math.min(22, Math.round(rh * 0.55)) }) } : st({ fontSize: Math.min(22, Math.round(rh * 0.55)) })}>{delta > 0 ? `▲ ${delta}` : `▼ ${-delta}`}</span>
-          <span className="bd-nm" style={{ color: r.color }}>{r.name}</span>
+          <span className="bd-nm" style={{ color: r.color }}>{r.name}{r.secret?.delta && ' · ' + r.secret.delta}</span>
           <span className="bd-brs" style={st({ left: lay.brLeft, gap: lay.step - lay.berry })}>{Array.from({ length: upto }, (_, k) => {
             const val = r.scores[k] ?? 0
             return <i key={k} className={`bd-bry${val === best[k] && best[k] > 0 ? ' best' : ''}${val === 0 ? ' z' : ''}${flip && k === upto - 1 ? ' last' : ''}`} style={st({ width: lay.berry, height: lay.berry, fontSize: lay.berryFs })}>{val}</i>
           })}</span>
-          <span className="bd-tot" style={st({ fontSize: lay.totFs })}>{flip ? <><b className="a">{r.prevSum ?? r.sum}</b><b className="b">{r.sum}</b></> : <b>{r.sum}</b>}</span>
+          <span className="bd-tot" style={st({ fontSize: lay.totFs })}>{flip ? <><b className="a">{r.prevSum ?? r.sum}</b><b className="b">{r.sum}</b></> : <b>{r.secret?.hidden ? '?' : r.sum}</b>}</span>
         </div>
       })}
       {tieKnots.map(i => <svg key={i} className={`bd-knot${game && isIn(i - 1) ? ' is-in' : ''}`} style={{ top: y0 + i * (rh + gap) - gap - 12, ...(custom ? { width: Math.min(70, rh + 4) } : {}) }} viewBox="0 0 60 30" aria-hidden><path d="M 6 4 C 20 4 18 26 30 26 C 42 26 40 4 54 4" /><circle cx="30" cy="15" r="6" /></svg>)}
