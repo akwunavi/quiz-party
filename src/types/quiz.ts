@@ -454,6 +454,12 @@ export interface Question {
 
 // ── Игра ───────────────────────────────────────────────
 export interface MelodyState {
+  /** Только для текущей игры. hold фиксирует длительность уже начатого отсчёта. */
+  remoteTiming?: {
+    game: string
+    rounds: Record<string, Record<string, number>>
+    hold?: { id: string; started: string; values: Record<string, number> }
+  }
   key?: string                  // '0-1' — тема-трек
   stage?: 'idle' | 'spinning' | 'listen' | 'bidding' | 'bids' | 'snippet'
     | 'answering' | 'passed' | 'reveal' | 'done'
@@ -464,6 +470,8 @@ export interface MelodyState {
    *  locked — браузер не дал звук (нужен один клик по экрану проектора);
    *  loading — треки раунда ещё скачиваются; ready — всё готово; error — часть не скачалась. */
   audio?: { state: 'locked' | 'loading' | 'ready' | 'error'; done?: number; failed?: number; total?: number }
+  /** Пульт запрашивает тишину медиа. Проектор подтверждает конкретную команду после применения. */
+  projectorMute?: { game: string; round: number; id: string; muted: boolean; applied?: string }
   /** Озвучки пака (10.75): сколько скачано в память проектора. Пишет ТОЛЬКО проектор
    *  (не чаще раза в 2 с, при смене счётчиков), читает пульт; `retry` растит пульт
    *  (кнопка «повторить»), проектор по его изменению перезапускает упавшие. */
@@ -533,9 +541,9 @@ export interface MelodyState {
    *  replay — счётчик «переслушать»: любое изменение числа = ещё один запуск
    *  трека (сам факт «играет» состоянием не является — это событие). */
   jp?: { tile?: number | null; answer?: boolean; replay?: number }
-  /** Финал «Книги» с раскрытием закрытых раундов (10.84, HANDOFF §3gm): `auto` — следующий шаг раскрытия сам через 15 с
+  /** Финал с раскрытием закрытых раундов (10.84, HANDOFF §3gm): `auto` — следующий шаг раскрытия сам через 15 с
    *  (чекбокс в админке, по умолчанию выкл). Номер шага — в `question_index`, как у остальных сценариев финала. */
-  fin?: { auto?: boolean }
+  fin?: { auto?: boolean; gapSec?: number; scenario?: 'secret' | 'show' | 'bar'; game?: string; epoch?: number }
   wonPts?: number               // сколько баллов забрали (для экрана результата)
   wonTeam?: string              // кто забрал
   /** «3 попытки»: состояние текущего вопроса, живёт в том же общем

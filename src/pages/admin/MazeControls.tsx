@@ -1,3 +1,4 @@
+import { MainButton } from './Dock'
 // ═══ «ЛАБИРИНТ»: пульт ведущего (10.137, этап 4, HANDOFF §3he) ═══
 // Шапка «Круг · ход команды» → лента стадий → карточки команд → двери цифрами цветом команды (вслух — выбирает ведущий; с телефонов —
 // запасное «выбрать за команду») → показ карты (пропустить) → панель ответа (верный — ТОЛЬКО через SecretAnswer) → ✓/✗ → «Всё-таки верно»
@@ -334,7 +335,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
       {stage !== 'done' && (
         <button type="button" className="mza-ghost bad mza-end" data-testid="maze-end" onClick={onEnd}>Завершить лабиринт</button>
       )}
-      <button type="button" className={`adm-btn primary mza-main${main.live ? ' live' : ''}`} data-testid="maze-main" data-kind={main.kind} onClick={onMain}>{mainText}</button>
+      <MainButton type="button" className={`adm-btn primary mza-main${main.live ? ' live' : ''}`} data-testid="maze-main" data-kind={main.kind} onClick={onMain}>{mainText}</MainButton>
       <Hint text={hint.text} />
     </div>
   )

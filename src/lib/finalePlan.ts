@@ -12,9 +12,10 @@
 //  · последний шаг — таблица «разбивка по раундам».
 // Суммы НЕ пересчитываются: итог берётся из computeTotals, очки раундов — из computeRoundScores, места — из rankTeams (plan получает их готовыми).
 // Расхождение (ручная корректировка и т. п.) относится на последний показываемый раунд, чтобы итог на экране всегда равнялся итогу в таблице.
-import type { Answer, Team } from '../types/quiz'
+import type { Answer, Team, GameState } from '../types/quiz'
 import { computeRoundScores, computeTotals } from './totals'
 import { rankTeams } from './ranking'
+import { sortTeamsForLobby } from './teamOrder'
 import { displayRoundNumber, type LoadedPack } from './roundMeta'
 
 /** Тайминги шагов, мс. Медленный темп: проектор смотрят издалека. */
@@ -268,11 +269,27 @@ export function revealedPlaces(plan: FinalePlan, k: number): Map<string, number>
 export const clampStep = (plan: FinalePlan, q: number | null | undefined): number =>
   Math.min(Math.max(0, Math.floor(Number.isFinite(q as number) ? (q as number) : 0)), plan.steps.length - 1)
 
+export type FinaleMode = 'secret' | 'show' | 'bar'
+type FinaleState = Pick<GameState, 'game_id' | 'melody'>
+
+// Сценарий выбирается заново для каждой игры. Старый reveal отражает
+// в том числе бумажный режим и не означает явного выбора «Бара».
+export function finaleSettings(g: FinaleState) {
+  const fin = g.melody?.fin
+  return fin?.game != null && fin.game !== g.game_id ? undefined : fin
+}
+
+export const finaleMode = (g: FinaleState): FinaleMode => {
+  const mode = finaleSettings(g)?.scenario
+  return mode === 'show' || mode === 'bar' ? mode : 'secret'
+}
+
 /** «Откуда жали» для переходов финала. Ревью 10.88: берём СЫРОЙ `question_index` из базы, а не подрезанный `clampStep` — если план стал короче
  *  номера шага в базе (закрыли/открыли раунд, поправили оценки), с подрезанным номером «Далее/Назад» вечно отвечали «устарело»,
  *  потому что `navMatches` сверяет с базой. Цель перехода по-прежнему считается от подрезанного шага. */
-export const finaleFrom = (g: { game_id: string; round_number: number; question_index?: number | null }) =>
-  ({ game_id: g.game_id, phase: 'finale', round_number: g.round_number, question_index: g.question_index ?? 0 })
+export const finaleFrom = (g: { game_id: string; round_number: number; question_index?: number | null; melody?: GameState['melody'] }) =>
+  ({ game_id: g.game_id, phase: 'finale', round_number: g.round_number, question_index: g.question_index ?? 0,
+    finaleEpoch: finaleSettings(g)?.epoch ?? 0 })
 
 /** Подпись кнопки «дальше» на шаге `step` (null — дальше некуда). */
 export function nextStepLabel(plan: FinalePlan, step: number): string | null {
@@ -450,7 +467,7 @@ export function finalePlanFromGame(pack: LoadedPack, teams: Team[], answers: Ans
   const roundScores = computeRoundScores(pack, teams, answers)
   const rows = rankTeams(teams, totals, answers, roundScores)
   return buildFinalePlan({
-    teamIds: teams.map(t => t.id),
+    teamIds: sortTeamsForLobby(teams).map(t => t.id),
     ranked: rows.map(r => ({ id: r.team.id, total: r.total, place: r.place })),
     rounds: pack.rounds.map((r, i) => ({
       scored: !r.off_scoreboard,
@@ -470,7 +487,7 @@ export function finalePlanSignature(p: FinalePlan): string {
   ])
 }
 
-/** Старый сценарий «шоу» (нарезка раундов по таймеру) вправе писать шаги финала ТОЛЬКО вне «Книги»: у ny_book шаги ведёт план.
+/** Старый таймер пишет шаги только в режиме «шоу». Здесь bookFin означает применение плана раскрытия в любой теме.
  *  Онлайн-игра пишет reveal=false («шоу»), и без этого условия таймер «шоу» за 3 с прокручивал финал «Книги» вслепую (ревью 10.84). */
 export const legacyShowTickAllowed = (o: { bookFin: boolean; bar: boolean; step: number; winnerStep: number; cinematicDone: boolean }): boolean =>
   !o.bookFin && !o.bar && o.step <= o.winnerStep && o.cinematicDone

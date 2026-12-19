@@ -1,3 +1,4 @@
+import { useTimedPack } from '../lib/remoteTiming'
 import { RoomPicker } from './RoomPicker'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useGameState } from '../hooks/useGameState'
@@ -71,7 +72,8 @@ function forgetPlayerData() {
 
 export function PlayerPage() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
-  const [pack, setPack] = useState<LoadedPack | null>(null)
+  const [sourcePack, setPack] = useState<LoadedPack | null>(null)
+  const pack = useTimedPack(sourcePack, gameState)
   const [team, setTeam] = useState<Team | null>(() => {
     try { return JSON.parse(localStorage.getItem(TEAM_LS) ?? 'null') } catch { return null }
   })

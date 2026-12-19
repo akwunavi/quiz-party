@@ -40,6 +40,31 @@ export const SUPERSEDED = { ok: false, reason: 'superseded' } as const
 // попытки «заглушить всё» не трогали ни озвучку, ни трек вопроса, ни
 // плитки: звук продолжал играть на следующем слайде.
 const live = new Set<HTMLAudioElement>()
+const mutedByProjector = new Set<HTMLMediaElement>()
+let projectorMediaMuted = false
+
+function applyProjectorMute(media: HTMLMediaElement) {
+  if (!projectorMediaMuted || media.muted) return
+  media.muted = true
+  mutedByProjector.add(media)
+}
+
+/** Меняет только слышимость: воспроизведение, часы и события окончания идут своим ходом. */
+export function setProjectorMediaMuted(muted: boolean): void {
+  projectorMediaMuted = muted
+  if (!muted) {
+    mutedByProjector.forEach(media => { media.muted = false })
+    mutedByProjector.clear()
+    return
+  }
+  live.forEach(applyProjectorMute)
+  syncProjectorMedia()
+}
+
+export function syncProjectorMedia(): void {
+  if (!projectorMediaMuted) return
+  document.querySelectorAll<HTMLMediaElement>('audio, video').forEach(applyProjectorMute)
+}
 
 /** blob-URL сейчас стоит в src у живого плеера — отзывать его нельзя
  *  (revoke на играющем элементе рвёт звук). Для кеша озвучек (voiceLoader). */
@@ -53,6 +78,7 @@ export function isBlobInUse(blobUrl: string): boolean {
 export function createAudio(): HTMLAudioElement {
   const a = new Audio()
   live.add(a)
+  applyProjectorMute(a)
   return a
 }
 
@@ -287,6 +313,7 @@ export async function playAudio(
   keepTail = 1,
 ): Promise<PlayResult> {
   live.add(el)                       // чтобы его точно можно было заглушить
+  applyProjectorMute(el)
 
   // 0) уже скачан — играем сразу из памяти, без похода на прямой сетевой URL
   if (!url.startsWith('blob:')) {

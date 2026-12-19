@@ -23,5 +23,5 @@ export function afterRoundPlan(pack: LoadedPack, gs: GameState, o: { phase?: str
       : { label: 'показ слайда', run: () => showSlide(sl, from) }
   }
   return { label: 'переход к раунду', run: () => gotoRound(gs.round_number + 1,
-    slideForRound(pack.settings?.info_slides, gs.round_number + 1) ?? undefined, from, o.resetMelody ? { melody: {} } : undefined) }
+    slideForRound(pack.settings?.info_slides, gs.round_number + 1) ?? undefined, from, o.resetMelody ? { melody: gs.melody?.remoteTiming ? { remoteTiming: gs.melody.remoteTiming } : {} } : undefined) }
 }

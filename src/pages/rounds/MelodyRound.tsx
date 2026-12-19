@@ -64,7 +64,7 @@ async function finishMelodyRound(gameState: GameState, pack: LoadedPack) {
   // Раньше отсюда прыгали СРАЗУ в следующий раунд, минуя общий маршрут:
   // настройки «показать табло» и «перерыв» у музыкального раунда просто
   // игнорировались. Теперь шаг считает тот же модуль, что и везде.
-  await room.patchSession(getRoomId(), { melody: {} })
+  await room.patchSession(getRoomId(), { melody: gameState.melody?.remoteTiming ? { remoteTiming: gameState.melody.remoteTiming } : {} })
   const step = afterRoundStep(pack, gameState.round_number, 'show_answers')
   if (step.kind === 'scoreboard') return void showScoreboard()
   if (step.kind === 'break') return void startBreak()
@@ -72,7 +72,7 @@ async function finishMelodyRound(gameState: GameState, pack: LoadedPack) {
     return void finishGame(gameState.pack_id, pack.settings?.play_mode === 'paper')
   await room.patchSession(getRoomId(), {
     phase: 'round_intro', round_number: gameState.round_number + 1,
-    question_index: 0, timer_started_at: null, reveal: false, melody: {},
+    question_index: 0, timer_started_at: null, reveal: false, melody: gameState.melody?.remoteTiming ? { remoteTiming: gameState.melody.remoteTiming } : {},
   })
 }
 

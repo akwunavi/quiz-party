@@ -182,11 +182,8 @@ export async function startCounting(from?: NavFrom) {
   }, from)
 }
 
-/** @param bar Сценарий финала: true — сразу «награждение» (ручной, по
- *  команде ведущего), false/не задан — «шоу» (авто). На бумаге сценарий
- *  всегда нужен ручной — ведущий стоит с микрофоном и вручает места сам,
- *  выбирать «шоу» там просто нет смысла, поэтому вызовы из бара передают
- *  bar: true явно, а не оставляют ведущему выбор перед каждой игрой. */
+/** Старый флаг reveal сохраняется для совместимости. В новом пульте
+ *  сценарий выбирается явно в melody.fin и не зависит от режима ввода. */
 export async function finishGame(packId: string | null, bar = false, from?: NavFrom) {
   // финал всегда начинается с нулевого шага, иначе подхватится индекс вопроса
   await nav({ phase: 'finale', question_index: 0, reveal: bar }, from)
@@ -261,11 +258,6 @@ export async function resetGame() {
  *  и с проектора, и с телефона ведущего (важно для награждения в баре). */
 export async function setFinaleStep(step: number) {
   await room.patchSession(getRoomId(), { question_index: step })
-}
-
-/** Сценарий финала: 'show' — нарезка раундов, 'bar' — ручное награждение. */
-export async function setFinaleMode(mode: 'show' | 'bar') {
-  await room.patchSession(getRoomId(), { reveal: mode === 'bar', question_index: 0 })
 }
 
 /** Удалить команду вместе с её ответами (ведущий ошибся при вводе). */

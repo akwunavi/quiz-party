@@ -41,6 +41,7 @@ export function rulesViewFrom(i: RulesInput): RulesView | null {
 
 // ── Табло (phase 'scoreboard' и итоговая таблица финала) ───────────────────────────────────────
 export type BoardRow = {
+  secret?: { hidden: boolean; delta: string }
   id: string; name: string; color: string; place: number; sum: number
   /** очки по показанным колонкам */
   scores: number[]
