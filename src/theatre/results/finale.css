@@ -1,0 +1,276 @@
+.th-fin-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+  font-family: Scene, Georgia, serif;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+.th-fin-scene *, .th-fin-scene *::before, .th-fin-scene *::after { box-sizing: border-box; }
+.th-fin-page {
+  position: absolute;
+  right: 0;
+  bottom: -5.3cqh;
+  font-size: 2.6cqh;
+  color: #ffe4ab;
+  text-shadow: 0 1px 5px #280c1b;
+  font-variant-numeric: tabular-nums;
+}
+.th-fin-notice {
+  max-width: 90%;
+  margin: 0;
+  color: #ffd887;
+  font-size: 9.5cqh;
+  line-height: 1.14;
+  text-align: center;
+  text-shadow: 0 .025em .22em #260a20;
+}
+.th-fin-empty, .th-fin-overture {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3cqh;
+}
+.th-fin-empty .th-fin-notice { color: inherit; font-size: 6cqh; }
+.th-fin-scenery::before {
+  content: '';
+  position: absolute;
+  inset: -28cqh -9.55cqw -22cqh;
+  z-index: -2;
+  background: url(/theatre/finale-podium.webp) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.th-fin-scenery::after {
+  content: '';
+  position: absolute;
+  inset: -28cqh -9.55cqw -22cqh;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 24%, #1a071535, transparent 70%);
+  pointer-events: none;
+}
+.th-fin-overture .th-fin-medal { width: 32cqh; opacity: .8; animation: th-fin-enter 1.6s ease-out both; }
+.th-fin-board {
+  display: grid;
+  place-items: center;
+  padding: 1.8cqh 4cqw 2.4cqh;
+  color: #3e2124;
+  text-shadow: none;
+  background: url(/theatre/screen.webp) center / 100% 100% no-repeat;
+}
+
+.th-fin-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: min(2.2cqw, calc(48cqh / var(--th-fin-rows)));
+  line-height: 1.04;
+}
+.th-fin-table thead {
+  color: #633d35;
+  border-bottom: .28cqh solid #8e574d;
+  font-size: .73em;
+}
+.th-fin-table th, .th-fin-table td { padding: .23em .25em; }
+.th-fin-table .th-fin-place { width: 7%; text-align: center; }
+.th-fin-table .th-fin-name {
+  text-align: left;
+  width: 46%;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.th-fin-table .th-fin-total { width: 11%; padding-right: .25em; color: #6d271e; }
+.th-fin-table tbody tr {
+  border-bottom: 1px solid #99523854;
+  min-height: calc(60cqh / var(--th-fin-rows));
+}
+.th-fin-table tbody tr:nth-child(even) { background: #ad582817; }
+.th-fin-table tbody tr[data-place="1"] { background: #ad582833; }
+.th-fin-table tbody td { height: calc(70cqh / var(--th-fin-rows)); }
+.th-fin-table tbody .th-fin-name { font-size: .83em; }
+.th-fin-table tbody .th-fin-place { color: #68372d; }
+.th-fin-table .th-fin-best-cell { color: #662619; text-decoration: underline; text-underline-offset: .17em; }
+.th-fin-line { transition: opacity .32s ease, transform .38s cubic-bezier(.16,.88,.39,1); }
+.th-fin-line[data-hidden="true"] { opacity: 0; transform: translateX(1cqw); }
+.th-fin-medal {
+  flex-shrink: 0;
+  width: 18cqh;
+  aspect-ratio: 1;
+  --th-fin-metal: #ffc965;
+  --th-fin-halo: #e2a947;
+  --th-fin-rim: #8d501c;
+  --th-fin-metal-text: #5a2c1a;
+}
+.th-fin-medal[data-place="2"] {
+  --th-fin-metal: #ece5dc;
+  --th-fin-halo: #c9c5c6;
+  --th-fin-rim: #6b6470;
+  --th-fin-metal-text: #4a3e45;
+}
+.th-fin-medal[data-place="3"] {
+  --th-fin-metal: #edac77;
+  --th-fin-halo: #ca8256;
+  --th-fin-rim: #6e3428;
+  --th-fin-metal-text: #591e1a;
+}
+.th-fin-medal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 .07em .12em #2b0d1e68);
+  overflow: visible;
+}
+.th-fin-medal-ribbon { fill: #8c203c; stroke: #fda468; stroke-width: 1; }
+.th-fin-medal-edge { fill: var(--th-fin-halo); stroke: var(--th-fin-rim); stroke-width: 2; }
+.th-fin-medal-face { fill: var(--th-fin-metal); stroke: var(--th-fin-rim); stroke-width: 2; }
+.th-fin-medal-line { fill: none; stroke: var(--th-fin-rim); stroke-width: 1.2; }
+.th-fin-medal-bead { fill: none; stroke: var(--th-fin-rim); stroke-width: 1.1; stroke-dasharray: 1 4; }
+.th-fin-medal-stem { fill: none; stroke: var(--th-fin-rim); stroke-width: 1.2; }
+.th-fin-medal-leaves { fill: var(--th-fin-rim); opacity: .74; }
+.th-fin-medal-rank {
+  fill: var(--th-fin-metal-text);
+  font: 700 40px Scene, Georgia, serif;
+}
+.th-fin-award {
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  color: #fff0cf;
+  text-align: center;
+}
+.th-fin-award-focus {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  width: min(79cqw, 165cqh);
+  gap: 1.6cqh;
+  padding: 2cqh 0 1.6cqh;
+  animation: th-fin-enter .65s cubic-bezier(.21,.76,.35,1) both;
+}
+.th-fin-award-focus .th-fin-medal { width: 42cqh; }
+.th-fin-award-names {
+  display: grid;
+  width: 100%;
+  gap: 1.3cqh 4cqw;
+}
+.th-fin-award-names[data-many="true"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  text-align: center;
+}
+.th-fin-award-name {
+  display: block;
+  margin: 0;
+  color: #fff0ce;
+  font-size: min(5.3cqw, 8.8cqh);
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+  text-shadow: 0 .04em .14em #230718, 0 0 .25em #320b23;
+}
+.th-fin-award-names[data-many="true"] .th-fin-award-name { font-size: min(3cqw, 4.5cqh); }
+.th-fin-award-focus:has(.th-fin-award-names[data-many="true"]) .th-fin-medal { width: 27cqh; }
+.th-fin-award-score {
+  color: #ffd78c;
+  font-size: 4.7cqh;
+  text-shadow: 0 .04em .14em #230718;
+}
+.th-fin-confetti { position: absolute; inset: -7cqh -2cqw; pointer-events: none; z-index: -1; }
+.th-fin-confetti i {
+  position: absolute;
+  left: var(--th-fin-x);
+  top: var(--th-fin-y);
+  width: .9cqh;
+  height: 1.55cqh;
+  background: #ffc15b;
+  border-radius: 50% 1px 50% 1px;
+  animation: th-fin-petal var(--th-fin-duration) ease-out both;
+}
+.th-fin-confetti i:nth-child(3n) { background: #ffbaaa; }
+.th-fin-confetti i:nth-child(5n) { background: #ffde9e; }
+.th-fin-retro { display: grid; place-items: center; align-content: center; gap: 5cqh; }
+.th-fin-retro-card {
+  width: min(68cqw, 149cqh);
+  display: grid;
+  gap: 1.8cqh;
+  justify-items: center;
+  padding: 5cqh 2.6cqw;
+  color: #431e23;
+  text-align: center;
+  text-shadow: none;
+  background: url(/theatre/screen.webp) center / 100% 100% no-repeat;
+}
+.th-fin-retro-marker, .th-fin-retro-score { color: #742d28; font-size: min(1.8cqw, 3.8cqh); }
+.th-fin-retro-card h3 {
+  margin: 0;
+  font-size: min(3.9cqw, 8.5cqh);
+  line-height: 1.09;
+}
+.th-fin-retro-card .th-fin-award-name {
+  color: #431e23;
+  font-size: min(3.5cqw, 6.4cqh);
+  text-shadow: none;
+}
+.th-fin-retro-progress { display: flex; gap: 1.15cqw; }
+.th-fin-retro-progress i {
+  display: block;
+  width: 1.45cqh;
+  aspect-ratio: 1;
+  transform: rotate(45deg);
+  border: 1px solid #ffd794;
+}
+.th-fin-retro-progress [data-progress="done"] { background: #d09557; }
+.th-fin-retro-progress [data-progress="active"] { background: #ffe5a7; box-shadow: 0 0 1.4cqh #ffa553; }
+@keyframes th-fin-petal {
+  from { opacity: 0; transform: translateY(-11cqh) rotate(0deg) scale(.5); }
+  20% { opacity: 1; }
+  to { opacity: 0; transform: translateY(28cqh) rotate(var(--th-fin-a)) scale(1.1); }
+}
+@keyframes th-fin-enter {
+  from { opacity: 0; transform: translateY(3cqh); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .th-fin-scene *, .th-fin-scene *::before, .th-fin-scene *::after {
+    animation-duration: .001ms !important;
+    transition-duration: .001ms !important;
+  }
+}
+.th-stage:has(.th-fin-scenery) :is(.th-ticket, .th-act) { z-index: 1; }
+.th-fin-place, .th-fin-table td:not(.th-fin-name) { white-space: nowrap; }
+.th-fin-table { color: inherit; }
+.th-fin-table :is(th, td) { text-align: inherit; }
+.th-fin-table .th-fin-name { text-align: left; }
+.th-fin-table .th-fin-place { text-align: center; }
+.th-fin-board { grid-template: 100% / 100%; }
+.th-fin-retro { grid-template: 84% auto / 100%; }
+.th-fin-wrap { width: 100%; height: 100%; display: grid; place-items: center; grid-template: 100% / 100%; }
+.th-fin-retro-card { overflow-wrap: anywhere; }
+.th-fin-retro-progress { flex-wrap: wrap; max-width: 90%; justify-content: center; }
+.th-fin-letter { display: flex; align-items: center; justify-content: center; gap: 3cqw; }
+.th-fin-letter > div { max-width: 57%; text-align: left; }
+.th-fin-letter strong { font: 700 13cqh/1 Scene,serif; letter-spacing: -.05em; color: #ffcf80; text-wrap: balance; }
+.th-fin-letter p { font: 600 6cqh/1.35 TheatreText,serif; margin: 5cqh 0 0; text-wrap: balance; }
+.th-fin-hanger {
+  position: relative; display: grid; place-items: center;
+  width: 29%; max-width: 65cqh; flex: none; aspect-ratio: 800/731;
+  transform-origin: 46% -35cqh; animation: th-fin-pendulum 1.8s both;
+}
+.th-fin-hanger::before {
+  content: ''; position: absolute; left: 46%; transform: translateX(-50%);
+  bottom: 97%; height: 85cqh; width: 1.04%; background: linear-gradient(90deg,#6e3d21,#e4ab58 55%,#844329);
+}
+.th-fin-hanger img { width: 100%; display: block; height: auto; filter: drop-shadow(0 2cqh 2cqh #06021488); }
+@keyframes th-fin-pendulum {
+  from { translate: 0 -110%; rotate: -18deg; }
+  45% { translate: 0 0; rotate: 7deg; }
+  75% { rotate: -3deg; }
+  to { rotate: 0deg; }
+}
+.th-fin-award-focus { grid-template-columns: minmax(0, 1fr); }
+.th-fin-award-names { align-items: center; }
+.th-fin-award-name { text-wrap: balance; min-width: 0; }
+.th-fin-retro-card { grid-template-columns: minmax(0, 1fr); }
+.th-fin-retro-card h3, .th-fin-retro-card > strong { min-width: 0; }

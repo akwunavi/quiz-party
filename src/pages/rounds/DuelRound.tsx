@@ -5,6 +5,7 @@
 // (CAS). Проектор пишет: создание состояния (раз), разбор ставок с телефонов, переход «отрывок отыгран → приём ответа» (вместе с точкой
 // старта), «Пас» по истёкшему времени без ответа, кнопки ведущего «дальше». Ввод ставок и ✓/✗ — пульт (`pages/admin/DuelControls.tsx`, этап 4), не здесь.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Duel } from '../../theatre/special/Duel'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
@@ -93,6 +94,7 @@ function FitBox({ className, text, deps }: { className: string; text: string; de
 /** `preview` — предпросмотр редактора (HANDOFF §3hd, этап 6): тот же экран на подставном состоянии, фиктивные команды; ни звука, ни записи,
  *  ни опроса базы — каждый эффект ниже, который что-то пишет или играет, начинается с `if (preview) return`. */
 export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPack; round: LoadedRound; gameState: GameState; preview?: PreviewCtx }) {
+  const theatre = pack.theme === 'theatre'
   const scope: DuelScope = scopeOfState(gameState)
   const d = duelOf(gameState.melody, scope)
   const paper = pack.settings?.play_mode === 'paper'
@@ -135,7 +137,7 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   }, [trackSig])
 
   // ── отрывок: играет проектор (listen — победитель торга `win.sec` с, listen2 — вторая команда с ТОЙ ЖЕ точки) ──
-  const [snip, setSnip] = useState<{ key: string; sec: number } | null>(null)
+  const [snip, setSnip] = useState<{ key: string; sec: number; until: number } | null>(null)
   const loudPick = useRef<{ key: string; start: number } | null>(null)
   const playKey = d && (stage === 'listen' || stage === 'listen2') ? `${d.track}-${stage}-${d.turn ?? 0}` : ''
   useEffect(() => {
@@ -182,7 +184,7 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     const offPlaying = h.on('playing', () => {
       if (started) return
       started = true
-      setSnip({ key: playKey, sec })
+      setSnip({ key: playKey, sec, until: serverNow() + sec * 1000 })
       stopT = window.setTimeout(finish, sec * 1000)
       clearTimeout(guard)
     })
@@ -252,7 +254,7 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     const was = prevSeen.current
     prevSeen.current = { stage, track: d.track }
     if (stage !== 'result') { setRs(3); setPopKey(0); return }
-    const animate = !!was && was.stage !== 'result' && !!winnerNow && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const animate = !theatre && !!was && was.stage !== 'result' && !!winnerNow && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (!animate) { setRs(3); return }
     setRs(0)
     const timers: number[] = []
@@ -315,9 +317,12 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   const lastTeams = Object.keys(d.pts)
   const finalRows = lastTeams.map(id => ({ id, pts: d.pts[id] ?? 0 })).sort((a, b) => b.pts - a.pts)
 
+  const snippetLeft = snip?.key === playKey ? Math.min(snip.sec, Math.max(0, Math.ceil((snip.until - now) / 1000))) : view.playSec ?? undefined
   return (
-    <div className="host-screen grid-bg duel-screen" onPointerDown={preview ? undefined : unlockAudio}>
-      <div className="duel-board">
+    <div className={theatre ? 'th-special-host' : 'host-screen grid-bg duel-screen'} onPointerDown={preview ? undefined : unlockAudio}>
+      {theatre ? <Duel view={view} d={d} teams={teams} topic={q?.question_text ?? ''} answer={answerStr} note={q?.answer_note}
+        paper={paper} left={phase === 'answer' ? ans.left : snippetLeft} total={phase === 'answer' ? st.answerSec : view.playSec ?? undefined} />
+        : <div className="duel-board">
         <div ref={stageRef} className="duel-stage" data-n={n} data-phase={phase} data-second={view.second ? 1 : 0}>
           <div className="dl-wash a" /><div className="dl-wash b" />
           <div className="dl-top">
@@ -424,7 +429,7 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
             {Array.from({ length: view.segs + 1 }, (_, i) => <span key={i} style={{ visibility: i % ticksStep === 0 ? 'visible' : 'hidden' }}>{i}</span>)}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Кнопки ведущего: следующий матч / к торгу / завершить раунд. В предпросмотре — те же кнопки, но заморожены (`pv-actions-frozen`) */}
       <div className={`host-actions${preview ? ' pv-actions-frozen' : ''}`}>

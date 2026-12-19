@@ -1,3 +1,10 @@
+import { Stage } from '../theatre/Stage'
+import { Lobby } from '../theatre/Lobby'
+import { Prompt } from '../theatre/Question'
+import { TheatreBlitz, TheatreSprintReview } from '../theatre/speed/Speed'
+import { TheatreBoard, TheatreWait, TheatreFinale, TheatreFinaleIntro } from '../theatre/Results'
+import { Puzzle, TheatreGrid, TheatrePuzzleQuestion, TheatrePuzzleAnswers } from '../theatre/puzzles'
+import { Rules, RoundIntro, AnswerTimeStage } from '../theatre/Common'
 import { RoomPicker } from './RoomPicker'
 import { LobbyMusic } from '../components/LobbyMusic'
 import { InfoSlideView } from '../components/InfoSlideView'
@@ -270,11 +277,12 @@ function HostInner({ gameState, pack }: {
     </div>
   )
   // «Волшебный лес»: лобби — утверждённая композиция «Полуночный праздник» (src/forest/lobby)
-  if (gameState.phase === 'lobby' && gameState.pack_id && pack && isForestTheme(pack.theme)) {
+  if (gameState.phase === 'lobby' && gameState.pack_id && pack && (pack.theme==='theatre'||isForestTheme(pack.theme))) {
+    const LobbyView = pack.theme==='theatre' ? Lobby : ForestLobby
     return (
       <>
         <LobbyMusic pack={pack} />
-        <ForestLobby teams={lobbyTeams.map(t => ({ id: t.id, name: t.name, color: t.color, alive: isAlive(t) }))}
+        <LobbyView teams={lobbyTeams.map(t => ({ id: t.id, name: t.name, color: t.color, alive: isAlive(t) }))}
           playerUrl={playerUrl} paper={paperMode} groups={groups}
           groupsOpen={groupsOpen} onGroupsOpen={() => setGroupsOpen(true)} onGroupsClose={() => setGroupsOpen(false)} />
         {lobbyActions}
@@ -387,7 +395,7 @@ function HostInner({ gameState, pack }: {
 
   // ── Интро (заставка перед первым раундом, если включена в пакете) ──
   if (gameState.phase === 'intro') {
-    return <IntroScreen onDone={() => {
+    return <IntroScreen theatre={pack.theme==='theatre'} onDone={() => {
       void gotoRound(0, slideForRound(pack?.settings?.info_slides, 0) ?? undefined)
     }} />
   }
@@ -412,6 +420,12 @@ function HostInner({ gameState, pack }: {
       </div>
     )
     // «Волшебный лес»: заставка раунда этапа 5 (эмблема механики, правила на листьях) — для всех механик, включая кроссворд
+    if (pack.theme==='theatre') return <>
+      {round.rules_audio && <RulesAudio key={round.rules_audio} path={round.rules_audio} />}
+      <RoundIntro key={round.id} round={round} num={displayRoundNumber(pack, gameState.round_number)}
+        meta={metaLine(round)} grid={round.mechanic==='crossword'&&grid?<TheatreGrid grid={grid}/>:null}/>
+      {introActions}
+    </>
     if (isForestTheme(pack.theme)) return (
       <>
         {round.rules_audio && <RulesAudio key={round.rules_audio} path={round.rules_audio} />}
@@ -504,7 +518,7 @@ function HostInner({ gameState, pack }: {
   // ── «120 секунд»: все вопросы на слайде ──
   if (gameState.phase === 'question' && round.mechanic === 'sprint') {
     // «Волшебный лес»: сцена во весь кадр оболочки, без обёртки .host-screen (её 100vh не совпадает с кадром 1920×1080)
-    if (isForestTheme(pack.theme)) return (
+    if ((pack.theme==='theatre'||isForestTheme(pack.theme))) return (
       <>
         <SprintBoard pack={pack} round={round} gameState={gameState} timerNode={null} />
         <div className="host-actions">
@@ -544,7 +558,7 @@ function HostInner({ gameState, pack }: {
     </Suspense>
   }
 
-  // ── «Лабиринт» (10.136): всегда оформлен под классику, что бы ни выбрала тема пакета ──
+  // ── «Лабиринт» (10.136): отдельная сцена Театра, для остальных тем классика ──
   if (gameState.phase === 'question' && round.mechanic === 'maze') {
     return <Suspense fallback={<div className="host-screen grid-bg" />}>
       <MazeBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
@@ -638,6 +652,11 @@ function HostInner({ gameState, pack }: {
           </div>
     )
     // «Волшебный лес»: кроссворд — утверждённое «Созвездие светлячков» (те же слоты звука/автопоказа/кнопок; гонг — у одуванчика)
+    if (pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) {
+      return <TheatrePuzzleQuestion key={q.id} pack={pack} round={round} q={q} qIndex={gameState.question_index}
+        qCount={round.questions.length} gameState={gameState} effectsSlot={effectsSlot} actionsSlot={actionsSlot} />
+    }
+
     if (round.mechanic === 'crossword' && isForestTheme(pack.theme) && crosswordGridOf(round)) {
       return <ForestCrosswordQuestion key={q.id} pack={pack} round={round} q={q} qIndex={gameState.question_index}
         qCount={round.questions.length} gameState={gameState} effectsSlot={effectsSlot} actionsSlot={actionsSlot} />
@@ -1018,6 +1037,10 @@ function RecapSlides({ pack, round, gameState }: {
     </div>
   )
   // «Волшебный лес»: тот же утверждённый экран вопроса, без таймера и без ответа (озвучка и отсчёт слайда — выше, общие)
+  if(pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) return <>
+    <Puzzle q={q} round={round} step={i} open={false} imgs={q.media.hidden?[]:answerScreenImages(q.media).questionImgs}/>{recapActions}
+  </>
+  if(pack.theme==='theatre') return <><Stage key={q.id} title={round.title_lines.join(' ')} label={`Повтор · ${i+1} из ${questions.length}`}><Prompt q={q} shown={false}/></Stage>{recapActions}</>
   if (isForestTheme(pack.theme)) return (
     <>
       <ForestRecap key={q.id} q={q} roundName={round.title_lines.join(' ').replace(/\s+/g, ' ').trim()}
@@ -1165,6 +1188,7 @@ function InfoScreen({ pack, slide, packId, gameState }: {
         packId={packId} paper={pack.settings?.play_mode === 'paper'} />
     </div>
   )
+  if(pack.theme==='theatre')return <><Rules slide={slide} rounds={rounds} stats={stats} mediaUrl={mediaUrl}/>{nav}</>
   if (forest) {
     // «Лоза правил» этапа 5; сочетания, которых нет в лаборатории (картинка + раунды/статистика, несколько картинок),
     // остаются прежним экраном — ничего из слайда не теряется
@@ -1356,10 +1380,11 @@ function BlitzScreen({ pack, round, gameState }: {
 
   // «Волшебный лес»: деревца-часы. Ход раунда (кубик, автопроверка, запись итогов) — эффекты выше, без изменений;
   // сцена получает то же состояние блица, что BlitzBoard, и сама ничего не пишет.
-  if (isForestTheme(pack.theme)) {
+  if ((pack.theme==='theatre'||isForestTheme(pack.theme))) {
+    const BlitzView=pack.theme==='theatre'?TheatreBlitz:ForestBlitz
     return (
       <>
-        <ForestBlitz state={state} teams={teams} bank={bank} teamSeconds={settings.teamSeconds ?? 60}
+        <BlitzView state={state} teams={teams} bank={bank} teamSeconds={settings.teamSeconds ?? 60}
           penalty={settings.timeoutPenalty ?? 10}
           question={id => { const rq = round.questions.find(x => x.id === id); return rq ? { text: rq.question_text, answer: displayAnswer(rq as Question) } : undefined }} />
         <div className="host-actions">
@@ -1747,6 +1772,10 @@ function AnswerTime({ pack, round, gameState }: {
     </div>
   )
   // «Волшебный лес»: одуванчик-таймер (тот же timer_started_at и гонг) и листья команд с тем же счётчиком ответов
+  if(pack.theme==='theatre')return <>
+    <AnswerTimeStage num={displayRoundNumber(pack,gameState.round_number)} startedAt={gameState.timer_started_at} seconds={seconds}
+      entries={paper?[]:teams.map(t=>{const got=answeredCount(round.questions,answers,t.id);return {name:t.name,text:got+' / '+totalQ,ok:got>=totalQ?true:null}})}/>
+    {atActions}</>
   if (isForestTheme(pack.theme)) return (
     <>
       <ForestAnswerTime num={displayRoundNumber(pack, gameState.round_number)} paper={paper}
@@ -1892,6 +1921,14 @@ function ShowAnswers({ pack, round, q, gameState }: {
   )
   // «Волшебный лес»: разбор кроссворда — «Созвездие светлячков». Хуки выше (автопоказ, автопроверка, запись is_correct)
   // работают как прежде; сцена только рисует и показывает вердикт по тому же `checked`.
+  if (pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) {
+    return <TheatrePuzzleAnswers key={q.id} pack={pack} round={round} q={q} step={step} answers={answers} teams={teams}
+      allTeams={allTeams} revealed={revealed} checked={checked} paper={paper}
+      effects={revealed && answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null}
+      video={revealed && hiddenVideo ? <RevealVideo src={mediaUrl(hiddenVideo)} /> : undefined}
+      imgs={revealed ? revealImgs : q.media.hidden ? [] : questionImgs} actions={actions} />
+  }
+
   if (round.mechanic === 'crossword' && isForestTheme(pack.theme) && crosswordGridOf(round)) {
     return <ForestCrosswordAnswers key={q.id} pack={pack} round={round} q={q} step={step} answers={answers} teams={teams}
       allTeams={allTeams} revealed={revealed} checked={checked} paper={paper}
@@ -1901,10 +1938,11 @@ function ShowAnswers({ pack, round, q, gameState }: {
   }
   // «Волшебный лес», «120 секунд»: утверждённый разбор (вопрос → ответ-цветок → ответы команд). Логика выше общая:
   // авто-показ через 3 с, вердикты — только после полного показа ответа (checked), та же автопроверка.
-  if (isForestTheme(pack.theme) && round.mechanic === 'sprint') {
+  if ((pack.theme==='theatre'||isForestTheme(pack.theme)) && round.mechanic === 'sprint') {
+    const Review=pack.theme==='theatre'?TheatreSprintReview:ForestSprintReview
     return (
       <>
-        <ForestSprintReview title={round.title_lines.join(' ')} count={total} step={step}
+        <Review title={round.title_lines.join(' ')} count={total} step={step}
           q={{ text: q.question_text, answer: displayAnswer(q) }} shown={revealed} verdicts={checked}
           answers={paper ? null : rows.map(a => {
             const team = teams.find(t => t.id === a.team_id) ?? allTeams.find(t => t.id === a.team_id)
@@ -1919,6 +1957,16 @@ function ShowAnswers({ pack, round, q, gameState }: {
   }
   // «Волшебный лес», обычные вопросы (открытый ответ, варианты, фото, фото-варианты, сопоставление, порядок, ребус):
   // утверждённые разборы этапа 4. Хуки выше (автопоказ, проверка, запись is_correct) — общие; сцена только рисует.
+  if(pack.theme==='theatre')return <>
+    <Stage key={q.id} title={round.title_lines.join(' ')} label={`Вопрос ${step+1} из ${total}`}>
+     <Prompt q={q} shown={revealed} video={revealed&&hiddenVideo?<RevealVideo src={mediaUrl(hiddenVideo)}/>:null}
+       entries={paper||!revealed?[]:rows.map(a=>({
+         name:(teams.find(t=>t.id===a.team_id)??allTeams.find(t=>t.id===a.team_id))?.name??'—',
+         text:a.answer_text||'—',ok:checked?(a.is_correct??autocheck(q.answer,a.answer_text)):null
+       }))}/>
+    </Stage>
+    {revealed&&answerAudio&&<AnswerAudio src={mediaUrl(answerAudio)}/>}{actions}
+  </>
   if (isForestTheme(pack.theme) && round.mechanic !== 'crossword' && round.mechanic !== 'anagram'
     && q.answer.mode !== 'crossword_word' && q.answer.mode !== 'anagram') {
     return <ForestAnswers key={q.id} round={round} q={q} step={step} answers={answers} teams={teams} allTeams={allTeams}
@@ -2212,6 +2260,10 @@ function ScoreboardScreen({ pack, gameState }: {
   }, [revealed, ranked, prevRanked, pack.theme, gameState.round_number])
   // «Волшебный лес»: листья на ветви (этап 5). Те же строки/места/очки, тот же счётчик раскрытия (по строке в 2.2 с);
   // колонки — сыгранные раунды (и любые, где уже есть очки).
+  if(pack.theme==='theatre')return <>
+    <TheatreBoard rows={rows} scores={perRound} pack={pack} round={gameState.round_number} revealed={revealed}/>
+    <div className="host-actions"><AfterRoundNav pack={pack} gameState={gameState} /></div>
+  </>
   if (isForestTheme(pack.theme)) {
     const colIdx = scored.map(r => pack.rounds.indexOf(r))
     const n = playedCols(colIdx, gameState.round_number, rows.map(r => colIdx.map(i => (perRound.get(r.team.id) ?? [])[i] ?? 0)))
@@ -2320,6 +2372,10 @@ function BreakScreen({ pack, round, gameState }: {
   const mm = String(Math.floor(left / 60)).padStart(2, '0')
   const ss = String(left % 60).padStart(2, '0')
   // «Волшебный лес»: тот же отсчёт (timer_started_at), крупные часы на поляне
+  if(pack.theme==='theatre')return <>
+    <TheatreWait seconds={left} total={minutes*60}/>
+    <div className="host-actions"><AfterRoundNav pack={pack} gameState={gameState} /></div>
+  </>
   if (isForestTheme(pack.theme)) return (
     <>
       <ForestFin view={{ state: 'break', clock: mmss(left), sub: 'Антракт · скоро продолжим' }} step="break" />
@@ -2383,6 +2439,10 @@ function CountingScreen({ pack, gameState }: {
   const mm = String(Math.floor(left / 60)).padStart(2, '0')
   const ss = String(left % 60).padStart(2, '0')
   // «Волшебный лес»: «огоньки собираются к бутону» (этап 5, Финал · Ожидание) + тот же отсчёт
+  if(pack.theme==='theatre')return <>
+    <TheatreWait counting seconds={left} total={MINUTES*60}/>
+    <div className="host-actions"><button onClick={() => void finishGame(gameState.pack_id, true)}>К итогам →</button></div>
+  </>
   if (isForestTheme(pack.theme)) return (
     <>
       <ForestFin view={{ state: 'antic', hues: teams.map(t => hueOf(t.color)), title: 'Подводим итоги', sub: 'Скоро объявим победителей', clock: mmss(left) }} step={`antic-${teams.length > 0}`} />
@@ -2543,6 +2603,16 @@ function Finale({ pack, gameId, gameState }: {
   // «бар» (медали 3→2→1→таблица), и сценарий «шоу» (ретро по раундам →
   // победитель → таблица) начинаются ПОСЛЕ этой строки.
   const forest = isForestTheme(pack.theme)
+  if (pack.theme === 'theatre') {
+    if (!cinematicDone) return <TheatreFinaleIntro onDone={() => setCinematicDone(true)} />
+    const end = bar ? new Set(rows.filter(r => r.place <= 3).map(r => r.place)).size : winnerStep + 1
+    return <>
+      <TheatreFinale pack={pack} rows={rows} scores={roundScores} bar={bar} step={step} revealed={revealedFin} winners={roundWinners}/>
+      <div className="host-actions">{step < end
+        ? <button onClick={() => void setFinaleStep(step + 1)}>Дальше →</button>
+        : <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>}</div>
+    </>
+  }
   if (!cinematicDone) return forest
     ? <ForestFinaleIntro hues={teams.map(t => hueOf(t.color))} onDone={() => setCinematicDone(true)} />
     : <FinalCinematic onDone={() => setCinematicDone(true)} />

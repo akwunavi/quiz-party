@@ -245,7 +245,7 @@ function validateMaze(round: LoadedRound, ri: number, theme: string | undefined,
   })
   if (qs.length === 0) out.push({ roundIdx: ri, text: 'Лабиринт: нет треков' })
   else { const note = mazeTracksNote(qs.length, cfg.pathLen); if (note) out.push({ roundIdx: ri, text: `Лабиринт: ${note}` }) }
-  if (theme && theme !== MAZE_THEME_OK)
+  if (theme && theme !== MAZE_THEME_OK && theme !== 'theatre')
     out.push({ roundIdx: ri, text: 'Лабиринт оформлен только для классики: в других темах он покажется в классическом виде' })
   if (paper) out.push({ roundIdx: ri, text: 'Лабиринт: в режиме «бумага» ответ с телефона не приходит, автопроверки нет и дорогу выбирают только вслух — ведущий судит вручную (✓/✗ на пульте)' })
   if (cfg.autoJudge) for (const w of mazeVariantWarnings(qs)) out.push({ roundIdx: ri, text: `Лабиринт: ${w}` })

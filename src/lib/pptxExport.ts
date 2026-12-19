@@ -385,6 +385,7 @@ const THEME_COLORS: Record<ThemeKey, {
     accent: 'f0c96a', accent2: 'c8323a', danger: 'c8323a',
   },
   // «Волшебный лес»: тёмный изумруд, мятный свет и тёплое золото — те же токены, что у лаборатории Леса.
+  theatre: { bg: '110920', panel: '321626', panelLine: 'ab5635', text: 'fff2cc', muted: 'f5d6b1', accent: 'ffcf80', accent2: 'd95740', danger: 'ff785f' },
   enchanted_forest: {
     bg: '03100d', panel: '0a2a22', panelLine: '3f7a56', text: 'eefff9', muted: 'a9d8c6',
     accent: 'ffd68a', accent2: '7ff4cf', danger: 'ff8f6a',

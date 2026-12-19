@@ -1,3 +1,5 @@
+import {Stage,asset} from '../theatre/Stage'
+import {Moon} from '../theatre/Common'
 // ═══ ЗАСТАВКА «ИНТРО» ═══
 // Отсчёт 5-4-3-2-1 (удар кувалдой на каждую цифру) → 3D-пролёт по шести
 // фразам (Three.js) → трещины расползаются по всему экрану → всё
@@ -68,7 +70,7 @@ function buildTickerRows(n: number): string[] {
 
 interface CrackLine { pts: [number, number][]; color: string; width: number }
 
-export function IntroScreen({ onDone }: { onDone: () => void }) {
+export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; theatre?:boolean }) {
   const glRef = useRef<HTMLCanvasElement>(null)
   const crackRef = useRef<HTMLCanvasElement>(null)
   const musicRef = useRef<HTMLAudioElement>(null)
@@ -617,6 +619,25 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
     }
 
     async function runSequence() {
+      if(theatre){
+        for(const label of ['3','2','1','Занавес!']){
+          if(cancelled)return
+          if(frameRef.current)frameRef.current.textContent=label
+          hammerHit()
+          await sleep(COUNTDOWN_STEP_MS)
+        }
+        await sleep(COUNTDOWN_STEP_MS)
+        if(cancelled)return
+        playIntroMusic()
+        for(const phase of PHASES){
+          if(cancelled)return
+          if(frameRef.current)frameRef.current.textContent=phase.text
+          await sleep(FLIGHT_MS)
+        }
+        await sleep(900+150+1600)
+        if(!cancelled)finish()
+        return
+      }
       buildCracks(window.innerWidth, window.innerHeight)
       initGL()
 
@@ -689,8 +710,14 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
       renderer?.dispose()
       audioCtx?.close().catch(() => {})
     }
-  }, [])
+  }, [theatre])
 
+  if(theatre)return <Stage title="" label="" className="th-close">
+    <div className="th-prologue"><Moon/><img src={asset('logo.webp')} alt="Квиз Парти"/>
+      <div ref={frameRef} aria-live="polite"/>
+      <audio ref={musicRef} src={import.meta.env.BASE_URL+'intro.mp3'} preload="auto"/>
+    </div>
+  </Stage>
   return (
     <div className="host-screen grid-bg intro-screen">
       <div className="intro-root">

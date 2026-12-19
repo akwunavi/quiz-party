@@ -57,7 +57,7 @@ export async function fetchMediaBlob(path: string): Promise<Blob> {
 function mediaUrlNetwork(path: string): string {
   if (/^https?:\/\//.test(path)) return path
   const safe = path.replace(/^\//, '').split('/').map(encodeURIComponent).join('/')
-  if (isLocalMode()) return `/api/media/${safe}`
+  if (isLocalMode()) return path.startsWith("/api/media/") ? path : `/api/media/${safe}`
   const base = import.meta.env.VITE_SUPABASE_URL
   return `${base}/storage/v1/object/public/quiz-media/${safe}`
 }

@@ -189,6 +189,7 @@ describe('проверка пакета: раунд лабиринта', () => {
     for (const t of ['potter', 'new_year', 'ny_book', 'ny_home', 'enchanted_forest'])
       expect(mazeProblems(pack([round()], {}, t)).join('|'), t).toMatch(/только для классики/)
     expect(mazeProblems(pack([round()], {}, 'classic'))).toEqual([])
+    expect(mazeProblems(pack([round()], {}, 'theatre'))).toEqual([])
   })
   it('бумага — предупреждение; автопроверка включена — столкновение вариантов видно, выключена — нет', () => {
     expect(mazeProblems(pack([round()], { play_mode: 'paper' })).join('|')).toMatch(/бумага.*только вслух/)

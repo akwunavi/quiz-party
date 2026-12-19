@@ -164,6 +164,7 @@ const QUESTION_SCREEN_MECHANICS = new Set(['standard', 'test_stop', 'rebus', 'st
 const QUESTION_LAYOUT_EXTRA = new Set(['four_pics'])
 /** Можно ли настраивать компоновку вопроса: причина отказа текстом или null. Только «Книга»; только обычный экран «текст + картинки» (без вариантов/пар/ребуса/скрытого медиа). */
 export function layoutUnsupportedReason(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean; question?: string[] } }): string | null {
+  if (theme === 'theatre') return 'В теме «Театр» сцена автоматически подстраивается под содержимое.'
   if (!themeHasLayoutArea(theme)) return 'Для темы «Волшебный лес» ручная компоновка не подключена: вопрос рисуется её собственной сценой.'
   if (mechanic === 'four_pics') return null
   if (!QUESTION_SCREEN_MECHANICS.has(mechanic) && !QUESTION_LAYOUT_EXTRA.has(mechanic)) return 'У этой механики свой экран — компоновка вручную для неё не предусмотрена.'
@@ -185,6 +186,7 @@ export function tileCount(q: { answer: { mode: string; choices?: unknown[]; righ
 /** Экран ПРАВИЛЬНОГО ОТВЕТА: причина отказа текстом или null. Поддержан обычный ответ «текст + картинки + пояснение» (свободный ответ, без вариантов/порядка/пар/ребуса/скрытого видео);
  *  ответы команд и шары-статусы остаются штатными. Условие общее для редактора, предпросмотра и проектора. */
 export function answerLayoutUnsupportedReason(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean } }): string | null {
+  if (theme === 'theatre') return 'В теме «Театр» сцена автоматически подстраивается под содержимое.'
   if (!themeHasLayoutArea(theme)) return 'Для темы «Волшебный лес» ручная компоновка не подключена: ответ рисуется её собственной сценой.'
   if (mechanic === 'four_pics') return null
   if (!QUESTION_SCREEN_MECHANICS.has(mechanic)) return 'У этой механики свой разбор — компоновка ответа вручную для неё не предусмотрена.'

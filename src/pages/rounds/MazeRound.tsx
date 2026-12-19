@@ -1,3 +1,4 @@
+import { Maze as TheatreMaze } from '../../theatre/special/Maze'
 // ═══ «ЛАБИРИНТ»: экран проектора (10.136, этап 3, HANDOFF §3he) ═══
 // Утверждённый макет: docs-dev/plans/2026-12-09-maze-holo-mockup.html (голографический стол). Концепт: у каждой команды свой лабиринт, зал видит
 // только туман вокруг головы и цифры-монеты над дверями; команда выбирает дорогу, дальше всё происходит в модалке (пауза → отрывок → время на
@@ -5,7 +6,7 @@
 // Состояние — `melody.maze` (читать ТОЛЬКО через `mazeOf`), запись — ТОЛЬКО через `lib/mazeActions.ts` (CAS, повтор при сбое сети), модель — `lib/mazeView.ts`.
 // Проектор пишет: сев (`useEnsureMazeSeed`), конец показа карты, свёртку выбора с телефонов, «отрывок пошёл/кончился», «Пас» по истёкшему
 // времени, переход к следующему ходу по `nextAt`; автопроверка и починка итогов — `useMazeAutoJudge`. Ввод выбора вслух и ✓/✗ — пульт (этап 4).
-// Лабиринт оформлен ТОЛЬКО для классики: сцена обёрнута в `.theme-classic`, модалка получает `theme="classic"`.
+// Вне Театра используется классика: сцена обёрнута в `.theme-classic`, модалка получает `theme="classic"`.
 // Хореография (рост модалки, нить, раскрытие, «+0,5», медаль) играет только на переходе, увиденном ЭТОЙ вкладкой; перезагрузка показывает состояние сразу.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
@@ -110,6 +111,7 @@ function MazeCard({ c, team, popKey, cardRef, showMedal, finished }: {
 /** `preview` — предпросмотр редактора (этап 6): тот же экран на подставном состоянии; ни звука, ни записи, ни опроса базы —
  *  каждый эффект ниже, который что-то пишет или играет, начинается с `if (preview || …) return`. */
 export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPack; round: LoadedRound; gameState: GameState; preview?: PreviewCtx }) {
+  const theatre = pack.theme === 'theatre'
   const scope = mazeScopeOf(gameState)
   const d = mazeOf(gameState.melody, scope)
   const paper = pack.settings?.play_mode === 'paper'
@@ -188,6 +190,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   // ── отрывок: пауза → (по `pauseUntil`) старт → играет → конец → приём ответа до дедлайна. Играет проектор ──
   // Один эффект на обе стадии (pause и listen): переход pause→listen по опросу не перезапускает звук. Точка старта и длина пишутся ОДИН раз
   // (`startMazeListen`); перезагрузка посреди отрывка берёт их из состояния.
+  const soundEnd = useRef<number | undefined>(undefined)
   const inClip = !!d && (stage === 'pause' || stage === 'listen')
   const clipKey = inClip && cur ? `${cur.turn}-${cur.track}` : ''
   useEffect(() => {
@@ -239,6 +242,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       offPlaying = h.on('playing', () => {
         if (started) return
         started = true
+        soundEnd.current = serverNow() + listenSec * 1000
         stopT = window.setTimeout(finish, listenSec * 1000)
         clearTimeout(guard)
       })
@@ -249,6 +253,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     const startT = window.setTimeout(go, Math.max(0, wait))
     return () => {
       cancelled = true
+      soundEnd.current = undefined
       clearTimeout(startT); clearTimeout(stopT); clearTimeout(guard); clearTimeout(retryT)
       offPlaying()
       h?.stop()                                      // КОНКРЕТНОЙ операции, а не глобальный stopShared (CLAUDE.md §5)
@@ -414,8 +419,10 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   const viewing = teamOf(viewTeam)
 
   return (
-    <div className="host-screen grid-bg mz-screen" onPointerDown={preview ? undefined : unlockAudio}>
-      <div className="mz-board theme-classic">
+    <div className={theatre ? 'th-special-host' : 'host-screen grid-bg mz-screen'} onPointerDown={preview ? undefined : unlockAudio}>
+      {theatre ? <TheatreMaze d={d} cfg={cfg} scr={scr} maze={maze} vis={mvis} viewTeam={viewTeam} teams={teams}
+        now={now} answer={answerStr} collapsed={collapsed} soundEnd={soundEnd.current} />
+        : <div className="mz-board theme-classic">
         <div ref={stageRef} className="mz-stage" data-n={n} data-phase={stage} data-mode={mode} data-lite={lite ? 1 : 0}>
           <MazeTable key={mazeKey + viewTeam} maze={maze} mazeKey={mazeKey} color={color} vis={mvis} mode={mode}
             beacons={beacons} selected={selected} hideSelected={presence.mounted && selected != null} pulse={pulse}
@@ -441,9 +448,9 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
             ))}
           </div>
         </div>
-      </div>
+      </div>}
 
-      {presence.mounted && modalStage && digit != null && (
+      {!theatre && presence.mounted && modalStage && digit != null && (
         <MazeModal stage={modalStage} closing={presence.closing} digit={digit} color={color} name={viewing?.name ?? ''}
           pauseUntil={cur?.pauseUntil} pauseSec={cfg.pauseSec} deadline={cur?.deadline} answerSec={cfg.answerSec}
           outcome={scr.outcome} answer={answerStr} origin={origin} turnKey={`${cur?.turn}`} now={now} paper={paper}

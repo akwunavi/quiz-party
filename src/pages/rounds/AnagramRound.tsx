@@ -12,6 +12,7 @@
 // контент → host-actions), иначе не сработают проверенные правила высот.
 import type { CSSProperties } from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { TheatreScramble } from '../../theatre/puzzles'
 import { AudioGate } from '../../components/AudioGate'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
 import { bookUnit } from '../../ny/book/adaptive/safeArea'
@@ -84,7 +85,7 @@ type BoardProps = {
  *  и предпросмотр леса — прежняя доска с плитками. Хуков здесь нет: выбор только между компонентами. */
 export function AnagramBoard(props: BoardProps) {
   if (isForestTheme(props.pack.theme) && !props.preview) return <ForestAnagramBoard {...props} />
-  if (props.pack.theme === 'ny_book') return <AnagramBoardBook {...props} />
+  if (props.pack.theme === 'ny_book' || props.pack.theme === 'theatre') return <AnagramBoardBook {...props} />
   return <AnagramBoardClassic {...props} />
 }
 
@@ -478,6 +479,29 @@ function AnagramBoardBook({
   const rows = answers.filter(a => a.question_ref === `q-${q.id}`)
   const { winnerTeam, start, winnerMs, rightTeams } = anagramOutcome({ rows, teams, phrase, race, shown, qid: q.id, startedAt })
   const showTeams = !paperMode && !preview && teams.length > 0
+  // The theatre uses the same pooled scramble, server hints, finish time and verdicts.
+  if (pack.theme === 'theatre') {
+    const list = paperMode ? [] : anagramTeamRows(teams, rows, start.iso, phrase).map((r, i) => {
+      const elapsed = r.sent && Number.isFinite(r.ms) && r.ms >= 0
+        ? (start.approx ? '≈ ' : '') + formatRaceTime(r.ms) : ''
+      return { id: r.teamId, name: teams[i].name,
+        text: reveal ? r.text : elapsed || (r.sent ? 'Принят' : '—'),
+        verdict: reveal ? r.verdict : null }
+    })
+    const names = race ? (winnerTeam ? [winnerTeam] : []) : rightTeams
+    const result = reveal && list.length > 0 && (names.length ? <>
+      <small>{race ? 'Балл получает' : 'Угадали'}</small>
+      <strong>{names.length > 2 ? `${names.length} / ${teams.length} команд` : names.map(t => t.name).join(' · ')}</strong>
+      {race && Number.isFinite(winnerMs) && winnerMs >= 0 && <small>{start.approx ? '≈ ' : ''}за {formatRaceTime(winnerMs)}</small>}
+    </> : <small>Никто не угадал</small>)
+    return <>
+      {!preview && <AudioGate />}{effectsSlot}
+      <TheatreScramble title={round.title_lines.join(' ')} label={`Вопрос ${qIndex+1} из ${qCount}`} q={q}
+        words={words} race={race} reveal={reveal} rows={list} result={result} startedAt={startedAt}
+        total={round.timer_seconds} preview={!!preview}/>
+      {actionsSlot}
+    </>
+  }
   return (
     <>
     <div className={`host-screen grid-bg an-screen an-inplace mode-${race ? 'race' : 'standard'}${
