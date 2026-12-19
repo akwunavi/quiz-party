@@ -1,3 +1,6 @@
+import { Board, Wave, useBoardPage } from '../../theatre/boards/Board'
+import { Stage } from '../../theatre/Stage'
+import { nyNavEnabled } from '../../ny/config'
 // ═══ «УГАДАЙ МЕЛОДИЮ»: аукцион секунд ═══
 // Состояние — в game_state.melody, единый автомат с ДЕДЛАЙНАМИ (не setTimeout),
 // поэтому проектор и телефоны всегда в одной стадии, даже после перезагрузки.
@@ -127,6 +130,7 @@ type BoardProps = {
  *  остальные темы — прежняя доска с модалкой. Автомат стадий, звук, таймеры и запись — общие (useMelodyBoard ниже),
  *  различается только отрисовка. Предпросмотр редактора — всегда прежний вид. */
 export function MelodyBoard(props: BoardProps) {
+  if (props.pack.theme === 'theatre') return <TheatreMelodyBoard {...props} />
   return isForestTheme(props.pack.theme) && !props.preview ? <ForestMelodyBoard {...props} /> : <ClassicMelodyBoard {...props} />
 }
 
@@ -612,7 +616,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   const ruleLines = paper ? [] : melodyRuleLines(
     currentTopLimits(m, gameState.round_number, gameState.game_id, s, melodyKeys(themes).length, teams.length), !!s.voidTies)
   const voidNote = melodyVoidNote(m)
-  return { s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, loadState, manualPick, setManualPick,
+  return { playbackActive: vinyl.active, s, themes, m, teams, answers, played, deadline, left, total, ti, i, track, bids, loadState, manualPick, setManualPick,
     freeKeys, idle, click, pickManually, startSpin, currentId, currentTeam, bidSec, ans, grade, starsActive, starOf, curMult,
     ruleLines, voidNote, judgeChecking, judgeMiss }
 }
@@ -1145,4 +1149,110 @@ function ForestMelodyActions({ b, pack, gameState }: { b: ReturnType<typeof useM
       )}
     </div>
   )
+}
+
+type MelodyBoardData = ReturnType<typeof useMelodyBoard>
+const theatreLabels = {
+  idle: 'Выбор трека', spinning: 'Рулетка', listen: 'Слушаем', bidding: 'Ставки',
+  bids: 'Ставки команд', snippet: 'Отрывок', answering: 'Время на ответ',
+  passed: 'Вторая попытка', reveal: 'Ответ', done: 'Выбор трека',
+}
+
+function TheatreMelodyBoard(props: BoardProps) {
+  const b = useMelodyBoard(props)
+  const { pack, round, gameState, preview } = props
+  const { themes, m, s, idle, deadline, played, left, total, track } = b
+  const spin = m.stage === 'spinning'
+  const { highlighted, landed } = useMelodySpin(themes, played, spin, m.key, deadline, m.spinMs ?? Math.min(s.spinSec ?? 5, 8) * 1000)
+  const nav = !preview && nyNavEnabled()
+  const full = m.stage === 'bidding' ? s.bidSec ?? 10 : m.stage === 'answering' ? s.answerSec ?? 30
+    : m.stage === 'passed' ? s.passAnswerSec ?? 10 : m.stage === 'snippet' ? m.snippetSec ?? 5 : total
+  return <div style={{ display: 'contents' }} onPointerDown={preview ? undefined : unlockAudio}>
+    <Stage title={round.title_lines.join(' ') || 'Угадай мелодию'} label={theatreLabels[m.stage ?? 'idle']}
+      seconds={!idle && !spin && deadline && m.stage !== 'listen' ? left : null} total={Math.max(1, full, left)}>
+      {idle || spin ? <Board themes={themes.map(t => ({ name: t.name, labels: t.tracks.map((_, i) => i + 1) }))}
+        played={played} hot={highlighted} landed={landed} starOf={b.starOf}
+        pick={nav && idle && b.manualPick && !b.starsActive ? b.pickManually : undefined} /> :
+        m.stage === 'bidding' || m.stage === 'bids' ? <TheatreBids key={`${m.key}-${m.stage}`} b={b} /> :
+          <TheatreSong key={`${m.key}-${m.stage}`} b={b} />}
+      {!preview && m.stage === 'reveal' && track?.audio && <div hidden><RevealTrack key={m.key} src={mediaUrl(track.audio)} /></div>}
+      {nav && <div className="theatre-board-actions"><ForestMelodyActions b={b} pack={pack} gameState={gameState} /></div>}
+    </Stage>
+  </div>
+}
+
+function TheatreMeta({ b }: { b: MelodyBoardData }) {
+  return <div className="boards-meta">
+    <span>{b.themes[b.ti]?.name}</span><b>Трек {b.i + 1}</b>
+    {b.curMult > 1 && <span className="boards-star">★ ×{b.curMult}</span>}
+  </div>
+}
+
+function TheatreBids({ b }: { b: MelodyBoardData }) {
+  const { m, teams, bids, ruleLines, voidNote } = b
+  const receiving = m.stage === 'bidding'
+  const ids = receiving ? [...teams].sort((a, c) => a.name.localeCompare(c.name)).map(t => t.id) : m.order ?? []
+  const lead = ids[0]
+  const cast = receiving ? ids : ids.slice(1)
+  const name = (id: string) => teams.find(t => t.id === id)?.name ?? '—'
+  const sent = (id: string) => bids.some(a => a.team_id === id)
+  const dense = cast.some(id => name(id).length > 32) || ruleLines.length > 0
+  const { start, end, note } = useBoardPage(cast.length, dense ? 5 : 8)
+  const bid = (id: string) => {
+    const value = bidView(m, bids, id)
+    return <>{value.was ? <><s>{value.was}</s> </> : null}{value.sec ?? '—'} с{value.void && id !== lead ? ' · совпала' : ''}</>
+  }
+  return <div className="rev-bids solo">
+    <TheatreMeta b={b} />
+    <div className="rev-interior">
+      {ids.length ? <>
+        <div className="rev-solo">
+          <small>{receiving ? 'Ставки приняты' : 'Играет'}</small>
+          <strong>{receiving ? `${ids.filter(sent).length} из ${ids.length}` : name(lead)}</strong>
+          <b>{receiving ? 'За сколько секунд угадаете?' : bid(lead)}</b>
+        </div>
+        <div className="rev-cast" data-dense={dense}>
+          {cast.slice(start, end).map(id => <div key={id} className={`rev-line${!receiving && bidView(m, bids, id).void ? ' boards-muted' : ''}`}>
+            <span>{name(id)}</span><b>{receiving ? sent(id) ? '✓ Принята' : '…' : bid(id)}</b>
+          </div>)}
+        </div>
+      </> : receiving ? 'Ждём ставки' : 'Ставок нет'}
+    </div>
+    <div className="rev-note">{receiving ? [MELODY_POINTS_LINE, ...ruleLines].join(' · ') : voidNote}{note}</div>
+  </div>
+}
+
+function TheatreSong({ b }: { b: MelodyBoardData }) {
+  const { m, track, ans, currentTeam, bidSec, curMult, teams, judgeMiss, judgeChecking } = b
+  const reveal = m.stage === 'reveal'
+  const passed = m.stage === 'passed'
+  const listen = m.stage === 'listen'
+  const passNext = (m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
+  const points = starPoints(passed ? 0.5 : melodyPoints(bidSec, true), curMult)
+  return <div className={`boards-open boards-mel-open${reveal ? ' boards-reveal' : ''}`}>
+    <div className="boards-scenery" aria-hidden><div className="boards-ear" /></div>
+    <section className={`boards-sheet${b.playbackActive ? ' boards-playing' : ''}`}>
+      <TheatreMeta b={b} />
+      {listen || m.stage === 'snippet' ? <>
+        <Wave /><h2>{listen ? '1 секунда' : `${bidSec} с`}</h2>
+        {!listen && <p className="boards-hero-name">{currentTeam?.name}</p>}
+      </> : reveal ? <>
+        <div className={`boards-verdict${m.wonTeam ? ' boards-positive' : ''}`}>
+          {m.wonTeam ? `✓ Верно · +${(m.wonPts ?? 0).toLocaleString('ru')}` : 'Правильный ответ'}
+        </div>
+        <h2 className="boards-answer" data-dense={(track?.correct?.length ?? 0) > 38}>{track?.correct}</h2>
+        {m.wonTeam ? <p className="boards-hero-name">{teams.find(t => t.id === m.wonTeam)?.name ?? '—'}</p> :
+          <p className="boards-note">Никто не угадал</p>}
+      </> : <>
+        <h2 className="boards-hero-name">{currentTeam?.name ?? '—'}</h2>
+        <p className="boards-note">{passed ? 'Ход передан' : `Ставка ${bidSec} с`} · за верный ответ +{points.toLocaleString('ru')}</p>
+        {ans?.answer_text ? <p className="boards-phrase">{ans.answer_text}</p> : <p className="boards-note">Ждём ответ</p>}
+        {judgeChecking && <div className="boards-verdict">Проверяем ответ…</div>}
+        {ans?.is_correct === true && <div className="boards-verdict boards-positive">✓ Верно · {track?.correct}</div>}
+        {(ans?.is_correct === false || judgeMiss) && <div className="boards-verdict boards-negative">
+          ✗ Неверно · {passNext ? 'Ход переходит второй команде' : 'Дальше — правильный ответ'}
+        </div>}
+      </>}
+    </section>
+  </div>
 }

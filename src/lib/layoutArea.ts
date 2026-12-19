@@ -13,7 +13,7 @@ export interface AreaBox { x: number; y: number; w: number; h: number }
 const GENERIC = { l: 4, t: 17, r: 4, b: 11 }   // vw / vh, %
 
 /** Тема поддерживает ручную раскладку (есть рабочая область)? */
-export const themeHasLayoutArea = (theme: string | undefined): boolean => theme !== 'enchanted_forest' && !!theme
+export const themeHasLayoutArea = (theme: string | undefined): boolean => theme !== 'theatre' && theme !== 'enchanted_forest' && !!theme
 /** Книга: между страницами есть сгиб — картинки не должны на него заходить. */
 export const themeHasFold = (theme: string | undefined): boolean => theme === 'ny_book'
 

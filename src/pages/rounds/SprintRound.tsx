@@ -10,6 +10,7 @@ import type { GameState, SprintSettings, Question } from '../../types/quiz'
 import { createAudio } from '../../lib/audioSource'
 import type { PreviewCtx } from '../../lib/previewState'
 import { isForestTheme } from '../../forest/config'
+import { TheatreSprintBoard } from '../../theatre/speed/Speed'
 import { ForestSprintBoard } from '../../forest/rounds/ForestRounds'
 import { serverNow } from '../../lib/serverClock'
 
@@ -67,6 +68,13 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
     const t = setInterval(() => setCountdown(c => Math.max(0, c - 1)), 1000)
     return () => clearInterval(t)
   }, [preview, gameState.timer_started_at, manualStart])
+
+  if (pack.theme === 'theatre') {
+    return <TheatreSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds}
+      startedAt={preview ? null : gameState.timer_started_at} delay={startDelay}
+      countdown={manualStart ? null : countdown}
+      questions={questions.map(q => ({ text: q.question_text, img: sprintImg(q) }))} />
+  }
 
   // «Волшебный лес» (проектор): утверждённая поляна с одуванчиком; таймер рисунка — от того же timer_started_at,
   // все эффекты выше (автостарт, музыка, переход к разбору) — общие. В предпросмотре редактора — прежний экран.

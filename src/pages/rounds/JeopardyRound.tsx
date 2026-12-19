@@ -1,3 +1,6 @@
+import { Board, Wave, useBoardPage } from '../../theatre/boards/Board'
+import { Stage } from '../../theatre/Stage'
+import { nyNavEnabled } from '../../ny/config'
 // ═══ «Своя игра»: доска тем и плиток ═══
 // Вынесено из HostScreen.tsx (9.51, объединение предпросмотра с боевым
 // экраном) — импорт оттуда тянул бы весь проектор в чужой чанк, а
@@ -44,6 +47,7 @@ type BoardProps = {
  *  остальные темы — прежняя сетка плиток. Логика (открыть/закрыть плитку, звук, ответы, оценки) у обеих одна —
  *  useJeopardyBoard/useTileModal ниже; различается только отрисовка. Предпросмотр редактора — всегда прежний вид. */
 export function JeopardyBoard(props: BoardProps) {
+  if (props.pack.theme === 'theatre') return <TheatreJeopardyBoard {...props} />
   return isForestTheme(props.pack.theme) && !props.preview ? <ForestJeopardyBoard {...props} /> : <ClassicJeopardyBoard {...props} />
 }
 
@@ -545,4 +549,78 @@ function ForestTileOpen(props: TileProps & { view: JpView; onTimer: (n: number |
       <button className="ghost dark" onClick={onClose}>Закрыть плитку</button>
     </div>
   </>
+}
+
+function TheatreJeopardyBoard(props: BoardProps) {
+  const b = useJeopardyBoard(props)
+  const { pack, gameState, round, preview } = props
+  const { openTile, themes, jpTitleText, replayNonce, onReplay, onShowAnswer } = b
+  const at = openTile == null ? null : jpLocate(themes, openTile)
+  const nav = !preview && nyNavEnabled()
+  if (at && openTile != null) {
+    return <TheatreTile key={openTile} title={jpTitleText} paper={pack.settings?.play_mode === 'paper'}
+      round={round} gameState={gameState} preview={preview} tileIndex={openTile}
+      theme={themes[at.ti]} tile={at.tile} origin={null}
+      replayNonce={replayNonce} showAnswer={!!gameState.melody?.jp?.answer}
+      onShowAnswer={onShowAnswer} onReplay={onReplay} onClose={() => b.onClose(`${at.ti}-${at.i}`)} />
+  }
+  return <Stage title={jpTitleText} label="Выбор задания">
+    <Board jp themes={themes.map(t => ({ name: t.name, hint: t.hint, labels: t.tiles.map(tile => tile.value) }))}
+      played={b.opened} notice={b.saveErr}
+      pick={nav ? (_, index, rect) => b.openAt(index, rect) : undefined} />
+    {nav && <div className="theatre-board-actions"><AfterRoundNav pack={pack} gameState={gameState} /></div>}
+  </Stage>
+}
+
+function TheatreTile(props: TileProps & { title: string; paper: boolean }) {
+  const { title, theme, tile, showAnswer, preview, paper } = props
+  const { remaining, playing, teams, audioErr, localGrades, rows, grade } = useTileModal(props)
+  const nav = !preview && nyNavEnabled()
+  const dense = showAnswer && (tile.correct.length > 38 || rows.some(a => (a.answer_text?.length ?? 0) > 25) || teams.some(t => t.name.length > 30))
+  const { start, end, note } = useBoardPage(rows.length, showAnswer ? dense ? 2 : 6 : 8)
+  const visible = rows.slice(start, end)
+  const wide = visible.length > (showAnswer ? 2 : 4)
+  const total = (props.round.settings as { clipSeconds?: number }).clipSeconds ?? 30
+  const pending = rows.filter(a => (localGrades[a.id] ?? a.is_correct) == null).length
+  return <Stage title={title} label={showAnswer ? 'Ответ' : playing ? 'Отрывок' : 'Задание'}
+    seconds={!showAnswer || playing ? remaining : null} total={total}>
+    <div className={`boards-open boards-jp-open boards-list-layout${showAnswer ? ' boards-jp-reveal' : ''}`}>
+      <div className="boards-scenery" aria-hidden><div className="boards-turntable" /></div>
+      <section className={`boards-sheet${playing ? ' boards-playing' : ''}`}>
+        <div className="boards-meta"><span>{theme.name}</span><b>{tile.value}</b></div>
+        {showAnswer ? <>
+          <div className="boards-verdict">Правильный ответ</div>
+          <h2 className="boards-answer" data-dense={dense}>{tile.correct}</h2>
+        </> : <><Wave /><h2>Принимаем ответы</h2></>}
+        {audioErr && <p className="boards-note">⚠ {audioErr}</p>}
+        {!paper && <>
+          <p className="boards-note">{showAnswer ? 'Ответы по скорости' : `Ответили · ${rows.length}`}{note}</p>
+          {!rows.length ? <p className="boards-empty">{showAnswer ? 'Ответов нет' : 'Ждём ответы'}</p> :
+            <ol className={`boards-list${wide ? ' boards-list-wide' : ''}`} data-mode={showAnswer ? 'scores' : 'live'}
+              style={{ gridTemplateRows: `repeat(${Math.ceil(visible.length / (wide ? 2 : 1))}, minmax(0, auto))` }}>
+              {visible.map((row, i) => {
+                const verdict = showAnswer ? localGrades[row.id] ?? row.is_correct : null
+                return <li key={row.id} className={`boards-row${verdict == null ? '' : verdict ? ' boards-positive' : ' boards-negative'}`}>
+                  <span className="boards-position">{start + i + 1}</span>
+                  <span className="boards-name">{teams.find(t => t.id === row.team_id)?.name ?? '—'}</span>
+                  {showAnswer && <span className="boards-response">{row.answer_text || '—'}</span>}
+                  <span className="boards-status">{!showAnswer ? '• • •' : verdict == null ? '—' : verdict ? `✓ +${tile.value}` : '✗ 0'}
+                    {nav && showAnswer && <>
+                      <button onClick={() => void grade(row.id, true)}>✓</button>
+                      <button onClick={() => void grade(row.id, false)}>✗</button>
+                    </>}
+                  </span>
+                </li>
+              })}
+            </ol>}
+        </>}
+      </section>
+    </div>
+    {nav && <div className="theatre-board-actions">
+      {!showAnswer && <button onClick={props.onShowAnswer}>Показать ответ</button>}
+      <button onClick={props.onReplay}>Переслушать</button>
+      {pending > 0 && <span>Не оценено · {pending}</span>}
+      <button onClick={props.onClose}>Закрыть плитку</button>
+    </div>}
+  </Stage>
 }

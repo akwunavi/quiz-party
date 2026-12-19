@@ -587,6 +587,7 @@ function PackScreen({ packId, user, onBack }: {
                   <option value="ny_book">Новый год · Книга (в разработке)</option>
                   <option value="ny_home">Новый год · Тёплый дом (в разработке)</option>
                   <option value="enchanted_forest">Волшебный лес</option>
+                  <option value="theatre">Театр</option>
                 </select>
               </Field>
               <Field label="Как играем" help="Бумага: блок «ответы команд» скрыт, баллы вводит ведущий вручную в админке; раунды «Своя игра» и «Угадай мелодию» в этом режиме пропускаются (им нужны телефоны).">
@@ -709,7 +710,7 @@ function PackScreen({ packId, user, onBack }: {
 }
 
 const THEME_RU: Record<string, string> = {
-  classic: 'Классика', new_year: 'Новый год', potter: 'Магия', ny_book: 'Новый год · Книга', ny_home: 'Новый год · Тёплый дом', enchanted_forest: 'Волшебный лес',
+  classic: 'Классика', new_year: 'Новый год', potter: 'Магия', ny_book: 'Новый год · Книга', ny_home: 'Новый год · Тёплый дом', enchanted_forest: 'Волшебный лес', theatre: 'Театр',
 }
 
 /** Окно «Добавить раунд» (10.104): механика + название; Esc/клик по фону — отмена. */

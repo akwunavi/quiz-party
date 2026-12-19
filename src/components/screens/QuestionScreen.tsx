@@ -1,3 +1,4 @@
+import { TheatreQuestion } from '../../theatre/Question'
 // ═══ Экран обычного вопроса (проектор) ═══
 // Вынесено из HostScreen.tsx (9.51, объединение предпросмотра с боевым
 // экраном) — тот же узел рендерит и проектор, и предпросмотр вопроса в
@@ -107,7 +108,7 @@ export function QuestionVideo({ src, hidden, waitFor, go }: {
   )
 }
 
-type QuestionScreenProps = {
+export type QuestionScreenProps = {
   pack: LoadedPack
   round: LoadedRound
   /** Индекс раунда в пакете (для номера «Р1/Р2…» — displayRoundNumber
@@ -141,6 +142,7 @@ type QuestionScreenProps = {
 
 export function QuestionScreen(props: QuestionScreenProps) {
   const inShell = useInShell()
+  if (props.pack.theme === 'theatre') return <TheatreQuestion key={props.q.id} {...props} />
   if (inShell && isForestTheme(props.pack.theme)) {
     return <Suspense fallback={null}><ForestQuestionScreen pack={props.pack} round={props.round} roundIdx={props.roundIdx}
       q={props.q} qIndex={props.qIndex} qCount={props.qCount} reveal={props.reveal} timerStartedAt={props.timerStartedAt ?? null}

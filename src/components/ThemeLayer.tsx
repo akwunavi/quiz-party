@@ -48,7 +48,7 @@ export function ThemeLayer({ theme, isProjector, phase, plain, paper, turn, noCh
     )
   }
   return (
-    <div ref={rootRef} className={`theme-${theme}${ny && nyNavEnabled() ? ' ny-nav' : ''}`} data-ny-density={ny ? nyDensity(theme, phase, plain) : undefined}>
+    <div ref={rootRef} className={`theme-${theme}${theme==='theatre' && nyNavEnabled() ? " th-nav" : ""}${ny && nyNavEnabled() ? ' ny-nav' : ''}`} data-ny-density={ny ? nyDensity(theme, phase, plain) : undefined}>
       {ny && isProjector && <NyBackdrop theme={theme} phase={phase} plain={plain} />}
       {theme === 'classic' && isProjector && <CyberScene />}
       {theme === 'new_year' && isProjector && <>

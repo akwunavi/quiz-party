@@ -20,6 +20,9 @@ import { JeopardyBoard } from '../rounds/JeopardyRound'
 import { MelodyBoard } from '../rounds/MelodyRound'
 import { RaceBoard } from '../rounds/RaceRound'
 import { BlitzBoard } from '../rounds/BlitzRound'
+import { Puzzle } from '../../theatre/puzzles'
+import { answerScreenImages } from '../../lib/answerImages'
+import { TheatreBlitz } from '../../theatre/speed/Speed'
 import { AnagramBoard } from '../rounds/AnagramRound'
 import { DuelBoard } from '../rounds/DuelRound'
 import { MazeBoard } from '../rounds/MazeRound'
@@ -94,7 +97,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
             case 'race':
               return <RaceBoard pack={pack} round={round} gameState={gameState} preview={preview} />
             case 'blitz':
-              return <BlitzPreview round={round} teams={teams} />
+              return <BlitzPreview round={round} teams={teams} theatre={pack.theme === 'theatre'} />
             case 'melody_duel': {
               // ТОТ ЖЕ экран, что на проекторе (preview — без звука и записи). Треки раунда — только не скрытые, как в игре
               const live = round.questions.filter(x => !x.hidden)
@@ -136,6 +139,9 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
                   <p style={{ opacity: .7 }}>В этом раунде нет вопросов — добавь их в редакторе</p>
                 </div>
               )
+              if (pack.theme==='theatre' && (q.answer.mode==='match'||q.answer.mode==='order'||round.mechanic==='crossword')) {
+                return <Puzzle q={q} round={round} step={qIndex} open={false} imgs={q.media.hidden?[]:answerScreenImages(q.media).questionImgs} seconds={round.timer_seconds}/>
+              }
               // вкладка «Ответ» редактора компоновки: тот же AnswerScreen, что на проекторе (показан ответ, проверка выполнена)
               if (lay.open && lay.screen === 'answer') return (
                 <AnswerScreen pack={pack} round={round} q={q} step={qIndex} total={round.questions.length} roundIdx={roundIdx} paper={false} final
@@ -187,12 +193,15 @@ function PreviewActions({ pack, round, gameState }: {
  *  НЕ скрытом вопросе раунда (`showQuestion` — та же чистая функция, что
  *  использует боевой проектор, HANDOFF.md — «новая механика — пять
  *  подключений», предпросмотр теперь входит в их число). */
-function BlitzPreview({ round, teams }: { round: LoadedRound; teams: ReturnType<typeof previewTeams> }) {
+function BlitzPreview({ round, teams, theatre }: { round: LoadedRound; teams: ReturnType<typeof previewTeams>; theatre: boolean }) {
   const order = teams.map(t => t.id)
   const teamSeconds = (round.settings as { teamSeconds?: number }).teamSeconds ?? 60
   let state = initBlitz(order, teamSeconds)
   const firstQ = round.questions.find(x => !x.hidden)
   if (firstQ) state = showQuestion(state, firstQ.id, serverNow())
+  if (theatre) return <TheatreBlitz state={state} teams={teams} bank={round.questions} teamSeconds={teamSeconds}
+    penalty={(round.settings as { timeoutPenalty?: number }).timeoutPenalty ?? 10}
+    question={() => firstQ ? { text: firstQ.question_text, answer: '' } : undefined} />
   return (
     <BlitzBoard teams={teams} state={state} bank={round.questions}
       questionText={firstQ?.question_text} />

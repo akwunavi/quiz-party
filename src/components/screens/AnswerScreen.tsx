@@ -1,3 +1,5 @@
+import {Prompt} from '../../theatre/Question'
+import {Stage} from '../../theatre/Stage'
 // ═══ Экран ПРАВИЛЬНОГО ОТВЕТА для обычных вопросов (свободный ответ) — ОДИН компонент для проектора и предпросмотра ═══
 // Чистая вёрстка: игровая логика (автораскрытие 3 с, автопроверка, запись is_correct) остаётся в HostScreen.ShowAnswers и сюда не входит.
 // Авто-вид — прежняя разметка (пиксель-в-пиксель, доказано сравнением кадров); при валидном layout.answer подложка/картинки/пояснение
@@ -35,6 +37,9 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
   /** предпросмотр редактора: варианты сразу в конечной ступени (без таймеров показа) */
   final?: boolean
 }) {
+  if(pack.theme==='theatre')return <><Stage title={round.title_lines.join(' ')} label={`Вопрос ${step+1} из ${total}`}>
+    <Prompt q={q} shown entries={paper?[]:rows.map(a=>({name:teamOf(a.team_id)?.name??'—',text:a.answer_text||'—',ok:checked?(shownOf(a)??null):null}))}/>
+  </Stage>{actions}{extra}</>
   const isBook = pack.theme === 'ny_book'
   const { answerImgs, revealImgs } = answerScreenImages(q.media)
   const manual = answerLayoutUnsupportedReason(pack.theme, round.mechanic, q) === null
