@@ -150,3 +150,49 @@
   background-size: calc(100% * var(--bkf-art-w) / var(--bkf-tile-w)) 100%;
   background-position: calc(100% * var(--bkf-tile-x) / (var(--bkf-art-w) - var(--bkf-tile-w))) 0;
 }
+
+/* Два столбца по сторонам сгиба. Позиция и ширина меняются независимо:
+   даже на короткой ленте есть место для прироста перед суммой. */
+.theme-ny_book .bkf-stage[data-spread] .bkf-rows {
+  --rh: min(calc(var(--pitch) * .8), 3.2cqw);
+  --k: calc(var(--rh) / var(--bkf-art-band));
+  --rkw: 3cqw;
+  --gap: .6cqw;
+  --lane: calc(48cqw - var(--rkw) - var(--gap));
+  --base: calc(var(--lane) * .88);
+  --nlead: calc(var(--rh) * 2.85);
+  --nw: calc(var(--base) - var(--nlead) - var(--rh) * 1.65 - 11cqw);
+}
+.theme-ny_book .bkf-stage[data-spread] .bkf-row {
+  /* Проценты относительно строки остаются постоянными при resize.
+     0.45 шага из --pitch делятся поровну между верхом и низом. */
+  display: grid;
+  grid-template-columns: var(--rkw) minmax(0, 1fr);
+  width: 48%;
+  height: calc(100% / (var(--n) + .45));
+  align-items: center;
+  transform: translate(calc(var(--page) * 100% * 52 / 48), calc(22.5% + var(--slot) * 100%));
+}
+.theme-ny_book .bkf-stage[data-spread] .bkf-fill {
+  width: calc(88% + var(--f) * 12%);
+  align-items: center;
+}
+.theme-ny_book .bkf-stage[data-spread] :is(.bkf-sc, .bkf-rk) {
+  font-size: min(calc(var(--rh) * .86), 1.95cqw);
+  line-height: 1.3;
+}
+.theme-ny_book .bkf-stage[data-spread] .bkf-nmbox { padding-block: .04em; }
+.theme-ny_book .bkf-stage[data-spread] .bkf-delta {
+  position: relative;
+  inset: auto;
+  transform: none;
+  flex: none;
+  flex-direction: row;
+  gap: .3em;
+  margin-left: auto;
+  padding: .07em .25em;
+  font-size: min(calc(var(--rh) * .68), 1.45cqw);
+  animation: none;
+}
+.theme-ny_book .bkf-stage[data-spread] .bkf-delta small { font-size: .8em; }
+.theme-ny_book .bkf-stage[data-spread] .bkf-delta + .bkf-sc { margin-left: .5cqw; }

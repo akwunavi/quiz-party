@@ -64,9 +64,11 @@ function TableName({ name }: { name: string }) {
 /** Плиток бархата в ленте: четные зеркалятся (CSS). Хватает на самую длинную полосу при 10 командах (плитка = 640 пикселей ассета). */
 const MID_TILES = Array.from({ length: 10 }, (_, i) => i)
 
-function Row({ team, r }: { team: FinaleTeam; r: RowFrame }) {
+function Row({ team, r, depth }: { team: FinaleTeam; r: RowFrame; depth: number }) {
+  // Место на развороте следует за текущим слотом, включая смену лидера.
+  const layout = { '--slot': r.slot % depth, '--page': Math.floor(r.slot / depth), '--f': r.frac } as CSSProperties
   return (
-    <div className="bkf-row" data-tone={r.tone} data-drum={r.drum ? '1' : undefined} style={{ '--slot': r.slot, '--f': r.frac } as CSSProperties}>
+    <div className="bkf-row" data-tone={r.tone} data-drum={r.drum ? '1' : undefined} style={layout}>
       <span className="bkf-rk">{r.rank ?? '·'}</span>
       <div className="bkf-fill">
         <span className="bkf-art" aria-hidden="true">
@@ -107,6 +109,8 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
   const byId = useMemo(() => new Map(teams.map(t => [t.id, t])), [teams])
   const frame = useFinaleFrame(plan, step, onDone)
   const n = plan.teamIds.length
+  const spread = n > 18
+  const depth = spread ? Math.ceil(n / 2) : n
   const sheet = useResultSheet(plan.table.rows.length, plan.table.cols.length, frame.table)
   const rows = plan.table.rows.slice(sheet.rowStart, sheet.rowEnd)
   const cols = plan.table.cols.slice(sheet.colStart, sheet.colEnd)
@@ -122,11 +126,11 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
       <div className="bkf-pips" aria-hidden="true">
         {frame.pips.map((p, i) => <span key={i} className={`bkf-pip ${p.state}`}>{p.state === 'secret' ? '?' : p.label}</span>)}
       </div>
-      <div className="bkf-stage" style={{ '--n': n } as CSSProperties}>
+      <div className="bkf-stage" data-spread={spread || undefined} style={{ '--n': depth } as CSSProperties}>
         <div className="bkf-rows" data-hidden={frame.table ? '1' : undefined}>
           {plan.teamIds.map(id => {
             const t = byId.get(id)
-            return t ? <Row key={id} team={t} r={frame.rows[id]} /> : null
+            return t ? <Row key={id} team={t} depth={depth} r={frame.rows[id]} /> : null
           })}
         </div>
         <div className="bkf-tblwrap" data-on={frame.table ? '1' : undefined}>
