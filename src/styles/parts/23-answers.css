@@ -366,9 +366,9 @@
 .answers-layout:not(.revealed) .answers-main > .q-text { flex: 0 0 auto; }
 
 /* на разборе те же ступени, но от своей колонки */
-/* В классике колонка уже вопроса из-за ответов команд. На 720p третий
+/* Колонка разбора уже вопроса из-за ответов команд. На 720p третий
    перенос в обоих рядах выталкивал нижние варианты за край блока. */
-.theme-classic .answers-layout .answer-block > .choices-grid.c-m .choice-plate {
+:is(.theme-classic, .theme-potter, .theme-new_year) .answers-layout .answer-block > .choices-grid.c-m .choice-plate {
   font-size: clamp(20px, min(1.7vw, 3vh), 38px);
   padding: clamp(8px, 1.2vh, 18px) clamp(12px, 1.2vw, 22px);
 }

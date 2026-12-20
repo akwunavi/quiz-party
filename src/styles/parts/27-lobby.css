@@ -130,3 +130,36 @@
   .lobby-qr-lit::after { animation: none; opacity: .9; }
 }
 
+
+/* Резервируем низ для QR и действий, даже если у всех команд длинные имена. */
+.host-screen.lobby-screen:has(> .lobby-teams > .lobby-team) {
+  padding-block: 3vh max(18vh, 108px);
+  gap: 2vh;
+}
+.lobby-screen:has(> .lobby-teams > .lobby-team) .cyber-lobby-head .neon-title {
+  font-size: min(13vh, 9vw) !important;
+}
+.host-screen.lobby-screen > .lobby-teams:not(.lobby-many) > .lobby-team {
+  max-width: 46%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: clamp(16px, min(1.6vw, 2.6vh), 26px);
+  padding: 1vh 1vw;
+}
+.host-screen.lobby-screen > .lobby-teams.lobby-many {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1vh 1vw;
+}
+.host-screen.lobby-screen > .lobby-many > .mono-tag { grid-column: 1 / -1; }
+.host-screen.lobby-screen > .lobby-teams.lobby-many > .lobby-team {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: center;
+  text-align: center;
+  font-size: clamp(15px, min(1.35vw, 2.25vh), 26px);
+  line-height: 1.15;
+  padding: .8vh .7vw;
+}

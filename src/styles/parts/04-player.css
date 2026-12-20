@@ -1,4 +1,6 @@
 /* ═══ ЭКРАН ИГРОКА (перенос старой раскладки) ═══ */
+/* На телефоне у театра нет оболочки сцены. Задаём базовый контраст игроку. */
+.theme-theatre:has(> [class^="pl-"]) { background: var(--bg); color: var(--fg); }
 .pl-root { min-height: 100vh; display: flex; flex-direction: column; }
 .pl-header { display: flex; justify-content: space-between; align-items: center;
   padding: 12px 16px; border-bottom: 1px solid var(--dim);

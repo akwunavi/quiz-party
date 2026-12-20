@@ -121,6 +121,7 @@ import { answerUsesSharedScreen, answerTileCount, isStagedAnswer, screenLayout }
 import { QuestionScreen, AnswerAudio, displayAnswer } from '../components/screens/QuestionScreen'
 import { answeredCount } from '../lib/answeredCount'
 import { serverNow } from '../lib/serverClock'
+import { LobbyTeams } from '../components/screens/LobbyTeams'
 import { TeamMark } from '../components/TeamMark'
 
 // ═══ Экран хоста (проектор) ═══
@@ -353,17 +354,7 @@ function HostInner({ gameState, pack }: {
               <NyLobby theme={pack.theme} showQr={!paperMode} lit={groupsShown} playerUrl={playerUrl}
                 teams={lobbyTeams.map(t => ({ id: t.id, name: t.name, icon: t.icon, color: t.color, alive: isAlive(t) }))} />
             ) : (<>
-            <div className="lobby-teams">
-              {teams.length > 0 && <div className="mono-tag">ПОДКЛЮЧИЛИСЬ ({teams.length})</div>}
-              {teams.length === 0
-                ? (paperMode ? null : <span style={{ opacity: .5 }}>ждём команды…</span>)
-                : lobbyTeams.map(t => (
-                  <span key={t.id} className="lobby-team team-chip-fx"
-                    style={{ ['--tc' as string]: t.color, opacity: isAlive(t) ? 1 : .4 }}>
-                    {t.icon && <TeamMark className="lobby-team-icon" icon={t.icon} color={t.color} />}{t.name}
-                  </span>
-                ))}
-            </div>
+            <LobbyTeams teams={lobbyTeams} paper={paperMode} />
             {/* QR — всегда маленький в левом нижнем углу, нигде по центру.
                 Когда открыты составы, экран затемняется, а QR поднимается
                 НАД затемнением и подсвечивается: опоздавшие должны видеть,

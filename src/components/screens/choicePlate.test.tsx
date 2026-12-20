@@ -35,3 +35,12 @@ it('для ручных рамок сохраняет индексы редак�
   expect(html).toContain('class="choice-plate lay-plate correct"')
   expect(html).not.toContain('mg-check')
 })
+
+it('в Книге подбирается размер только для длинных автоматических вариантов', () => {
+  const html = renderToStaticMarkup(<StagedChoices q={q} choices={choices} theme="ny_book" final />)
+  expect(html.match(/class="scroll-text"/g)).toHaveLength(3)
+  const tiles = choices.map(() => ({ x: 0, y: 0, w: .4, h: .1 }))
+  const manual = renderToStaticMarkup(<StagedChoices q={q} choices={choices} theme="ny_book" tileRects={tiles} final />)
+  expect(manual).not.toContain('scroll-text')
+  expect(manual.match(/class="lay-tile-tx"/g)).toHaveLength(4)
+})

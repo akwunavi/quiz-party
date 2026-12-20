@@ -525,6 +525,9 @@ export function Scene({ layout: L, correct: corr, roundName, qno, mode, answer, 
     return () => { gsap.ticker.remove(draw); tl.kill() }
   }, [look, mode, answer, L, corr, onReady])
 
+  // В сцене 1920×1080 номер занимает правый верхний угол. Если туда
+  // заходит текст над фотографиями, переносим номер под название слева.
+  const stackedMeta = L.q && L.q.top < 72 && L.q.left + L.q.width > 1600
   const cellX = (i: number) => L.cells ? L.cells.cx - ((L.cells.word.length - 1) * (L.cells.d + L.cells.gap)) / 2 + i * (L.cells.d + L.cells.gap) : 0
   return (
     <div className="fr-root" ref={root} data-ph="normal">
@@ -544,7 +547,7 @@ export function Scene({ layout: L, correct: corr, roundName, qno, mode, answer, 
       {L.phase && <div className="fp" style={{ left: L.phase.x, top: L.phase.y }}>{L.phase.text}</div>}
       {L.ans && corr.text && <div className={`fa${L.ans.align === 'left' ? ' is-left' : ''}`} style={{ left: L.ans.align === 'left' ? L.ans.x : L.ans.x - L.ans.w / 2, top: L.ans.y, width: L.ans.w }}>Ответ: <b>{corr.text}</b></div>}
       {!L.noTimer && <div className="ft" style={{ left: L.dand.x, top: L.dand.y }}><span ref={tnum}>30</span></div>}
-      <div className="fm"><span>{roundName}</span><span>{qno}</span></div>
+      <div className={stackedMeta ? 'fm fm-stacked' : 'fm'}><span>{roundName}</span><span>{qno}</span></div>
     </div>
   )
 }

@@ -92,7 +92,7 @@ export function StagedChoices({ q, choices, imgs, theme, tileRects, final }: {
         <span className="key">{c.key}{c.text ? ` — ${c.text}` : ''}</span>
       </div>
     ) : (
-      <ChoicePlate key={c.key} label={c.key} state={state} delaySeconds={delaySeconds}
+      <ChoicePlate key={c.key} label={c.key} fitScroll={theme === 'ny_book'} state={state} delaySeconds={delaySeconds}
         text={frames ? <FitTileText text={c.text} /> : c.text}>
         {magicCheck && state === ' correct' && <MagicCheck />}
       </ChoicePlate>

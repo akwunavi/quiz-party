@@ -38,6 +38,8 @@
   .theme-ny_book .neon-title { animation: none !important; }
   .theme-ny_book .p-ros-num { animation: none !important; }
   .theme-ny_book .choice-plate { animation: none !important; }
+  /* Без ruleIn остаётся исходная прозрачность. Скрытыми управляет фаза раскрытия. */
+  .theme-ny_book .choice-plate:not(.hidden-yet):not(.dimmed) { opacity: 1; }
   .theme-ny_book :is(.jp-modal, .mel-modal) { animation: none !important; }
 }
 
