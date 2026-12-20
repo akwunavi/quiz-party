@@ -315,7 +315,11 @@ describe('репетиция (?dev=1): сид и сверка сходятся �
     expect(mazeSeedRows(round() as never, 0, 'g', ['a'], rng(1), 'T')).toEqual([])
     expect(mazeSeedRows(round({ questions: [] }) as never, 0, 'g', ['a', 'b'], rng(1), 'T')).toEqual([])
   })
-  it('60 прогонов (путь 3/5/8, треков 6…40, места/очки за верный меняются): ожидание по правилам словами совпадает с computeTotals; бывают и не вышедшие', async () => {
+  it('60 прогонов (путь 3/5/8, треков 6…40, места/очки за верный меняются): ожидание по правилам словами совпадает с computeTotals; бывают и не вышедшие', async ({ onTestFinished }) => {
+    // Без фиксированных ходов иногда ни одна из 60 партий не даёт ничьей.
+    // Сброс перед каждой партией отделяет ходы от генерации тестовых треков.
+    const random = vi.spyOn(Math, 'random')
+    onTestFinished(() => random.mockRestore())
     let unexited = 0, tieExit = 0
     for (let run = 0; run < 60; run++) {
       const pathLen = [3, 5, 8][run % 3]
@@ -323,6 +327,7 @@ describe('репетиция (?dev=1): сид и сверка сходятся �
       const r = round({ position: 0, settings, questions: tracks(6 + (run * 7) % 35) })
       const p = pack([r])
       store.teams = demo; store.answers = []
+      random.mockImplementation(rng(run + 1))
       const res = await seedRoundAnswers(p, 0, 'g')
       expect(res.rows).toBeGreaterThanOrEqual(3)                              // минимум три итога
       const resRows = store.answers.filter(a => a.question_ref === 'q-maze-res-0')
