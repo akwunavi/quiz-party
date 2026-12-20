@@ -58,7 +58,7 @@ import { BookFinale, useFinaleFrame } from '../ny/book/BookFinale'
 import { finaleMode, finaleSettings, type FinalePlan, autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
-import { answerCardHeight } from '../ny/book/answersColumn'
+import { TeamAnswers } from '../components/screens/TeamAnswers'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
@@ -83,7 +83,7 @@ import { RulesFrame } from '../components/RulesFrame'
 import { FinMedal } from '../components/FinMedal'
 import { useScrambleReveal } from '../hooks/useScrambleReveal'
 import { useAnswers } from '../hooks/useAnswers'
-import type { Pack, Question, CrosswordGrid, InfoSlide } from '../types/quiz'
+import type { Answer, Pack, Question, CrosswordGrid, InfoSlide } from '../types/quiz'
 import { SprintBoard } from './rounds/SprintRound'
 import { MagicCircleTimer } from '../components/MagicCircleTimer'
 import { rankTeams } from '../lib/ranking'
@@ -1994,10 +1994,13 @@ function ShowAnswers({ pack, round, q, gameState }: {
   // варианты / порядок / пары идут общим экраном только при ручной раскладке ответа (иначе — прежний экран ниже)
   const answerFx = <>{hiddenVideo && <RevealVideo src={mediaUrl(hiddenVideo)} />}{answerAudio && <AnswerAudio src={mediaUrl(answerAudio)} />}</>
   const manualAnswer = (q.answer.mode === 'choice' || q.answer.mode === 'order' || q.answer.mode === 'match') && screenLayout(q.service, 'answer', [], pack.theme, answerTileCount(q)) !== null
+  // Обе раскладки используют один порядок команд и приоритет ручной оценки.
+  const teamOf = (id: string) => teams.find(t => t.id === id) ?? allTeams.find(t => t.id === id)
+  const shownOf = (a: Answer) => a.is_correct ?? autocheck(q.answer, a.answer_text)
   if (answerUsesSharedScreen(pack.theme, round.mechanic, q, revealed, manualAnswer)) {
     return <AnswerScreen pack={pack} round={round} q={q} step={step} total={total} roundIdx={gameState.round_number} paper={paper}
-      rows={rows} teamOf={id => teams.find(t => t.id === id) ?? allTeams.find(t => t.id === id)} checked={checked} revealLive={revealLive}
-      shownOf={a => a.is_correct ?? autocheck(q.answer, a.answer_text)} actions={actions}
+      rows={rows} teamOf={teamOf} checked={checked} revealLive={revealLive}
+      shownOf={shownOf} actions={actions}
       extra={answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null} />
   }
 
@@ -2077,47 +2080,8 @@ function ShowAnswers({ pack, round, q, gameState }: {
             </div>
           )}
         </div>
-        {!paper && <div className="team-answers" data-n={rows.length}>
-          {/* Пока ответ не показан — видно только СКОЛЬКО команд ответило.
-              Иначе зал читает чужие ответы и интрига пропадает. */}
-          <div className="mono-tag">
-            {revealed ? 'ОТВЕТЫ КОМАНД' : `ОТВЕТИЛИ: ${rows.length}`}
-          </div>
-          {rows.length === 0 && <div style={{ color: 'var(--dim)' }}>нет ответов</div>}
-          {rows.map(a => {
-            const team = teams.find(t => t.id === a.team_id) ?? allTeams.find(t => t.id === a.team_id)
-            // приоритет: ручная оценка админа → автопроверка на лету
-            // Пока показ ответа не закончился — вердикта нет НИ У КОГО.
-            // Раньше готовая оценка из базы показывалась мгновенно, в обход
-            // ожидания: при повторном прогоне раунда is_correct уже лежал в
-            // строке с прошлого раза, и галочки загорались до ответа.
-            const shown = checked
-              ? (a.is_correct ?? autocheck(q.answer, a.answer_text))
-              : null
-            return (
-              pack.theme === 'ny_book'
-              ? <div key={a.id} className="team-answer bk-ta">
-                  <BookTeamCard name={team?.name ?? '—'} ch={answerCardHeight(rows.length)} color={team?.color} icon={team?.icon} />
-                  <span className="text">{revealed ? (a.answer_text || '—') : '• • •'}
-                    {a.stake != null && a.stake !== 0 && <span style={{ color: 'var(--accent)', fontSize: '.7em' }}> · {a.stake}</span>}</span>
-                  {/* статус — новогодний шар: верно (галочка), неверно (красный крестик), нет ответа/ещё не проверено (нейтральный) */}
-                  <span className={`bk-ball is-${!a.answer_text?.trim() ? 'none' : shown === true ? 'ok' : shown === false ? 'no' : 'wait'}`} aria-hidden="true">
-                    <i>{!a.answer_text?.trim() ? '' : shown === true ? '✓' : shown === false ? '✗' : ''}</i></span>
-                </div>
-              : <div key={a.id} className="team-answer" style={{
-                borderLeft: `5px solid ${shown === true ? 'var(--ok)' : shown === false ? 'var(--danger)' : 'var(--dim)'}`,
-              }}>
-                <span className="name" style={{ color: team?.color }}>{team?.name ?? '—'}</span>
-                <span className="text">{revealed ? (a.answer_text || '—') : '• • •'}
-                  {a.stake != null && a.stake !== 0 &&
-                    <span style={{ color: 'var(--accent)', fontSize: '.7em' }}> · {a.stake}</span>}</span>
-                {shown != null &&
-                  <span className="mark" style={{ color: shown ? 'var(--ok)' : 'var(--danger)' }}>
-                    {shown ? '✓' : '✗'}</span>}
-              </div>
-            )
-          })}
-        </div>}
+        {!paper && <TeamAnswers rows={rows} isBook={isBook} teamOf={teamOf} shownOf={shownOf}
+          revealed={revealed} checked={checked} />}
       </div>
       {actions}
     </div>
