@@ -1,7 +1,7 @@
 // ═══ Подсчёт итогов по пакету (общий для админки и финала) ═══
 import { jeopardyTile } from './jeopardyRef'
 import type { Answer, Team, JeopardyTheme } from '../types/quiz'
-import type { LoadedPack } from './packLoader'
+import type { LoadedPack } from './roundMeta'
 import { finalQuestionOf, scoringQuestionsOf } from './thematic'
 import { autocheck } from './autocheck'
 import { anagramWinner, isAnagramCorrect } from './anagram'
@@ -132,6 +132,84 @@ function stakesPenaltyOf(
   return -stakesPenaltyApplied(round, ri, teamId, answers, pack.settings?.play_mode)
 }
 
+/** Баллы команды за один раунд до поправок и штрафа за пропущенные ставки. */
+function baseRoundScore(
+  pack: LoadedPack, ri: number, teamId: string, answers: Answer[], legacyDouble = false,
+): number {
+  const round = pack.rounds[ri]
+  // «бумажный» режим: админ вводит баллы вручную — они лежат отдельной записью
+  const paper = answers.find(x => x.team_id === teamId && x.question_ref === `q-paper-${ri}`)
+  if (paper) return Number(paper.stake ?? 0)
+  // мелодия: ответы живут не в вопросах, а по ключам q-mel-* (ставки -bid не считаем)
+  if (round.mechanic === 'melody') {
+    const rows: ScoredAnswer[] = answers
+      .filter(x => x.team_id === teamId && x.round_number === ri
+        && x.question_ref.startsWith('q-mel-') && !x.question_ref.endsWith('-bid'))
+      .map((a, qi) => {
+        // секунды заявки лежат в парной записи «…-bid»: они спасают балл,
+        // если ответ отметили верным, а ставку не проставили
+        const bidRow = answers.find(x => x.team_id === teamId
+          && x.question_ref === `${a.question_ref}-bid`)
+        const bidSeconds = bidRow ? Number(bidRow.answer_text) || null : null
+        return { questionIndex: qi, isCorrect: a.is_correct,
+                 stake: a.stake ?? null, bidSeconds }
+      })
+    return scoreMelody(rows)
+  }
+  // своя игра: балл = цена плитки, см. scoreJeopardyRound
+  if (round.mechanic === 'jeopardy') return scoreJeopardyRound(round, ri, teamId, answers)
+  if (round.mechanic === 'blitz') return scoreBlitzRound(ri, teamId, answers)
+  if (round.mechanic === 'melody_duel') return scoreDuelRound(ri, teamId, answers)
+  if (round.mechanic === 'maze') return scoreMazeRound(ri, teamId, answers)
+  if (round.mechanic === 'race') {
+    const rows: ScoredAnswer[] = answers
+      .filter(x => x.team_id === teamId && x.question_ref === `q-race-${ri}`)
+      .map((a, qi) => ({ questionIndex: qi, isCorrect: a.is_correct, stake: a.stake ?? null }))
+    return scoreRace(rows)
+  }
+  // «Скрэмбл»: обычный/гонка, см. scoreAnagramRound
+  if (round.mechanic === 'anagram') return scoreAnagramRound(pack, round, teamId, answers)
+  // Финальный вопрос тематического раунда — НЕ обычный вопрос: он лишь
+  // решает, удваивать ли раунд. Раньше он и сам приносил баллы, и потом
+  // всё удваивалось — отсюда 18 очков там, где максимум 10.
+  const scoringQuestions = round.mechanic === 'thematic_x2'
+    ? scoringQuestionsOf(round.questions)
+    : round.questions
+
+  const rows: ScoredAnswer[] = scoringQuestions.map((q, qi) => {
+    const a = answers.find(x => x.team_id === teamId && x.question_ref === `q-${q.id}`)
+    return {
+      questionIndex: qi,
+      isCorrect: a ? (a.is_correct ?? autocheck(q.answer, a.answer_text)) : null,
+      stake: a?.stake ?? null,
+    }
+  })
+  const s = round.settings as Record<string, unknown>
+  switch (round.mechanic) {
+    case 'four_pics': return scoreReveal(rows)
+    case 'test_stop': return scoreTestStop(rows)
+    case 'stakes_unique': return scoreStakesUnique(rows)
+    case 'stakes_free': return scoreStakesFree(rows)
+    case 'thematic_x2': {
+      // Для старых пакетов без финального вопроса флаг доступен только в общем итоге.
+      const fin = finalQuestionOf(round.questions)
+      const finAns = fin
+        ? answers.find(x => x.team_id === teamId && x.question_ref === `q-${fin.id}`)
+        : undefined
+      const doubled = fin
+        ? (finAns ? (finAns.is_correct ?? autocheck(fin.answer, finAns.answer_text)) === true : false)
+        : legacyDouble
+      return scoreThematic(rows, doubled)
+    }
+    case 'sprint':
+      return scoreSprint(rows,
+        (s.pointsPerQuestion as number | undefined) ?? 2,
+        (s.allCorrectBonus as number | undefined) ?? 5)
+    default:
+      return scoreStandard(rows, (s.pointsPerQuestion as number | undefined) ?? 1)
+  }
+}
+
 export function computeTotals(
   pack: LoadedPack, teams: Team[], answers: Answer[],
   doubledByTeam: Record<string, boolean> = {}, doubledRoundIdx: number | null = null,
@@ -141,108 +219,8 @@ export function computeTotals(
     let total = 0
     pack.rounds.forEach((round, ri) => {
       if (round.off_scoreboard) return
-      // «бумажный» режим: админ вводит баллы вручную — они лежат отдельной записью
-      const paper = answers.find(x => x.team_id === t.id && x.question_ref === `q-paper-${ri}`)
-      if (paper) { total += Number(paper.stake ?? 0); return }
-      // мелодия: ответы живут не в вопросах, а по ключам q-mel-* (ставки -bid не считаем)
-      if (round.mechanic === 'melody') {
-        const rows: ScoredAnswer[] = answers
-          .filter(x => x.team_id === t.id && x.round_number === ri
-            && x.question_ref.startsWith('q-mel-') && !x.question_ref.endsWith('-bid'))
-          .map((a, qi) => {
-            // секунды заявки лежат в парной записи «…-bid»: они спасают балл,
-            // если ответ отметили верным, а ставку не проставили
-            const bidRow = answers.find(x => x.team_id === t.id
-              && x.question_ref === `${a.question_ref}-bid`)
-            const bidSeconds = bidRow ? Number(bidRow.answer_text) || null : null
-            return { questionIndex: qi, isCorrect: a.is_correct,
-                     stake: a.stake ?? null, bidSeconds }
-          })
-        total += scoreMelody(rows)
-        return
-      }
-      // своя игра: балл = цена плитки, см. scoreJeopardyRound
-      if (round.mechanic === 'jeopardy') {
-        total += scoreJeopardyRound(round, ri, t.id, answers)
-        return
-      }
-      if (round.mechanic === 'blitz') {
-        total += scoreBlitzRound(ri, t.id, answers)
-        return
-      }
-      if (round.mechanic === 'melody_duel') {
-        total += scoreDuelRound(ri, t.id, answers)
-        return
-      }
-      if (round.mechanic === 'maze') {
-        total += scoreMazeRound(ri, t.id, answers)
-        return
-      }
-      if (round.mechanic === 'race') {
-        const rows: ScoredAnswer[] = answers
-          .filter(x => x.team_id === t.id && x.question_ref === `q-race-${ri}`)
-          .map((a, qi) => ({ questionIndex: qi, isCorrect: a.is_correct, stake: a.stake ?? null }))
-        total += scoreRace(rows)
-        return
-      }
-      // «3 попытки»: балл по фазе последнего ответа (stake), см. scoreReveal
-      if (round.mechanic === 'four_pics') {
-        const rows: ScoredAnswer[] = round.questions.map((q, qi) => {
-          const a = answers.find(x => x.team_id === t.id && x.question_ref === `q-${q.id}`)
-          return {
-            questionIndex: qi,
-            isCorrect: a ? (a.is_correct ?? autocheck(q.answer, a.answer_text)) : null,
-            stake: a?.stake ?? null,
-          }
-        })
-        total += scoreReveal(rows)
-        return
-      }
-      // «Скрэмбл»: обычный/гонка, см. scoreAnagramRound
-      if (round.mechanic === 'anagram') {
-        total += scoreAnagramRound(pack, round, t.id, answers)
-        return
-      }
-      // Финальный вопрос тематического раунда — НЕ обычный вопрос: он лишь
-      // решает, удваивать ли раунд. Раньше он и сам приносил баллы, и потом
-      // всё удваивалось — отсюда 18 очков там, где максимум 10.
-      const scoringQuestions = round.mechanic === 'thematic_x2'
-        ? scoringQuestionsOf(round.questions)
-        : round.questions
-
-      const rows: ScoredAnswer[] = scoringQuestions.map((q, qi) => {
-        const a = answers.find(x => x.team_id === t.id && x.question_ref === `q-${q.id}`)
-        return {
-          questionIndex: qi,
-          isCorrect: a ? (a.is_correct ?? autocheck(q.answer, a.answer_text)) : null,
-          stake: a?.stake ?? null,
-        }
-      })
-      const s = round.settings as Record<string, unknown>
-      switch (round.mechanic) {
-        case 'test_stop': total += scoreTestStop(rows); break
-        case 'stakes_unique': total += scoreStakesUnique(rows); break
-        case 'stakes_free': total += scoreStakesFree(rows); break
-        case 'thematic_x2': {
-          // удвоение решает ответ команды на финальный вопрос раунда:
-          // отдельного «ручного удвоения» в игре нет, флаг никто не передавал
-          const fin = finalQuestionOf(round.questions)
-          const finAns = fin
-            ? answers.find(x => x.team_id === t.id && x.question_ref === `q-${fin.id}`)
-            : undefined
-          const doubled = fin
-            ? (finAns ? (finAns.is_correct ?? autocheck(fin.answer, finAns.answer_text)) === true : false)
-            : (ri === doubledRoundIdx ? !!doubledByTeam[t.id] : false)
-          total += scoreThematic(rows, doubled)
-          break
-        }
-        case 'sprint':
-          total += scoreSprint(rows,
-            (s.pointsPerQuestion as number | undefined) ?? 2,
-            (s.allCorrectBonus as number | undefined) ?? 5); break
-        default:
-          total += scoreStandard(rows, (s.pointsPerQuestion as number | undefined) ?? 1)
-      }
+      const legacyDouble = ri === doubledRoundIdx && !!doubledByTeam[t.id]
+      total += baseRoundScore(pack, ri, t.id, answers, legacyDouble)
     })
     // корректировки — отдельным проходом ПОСЛЕ обычного счёта, а не внутри
     // веток выше: так они действуют независимо от механики раунда и не
@@ -263,110 +241,8 @@ export function computeRoundScores(
 ): Map<string, number[]> {
   const map = new Map<string, number[]>()
   for (const t of teams) {
-    const per: number[] = []
-    pack.rounds.forEach((round, ri) => {
-      const paper = answers.find(x => x.team_id === t.id && x.question_ref === `q-paper-${ri}`)
-      if (paper) { per.push(Number(paper.stake ?? 0)); return }
-      if (round.mechanic === 'melody') {
-        const rows: ScoredAnswer[] = answers
-          .filter(x => x.team_id === t.id && x.round_number === ri
-            && x.question_ref.startsWith('q-mel-') && !x.question_ref.endsWith('-bid'))
-          .map((a, qi) => {
-            // секунды заявки лежат в парной записи «…-bid»: они спасают балл,
-            // если ответ отметили верным, а ставку не проставили
-            const bidRow = answers.find(x => x.team_id === t.id
-              && x.question_ref === `${a.question_ref}-bid`)
-            const bidSeconds = bidRow ? Number(bidRow.answer_text) || null : null
-            return { questionIndex: qi, isCorrect: a.is_correct,
-                     stake: a.stake ?? null, bidSeconds }
-          })
-        per.push(scoreMelody(rows))
-        return
-      }
-      // своя игра: балл = цена плитки, см. scoreJeopardyRound
-      if (round.mechanic === 'jeopardy') {
-        per.push(scoreJeopardyRound(round, ri, t.id, answers))
-        return
-      }
-      if (round.mechanic === 'blitz') {
-        per.push(scoreBlitzRound(ri, t.id, answers))
-        return
-      }
-      if (round.mechanic === 'melody_duel') {
-        per.push(scoreDuelRound(ri, t.id, answers))
-        return
-      }
-      if (round.mechanic === 'maze') {
-        per.push(scoreMazeRound(ri, t.id, answers))
-        return
-      }
-      if (round.mechanic === 'race') {
-        const rows: ScoredAnswer[] = answers
-          .filter(x => x.team_id === t.id && x.question_ref === `q-race-${ri}`)
-          .map((a, qi) => ({ questionIndex: qi, isCorrect: a.is_correct, stake: a.stake ?? null }))
-        per.push(scoreRace(rows))
-        return
-      }
-      // «3 попытки»: та же формула, что в computeTotals — см. комментарий там
-      if (round.mechanic === 'four_pics') {
-        const rows: ScoredAnswer[] = round.questions.map((q, qi) => {
-          const a = answers.find(x => x.team_id === t.id && x.question_ref === `q-${q.id}`)
-          return {
-            questionIndex: qi,
-            isCorrect: a ? (a.is_correct ?? autocheck(q.answer, a.answer_text)) : null,
-            stake: a?.stake ?? null,
-          }
-        })
-        per.push(scoreReveal(rows))
-        return
-      }
-      // «Скрэмбл»: та же функция, что в computeTotals
-      if (round.mechanic === 'anagram') {
-        per.push(scoreAnagramRound(pack, round, t.id, answers))
-        return
-      }
-      // Финальный вопрос тематического раунда — НЕ обычный вопрос: он лишь
-      // решает, удваивать ли раунд. Раньше он и сам приносил баллы, и потом
-      // всё удваивалось — отсюда 18 очков там, где максимум 10.
-      const scoringQuestions = round.mechanic === 'thematic_x2'
-        ? scoringQuestionsOf(round.questions)
-        : round.questions
-
-      const rows: ScoredAnswer[] = scoringQuestions.map((q, qi) => {
-        const a = answers.find(x => x.team_id === t.id && x.question_ref === `q-${q.id}`)
-        return {
-          questionIndex: qi,
-          isCorrect: a ? (a.is_correct ?? autocheck(q.answer, a.answer_text)) : null,
-          stake: a?.stake ?? null,
-        }
-      })
-      const s = round.settings as Record<string, unknown>
-      let v = 0
-      switch (round.mechanic) {
-        case 'test_stop': v = scoreTestStop(rows); break
-        case 'stakes_unique': v = scoreStakesUnique(rows); break
-        case 'stakes_free': v = scoreStakesFree(rows); break
-        case 'thematic_x2': {
-          // раньше колонка раунда показывала базу БЕЗ удвоения, а в Σ удвоение
-          // уже входило — строка не сходилась сама с собой. Логика та же, что
-          // в computeTotals: удваивает ответ на финальный вопрос раунда.
-          const fin = finalQuestionOf(round.questions)
-          const finAns = fin
-            ? answers.find(x => x.team_id === t.id && x.question_ref === `q-${fin.id}`)
-            : undefined
-          const doubled = fin && finAns
-            ? (finAns.is_correct ?? autocheck(fin.answer, finAns.answer_text)) === true
-            : false
-          v = scoreThematic(rows, doubled)
-          break
-        }
-        case 'sprint': v = scoreSprint(rows,
-          (s.pointsPerQuestion as number | undefined) ?? 2,
-          (s.allCorrectBonus as number | undefined) ?? 5); break
-        default: v = scoreStandard(rows, (s.pointsPerQuestion as number | undefined) ?? 1)
-      }
-      per.push(v)
-    })
+    // Табло сохраняет позиции всех раундов, включая внезачётные.
+    const per = pack.rounds.map((_, ri) => baseRoundScore(pack, ri, t.id, answers))
     // та же корректировка, что в computeTotals — применяется ПОСЛЕ, чтобы
     // не трогать каждую ветку механики выше по отдельности. per[ri] уже
     // существует для каждого раунда (индексы не пропускаются, см. коммент
