@@ -113,57 +113,114 @@ function defaultState() {
   }
 }
 
-export function createStore(dataDir) {
+function parseState(bytes) {
+  const state = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+  if (!record(state) || typeof state.gameId !== 'string' || !/^[\w-]+$/.test(state.gameId)
+      || typeof state.armed !== 'boolean' || !Number.isSafeInteger(state.rev) || state.rev < 0
+      || !record(state.session) || typeof state.session.phase !== 'string'
+      || !Array.isArray(state.teams) || !state.teams.every(record)
+      || !Array.isArray(state.answers) || !state.answers.every(record)
+      || !record(state.blitz) || !record(state.packs)) {
+    throw new Error('неверная структура игры')
+  }
+  // Совместимость с сохранениями до миграций 0014 и 0015.
+  if (typeof state.session.state_rev !== 'number') state.session.state_rev = 0
+  for (const a of state.answers) {
+    if (a.accepted_at == null) a.accepted_at = a.updated_at ?? a.created_at ?? null
+  }
+  return state
+}
+
+function writeSnapshot(file, bytes) {
+  const tmp = file + '.tmp'
+  fs.writeFileSync(tmp, bytes)
+  fs.renameSync(tmp, file)
+}
+
+const checksum = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
+
+// Журнал содержит входные данные, а не все результаты команд (например,
+// при загрузке пакета там только id). Восстанавливаем лишь точный снимок.
+function recoverSnapshot(dataDir, original) {
+  const bytes = fs.readFileSync(path.join(dataDir, 'state.backup.json'))
+  const state = parseState(bytes)
+  const logs = fs.readdirSync(dataDir).filter(name => /^game-.*\.jsonl$/.test(name))
+  if (logs.length !== 1 || logs[0] !== `game-${state.gameId}.jsonl`) {
+    throw new Error('нужен единственный журнал той же игры')
+  }
+  const log = fs.readFileSync(path.join(dataDir, logs[0]), 'utf8')
+  if (!log.endsWith('\n')) throw new Error('журнал оборван')
+  const last = JSON.parse(log.slice(log.lastIndexOf('\n', log.length - 2) + 1))
+  if (last.rev !== state.rev || last.snapshot !== checksum(bytes)) {
+    throw new Error('копия не соответствует последней записи журнала')
+  }
+  const file = path.join(dataDir, 'state.json')
+  if (original) {
+    // До замены исходник остаётся на месте даже при сбое записи.
+    fs.writeFileSync(file + '.bad-' + Date.now(), original, { flag: 'wx' })
+  }
+  writeSnapshot(file, bytes)
+  console.warn(`ВНИМАНИЕ! Игра восстановлена из резервной копии. Ревизия ${state.rev}. Проверьте команды и ответы.`)
+  return state
+}
+
+function loadState(dataDir, recover) {
+  let bytes
+  try {
+    bytes = fs.readFileSync(path.join(dataDir, 'state.json'))
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
+    const saved = fs.readdirSync(dataDir).some(name => name.startsWith('state.') || /^game-.*\.jsonl$/.test(name))
+    if (!saved && !recover) return defaultState()
+  }
+  if (bytes) {
+    try { return parseState(bytes) } catch {
+      // Не выводим содержимое файла с ответами и данными команд.
+    }
+  }
+  if (!recover) {
+    throw new Error('Файл state.json повреждён или отсутствует. Игра не сброшена. Скопируйте папку data и следуйте разделу «Восстановление» в README.md.')
+  }
+  try {
+    return recoverSnapshot(dataDir, bytes)
+  } catch (err) {
+    // JSON.parse может включить в ошибку фрагмент ответа. В консоль его не пишем.
+    const reason = err instanceof SyntaxError ? 'повреждена копия или журнал' : err.message
+    throw new Error(`Восстановление остановлено. ${reason}`)
+  }
+}
+
+export function createStore(dataDir, { recover = false } = {}) {
   fs.mkdirSync(dataDir, { recursive: true })
-  const statePath = path.join(dataDir, 'state.json')
   const mediaDir = path.join(dataDir, 'media')
   fs.mkdirSync(mediaDir, { recursive: true })
+  const state = loadState(dataDir, recover)
 
-  let state
-  try {
-    state = JSON.parse(fs.readFileSync(statePath, 'utf8'))
-    // старый state.json (до 9.60/миграции 0014) не знает про state_rev —
-    // трактуем как версию 0, а не роняем загрузку.
-    if (typeof state.session?.state_rev !== 'number') {
-      state.session.state_rev = 0
-    }
-    // старый state.json (до 9.67/миграции 0015) не знает про accepted_at —
-    // зеркало бэкфилла миграции: момент последней отправки = updated_at.
-    for (const a of state.answers ?? []) {
-      if (a.accepted_at == null) a.accepted_at = a.updated_at ?? a.created_at ?? null
-    }
-  } catch {
-    state = defaultState()
-  }
-
-  function journalPath() {
-    return path.join(dataDir, `game-${state.gameId}.jsonl`)
-  }
-
-  function persist() {
-    const tmp = statePath + '.tmp'
-    fs.writeFileSync(tmp, JSON.stringify(state))
-    fs.renameSync(tmp, statePath)
-  }
-
-  function journal(op, payload) {
+  function persist(bytes) {
+    writeSnapshot(path.join(dataDir, 'state.json'), bytes)
     try {
-      fs.appendFileSync(journalPath(), JSON.stringify({
-        ts: new Date().toISOString(), rev: state.rev, op, payload,
-      }) + '\n')
-    } catch { /* журнал — подстраховка, не блокирует игру */ }
+      writeSnapshot(path.join(dataDir, 'state.backup.json'), bytes)
+    } catch (err) {
+      console.warn('ВНИМАНИЕ! Резервная копия не обновлена.', err.code)
+    }
   }
 
-  /** Любая мутация идёт через это: растит rev, пишет журнал, атомарно
-   *  сохраняет state.json. */
   function mutate(op, payload, fn) {
     fn()
     state.rev++
-    journal(op, payload)
-    persist()
+    const bytes = JSON.stringify(state)
+    try {
+      fs.appendFileSync(path.join(dataDir, `game-${state.gameId}.jsonl`), JSON.stringify({
+        ts: new Date().toISOString(), rev: state.rev, op, payload, snapshot: checksum(bytes),
+      }) + '\n')
+    } catch (err) {
+      console.warn('ВНИМАНИЕ! Журнал не обновлён. Восстановление копии может быть недоступно.', err.code)
+    }
+    persist(bytes)
   }
 
-  return { state: () => state, mediaDir, mutate, persist }
+  return { state: () => state, mediaDir, mutate, persist: () => persist(JSON.stringify(state)) }
 }
 
 // ═══ Мелкая утиль HTTP ═══
@@ -585,8 +642,8 @@ function createApiHandler(store, pin) {
 
 // ═══ Сервер целиком ═══
 
-export function createServer({ dataDir, appDir, pin }) {
-  const store = createStore(dataDir)
+export function createServer({ dataDir, appDir, pin, recover = false }) {
+  const store = createStore(dataDir, { recover })
   const hostPin = pin ?? process.env.QP_LOCAL_PIN ?? String(crypto.randomInt(100000, 1000000))
   const apiHandler = createApiHandler(store, hostPin)
 
@@ -664,11 +721,17 @@ if (isMain) {
   let pinValue = process.env.QP_LOCAL_PIN
   try { pinValue = pinValue || fs.readFileSync(path.join(dataDir, 'pin.txt'), 'utf8').trim() } catch { /* файла нет — выдадим */ }
   if (!pinValue) { pinValue = String(crypto.randomInt(100000, 1000000)); try { fs.writeFileSync(path.join(dataDir, 'pin.txt'), pinValue) } catch { /* не критично */ } }
-  const { server, pin } = createServer({
-    dataDir,
-    appDir: path.join(here, 'app'),
-    pin: pinValue,
-  })
+  let instance
+  try {
+    instance = createServer({
+      dataDir, appDir: path.join(here, 'app'), pin: pinValue,
+      recover: process.argv.includes('--recover'),
+    })
+  } catch (err) {
+    console.error('ОШИБКА! Сервер не запущен.', err.message)
+    process.exit(1)
+  }
+  const { server, pin } = instance
   // последний рубеж: неожиданная ошибка пишется в журнал, процесс не умирает посреди игры
   process.on('uncaughtException', err => { console.error('[ошибка, сервер продолжает работу]', err) })
   process.on('unhandledRejection', err => { console.error('[необработанный отказ, сервер продолжает работу]', err) })

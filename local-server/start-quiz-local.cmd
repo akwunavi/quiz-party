@@ -26,9 +26,13 @@ if not exist "app\index.html" (
 
 echo Запускаю локальный сервер Quiz Party на порту 7331...
 echo.
-"node\node.exe" "server.mjs"
+if /i "%~1"=="--recover" (
+  "node\node.exe" "server.mjs" --recover
+) else (
+  "node\node.exe" "server.mjs"
+)
 
 echo.
 echo Сервер остановлен. Если это произошло неожиданно (не ты закрыл(а) окно) —
-echo прочитай сообщение выше: обычно это "порт занят" (см. README).
+echo прочитай сообщение выше и раздел Восстановление в README.md.
 pause

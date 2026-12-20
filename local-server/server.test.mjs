@@ -451,3 +451,78 @@ describe('локальный сервер: устойчивость и PIN ве�
     const p = { rounds: [{ questions: [{ answer: { correct: 'x' } }] }] }; sanitizePack(p); expect(p.rounds[0].questions[0].answer.correct).toBe('x')
   })
 })
+
+describe('восстановление локальной игры', () => {
+  const file = (name = 'state.json') => path.join(dataDir, name)
+  const open = (recover = false) => createServer({ dataDir, appDir, pin: TEST_PIN, recover })
+  const backup = () => file('state.backup.json')
+
+  it.each(['', '{', '{}', 'null', '{"teams":[]}'])('не затирает непригодный файл %j при запуске', raw => {
+    fs.writeFileSync(file(), raw)
+    expect(() => open()).toThrow('Игра не сброшена')
+    expect(() => open(true)).toThrow('Восстановление остановлено')
+    expect(fs.readFileSync(file(), 'utf8')).toBe(raw)
+  })
+
+  it('ошибка чтения не означает первый запуск', () => {
+    fs.mkdirSync(file())
+    expect(() => open()).toThrow()
+    expect(fs.statSync(file()).isDirectory()).toBe(true)
+  })
+
+  it('восстанавливает пакет, сессию, команду, ответ и блиц без смены ревизии', async () => {
+    await api('arm', { method: 'POST' })
+    const post = (url, body, method = 'POST') => api(url, { method, body: JSON.stringify(body) })
+    await post('pack/p', { id: 'p', rounds: [{ id: 'r', questions: [] }] })
+    await post('session', { phase: 'question', game_id: 'g', pack_id: 'p' }, 'PATCH')
+    const { body: team } = await post('teams', { name: 'Ёлки' })
+    await post('answers', [{ team_id: team.id, game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Свет' }])
+    await post('blitz', { step: 7 }, 'PUT')
+    const saved = fs.readFileSync(file())
+    const before = JSON.parse(saved)
+    expect(before.rev).toBe(6)
+    expect(before.answers[0].answer_text).toBe('Свет')
+    expect(before.packs.p.rounds[0].id).toBe('r')
+    expect(before.blitz[0].state.step).toBe(7)
+    await new Promise(resolve => server.close(resolve))
+    const broken = Buffer.from([255, 0, 1])
+    fs.writeFileSync(file(), broken)
+    expect(() => open()).toThrow('Игра не сброшена')
+    server = open(true).server
+    expect(fs.readFileSync(file())).toEqual(saved)
+    const bad = fs.readdirSync(dataDir).find(n => n.startsWith('state.json.bad-'))
+    expect(fs.readFileSync(file(bad))).toEqual(broken)
+    await new Promise(resolve => server.listen(0, resolve))
+    baseUrl = `http://127.0.0.1:${server.address().port}`
+    expect((await api('health')).body.rev).toBe(before.rev)
+    expect((await api('teams')).body[0].id).toBe(team.id)
+    expect((await api('session?since=-1')).body.state_rev).toBe(before.session.state_rev)
+    await post('disarm', {})
+    expect(JSON.parse(fs.readFileSync(backup())).rev).toBe(before.rev + 1)
+  })
+
+  it('пропажа основного файла при наличии журнала не открывает пустую игру', async () => {
+    await api('arm', { method: 'POST' })
+    const bytes = fs.readFileSync(file())
+    fs.unlinkSync(file())
+    expect(() => open()).toThrow('Игра не сброшена')
+    open(true)
+    expect(fs.readFileSync(file())).toEqual(bytes)
+  })
+
+  it.each(['устаревшая', 'подменённая', 'обрыв журнала', 'чужой журнал', 'старый журнал'])('отказ без перезаписи — %s', async mode => {
+    await api('arm', { method: 'POST' })
+    const first = fs.readFileSync(backup())
+    await api('disarm', { method: 'POST' })
+    const state = JSON.parse(fs.readFileSync(file()))
+    const log = file(`game-${state.gameId}.jsonl`)
+    if (mode === 'устаревшая') fs.writeFileSync(backup(), first)
+    if (mode === 'подменённая') fs.writeFileSync(backup(), JSON.stringify({ ...state, armed: true }))
+    if (mode === 'обрыв журнала') fs.appendFileSync(log, '{"rev":')
+    if (mode === 'чужой журнал') fs.renameSync(log, file('game-other.jsonl'))
+    if (mode === 'старый журнал') fs.writeFileSync(log, '{"rev":2,"op":"disarm","payload":{}}\n')
+    fs.writeFileSync(file(), 'broken')
+    expect(() => open(true)).toThrow('Восстановление остановлено')
+    expect(fs.readFileSync(file(), 'utf8')).toBe('broken')
+  })
+})
