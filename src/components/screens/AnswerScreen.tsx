@@ -7,7 +7,7 @@ import {Stage} from '../../theatre/Stage'
 import type { ReactNode } from 'react'
 import { FitImg } from '../FitImg'
 import { ManualAnswer } from '../ManualLayout'
-import { BookNote } from '../../ny/book/BookNote'
+import { AnswerNote } from './AnswerNote'
 import { TeamAnswers, type AnswerTeam } from './TeamAnswers'
 import { displayAnswer } from './QuestionScreen'
 import { AnswerPlate } from './AnswerPlate'
@@ -17,7 +17,6 @@ import { RebusPics, rebusCaption, rebusWordLen } from './RebusAnswer'
 import { answerLayoutUnsupportedReason, answerTileCount, isStagedAnswer, screenLayout } from '../../lib/layoutRects'
 import { stagedAnswerBody } from './AnswerBody'
 import { displayRoundNumber } from '../../lib/roundMeta'
-import { noteClass } from '../../lib/questionLayout'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Answer, Question } from '../../types/quiz'
 
@@ -48,7 +47,6 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
   const rebus = round.mechanic === 'rebus'
   const rebusImgs = rebus ? answerLayoutImgs(q.media, false, 'rebus') : []
   const rebusWords = [q.service.word1, q.service.word2]
-  const noteNode = (t: string) => isBook ? <BookNote text={t} className={noteClass(t).trim()} /> : <div className={`answer-note${noteClass(t)}`}>{t}</div>
   // варианты / порядок / пары — то же тело, что на проекторе (AnswerBody), своё место в раскладке — по рамкам layout.answer.tiles
   const mode = q.answer.mode
   const staged = isStagedAnswer(q)
@@ -75,13 +73,13 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
                   {revealImgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
                 </div>
               )}
-              {checked && q.answer_note && noteNode(q.answer_note)}
+              {checked && q.answer_note && <AnswerNote text={q.answer_note} isBook={isBook} />}
             </div>
           )}
         </div>
         {!paper && !manual?.teams && teamsNode}
       </div>
-      {manual && <ManualAnswer theme={pack.theme} answer={displayAnswer(q)} note={checked ? q.answer_note : null} urls={isStagedAnswer(q) ? [] : (rebus ? rebusImgs : revealImgs).map(mediaUrl)} rects={isStagedAnswer(q) ? { ...manual, text: undefined } : manual} noteNode={noteNode}
+      {manual && <ManualAnswer theme={pack.theme} answer={displayAnswer(q)} note={checked ? q.answer_note : null} urls={isStagedAnswer(q) ? [] : (rebus ? rebusImgs : revealImgs).map(mediaUrl)} rects={isStagedAnswer(q) ? { ...manual, text: undefined } : manual}
         recallText={recallOn ? q.question_text : undefined} recallCls={lenClass(q.question_text)} tiles={staged && manual.tiles ? stagedBody(manual.tiles) : undefined}
         teamsNode={teamsNode} teamsWidth={isBook ? 'calc(620 * var(--u))' : 'min(34vw, 420px)'}
         captions={rebus ? rebusImgs.map((_, i) => ({ node: rebusCaption(rebusWords[i], i === 0), n: rebusWordLen(rebusWords[i]) })) : undefined} />}

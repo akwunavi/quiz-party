@@ -62,7 +62,7 @@ import { TeamAnswers } from '../components/screens/TeamAnswers'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
-import { BookNote } from '../ny/book/BookNote'
+import { AnswerNote } from '../components/screens/AnswerNote'
 import { LinkBadge } from '../components/LinkBadge'
 import { ScreenFx } from '../components/ScreenFx'
 import { AwardMedal } from '../components/AwardMedal'
@@ -112,7 +112,6 @@ import { useQuestionShown } from '../hooks/useQuestionShown'
 import { Hint, useHint } from '../components/Hint'
 import { JeopardyBoard } from './rounds/JeopardyRound'
 import { Timer } from '../components/Timer'
-import { noteClass } from '../lib/questionLayout'
 import { AnswerScreen } from '../components/screens/AnswerScreen'
 import { AnswerPlate } from '../components/screens/AnswerPlate'
 import { RebusPics } from '../components/screens/RebusAnswer'
@@ -2074,9 +2073,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
 
               {/* подсказка выходит ВМЕСТЕ с автопроверкой — когда ответ
                   показан целиком, включая сопоставление и порядок */}
-              {checked && q.answer_note && (isBook
-                ? <BookNote text={q.answer_note} className={noteClass(q.answer_note).trim()} />
-                : <div className={`answer-note${noteClass(q.answer_note)}`}>{q.answer_note}</div>)}
+              {checked && q.answer_note && <AnswerNote text={q.answer_note} isBook={isBook} />}
             </div>
           )}
         </div>

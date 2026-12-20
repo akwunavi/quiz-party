@@ -37,8 +37,7 @@ import { createAudio } from '../../lib/audioSource'
 import { ManualAnswer, ManualPics } from '../../components/ManualLayout'
 import { RevealCells } from '../../components/RevealCells'
 import { TeamAnswers } from '../../components/screens/TeamAnswers'
-import { BookNote } from '../../ny/book/BookNote'
-import { noteClass } from '../../lib/questionLayout'
+import { AnswerNote } from '../../components/screens/AnswerNote'
 import { screenLayout, layoutUnsupportedReason } from '../../lib/layoutRects'
 
 export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
@@ -199,7 +198,6 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
   if (rv.phase === 'review') {
     const isBook = pack.theme === 'ny_book'
     const hint = (q.answer_note ?? '').trim() ? q.answer_note! : null
-    const noteNode = (t: string) => isBook ? <BookNote text={t} className={noteClass(t).trim()} /> : <div className={`answer-note${noteClass(t)}`}>{t}</div>
     const cells = <RevealCells word={word} open={openLetters} phase="review" />
     const manual = manualScreen?.text ? manualScreen : null
     return (
@@ -217,13 +215,13 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
                 </div>
               </div>
               {cells}
-              {hint && <div className="rv-hint">{noteNode(hint)}</div>}
+              {hint && <div className="rv-hint"><AnswerNote text={hint} isBook={isBook} /></div>}
             </>}
           </div>
           {!paperMode && <TeamAnswers rows={rows} isBook={isBook} checked
             teamOf={id => teams.find(t => t.id === id)} shownOf={a => a.is_correct} showStake={false} />}
         </div>
-        {manual && <ManualAnswer theme={pack.theme} answer={word} note={hint} urls={imgs.map(mediaUrl)} rects={manual} noteNode={noteNode} plate={cells} />}
+        {manual && <ManualAnswer theme={pack.theme} answer={word} note={hint} urls={imgs.map(mediaUrl)} rects={manual} plate={cells} />}
         {!preview && <div className="host-actions">
           {isLast ? <AfterRoundNav pack={pack} gameState={gameState} /> : <button onClick={manualNext}>Дальше →</button>}
         </div>}

@@ -583,6 +583,19 @@
 /* Блок ответа — главный: он забирает остаток высоты и НЕ выпускает контент
    за экран. Картинка внутри гибкая, текст и подпись — по содержимому. */
 .answers-main > .answer-block { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+/* В автоматической последовательности кегль и отступы зависят от высоты,
+   оставшейся после вопроса, подписи и пояснения. Ручные рамки живут в .lay-area. */
+.theme-classic .answer-block > .order-answer {
+  flex: 1 1 0; min-height: 0; container-type: size; justify-content: center;
+  gap: clamp(4px, .7vh, 12px);
+}
+.theme-classic .answer-block > .order-answer .oi {
+  font-size: clamp(16px, min(2vw, 13cqh), 34px);
+  line-height: 1.1; padding-block: clamp(1px, 5cqh - 6px, 14px);
+}
+.theme-classic .answer-block > .order-answer:has(> .oi:nth-child(5)) {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center;
+}
 .answers-main > .answer-block > .answer-media { flex: 1 1 0; min-height: 0; }
 
 /* Подпись к ответу под сеткой вариантов прижималась к плиткам вплотную и

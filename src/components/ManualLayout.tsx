@@ -2,6 +2,7 @@
 // Контейнер = ВЕСЬ экран темы (sceneAreaCss: Книга — сцена 1920×1080, остальные — окно; раскладка v:2) позиционируется абсолютно внутри .host-screen; рамки текста и картинок — в % контейнера.
 // Тот же компонент рисует проектор и предпросмотр редактора. Текст вписывается useFitText (режим диапазона: только уменьшение, без !important на кегле),
 // картинка — object-fit: contain в своей рамке, без растяжения. Внешний вид темы вне ручной раскладки не меняется: компонент монтируется ТОЛЬКО когда layout валиден.
+import { AnswerNote } from './screens/AnswerNote'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { ChoicePlate } from './ChoicePlate'
 import { WindText } from './QuestionText'
@@ -74,8 +75,8 @@ export function ManualLayout({ theme, text, urls, rects, seed, tiles, timer, bad
 }
 
 /** Ручная раскладка ЭКРАНА ОТВЕТА: подложка «Правильный ответ» (text), картинки ответа, пояснение (note). Ответы команд и шары остаются штатными. */
-export function ManualAnswer({ theme, answer, note, urls, rects, noteNode, plate, tiles, recallText, recallCls, teamsNode, teamsWidth, captions }: {
-  theme: string | undefined; answer: string; note: string | null; urls: string[]; rects: Rects; noteNode?: (text: string) => React.ReactNode
+export function ManualAnswer({ theme, answer, note, urls, rects, plate, tiles, recallText, recallCls, teamsNode, teamsWidth, captions }: {
+  theme: string | undefined; answer: string; note: string | null; urls: string[]; rects: Rects
   /** «3 попытки»: вместо «ПРАВИЛЬНЫЙ ОТВЕТ» + слова в рамке `text` лежат буквенные ячейки ответа (RevealCells) */
   plate?: React.ReactNode
   /** плитки вариантов/порядка/пар в своих рамках (готовые узлы с .lay-tile внутри) */
@@ -110,7 +111,7 @@ export function ManualAnswer({ theme, answer, note, urls, rects, noteNode, plate
         <div className="lay-text lay-recall" data-lay="recall" style={pctStyle(rects.recall)}><p ref={rfit} className={`q-recall${recallCls ?? ''}`}>{recallText}</p></div>
       )}
       {rects.note && note && (
-        <div className="lay-anote" data-lay="note" style={pctStyle(rects.note)}>{noteNode ? noteNode(note) : <div className="answer-note">{note}</div>}</div>
+        <div className="lay-anote" data-lay="note" style={pctStyle(rects.note)}><AnswerNote text={note} isBook={theme === 'ny_book'} manual /></div>
       )}
       {urls.map((u, i) => rects.images[i] && (
         <div key={i} className={`lay-img${captions?.[i] ? ' lay-rebus' : ''}`} data-lay="img" data-lay-i={i} style={pctStyle(rects.images[i])}><img src={u} alt="" draggable={false} />

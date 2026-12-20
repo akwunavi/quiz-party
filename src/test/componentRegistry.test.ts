@@ -1,27 +1,32 @@
 import { expect, it } from 'vitest'
 import ts from 'typescript'
 
-// #60. Считаем места создания плитки, без комментариев и селекторов редактора.
-// У текстовых вариантов один владелец разметки во всех темах.
-const choicePlates = { '../components/ChoicePlate.tsx': 1 }
+// #60. Считаем места создания разметки без комментариев и селекторов редактора.
+const owners = {
+  'choice-plate': { '../components/ChoicePlate.tsx': 1 },
+  'team-answers': { '../components/screens/TeamAnswers.tsx': 1 },
+  // BookNote и BookNoteStatic используют разные способы подгонки текста.
+  'answer-note': { '../components/screens/AnswerNote.tsx': 1, '../ny/book/BookNote.tsx': 2 },
+}
 
 const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx', '!../**/__tests__/**'], {
   query: '?raw', import: 'default', eager: true,
 })
 
-it('только ChoicePlate создаёт разметку текстовых вариантов в JSX', () => {
+it.each(Object.entries(owners))('разметка .%s остаётся в общих компонентах', (token, expected) => {
+  const pattern = new RegExp(`(?<![\\w-])${token}(?![\\w-])`)
   const found: Record<string, number> = {}
   for (const [path, source] of Object.entries(sources)) {
-    if (!source.includes('choice-plate')) continue
+    if (!source.includes(token)) continue
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
     function visit(node: ts.Node) {
       if (ts.isJsxAttribute(node) && node.name.getText(file) === 'className' &&
-          /(?<![\w-])choice-plate(?![\w-])/.test(node.initializer?.getText(file) ?? '')) {
+          pattern.test(node.initializer?.getText(file) ?? '')) {
         found[path] = (found[path] ?? 0) + 1
       }
       ts.forEachChild(node, visit)
     }
     visit(file)
   }
-  expect(found).toEqual(choicePlates)
+  expect(found).toEqual(expected)
 })
