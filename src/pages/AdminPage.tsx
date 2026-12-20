@@ -1,5 +1,5 @@
 import { isPackAudioVideo } from '../lib/packMediaKind'
-import { useTimedPack } from '../lib/remoteTiming'
+import { useActivePack } from '../hooks/useActivePack'
 import { RemoteTiming } from './RemoteTiming'
 import { RemoteClock, RemoteSeconds } from './RemoteClock'
 import { RemoteAudio } from './RemoteAudio'
@@ -16,7 +16,7 @@ import { useGameState } from '../hooks/useGameState'
 import { useTeams } from '../hooks/useTeams'
 import { useAnswers } from '../hooks/useAnswers'
 import { useQuestionShown } from '../hooks/useQuestionShown'
-import { loadPack, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
+import { metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
   gotoRound, slideForRound, slideBeforeFinale, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
@@ -107,8 +107,7 @@ import { useHideAnswers } from '../hooks/useHideAnswers'
 
 export function AdminPage() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
-  const [sourcePack, setPack] = useState<LoadedPack | null>(null)
-  const pack = useTimedPack(sourcePack, gameState)
+  const pack = useActivePack(gameState, 'host')
   const [dock,setDock]=useState<HTMLDivElement|null>(null)
   const [blue,setBlue]=useState(()=>localStorage.getItem('qp-remote-color')==='blue')
   const [panel,setPanel]=useState('')
@@ -130,19 +129,6 @@ export function AdminPage() {
   const [linkCopied, setLinkCopied] = useState<string | null>(null)
   const linkHint = useHint()
 
-  // Пакет перечитывается не только при СМЕНЕ пакета, но и при смене раунда
-  // (8.86). Раньше зависимость была одна — pack_id: вкладка, открытая с
-  // начала вечера, держала настройки раунда такими, какими они были на
-  // момент загрузки, а правки в редакторе между раундами (например «штраф
-  // за таймаут» у блица) до неё не доезжали вообще. Хуже того, проектор и
-  // админка могли держать РАЗНЫЕ снимки настроек — и итог раунда зависел от
-  // того, какой из двух экранов записал его первым. Смена раунда — редкое
-  // событие, лишний запрос тут ничего не стоит; force обходит кеш загрузчика,
-  // иначе перечитывать было бы нечего.
-  useEffect(() => {
-    if (gameState?.pack_id) void loadPack(gameState.pack_id, true).then(setPack).catch(() => {})
-    else setPack(null)
-  }, [gameState?.pack_id, gameState?.round_number])
 
   // Офлайн-предзагрузка пакета (шаг 5 плана, Part A) — как и usePreloadNext
   // на проекторе, хук стоит ДО ранних return: иначе число хуков между

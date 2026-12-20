@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
+import { isLocalMode } from '../lib/transport/mode'
 import { supabase } from '../lib/supabase'
 
 /** question_ref → shown_at, за всю игру (см. миграцию 0009).
- *  Только для выгрузки CSV после игры — опрос редкий, живого табло на
+ *  Для выгрузки CSV и истории запусков «Скрэмбла». Живого табло на
  *  этом не строится. Таблицы может не быть, если миграция не прогнана:
  *  тогда просто остаётся пустая карта, а не падает вся выгрузка. */
 export function useQuestionShown(gameId: string | null, intervalMs = 5000) {
   const [shown, setShown] = useState<Map<string, string>>(new Map())
   useEffect(() => {
-    if (!gameId) return
+    // localTransport.markQuestionShown не пишет историю запусков.
+    if (!gameId || isLocalMode()) return
     let stopped = false
     async function load() {
       const { data, error } = await supabase.from('question_shown')

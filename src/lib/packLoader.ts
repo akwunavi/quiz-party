@@ -10,6 +10,8 @@
 // 8.93 (там писали в localStorage; лимит ~5-10 МБ на источник тихо резал
 // большие пакеты, поэтому НОВЫХ записей в localStorage больше не делаем).
 
+import { isLocalMode } from './transport/mode'
+import { readLocalPack, listLocalPacks } from './transport/localTransport'
 import { supabase } from './supabase'
 import { savePack, readPack } from './packCache'
 import type { Pack, RoundBase, Question } from '../types/quiz'
@@ -31,6 +33,7 @@ const LS_KEY = (id: string) => `qp-pack-${id}`
 /** `forPlayer` — телефон игрока: вопросы приходят урезанными (без правильных ответов, миграция 0018);
  *  до миграции функции в базе нет — тогда берём прямым чтением, как раньше. */
 export async function loadPack(packId: string, force = false, includeHidden = false, forPlayer = false): Promise<LoadedPack> {
+  if (isLocalMode()) return readLocalPack(packId, forPlayer)
   const cacheKey = includeHidden ? `${packId}:h` : forPlayer ? `${packId}:p` : packId
   const storeId = forPlayer && !includeHidden ? `${packId}:p` : packId
   if (!force && memCache.has(cacheKey)) return memCache.get(cacheKey)!
@@ -95,6 +98,7 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
 
 /** Список пакетов для выбора на HostScreen. */
 export async function listPacks(): Promise<Pack[]> {
+  if (isLocalMode()) return listLocalPacks()
   const { data, error } = await supabase
     .from('packs').select('*')
     .neq('status', 'archived')

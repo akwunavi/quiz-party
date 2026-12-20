@@ -34,6 +34,8 @@ afterEach(async () => {
 })
 
 /** По умолчанию запрос идёт «от ведущего» (с PIN); `guest()` — как телефон игрока без PIN. */
+const guest = async (p, init) => { const res = await fetch(`${baseUrl}/api/${p}`, init); const t = await res.text(); return { status: res.status, body: t ? JSON.parse(t) : undefined } }
+
 async function api(pathAndQuery, init) {
   const res = await fetch(`${baseUrl}/api/${pathAndQuery}`, { ...init, headers: { 'x-qp-pin': TEST_PIN, ...(init?.headers ?? {}) } })
   const text = await res.text()
@@ -376,7 +378,6 @@ describe('локальный сервер: статика приложения',
 
 // ═══ 10.64: безопасность (аудит К3/В4/В1) ═══
 describe('локальный сервер: устойчивость и PIN ведущего', () => {
-  const guest = async (p, init) => { const res = await fetch(`${baseUrl}/api/${p}`, init); const t = await res.text(); return { status: res.status, body: t ? JSON.parse(t) : undefined } }
   it('кривой адрес (%, %00, обход каталога) — 400/404, а не падение процесса; сервер потом отвечает', async () => {
     for (const p of ['/quiz-party/%', '/quiz-party/%E0%A4%A', '/api/media/%', '/quiz-party/..%2fapp-secret%2fx.txt', '/quiz-party/%00', '/api/media/..%2f..%2fstate.json']) {
       const r = await fetch(baseUrl + p); expect([400, 404]).toContain(r.status); await r.text()
@@ -524,5 +525,32 @@ describe('восстановление локальной игры', () => {
     fs.writeFileSync(file(), 'broken')
     expect(() => open(true)).toThrow('Восстановление остановлено')
     expect(fs.readFileSync(file(), 'utf8')).toBe('broken')
+  })
+})
+
+describe('пакеты одной локальной сессии', () => {
+  const pack = { id: 'demo', name: 'Тест', rounds: [{
+    settings: { themes: [{ tracks: [{ audio: 'a', correct: 'секрет', accept: ['секрет'] }], tiles: [{ value: 5, correct: 'секрет' }] }] },
+    questions: [{ answer: { mode: 'free_text', correct: 'секрет', accept: ['секрет'] } }],
+  }] }
+  beforeEach(async () => {
+    await api('arm', { method: 'POST' })
+    await api('pack/demo', { method: 'POST', body: JSON.stringify(pack) })
+  })
+  it('список доступен ведущему, без содержимого раундов, архива и банка', async () => {
+    for (const status of ['archived', 'bank']) {
+      await api('pack/' + status, { method: 'POST', body: JSON.stringify({ id: status, status }) })
+    }
+    expect((await guest('pack')).status).toBe(403)
+    expect((await api('pack')).body).toEqual([{ id: 'demo', name: 'Тест' }])
+  })
+  it('телефон с сохранённым PIN тоже получает версию игрока', async () => {
+    expect((await guest('pack/demo?role=host')).status).toBe(403)
+    const result = await api('pack/demo?role=player')
+    expect(result.status).toBe(200)
+    expect(result.body).toEqual((await guest('pack/demo')).body)
+    expect(JSON.stringify(result.body)).not.toContain('секрет')
+    expect(result.body.rounds[0].settings.themes[0].tiles).toEqual([{ value: 5 }])
+    expect((await api('pack/demo?role=host')).body).toEqual(pack)
   })
 })

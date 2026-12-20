@@ -1,12 +1,13 @@
 // ═══ Комнаты: id сессии живёт в hash-URL (#/admin?room=<uuid>) ═══
 // Читается напрямую из location, чтобы gameActions/хуки не тянули проп
 // через десять слоёв. Последняя комната запоминается для удобства.
+import { isLocalMode } from './transport/mode'
 import { readHideFlag } from './hideAnswers'
 
 export function getRoomId(): string | null {
   const q = window.location.hash.split('?')[1]
   const fromUrl = q ? new URLSearchParams(q).get('room') : null
-  return fromUrl
+  return fromUrl || (isLocalMode() ? 'local' : null)
 }
 
 export function roomUrl(route: string, roomId: string): string {

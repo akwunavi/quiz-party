@@ -6,6 +6,7 @@
 // keyframes — see ниже, почему), заметный красный при ошибке с понятной
 // фразой, а не техническим текстом.
 import { useEffect, useState } from 'react'
+import { isLocalMode } from '../lib/transport/mode'
 import { subscribeStatus, type ActionStatus } from '../lib/actionStatus'
 
 /** Сколько ошибка ещё видна текстом, дальше остаётся только точка —
@@ -43,12 +44,13 @@ export function LinkBadge({ corner }: { corner?: boolean } = {}) {
     return () => clearTimeout(t)
   }, [errorShownAt])
 
+  const transport = isLocalMode() ? 'ЛОКАЛЬНО' : 'ОБЛАКО'
   const errorFresh = errorShownAt != null && Date.now() - errorShownAt < ERROR_VISIBLE_MS
 
   return (
     <div className={`link-badge${corner ? ' link-badge-corner' : ''}${status.busy ? ' is-busy' : ''}${errorFresh ? ' is-error' : ''}`}
       role="status" title={errorFresh ? status.lastError ?? undefined : 'связь с базой'}>
-      {errorFresh ? 'НЕТ СВЯЗИ — действие не применилось' : status.busy ? 'ОБЛАКО…' : 'ОБЛАКО'}
+      {errorFresh ? 'НЕТ СВЯЗИ — действие не применилось' : status.busy ? transport + '…' : transport}
     </div>
   )
 }

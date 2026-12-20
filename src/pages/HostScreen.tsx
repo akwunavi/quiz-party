@@ -1,5 +1,5 @@
 import { isPackAudioVideo } from '../lib/packMediaKind'
-import { useTimedPack } from '../lib/remoteTiming'
+import { useActivePack } from '../hooks/useActivePack'
 import { useRemoteAudio } from './RemoteAudio'
 import { Stage } from '../theatre/Stage'
 import { Lobby } from '../theatre/Lobby'
@@ -32,7 +32,7 @@ import { collectUsedPaths } from '../lib/usedPaths'
 import { packStats } from '../lib/duration'
 import { Suspense, forwardRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useGameState } from '../hooks/useGameState'
-import { listPacks, loadPack, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
+import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
   selectPackAndStart, startGame, gotoRound, slideForRound, gotoQuestion, revealAnswer, finishGame, resetGame, setPhase,
   gotoQuestionShown,
@@ -72,6 +72,7 @@ import { SnowCurtain } from '../components/NewYearScene'
 import { CrosswordView } from '../components/CrosswordView'
 import { computeTotals, computeRoundScores } from '../lib/totals'
 import { autocheck } from '../lib/autocheck'
+import { isLocalMode } from '../lib/transport/mode'
 import { supabase } from '../lib/supabase'
 import { room } from '../lib/transport'
 import { useTeams, isAlive } from '../hooks/useTeams'
@@ -129,22 +130,8 @@ import { TeamMark } from '../components/TeamMark'
 
 export function HostScreen() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
-  const [sourcePack, setPack] = useState<LoadedPack | null>(null)
-  const pack = useTimedPack(sourcePack, gameState)
+  const pack = useActivePack(gameState, 'host')
   useRemoteAudio(gameState)
-  // Пакет перечитывается не только при СМЕНЕ пакета, но и при смене раунда
-  // (8.86). Раньше зависимость была одна — pack_id: вкладка, открытая с
-  // начала вечера, держала настройки раунда такими, какими они были на
-  // момент загрузки, а правки в редакторе между раундами (например «штраф
-  // за таймаут» у блица) до неё не доезжали вообще. Хуже того, проектор и
-  // админка могли держать РАЗНЫЕ снимки настроек — и итог раунда зависел от
-  // того, какой из двух экранов записал его первым. Смена раунда — редкое
-  // событие, лишний запрос тут ничего не стоит; force обходит кеш загрузчика,
-  // иначе перечитывать было бы нечего.
-  useEffect(() => {
-    if (gameState?.pack_id) void loadPack(gameState.pack_id, true).then(setPack).catch(() => {})
-    else setPack(null)
-  }, [gameState?.pack_id, gameState?.round_number])
   // 9.76: колонки/ТВ не засыпают в паузах — иначе съедается начало озвучки
   // и секундный отрывок мелодии (lib/audioKeepAlive.ts). Поток не
   // останавливаем при размонтировании: проектор живёт весь вечер.
@@ -1859,6 +1846,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
   const teams = useTeams(gameState.game_id)
   const [allTeams, setAllTeams] = useState<{ id: string; name: string; color: string; icon?: string | null }[]>([])
   useEffect(() => {
+    if (isLocalMode()) return // useTeams уже получает все команды локальной игры
     void supabase.from('teams').select('id,name,color,icon').then(({ data }) => setAllTeams(data ?? []))
   }, [])
   const rows = answers.filter(a => a.question_ref === `q-${q.id}`)

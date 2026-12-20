@@ -129,6 +129,7 @@ describe('localTransport: контракт', () => {
     await localTransport.upsertAnswers([
       { team_id: 'tA', game_id: 'g9', question_ref: 'q-1', round_number: 0, answer_text: 'a', updated_at: 't1' },
       { team_id: 'tB', game_id: 'g9', question_ref: 'q-1', round_number: 0, answer_text: 'b', updated_at: 't1' },
+      { team_id: 'tA', game_id: 'g8', question_ref: 'q-old', round_number: 0, answer_text: 'old', updated_at: 't1' },
     ])
     const mine = await localTransport.listAnswers('g9', 0, 'tA')
     expect(mine.map(a => a.team_id)).toEqual(['tA'])

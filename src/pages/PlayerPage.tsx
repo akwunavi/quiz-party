@@ -1,8 +1,8 @@
-import { useTimedPack } from '../lib/remoteTiming'
+import { useActivePack } from '../hooks/useActivePack'
 import { RoomPicker } from './RoomPicker'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useGameState } from '../hooks/useGameState'
-import { loadPack, displayRoundNumber, type LoadedPack, type LoadedRound } from '../lib/packLoader'
+import { displayRoundNumber, type LoadedPack, type LoadedRound } from '../lib/packLoader'
 import { registerTeam, heartbeat } from '../lib/gameActions'
 import { rateQuestion, saveRoundComment } from '../lib/ratings'
 import { useBlitz } from '../lib/blitzApi'
@@ -19,7 +19,7 @@ import { supabase } from '../lib/supabase'
 import { isLocalMode } from '../lib/transport/mode'
 import { room } from '../lib/transport'
 import { uuid } from '../lib/uuid'
-import type { AnswerSpec, Team, CrosswordGrid, Answer, JeopardyTheme, RaceSettings, MelodySettings } from '../types/quiz'
+import type { AnswerSpec, Team, CrosswordGrid, JeopardyTheme, RaceSettings, MelodySettings } from '../types/quiz'
 import { revealPointsFor } from '../lib/scoring'
 import { revealFormState, revealSentPhase } from '../lib/reveal'
 import { spendsEdit } from '../lib/edits'
@@ -72,16 +72,11 @@ function forgetPlayerData() {
 
 export function PlayerPage() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
-  const [sourcePack, setPack] = useState<LoadedPack | null>(null)
-  const pack = useTimedPack(sourcePack, gameState)
+  const pack = useActivePack(gameState, 'player')
   const [team, setTeam] = useState<Team | null>(() => {
     try { return JSON.parse(localStorage.getItem(TEAM_LS) ?? 'null') } catch { return null }
   })
 
-  useEffect(() => {
-    if (gameState?.pack_id) void loadPack(gameState.pack_id, false, false, true).then(setPack).catch(() => {})
-    else setPack(null)
-  }, [gameState?.pack_id])
 
   // Команда, сохранённая в телефоне, действительна только пока она ЕСТЬ в базе.
   // Раньше при новой игре телефон просто перепривязывал старую команду к новому
@@ -131,8 +126,10 @@ export function PlayerPage() {
 
   useEffect(() => {
     if (!team) return
-    void heartbeat(team.id)
-    const t = setInterval(() => { void heartbeat(team.id) }, 5000)
+    // При обрыве связи следующий тик снова обновит last_seen_at.
+    const ping = () => { void heartbeat(team.id).catch(() => {}) }
+    ping()
+    const t = setInterval(ping, 5000)
     return () => clearInterval(t)
   }, [team?.id])
 
@@ -1229,18 +1226,9 @@ function PlayerReview({ team, round, roundNumber, label, gameState }: {
   team: Team; round: LoadedRound; roundNumber: number; label: string
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
-  const [marks, setMarks] = useState<Answer[]>([])
-  useEffect(() => {
-    let stop = false
-    const load = async () => {
-      const { data } = await supabase.from('answers').select('*')
-        .eq('team_id', team.id).eq('round_number', roundNumber)
-      if (!stop && data) setMarks(data as Answer[])
-    }
-    void load()
-    const t = setInterval(load, 2000)
-    return () => { stop = true; clearInterval(t) }
-  }, [roundNumber, team.id])
+  const answers = useAnswers(gameState.game_id, roundNumber, 2000, team.id)
+  // Во время смены раунда хук ещё может содержать результат предыдущего опроса.
+  const marks = answers.filter(a => a.game_id === gameState.game_id && a.round_number === roundNumber && a.team_id === team.id)
 
   // 8.59: is_correct пишется в базу, как только ведущий оценит ответ — это
   // может случиться и раньше, чем проектор реально дошёл (и показал залу)

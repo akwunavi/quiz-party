@@ -49,14 +49,25 @@ export const MAX_PLAYER_STAKE = 100
 export function sanitizeQuestion(q) {
   if (!q || typeof q !== 'object') return q
   const a = q.answer && typeof q.answer === 'object' ? { ...q.answer } : q.answer
-  if (a && typeof a === 'object') { delete a.correct; delete a.display; delete a.correct_choice; delete a.correct_order; delete a.correct_pairs }
+  if (a && typeof a === 'object') { delete a.correct; delete a.accept; delete a.display; delete a.correct_choice; delete a.correct_order; delete a.correct_pairs }
   const media = q.media && typeof q.media === 'object' ? { ...q.media } : q.media
   if (media && typeof media === 'object') delete media.answer
   return { ...q, answer: a, media, answer_note: null }
 }
 export function sanitizePack(pack) {
   if (!pack || typeof pack !== 'object') return pack
-  return { ...pack, rounds: (pack.rounds ?? []).map(r => ({ ...r, questions: (r.questions ?? []).map(sanitizeQuestion) })) }
+  const publicTile = ({ correct, accept, ...tile }) => tile
+  return { ...pack, rounds: (pack.rounds ?? []).map(r => {
+    let settings = r.settings
+    if (Array.isArray(settings?.themes)) {
+      settings = { ...settings, themes: settings.themes.map(t => ({
+        ...t,
+        ...(Array.isArray(t.tracks) && { tracks: t.tracks.map(publicTile) }),
+        ...(Array.isArray(t.tiles) && { tiles: t.tiles.map(publicTile) }),
+      })) }
+    }
+    return { ...r, settings, questions: (r.questions ?? []).map(sanitizeQuestion) }
+  }) }
 }
 function pinOk(req, pin) {
   const got = String(req.headers['x-qp-pin'] ?? ''); if (!pin || !got) return false
@@ -70,7 +81,7 @@ function hostOnly(method, seg) {
   if (s0 === 'teams' && method === 'DELETE') return true
   if (s0 === 'answers' && (method === 'PATCH' || method === 'DELETE')) return true
   if (s0 === 'blitz' && method === 'PUT') return true
-  if (s0 === 'pack' && method === 'POST') return true
+  if (s0 === 'pack' && (method === 'POST' || seg.length === 1)) return true
   if (s0 === 'export') return true
   return false
 }
@@ -604,12 +615,23 @@ function createApiHandler(store, pin) {
       }
 
       // ── pack ──
+      if (seg[0] === 'pack' && seg.length === 1 && method === 'GET') {
+        const packs = Object.values(st.packs)
+          .filter(p => p?.id && p.status !== 'archived' && p.status !== 'bank')
+          .map(({ rounds, ...meta }) => meta)
+          .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))
+        sendJson(res, 200, packs)
+        return
+      }
       if (seg[0] === 'pack' && seg.length === 2) {
-        const id = seg[1]
+        const id = safeDecode(seg[1])
+        if (!id || Object.hasOwn(Object.prototype, id)) { sendError(res, 400, 'неверный id пакета'); return }
         if (method === 'GET') {
+          const role = url.searchParams.get('role')
+          if (role === 'host' && !isHost) { sendError(res, 403, 'нужен PIN ведущего'); return }
           const pack = st.packs[id]
           if (!pack) { sendError(res, 404, 'пакет не загружен на этот сервер'); return }
-          sendJson(res, 200, isHost ? pack : sanitizePack(pack))                              // игроку — без ответов
+          sendJson(res, 200, isHost && role !== 'player' ? pack : sanitizePack(pack))                              // игроку — без ответов
           return
         }
         if (method === 'POST') {

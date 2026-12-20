@@ -18,7 +18,8 @@
 //    маленький локальный кеш «последнее известное значение»: если сервер
 //    ответил 204 (rev не изменился), отдаём то, что уже знаем — экономим
 //    трафик на LAN, хотя выигрыш здесь и так небольшой.
-import type { Answer, GameState, Team } from '../../types/quiz'
+import type { LoadedPack } from '../roundMeta'
+import type { Answer, GameState, Pack, Team } from '../../types/quiz'
 import { localPinHeaders } from './localPin'
 import type { BlitzState } from '../blitzState'
 import type {
@@ -74,6 +75,19 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T | und
   if (!res.ok) throw new Error(await errorMessage(res))
   const text = await res.text()
   return text ? JSON.parse(text) as T : undefined
+}
+
+// У локального сервера единственная сессия. Снимки читаем с него, минуя
+// кеш облачных пакетов. Роль игрока обязательна и на устройстве с PIN.
+export async function readLocalPack(id: string, player: boolean): Promise<LoadedPack> {
+  const role = player ? 'player' : 'host'
+  const pack = await requestJson<LoadedPack>(`/api/pack/${encodeURIComponent(id)}?role=${role}`)
+  if (pack?.id !== id || !Array.isArray(pack.rounds)) throw new Error('Локальный пакет недоступен')
+  return pack
+}
+
+export async function listLocalPacks(): Promise<Pack[]> {
+  return (await requestJson<Pack[]>('/api/pack')) ?? []
 }
 
 // ── Кеш «последнее известное» для ?since=<rev> ──
@@ -142,7 +156,7 @@ export const localTransport: RoomTransport = {
   },
 
   async listAnswers(gameId, roundNumber, teamId) {
-    const only = (rows: Answer[]) => (teamId ? rows.filter(a => a.team_id === teamId) : rows)
+    const only = (rows: Answer[]) => rows.filter(a => a.game_id === gameId && (!teamId || a.team_id === teamId))
     const key = answersCacheKey(gameId, roundNumber)
     const cached = answersCache.get(key) ?? { rev: -1, data: [] }
     const q = new URLSearchParams({ since: String(cached.rev) })
