@@ -8,6 +8,7 @@
 // НИКАКИХ классов вопроса/вариантов/спринта здесь напрямую не пишем — если
 // понадобилась своя вёрстка, это симптом, что где-то опять заводится копия
 // вместо переиспользования (см. preview-no-copy.test.ts).
+import { HostActions } from '../../components/screens/ProjectorControls'
 import { useState } from 'react'
 import { isForestTheme } from '../../forest/config'
 import { ThemeLayer } from '../../components/ThemeLayer'
@@ -177,7 +178,7 @@ function PreviewActions({ pack, round, gameState }: {
     ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
   const isLast = round.questions.length <= 1
   return (
-    <div className="host-actions pv-actions-frozen">
+    <HostActions frozen>
       <button className="ghost">← Назад</button>
       {revealMode === 'after_question' && <button>Показать ответ</button>}
       {!isLast
@@ -185,7 +186,7 @@ function PreviewActions({ pack, round, gameState }: {
         : revealMode === 'after_round'
           ? <button>Время ответов →</button>
           : <AfterRoundNav pack={pack} gameState={gameState} />}
-    </div>
+    </HostActions>
   )
 }
 

@@ -8,6 +8,7 @@
 // Автопереход по таймеру — ТОЛЬКО здесь (на проекторе). Админка двигает
 // фазу вручную кнопкой — если бы оба экрана дёргали переход одновременно,
 // фаза могла бы перепрыгнуть.
+import { HostActions, QuestionNumber } from '../../components/screens/ProjectorControls'
 import { isPackPicture } from '../../lib/packMediaKind'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { room } from '../../lib/transport'
@@ -154,7 +155,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
             const team = teams.find(t => t.id === a.team_id)
             return { team: team?.name ?? '—', color: teamTone(team?.color), text: a.answer_text || '—', phase: a.stake, ok: a.is_correct }
           })} />
-        {!preview && q && <div className="host-actions">
+        {!preview && q && <HostActions>
           {rv.phase === 'review' && isLast
             ? <AfterRoundNav pack={pack} gameState={gameState} />
             : <button onClick={() => {
@@ -164,7 +165,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
               }
               void saveReveal(bag, revealNext(rv, s, false))
             }}>Дальше →</button>}
-        </div>}
+        </HostActions>}
       </>
     )
   }
@@ -203,8 +204,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
     return (
       <div className={`host-screen grid-bg rv-review-screen${paperMode ? ' paper-answers' : ''}`} style={{ justifyContent: 'flex-start' }}>
         <div className="host-topbar">
-          <span className="qnum">Р{displayRoundNumber(pack, gameState.round_number)} · ВОПРОС{' '}
-            <b>{gameState.question_index + 1}</b> / {round.questions.length}</span>
+          <QuestionNumber round={displayRoundNumber(pack, gameState.round_number)} index={gameState.question_index} total={round.questions.length} />
         </div>
         <div className="answers-layout revealed" style={{ marginTop: 60 }}>
           <div className="answers-main revealed rv-review-main" style={{ flex: 1.4, minHeight: 0 }}>
@@ -222,9 +222,9 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
             teamOf={id => teams.find(t => t.id === id)} shownOf={a => a.is_correct} showStake={false} />}
         </div>
         {manual && <ManualAnswer theme={pack.theme} answer={word} note={hint} urls={imgs.map(mediaUrl)} rects={manual} plate={cells} />}
-        {!preview && <div className="host-actions">
+        {!preview && <HostActions>
           {isLast ? <AfterRoundNav pack={pack} gameState={gameState} /> : <button onClick={manualNext}>Дальше →</button>}
-        </div>}
+        </HostActions>}
       </div>
     )
   }
@@ -232,9 +232,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
   return (
     <div className="host-screen grid-bg has-media rv-screen">
       <div className="host-topbar">
-        <span className="qnum">Р{displayRoundNumber(pack, gameState.round_number)} · ВОПРОС{' '}
-          <b>{gameState.question_index + 1}</b> / {round.questions.length}
-          {' '}· ФАЗА {phase}</span>
+        <QuestionNumber round={displayRoundNumber(pack, gameState.round_number)} index={gameState.question_index} total={round.questions.length}>{' '}· ФАЗА {phase}</QuestionNumber>
         {rv.phaseSec != null && timerNode(rv.phaseSec, `${rv.qid}-${rv.phase}`, rv.phase === 3)}
       </div>
 
@@ -250,9 +248,9 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
 
       {/* Кнопки пишут в живую сессию (следующая фаза/следующий вопрос) —
           в предпросмотре не рендерятся вовсе (HANDOFF.md). */}
-      {!preview && <div className="host-actions">
+      {!preview && <HostActions>
         <button onClick={manualNext}>Дальше →</button>
-      </div>}
+      </HostActions>}
     </div>
   )
 }

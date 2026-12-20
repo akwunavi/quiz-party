@@ -5,6 +5,7 @@
 // модуль (lib/flow.ts), так что ни один экран не может с ним разойтись.
 // Лежит в components/, а не в HostScreen.tsx — импорт оттуда утащил бы весь
 // проектор в чужой чанк (см. CLAUDE.md, раздел про разрез бандла).
+import { HostActions } from './screens/ProjectorControls'
 import { afterRoundStep } from '../lib/flow'
 import { showScoreboard, startBreak, finishGame, gotoRound, showSlide, slideBeforeFinale, slideForRound } from '../lib/gameActions'
 import type { LoadedPack } from '../lib/packLoader'
@@ -33,4 +34,9 @@ export function AfterRoundNav({ pack, gameState }: {
   return <button onClick={run}>
     {label.charAt(0).toUpperCase() + label.slice(1)} →
   </button>
+}
+
+/** Отдельная панель, когда переход после раунда — единственное действие. */
+export function AfterRoundActions(props: { pack: LoadedPack; gameState: GameState }) {
+  return <HostActions><AfterRoundNav {...props} /></HostActions>
 }

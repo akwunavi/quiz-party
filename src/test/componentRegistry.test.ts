@@ -3,6 +3,10 @@ import ts from 'typescript'
 
 // #60. Считаем места создания разметки без комментариев и селекторов редактора.
 const owners = {
+  // У гонки своя панель. В спринте и гонке qnum — название, в повторе — короткий счётчик.
+  'host-actions': { '../components/screens/ProjectorControls.tsx': 1, '../pages/rounds/RaceRound.tsx': 3 },
+  qnum: { '../components/screens/ProjectorControls.tsx': 1, '../pages/HostScreen.tsx': 1,
+    '../pages/rounds/RaceRound.tsx': 1, '../pages/rounds/SprintRound.tsx': 1 },
   'choice-plate': { '../components/ChoicePlate.tsx': 1 },
   'team-answers': { '../components/screens/TeamAnswers.tsx': 1 },
   // BookNote и BookNoteStatic используют разные способы подгонки текста.

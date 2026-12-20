@@ -1,3 +1,4 @@
+import { HostActions } from '../../components/screens/ProjectorControls'
 import { Maze as TheatreMaze } from '../../theatre/special/Maze'
 // ═══ «ЛАБИРИНТ»: экран проектора (10.136, этап 3, HANDOFF §3he) ═══
 // Утверждённый макет: docs-dev/plans/2026-12-09-maze-holo-mockup.html (голографический стол). Концепт: у каждой команды свой лабиринт, зал видит
@@ -458,10 +459,10 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       )}
 
       {/* Кнопки ведущего: «Старт» (idle), «Завершить раунд» (done). В предпросмотре — те же, но заморожены (`pv-actions-frozen`) */}
-      <div className={`host-actions${preview ? ' pv-actions-frozen' : ''}`}>
+      <HostActions frozen={!!preview}>
         {stage === 'idle' && <button onClick={preview ? undefined : () => click(() => openMazeTurn(gameState, ctx))}>Старт →</button>}
         {stage === 'done' && <button onClick={preview ? undefined : () => click(() => finishMazeRound(gameState, pack))}>Завершить раунд →</button>}
-      </div>
+      </HostActions>
     </div>
   )
 }

@@ -2,6 +2,7 @@
 // Здесь только оформление: полосы-ленты, значок и имя, прирост «+N» внутри полосы, счёт, затемнение, вспышка, таблица. Что и в каком порядке
 // показывать, решает план (шаги, кадры, тайминги, слоты строк). Кадры — готовые состояния; компонент лишь проигрывает их по таймерам
 // и отдаёт переходам стилей (CSS) плавность. Таймеры чистятся в cleanup. Начало шага = конец предыдущего (перезагрузка проектора не ломает картину).
+import { HostActions } from '../../components/screens/ProjectorControls'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
 import { useFitText } from '../../hooks/useFitText'
 import { TeamMark } from '../../components/TeamMark'
@@ -145,7 +146,7 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
           </table>
         </div>
       </div>
-      <div className="host-actions">{actions}</div>
+      <HostActions>{actions}</HostActions>
     </div>
   )
 }

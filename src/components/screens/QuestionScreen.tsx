@@ -1,3 +1,4 @@
+import { QuestionNumber } from './ProjectorControls'
 import { isPackAudioVideo, isPackPicture } from '../../lib/packMediaKind'
 import { TheatreQuestion } from '../../theatre/Question'
 // ═══ Экран обычного вопроса (проектор) ═══
@@ -218,8 +219,7 @@ function ClassicQuestionScreen({
       <AudioGate />
       {effectsSlot}
       <div className="host-topbar">
-        <span className="qnum">Р{displayRoundNumber(pack, roundIdx)} · ВОПРОС{' '}
-          <b>{qIndex + 1}</b> / {qCount}</span>
+        <QuestionNumber round={displayRoundNumber(pack, roundIdx)} index={qIndex} total={qCount} />
         {manual?.timer ? null : timerSlot}
       </div>
 

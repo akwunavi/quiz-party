@@ -10,6 +10,7 @@
 //
 // Разметка — та же вложенность, что у обычного вопроса (host-topbar →
 // контент → host-actions), иначе не сработают проверенные правила высот.
+import { QuestionNumber } from '../../components/screens/ProjectorControls'
 import { isPackPicture } from '../../lib/packMediaKind'
 import type { CSSProperties } from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -377,8 +378,7 @@ function AnagramBoardClassic({
       <AudioGate />
       {effectsSlot}
       <div className="host-topbar">
-        <span className="qnum">Р{displayRoundNumber(pack, roundIdx)} · ВОПРОС{' '}
-          <b>{qIndex + 1}</b> / {qCount}{race && <> · ГОНКА</>}</span>
+        <QuestionNumber round={displayRoundNumber(pack, roundIdx)} index={qIndex} total={qCount}>{race && ' · ГОНКА'}</QuestionNumber>
         {timerSlot}
       </div>
 
@@ -510,8 +510,7 @@ function AnagramBoardBook({
       <AudioGate />
       {effectsSlot}
       <div className="host-topbar">
-        <span className="qnum">Р{displayRoundNumber(pack, roundIdx)} · ВОПРОС{' '}
-          <b>{qIndex + 1}</b> / {qCount}{race && <> · ГОНКА</>}</span>
+        <QuestionNumber round={displayRoundNumber(pack, roundIdx)} index={qIndex} total={qCount}>{race && ' · ГОНКА'}</QuestionNumber>
         {timerSlot}
       </div>
 

@@ -1,3 +1,4 @@
+import { HostActions, QuestionNumber } from '../components/screens/ProjectorControls'
 import { isPackAudioVideo } from '../lib/packMediaKind'
 import { useActivePack } from '../hooks/useActivePack'
 import { useRemoteAudio } from './RemoteAudio'
@@ -66,7 +67,7 @@ import { AnswerNote } from '../components/screens/AnswerNote'
 import { LinkBadge } from '../components/LinkBadge'
 import { ScreenFx } from '../components/ScreenFx'
 import { AwardMedal } from '../components/AwardMedal'
-import { AfterRoundNav } from '../components/AfterRoundNav'
+import { AfterRoundActions, AfterRoundNav } from '../components/AfterRoundNav'
 import QrCode from '../components/QrCode'
 import { SnowCurtain } from '../components/NewYearScene'
 import { CrosswordView } from '../components/CrosswordView'
@@ -258,14 +259,14 @@ function HostInner({ gameState, pack }: {
 
   // Кнопки резервной навигации лобби (на проекторе «Леса» скрыты стилем, видны только при ?nav=1)
   const lobbyActions = (
-    <div className="host-actions">
+    <HostActions>
       <button className="ghost dark" onClick={() => {
         if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame()
       }}>⟲ Сменить пакет</button>
       <button onClick={() => void startGame({ intro: !!pack?.settings?.show_intro,
         slide: slideForRound(pack?.settings?.info_slides, 0) ?? undefined }, navFrom(gameState)).catch(quietStale)}>
         К первому раунду →</button>
-    </div>
+    </HostActions>
   )
   // «Волшебный лес»: лобби — утверждённая композиция «Полуночный праздник» (src/forest/lobby)
   if (gameState.phase === 'lobby' && gameState.pack_id && pack && (pack.theme==='theatre'||isForestTheme(pack.theme))) {
@@ -399,7 +400,7 @@ function HostInner({ gameState, pack }: {
   if (gameState.phase === 'round_intro') {
     const grid = (round.settings as { grid?: CrosswordGrid }).grid
     const introActions = (
-      <div className="host-actions">
+      <HostActions>
         {round.mechanic === 'anagram' ? <AnagramFirstBtn round={round} gameState={gameState} /> :
         <button onClick={() => void gotoQuestion(0, navFrom(gameState)).catch(quietStale)}>
           {round.mechanic === 'jeopardy' ? 'Начать раунд →'
@@ -408,7 +409,7 @@ function HostInner({ gameState, pack }: {
             : round.mechanic === 'four_pics' ? 'Поехали →'
             : round.mechanic === 'sprint' ? 'Поехали →'
             : 'Первый вопрос →'}</button>}
-      </div>
+      </HostActions>
     )
     // «Волшебный лес»: заставка раунда этапа 5 (эмблема механики, правила на листьях) — для всех механик, включая кроссворд
     if (pack.theme==='theatre') return <>
@@ -508,13 +509,16 @@ function HostInner({ gameState, pack }: {
 
   // ── «120 секунд»: все вопросы на слайде ──
   if (gameState.phase === 'question' && round.mechanic === 'sprint') {
+    const sprintActions = (
+      <HostActions>
+        <button className="ghost dark" onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
+      </HostActions>
+    )
     // «Волшебный лес»: сцена во весь кадр оболочки, без обёртки .host-screen (её 100vh не совпадает с кадром 1920×1080)
     if ((pack.theme==='theatre'||isForestTheme(pack.theme))) return (
       <>
         <SprintBoard pack={pack} round={round} gameState={gameState} timerNode={null} />
-        <div className="host-actions">
-          <button className="ghost dark" onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
-        </div>
+        {sprintActions}
       </>
     )
     return (
@@ -522,9 +526,7 @@ function HostInner({ gameState, pack }: {
         <SprintBoard pack={pack} round={round} gameState={gameState}
           timerNode={<Timer startedAt={gameState.timer_started_at}
             seconds={round.timer_seconds} theme={pack.theme} />} />
-        <div className="host-actions">
-          <button className="ghost dark" onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
-        </div>
+        {sprintActions}
       </div>
     )
   }
@@ -631,7 +633,7 @@ function HostInner({ gameState, pack }: {
             startedAt={gameState.timer_started_at} seconds={round.timer_seconds} from={navFrom(gameState)} />
         </>
     const actionsSlot = (
-          <div className="host-actions">
+          <HostActions>
             <BackBtn gameState={gameState} />
             {(revealMode === 'after_question' || round.mechanic === 'jeopardy') && !gameState.reveal &&
               <button onClick={() => void revealAnswer()}>Показать ответ</button>}
@@ -640,7 +642,7 @@ function HostInner({ gameState, pack }: {
               : revealMode === 'after_round'
                 ? <button onClick={() => void startAnswerTime(navFrom(gameState)).catch(quietStale)}>Время ответов →</button>
                 : <AfterRoundNav pack={pack} gameState={gameState} />}
-          </div>
+          </HostActions>
     )
     // «Волшебный лес»: кроссворд — утверждённое «Созвездие светлячков» (те же слоты звука/автопоказа/кнопок; гонг — у одуванчика)
     if (pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) {
@@ -704,9 +706,9 @@ function HostInner({ gameState, pack }: {
     <div className="mono-tag">ФАЗА: {gameState.phase}</div>
     {gameState.phase === 'question' && !q &&
       <p style={{ opacity: .7 }}>В этом раунде нет вопросов — добавь их в редакторе</p>}
-    <div className="host-actions">
+    <HostActions>
       <button onClick={() => void setPhase('round_intro')}>← К титулу раунда</button>
-    </div>
+    </HostActions>
   </div>
 }
 
@@ -744,14 +746,14 @@ function AnagramNav({ pack, round, gameState }: {
     if (st.kind === 'next') return void (st.shown ? gotoQuestionShown(st.index, from) : gotoQuestion(st.index, from)).catch(quietStale)
   }
   return (
-    <div className="host-actions">
+    <HostActions>
       <Hint text={hint.text} />
       <button className="ghost" onClick={back}>{gameState.question_index > 0 ? '← Назад' : '← К титулу'}</button>
       {!gameState.reveal && <button onClick={() => void revealAnswer(navFrom(gameState)).catch(quietStale)}>Показать ответ</button>}
       {step.kind === 'afterRound'
         ? <AfterRoundNav pack={pack} gameState={gameState} />
         : <button onClick={next}>Дальше →</button>}
-    </div>
+    </HostActions>
   )
 }
 
@@ -1022,10 +1024,10 @@ function RecapSlides({ pack, round, gameState }: {
 
   if (!q) return null
   const recapActions = (
-    <div className="host-actions">
+    <HostActions>
       <button className="ghost" onClick={toAnswers}>Пропустить повтор</button>
       <button onClick={next}>{last ? 'К ответам →' : 'Следующий →'}</button>
-    </div>
+    </HostActions>
   )
   // «Волшебный лес»: тот же утверждённый экран вопроса, без таймера и без ответа (озвучка и отсчёт слайда — выше, общие)
   if(pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) return <>
@@ -1174,10 +1176,10 @@ function InfoScreen({ pack, slide, packId, gameState }: {
   const imgUrls = forest && (slide.images ?? []).length === 1 ? [mediaUrl(slide.images[0])] : []
   const imgSize = useImageSizes(imgUrls)
   const nav = (
-    <div className="host-actions">
+    <HostActions>
       <InfoNav slides={pack.settings?.info_slides ?? []} index={indexOfSlide(pack, slide)}
         packId={packId} paper={pack.settings?.play_mode === 'paper'} />
-    </div>
+    </HostActions>
   )
   if(pack.theme==='theatre')return <><Rules slide={slide} rounds={rounds} stats={stats} mediaUrl={mediaUrl}/>{nav}</>
   if (forest) {
@@ -1378,7 +1380,7 @@ function BlitzScreen({ pack, round, gameState }: {
         <BlitzView state={state} teams={teams} bank={bank} teamSeconds={settings.teamSeconds ?? 60}
           penalty={settings.timeoutPenalty ?? 10}
           question={id => { const rq = round.questions.find(x => x.id === id); return rq ? { text: rq.question_text, answer: displayAnswer(rq as Question) } : undefined }} />
-        <div className="host-actions">
+        <HostActions>
           {state?.finished ? <AfterRoundNav pack={pack} gameState={gameState} /> : state && <>
             {cur?.verdict && (
               <button className="ghost" onClick={() => {
@@ -1394,7 +1396,7 @@ function BlitzScreen({ pack, round, gameState }: {
               if (confirm('Завершить блиц досрочно?')) void push(finishNoQuestions(state))
             }}>Завершить раунд</button>
           </>}
-        </div>
+        </HostActions>
       </>
     )
   }
@@ -1426,7 +1428,7 @@ function BlitzScreen({ pack, round, gameState }: {
             ))}
           </tbody>
         </table>
-        <div className="host-actions"><AfterRoundNav pack={pack} gameState={gameState} /></div>
+        <AfterRoundActions pack={pack} gameState={gameState} />
       </div>
     )
   }
@@ -1465,7 +1467,7 @@ function BlitzScreen({ pack, round, gameState }: {
       {/* ── 5. Управление с проектора ──
           Те же действия, что в админке: ведущему не надо держать телефон,
           чтобы вести раунд. */}
-      <div className="host-actions">
+      <HostActions>
         {cur?.verdict && (
           <button className="ghost" onClick={() => {
             const now = serverNow()
@@ -1484,7 +1486,7 @@ function BlitzScreen({ pack, round, gameState }: {
         <button className="ghost dark" onClick={() => {
           if (confirm('Завершить блиц досрочно?')) void push(finishNoQuestions(state))
         }}>Завершить раунд</button>
-      </div>
+      </HostActions>
     </>
   )
 }
@@ -1768,10 +1770,10 @@ function AnswerTime({ pack, round, gameState }: {
   }, [round.id])
 
   const atActions = (
-    <div className="host-actions">
+    <HostActions>
       <button className="ghost dark" onClick={() => void gotoQuestion(round.questions.length - 1, navFrom(gameState)).catch(quietStale)}>← Назад</button>
       <button onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
-    </div>
+    </HostActions>
   )
   // «Волшебный лес»: одуванчик-таймер (тот же timer_started_at и гонг) и листья команд с тем же счётчиком ответов
   if(pack.theme==='theatre')return <>
@@ -1913,14 +1915,14 @@ function ShowAnswers({ pack, round, q, gameState }: {
   const answerAudio = (q.media.answer ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
 
   const actions = (
-      <div className="host-actions">
+      <HostActions>
         {step > 0 && <button className="ghost" onClick={() => void gotoAnswers(step - 1, true, navFrom(gameState)).catch(quietStale)}>← Назад</button>}
         {!revealed
           ? <button onClick={() => void revealAnswer(navFrom(gameState)).catch(quietStale)}>Показать ответ →</button>
           : step < total - 1
             ? <button onClick={() => void gotoAnswers(step + 1, false, navFrom(gameState)).catch(quietStale)}>Следующий вопрос →</button>
             : <AfterRoundNav pack={pack} gameState={gameState} />}
-      </div>
+      </HostActions>
   )
   // «Волшебный лес»: разбор кроссворда — «Созвездие светлячков». Хуки выше (автопоказ, автопроверка, запись is_correct)
   // работают как прежде; сцена только рисует и показывает вердикт по тому же `checked`.
@@ -2008,7 +2010,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
       style={{ justifyContent: 'flex-start' }}>
       <div className="host-topbar">
         <span className="mono-tag">РАУНД {displayRoundNumber(pack, gameState.round_number)} :: ОТВЕТЫ</span>
-        <span className="qnum">ВОПРОС <b>{step + 1}</b> / {total}</span>
+        <QuestionNumber index={step} total={total} />
       </div>
       <div className={`answers-layout${revealed ? ' revealed' : ''}`} style={{ marginTop: 60 }}>
         {/* Раскладка вынесена в CSS: инлайновый `display: flex` бил любые
@@ -2227,7 +2229,7 @@ function ScoreboardScreen({ pack, gameState }: {
   // колонки — сыгранные раунды (и любые, где уже есть очки).
   if(pack.theme==='theatre')return <>
     <TheatreBoard rows={rows} scores={perRound} pack={pack} round={gameState.round_number} revealed={revealed}/>
-    <div className="host-actions"><AfterRoundNav pack={pack} gameState={gameState} /></div>
+    <AfterRoundActions pack={pack} gameState={gameState} />
   </>
   if (isForestTheme(pack.theme)) {
     const colIdx = scored.map(r => pack.rounds.indexOf(r))
@@ -2243,9 +2245,7 @@ function ScoreboardScreen({ pack, gameState }: {
     return (
       <>
         <ForestBoard view={view} reveal={revealed} flipKey={hasPrev ? String(gameState.round_number) : null} />
-        <div className="host-actions">
-          <AfterRoundNav pack={pack} gameState={gameState} />
-        </div>
+        <AfterRoundActions pack={pack} gameState={gameState} />
       </>
     )
   }
@@ -2312,9 +2312,7 @@ function ScoreboardScreen({ pack, gameState }: {
         </tbody>
       </table>
       </div>
-      <div className="host-actions">
-        <AfterRoundNav pack={pack} gameState={gameState} />
-      </div>
+      <AfterRoundActions pack={pack} gameState={gameState} />
     </div>
   )
 }
@@ -2339,14 +2337,12 @@ function BreakScreen({ pack, round, gameState }: {
   // «Волшебный лес»: тот же отсчёт (timer_started_at), крупные часы на поляне
   if(pack.theme==='theatre')return <>
     <TheatreWait seconds={left} total={minutes*60}/>
-    <div className="host-actions"><AfterRoundNav pack={pack} gameState={gameState} /></div>
+    <AfterRoundActions pack={pack} gameState={gameState} />
   </>
   if (isForestTheme(pack.theme)) return (
     <>
       <ForestFin view={{ state: 'break', clock: mmss(left), sub: 'Антракт · скоро продолжим' }} step="break" />
-      <div className="host-actions">
-        <AfterRoundNav pack={pack} gameState={gameState} />
-      </div>
+      <AfterRoundActions pack={pack} gameState={gameState} />
     </>
   )
   return (
@@ -2359,9 +2355,7 @@ function BreakScreen({ pack, round, gameState }: {
       {pack.theme === 'potter' &&
         <MagicCircleTimer left={left} seconds={minutes * 60} low={left <= 30} />}
       <div className="break-timer">{mm}:{ss}</div>
-      <div className="host-actions">
-        <AfterRoundNav pack={pack} gameState={gameState} />
-      </div>
+      <AfterRoundActions pack={pack} gameState={gameState} />
     </div>
   )
 }
@@ -2401,19 +2395,23 @@ function CountingScreen({ pack, gameState }: {
   // бутоны команд на поляне «Леса» (только для рисунка): в других темах лишний опрос не нужен
   const teams = useTeams(isForestTheme(pack.theme) ? gameState.game_id : null)
 
+  // После подсчёта на бумаге сразу переходим к награждению.
+  const finishActions = (
+    <HostActions>
+      <button onClick={() => void finishGame(gameState.pack_id, true)}>К итогам →</button>
+    </HostActions>
+  )
   const mm = String(Math.floor(left / 60)).padStart(2, '0')
   const ss = String(left % 60).padStart(2, '0')
   // «Волшебный лес»: «огоньки собираются к бутону» (этап 5, Финал · Ожидание) + тот же отсчёт
   if(pack.theme==='theatre')return <>
     <TheatreWait counting seconds={left} total={MINUTES*60}/>
-    <div className="host-actions"><button onClick={() => void finishGame(gameState.pack_id, true)}>К итогам →</button></div>
+    {finishActions}
   </>
   if (isForestTheme(pack.theme)) return (
     <>
       <ForestFin view={{ state: 'antic', hues: teams.map(t => hueOf(t.color)), title: 'Подводим итоги', sub: 'Скоро объявим победителей', clock: mmss(left) }} step={`antic-${teams.length > 0}`} />
-      <div className="host-actions">
-        <button onClick={() => void finishGame(gameState.pack_id, true)}>К итогам →</button>
-      </div>
+      {finishActions}
     </>
   )
   return (
@@ -2425,13 +2423,13 @@ function CountingScreen({ pack, gameState }: {
         <MagicCircleTimer left={left} seconds={MINUTES * 60} low={left <= 30} />}
       <div className="break-timer">{mm}:{ss}</div>
       <div className="counting-sub">Скоро объявим победителей</div>
-      {/* Экран подсчёта существует только в бумажном режиме — сценарий
-          финала сразу «награждение», как и у аналогичной кнопки в админке. */}
-      <div className="host-actions">
-        <button onClick={() => void finishGame(gameState.pack_id, true)}>К итогам →</button>
-      </div>
+      {finishActions}
     </div>
   )
+}
+
+function NewGameButton() {
+  return <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
 }
 
 function Finale({ pack, gameId, gameState }: {
@@ -2598,7 +2596,7 @@ function Finale({ pack, gameId, gameState }: {
           }
           void finaleGoto(from, finStep + 1).catch(quietStale)
         }}>{nextLabel}</button>}
-        {finStep >= last && <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>}
+        {finStep >= last && <NewGameButton />}
         <Hint text={finHint.text} />
       </>
     )
@@ -2612,17 +2610,17 @@ function Finale({ pack, gameId, gameState }: {
     const end = bar ? new Set(rows.filter(r => r.place <= 3).map(r => r.place)).size : winnerStep + 1
     return <>
       <TheatreFinale pack={pack} rows={rows} scores={roundScores} bar={bar} step={step} revealed={revealedFin} winners={roundWinners}/>
-      <div className="host-actions">{step < end
+      <HostActions>{step < end
         ? <button onClick={nextLegacy}>Дальше →</button>
-        : <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>}</div>
+        : <NewGameButton />}</HostActions>
     </>
   }
   // ── «Волшебный лес»: те же шаги, места, очки и таймеры, рисунок этапа 5 (forest/stage5/Finale.tsx) ──
   if (forest) {
     const newGame = (
-      <div className="host-actions">
-        <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
-      </div>
+      <HostActions>
+        <NewGameButton />
+      </HostActions>
     )
     const colIdx = scored.map(x => x.i)
     const table: BoardView = {
@@ -2732,9 +2730,9 @@ function Finale({ pack, gameId, gameState }: {
         <div className="mono-tag">ИТОГИ ИГРЫ</div>
         <Title ref={finTitleRef} theme={pack.theme} lines={finTitle} />
         {fullTable}
-        <div className="host-actions">
-          <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
-        </div>
+        <HostActions>
+          <NewGameButton />
+        </HostActions>
       </div>
     )
     const place = places[step]
@@ -2817,9 +2815,9 @@ function Finale({ pack, gameId, gameState }: {
       <div className="mono-tag">ИТОГИ ИГРЫ</div>
       <Title ref={book ? finTitleRef : undefined} theme={pack.theme} lines={finTitle} />
       {fullTable}
-      <div className="host-actions">
-        <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
-      </div>
+      <HostActions>
+        <NewGameButton />
+      </HostActions>
     </div>
   )
 }
@@ -2853,7 +2851,7 @@ function SecretBoard({ pack, teams, plan, step, onDone, actions }: {
     out[idx] = displayPoints(r.parts[j])
     return out
   }, [])]))
-  const buttons = <div className="host-actions">{actions}</div>
+  const buttons = <HostActions>{actions}</HostActions>
   if (pack.theme === 'theatre') {
     if (frame.table) return <><TheatreBoard rows={data} scores={scores} pack={pack} revealed={data.length}/>{buttons}</>
     return <><Stage title="Финал игры" label={title}>

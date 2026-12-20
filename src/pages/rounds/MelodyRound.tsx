@@ -1,3 +1,4 @@
+import { HostActions } from '../../components/screens/ProjectorControls'
 import { Board, Wave, useBoardPage } from '../../theatre/boards/Board'
 import { Stage } from '../../theatre/Stage'
 import { nyNavEnabled } from '../../ny/config'
@@ -645,7 +646,7 @@ function ClassicMelodyBoard(props: BoardProps) {
       {/* Кнопки этого блока запускают рулетку/спин — реальная запись в
           живую сессию. В предпросмотре не рендерятся вовсе (HANDOFF.md). */}
       {!preview && idle && (
-        <div className="host-actions">
+        <HostActions>
           {/* прогресс скачивания треков с проектора убран (10.34): статус звука — только на пульте (melody.audio) */}
           {freeKeys.length > 0
             ? (manualPick
@@ -669,7 +670,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                 <button onClick={() => void finishMelodyRound(gameState, pack)}>
                   Завершить раунд →</button>
               </>}
-        </div>
+        </HostActions>
       )}
 
       {/* модалка появляется только с момента прослушивания, на барабане её нет */}
@@ -1113,17 +1114,17 @@ function ForestMelodyActions({ b, pack, gameState }: { b: ReturnType<typeof useM
           : loadState.failed ? `♪ ${loadState.done}/${loadState.total} · не скачалось ${loadState.failed}` : '♪ все треки загружены'}
       </span>
     )}
-    <div className="host-actions ml2-actions">
+    <HostActions className="ml2-actions">
       {freeKeys.length > 0
         ? (manualPick
             ? <><span className="ml2-load">выберите колокольчик на экране</span><button className="ghost" onClick={() => setManualPick(false)}>Отмена</button></>
             : <><button onClick={startSpin}>{played.length === 0 ? 'Стартуем!' : 'Рулетка'}</button>
                 {!b.starsActive && <button className="ghost" onClick={() => setManualPick(true)}>Выбрать вручную</button>}</>)
         : <button onClick={() => void finishMelodyRound(gameState, pack)}>Завершить раунд →</button>}
-    </div>
+    </HostActions>
   </>)
   return (
-    <div className="host-actions ml2-actions">
+    <HostActions className="ml2-actions">
       {m.stage === 'bids' && <>
         <button disabled={!currentId} onClick={() => click(() => melodyClick(gameState, guardMelody(
           { key: m.key, stage: 'bids' }, cur => melodyPlaySnippetIfFresh(cur, bids))))}>Играем {bidSec || 5} сек →</button>
@@ -1147,7 +1148,7 @@ function ForestMelodyActions({ b, pack, gameState }: { b: ReturnType<typeof useM
           click(() => melodyClick(gameState, melodyEmergencyClose(keyNow)))
         }}>Закрыть</button>
       )}
-    </div>
+    </HostActions>
   )
 }
 

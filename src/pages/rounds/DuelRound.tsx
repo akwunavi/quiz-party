@@ -4,6 +4,7 @@
 // Состояние — `melody.duel` (читать только через `duelOf`), модель экрана — `lib/duelView.ts`, запись — ТОЛЬКО через `lib/duelActions.ts`
 // (CAS). Проектор пишет: создание состояния (раз), разбор ставок с телефонов, переход «отрывок отыгран → приём ответа» (вместе с точкой
 // старта), «Пас» по истёкшему времени без ответа, кнопки ведущего «дальше». Ввод ставок и ✓/✗ — пульт (`pages/admin/DuelControls.tsx`, этап 4), не здесь.
+import { HostActions } from '../../components/screens/ProjectorControls'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Duel } from '../../theatre/special/Duel'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
@@ -432,12 +433,12 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       </div>}
 
       {/* Кнопки ведущего: следующий матч / к торгу / завершить раунд. В предпросмотре — те же кнопки, но заморожены (`pv-actions-frozen`) */}
-      <div className={`host-actions${preview ? ' pv-actions-frozen' : ''}`}>
+      <HostActions frozen={!!preview}>
         {stage === 'idle' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState, undefined, round.questions.length))}>Стартуем!</button>}
         {stage === 'topic' && <button onClick={preview ? undefined : () => click(() => openDuelBids(gameState))}>К торгу →</button>}
         {stage === 'result' && <button onClick={preview ? undefined : () => click(() => openNextMatch(gameState, undefined, round.questions.length))}>Дальше →</button>}
         {stage === 'done' && <button onClick={preview ? undefined : () => click(() => finishDuelRound(gameState, pack))}>Завершить раунд →</button>}
-      </div>
+      </HostActions>
     </div>
   )
 }

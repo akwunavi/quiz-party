@@ -1,3 +1,4 @@
+import { HostActions } from '../../components/screens/ProjectorControls'
 import { Board, Wave, useBoardPage } from '../../theatre/boards/Board'
 import { Stage } from '../../theatre/Stage'
 import { nyNavEnabled } from '../../ny/config'
@@ -140,9 +141,9 @@ function ClassicJeopardyBoard({ pack, round, gameState, preview }: BoardProps) {
     <div className="host-screen grid-bg">
       <div className="mono-tag">СВОЯ ИГРА</div>
       <p>Темы не заполнены — добавь их в редакторе раунда</p>
-      <div className="host-actions">
+      <HostActions>
         <button onClick={() => void setPhase('round_intro')}>← К титулу</button>
-      </div>
+      </HostActions>
     </div>
   )
 
@@ -196,7 +197,7 @@ function ClassicJeopardyBoard({ pack, round, gameState, preview }: BoardProps) {
           )
         }))}
       </div>
-      <div className="host-actions">
+      <HostActions>
         {/* Кнопка прыгала в следующий раунд НАПРЯМУЮ и обходила общий
             маршрут: табло и перерыв, настроенные для раунда, молча
             пропускались. Именно поэтому после «Своей игры» и мелодии не
@@ -205,7 +206,7 @@ function ClassicJeopardyBoard({ pack, round, gameState, preview }: BoardProps) {
             В предпросмотре не рендерится: кнопка прыгает в СЛЕДУЮЩИЙ
             раунд живой сессии, а не куда-то внутри предпросмотра. */}
         {!preview && <AfterRoundNav pack={pack} gameState={gameState} />}
-      </div>
+      </HostActions>
       {openTile != null && (() => {
         // сквозной номер → (тема, плитка): пульт в телефоне знает только его
         const at = jpLocate(themes, openTile)
@@ -458,9 +459,9 @@ function ForestJeopardyBoard(props: BoardProps) {
     <div className="host-screen grid-bg">
       <div className="mono-tag">СВОЯ ИГРА</div>
       <p>Темы не заполнены — добавь их в редакторе раунда</p>
-      <div className="host-actions">
+      <HostActions>
         <button onClick={() => void setPhase('round_intro')}>← К титулу</button>
-      </div>
+      </HostActions>
     </div>
   )
 
@@ -487,10 +488,10 @@ function ForestJeopardyBoard(props: BoardProps) {
           showAnswer={showAnswer} replayNonce={b.replayNonce} origin={null} onShowAnswer={b.onShowAnswer} onReplay={b.onReplay}
           onClose={() => b.onClose(at.key)} packTheme={pack.theme} view={view} onTimer={setN} />
       )}
-      {!at && <div className="host-actions">
+      {!at && <HostActions>
         {/* кнопки как у прежней доски; на проекторе Леса скрыты стилем (?nav=1 — вернуть) */}
         <AfterRoundNav pack={pack} gameState={gameState} />
-      </div>}
+      </HostActions>}
     </JeopardyScene>
   )
 }
@@ -533,7 +534,7 @@ function ForestTileOpen(props: TileProps & { view: JpView; onTimer: (n: number |
         correct={view === 'reveal' ? tile.correct : ''} rows={list} count={rows.length}
         note={<div className="jp2-hint">{audioErr ? `🔇 ${audioErr}` : JP_NOTE}</div>} />
     </>}
-    <div className="host-actions jp2-actions">
+    <HostActions className="jp2-actions">
       {/* те же действия, что в прежней модалке; на проекторе Леса скрыты стилем (?nav=1 — вернуть) */}
       {showAnswer && rows.map((a, pos) => {
         const v = verdictOf(a), team = teams.find(t => t.id === a.team_id)
@@ -547,7 +548,7 @@ function ForestTileOpen(props: TileProps & { view: JpView; onTimer: (n: number |
       {!showAnswer && <button onClick={onShowAnswer}>Показать ответ</button>}
       <button className="ghost" onClick={onReplay}>↻ Переслушать</button>
       <button className="ghost dark" onClick={onClose}>Закрыть плитку</button>
-    </div>
+    </HostActions>
   </>
 }
 

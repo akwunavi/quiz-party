@@ -1,6 +1,7 @@
 // ═══ «Книга»: промежуточные результаты (Б), итоговая таблица (Б), «вспоминаем игру» (А) — 28.11.2026, HANDOFF §3fj ═══
 // Без подложки-плитки команды: имя — просто красивый текст (EB Garamond, чернила темы; у победителя финала — золотое тиснение на кожаной ленте),
 // значок TeamMark — маленький слева от имени, по центру по высоте. Игровую логику не трогаем: места, суммы и прирост приходят готовыми.
+import { HostActions } from '../../components/screens/ProjectorControls'
 import { useLayoutEffect, type CSSProperties, type ReactNode, type MutableRefObject } from 'react'
 import { useFitText } from '../../hooks/useFitText'
 import { useNameHyphen } from '../../hooks/useNameHyphen'
@@ -109,7 +110,7 @@ export function BookInterim({ rows, revealed, total, delta, actions }: {
       </div>
       <RestList rows={plan.rest} plan={plan.list} revealedFrom={i => shown(i + 3)} total={total} delta={delta}
         label={plan.rest.length > 0 && plan.size !== 's' ? 'ОСТАЛЬНЫЕ КОМАНДЫ' : undefined} />
-      <div className="host-actions">{actions}</div>
+      <HostActions>{actions}</HostActions>
     </div>
   )
 }
@@ -149,7 +150,7 @@ export function BookFinal({ rows, revealed, total, actions }: {
         </div>
       )}
       <RestList rows={plan.rest} plan={plan.list} revealedFrom={i => shown(plan.rest[i])} total={total} />
-      <div className="host-actions">{actions}</div>
+      <HostActions>{actions}</HostActions>
     </div>
   )
 }

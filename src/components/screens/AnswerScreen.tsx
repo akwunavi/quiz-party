@@ -1,3 +1,4 @@
+import { QuestionNumber } from './ProjectorControls'
 import {Prompt} from '../../theatre/Question'
 import {Stage} from '../../theatre/Stage'
 // ═══ Экран ПРАВИЛЬНОГО ОТВЕТА для обычных вопросов (свободный ответ) — ОДИН компонент для проектора и предпросмотра ═══
@@ -57,7 +58,7 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
     <div className={`host-screen grid-bg${paper ? ' paper-answers' : ''}`} style={{ justifyContent: 'flex-start' }}>
       <div className="host-topbar">
         <span className="mono-tag">РАУНД {displayRoundNumber(pack, roundIdx)} :: ОТВЕТЫ</span>
-        <span className="qnum">ВОПРОС <b>{step + 1}</b> / {total}</span>
+        <QuestionNumber index={step} total={total} />
       </div>
       <div className="answers-layout revealed" style={{ marginTop: 60 }}>
         <div className="answers-main revealed" style={{ flex: 1.4, minHeight: 0 }}>
