@@ -28,7 +28,8 @@ import { useBookDiagnostics } from '../../ny/book/adaptive/diagnosticsDom'
 import { roleRange, type TextRole } from '../../ny/book/adaptive/fit'
 import { bookUnit } from '../../ny/book/adaptive/safeArea'
 import { mediaUrl, mediaScaleVar } from '../../lib/media'
-import { choicesLenClass, plateLenClass } from '../../lib/questionLayout'
+import { ChoicePlate } from '../ChoicePlate'
+import { choicesLenClass } from '../../lib/questionLayout'
 import { displayRoundNumber } from '../../lib/roundMeta'
 import { createAudio } from '../../lib/audioSource'
 import { voiceSrcFromUrl, loadFailedFromMemory } from '../../lib/voicePreload'
@@ -165,6 +166,7 @@ function ClassicQuestionScreen({
   const splitN = q.answer.mode === 'match' || (q.answer.mode === 'choice'
     && q.answer.choices.length === imgs.length) ? 1 : 2
   const split = !!q.question_text.trim() && imgs.length >= 1 && imgs.length <= splitN && !q.media.hidden
+  const rightLabels = q.answer.mode === 'match' ? q.answer.right_labels ?? [] : []
   const choices = q.answer.mode === 'choice' ? q.answer.choices
     : q.answer.mode === 'order' ? q.answer.choices : null
   const isNY = pack.theme === 'new_year'
@@ -191,7 +193,7 @@ function ClassicQuestionScreen({
   const rootRef = useRef<HTMLDivElement>(null)
   useBookDiagnostics(rootRef, isBook)
   const hasMediaCls = !!imgs.length && !q.media.hidden
-  const hasChoicesCls = (!!choices && !lettered) || (q.answer.mode === 'match' && (q.answer.right_labels ?? []).some(Boolean))
+  const hasChoicesCls = (!!choices && !lettered) || (q.answer.mode === 'match' && rightLabels.some(Boolean))
   // ручная компоновка (редактор → предпросмотр/проектор): только «Книга», только текст + картинки без вариантов/пар; битая или устаревшая → null → авто
   const manual = layoutUnsupportedReason(pack.theme, round.mechanic, q) === null
     ? screenLayout(q.service, 'question', imgs, pack.theme, tileCount(q, imgs.length)) : null
@@ -211,7 +213,7 @@ function ClassicQuestionScreen({
     <div ref={rootRef} style={bkGrid ? ({ '--bk-band': bkBand } as React.CSSProperties) : undefined} className={`host-screen grid-bg${quiet ? ' qs-quiet' : ''}${bkCls}${manual && !manual.timer ? ' bk-man-nt' : ''}${hasText ? '' : ' no-qtext'}${
       imgs.length && !q.media.hidden ? ' has-media' : ''}${
       (choices && !lettered) || (q.answer.mode === 'match'
-        && (q.answer.right_labels ?? []).some(Boolean)) ? ' has-choices' : ''}`}>
+        && rightLabels.some(Boolean)) ? ' has-choices' : ''}`}>
       <AudioGate />
       {effectsSlot}
       <div className="host-topbar">
@@ -223,7 +225,7 @@ function ClassicQuestionScreen({
       {manual ? (
         <ManualLayout theme={pack.theme} text={q.question_text} urls={imgs.map(mediaUrl)} rects={manual} seed={q.id}
           timer={timerSlot}
-          tiles={manual.tiles ? (q.answer.mode === 'match' ? q.answer.right.map((r, i) => ({ key: r, text: (q.answer as { right_labels?: string[] }).right_labels?.[i] ?? '' })) : (choices ?? []).map(c => ({ key: c.key, text: c.text }))) : undefined}
+          tiles={manual.tiles ? (q.answer.mode === 'match' ? q.answer.right.map((r, i) => ({ key: r, text: rightLabels[i] ?? '' })) : (choices ?? []).map(c => ({ key: c.key, text: c.text }))) : undefined}
           badges={lettered ? imgs.map((_, i) => ({ mark: q.answer.mode === 'match' ? String(i + 1) : (choices?.[i]?.key ?? ''), caption: q.answer.mode === 'choice' ? choices?.[i]?.text : undefined })) : undefined} />
       ) : bkSplit ? (
         /* «Книга»: вопрос + одна картинка — композицию выбирает оценка (singleLayout.ts) */
@@ -312,22 +314,18 @@ function ClassicQuestionScreen({
             waitFor={!!q.media.voice} go={timerRunning} />
         : null)}
 
-      {q.answer.mode === 'match' && (q.answer.right_labels ?? []).some(Boolean) && !manual?.tiles && (
+      {q.answer.mode === 'match' && rightLabels.some(Boolean) && !manual?.tiles && (
         <div className={`choices-grid${
-          choicesLenClass((q.answer.right_labels ?? []) as string[])}`}>
+          choicesLenClass(rightLabels)}`}>
           {q.answer.right.map((r, i) => (
-            <div key={r} className={`choice-plate${plateLenClass((q.answer as { right_labels?: string[] }).right_labels?.[i] ?? '')}`} style={{ animationDelay: `${0.3 + i * 0.3}s` }}>
-              <span className="key">{r}</span>{(q.answer as { right_labels?: string[] }).right_labels?.[i] ?? ''}
-            </div>
+            <ChoicePlate key={r} label={r} text={rightLabels[i] ?? ''} delaySeconds={0.3 + i * 0.3} />
           ))}
         </div>
       )}
       {choices && !lettered && !manual?.tiles && (
         <div className={`choices-grid${choicesLenClass(choices.map(c => c.text))}`}>
           {choices.map((c, i) => (
-            <div key={c.key} className={`choice-plate${plateLenClass(c.text)}`} style={{ animationDelay: `${0.3 + i * 0.35}s` }}>
-              <span className="key">{c.key}</span>{c.text}
-            </div>
+            <ChoicePlate key={c.key} label={c.key} text={c.text} delaySeconds={0.3 + i * 0.35} />
           ))}
         </div>
       )}

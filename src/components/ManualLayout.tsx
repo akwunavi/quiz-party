@@ -3,6 +3,7 @@
 // Тот же компонент рисует проектор и предпросмотр редактора. Текст вписывается useFitText (режим диапазона: только уменьшение, без !important на кегле),
 // картинка — object-fit: contain в своей рамке, без растяжения. Внешний вид темы вне ручной раскладки не меняется: компонент монтируется ТОЛЬКО когда layout валиден.
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { ChoicePlate } from './ChoicePlate'
 import { WindText } from './QuestionText'
 import { useFitText } from '../hooks/useFitText'
 import { AnswerPlate } from './screens/AnswerPlate'
@@ -17,7 +18,7 @@ function LayTile({ k, text, rect, i }: { k: string; text: string; rect: Rect; i:
   const fit = useFitText<HTMLSpanElement>([text, rect.w, rect.h], { range: () => { const h = tile.current?.clientHeight ?? 60; return { min: 9, max: Math.max(12, h * 0.4) } } })
   return (
     <div ref={tile} className="lay-tile" data-lay="tile" data-lay-i={i} style={pctStyle(rect)}>
-      <div className="choice-plate lay-plate"><span className="key">{k}</span><span className="lay-tile-t"><span ref={fit} className="lay-tile-tx">{text}</span></span></div>
+      <ChoicePlate label={k} text={<span ref={fit} className="lay-tile-tx">{text}</span>} />
     </div>
   )
 }

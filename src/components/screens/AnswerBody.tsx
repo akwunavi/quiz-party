@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react'
 import type React from 'react'
 import { useFitText } from '../../hooks/useFitText'
 import { mediaUrl } from '../../lib/media'
-import { choicesLenClass, plateLenClass } from '../../lib/questionLayout'
+import { ChoicePlate } from '../ChoicePlate'
+import { choicesLenClass } from '../../lib/questionLayout'
 import { pctStyle } from '../ManualLayout'
 import type { Rect } from '../../lib/layoutRects'
 import type { Question, ThemeKey } from '../../types/quiz'
@@ -35,8 +36,8 @@ function shuffleStable<T>(arr: T[], seedStr: string): T[] {
 
 /** Показ вариантов с интригой (п.5):
  *  0 сек — на экране два ЗАВЕДОМО НЕВЕРНЫХ варианта;
- *  3 сек — доезжают оставшиеся (среди них правильный), но ещё без подсветки;
- *  5.5 сек — подсветка верного и приглушение неверных, плавно.
+ *  2,2 сек — доезжают оставшиеся (среди них правильный), но ещё без подсветки;
+ *  3,3 сек — подсветка верного и приглушение неверных, плавно.
  *  Место под все варианты зарезервировано сразу (visibility), поэтому
  *  раскладка не дёргается и по позиции ничего не угадывается. */
 export function StagedChoices({ q, choices, imgs, theme, tileRects, final }: {
@@ -79,6 +80,15 @@ export function StagedChoices({ q, choices, imgs, theme, tileRects, final }: {
   // правильной ТЕКСТОВОЙ плитки (формат 1). У картинок (формат 3) и у
   // одиночного текстового ответа (формат 2) галочки нет по решению плана.
   const magicCheck = theme === 'potter'
+  const plate = (c: { key: string; text: string }, manual: boolean) => {
+    const state = cls(c.key)
+    return (
+      <ChoicePlate key={c.key} label={c.key} state={state} delaySeconds={delay(c.key)}
+        text={manual ? <FitTileText text={c.text} /> : c.text}>
+        {magicCheck && state === ' correct' && <MagicCheck />}
+      </ChoicePlate>
+    )
+  }
   if (tileRects && tileRects.length === choices.length) return (
     <>
       {choices.map((c, i) => (
@@ -87,10 +97,7 @@ export function StagedChoices({ q, choices, imgs, theme, tileRects, final }: {
             ? <div className={`choice-img${cls(c.key)}`} style={{ animationDelay: `${delay(c.key)}s`, width: '100%', height: '100%' }}>
                 <img src={mediaUrl(imgs[i])} alt="" /><span className="key">{c.key}{c.text ? ` — ${c.text}` : ''}</span>
               </div>
-            : <div className={`choice-plate lay-plate${cls(c.key)}`} style={{ animationDelay: `${delay(c.key)}s` }}>
-                <span className="key">{c.key}</span><span className="lay-tile-t"><FitTileText text={c.text} /></span>
-                {magicCheck && cls(c.key) === ' correct' && <MagicCheck />}
-              </div>}
+            : plate(c, true)}
         </div>
       ))}
     </>
@@ -109,13 +116,7 @@ export function StagedChoices({ q, choices, imgs, theme, tileRects, final }: {
   return (
     <div className={`choices-grid${choicesLenClass(choices.map(c => c.text))}`}
       style={{ width: '100%', marginTop: 0, paddingTop: 0 }}>
-      {choices.map(c => (
-        <div key={c.key} className={`choice-plate${plateLenClass(c.text)}${cls(c.key)}`}
-          style={{ animationDelay: `${delay(c.key)}s` }}>
-          <span className="key">{c.key}</span>{c.text}
-          {magicCheck && cls(c.key) === ' correct' && <MagicCheck />}
-        </div>
-      ))}
+      {choices.map(c => plate(c, false))}
     </div>
   )
 }
@@ -170,11 +171,7 @@ export function OrderAnswer({ q, tileRects, book }: { q: Question; tileRects?: R
   const rows = spec.correct_order.split('').map((k, i) => ({ k, i, text: spec.choices.find(x => x.key === k)?.text ?? '' }))
   if (book) {
     const plate = (r: { k: string; i: number; text: string }, fit: boolean) => (
-      <div key={r.i} className={`choice-plate order-plate${fit ? ' lay-plate' : ''}`} style={{ '--oi': r.i } as React.CSSProperties}>
-        <span className="key">{r.k}</span>
-        {fit ? <span className="lay-tile-t"><FitTileText text={r.text} /></span> : <span className="oi-text">{r.text}</span>}
-        <i className="oi-pos">{r.i + 1}</i>
-      </div>
+      <ChoicePlate key={r.i} label={r.k} orderIndex={r.i} text={fit ? <FitTileText text={r.text} /> : r.text} />
     )
     if (manual) return (
       <>{rows.map(r => (
