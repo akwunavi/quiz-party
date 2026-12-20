@@ -1,3 +1,4 @@
+import { isPackPicture } from '../../lib/packMediaKind'
 import { serviceForFormSave } from '../../lib/layoutStore'
 import { layoutStatus, tileCount, mergeServiceKeepLayout } from '../../lib/layoutRects'
 import { useEffect, useRef, useState } from 'react'
@@ -126,7 +127,7 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
             <MediaScale value={media.scale}
               onChange={scale => save({ media: { ...media, scale } })} />
           )}
-          {layoutStatus(q.service, 'question', (media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m)), pack.theme, tileCount(q, (media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m)).length)) === 'stale' && (
+          {layoutStatus(q.service, 'question', (media.question ?? []).filter(isPackPicture), pack.theme, tileCount(q, (media.question ?? []).filter(isPackPicture).length)) === 'stale' && (
             <div className="ed-note" role="status">Ручная раскладка этого вопроса сброшена в авто: картинки или их порядок изменились. Настроить заново — в предпросмотре, кнопка «Компоновка».</div>
           )}
           {showVoice && <MediaSlot label="Озвучка вопроса (mp3)" packId={pack.id}
@@ -167,7 +168,7 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
             <div className="ed-hint">{MODE_HINTS[q.answer.mode]}</div>
           </div>
           <AnswerEditor spec={q.answer} onChange={setAnswer} mechanic={mech}
-            imgs={(media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))} />
+            imgs={(media.question ?? []).filter(isPackPicture)} />
 
 
         </div>
@@ -765,7 +766,7 @@ function questionErrors(q: Question): string[] {
     case 'order': if (a.correct_order.length !== a.choices.length) errs.push('полный правильный порядок'); break
     case 'match': {
       if (a.correct_pairs.length !== a.left.length) errs.push('все пары сопоставления')
-      const mImgs = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+      const mImgs = (q.media.question ?? []).filter(isPackPicture)
       if (mImgs.length > 0 && mImgs.length !== a.left.length)
         errs.push(`число пар под картинки (картинок ${mImgs.length}, пар ${a.left.length})`)
       break

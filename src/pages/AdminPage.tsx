@@ -1,3 +1,4 @@
+import { isPackAudioVideo } from '../lib/packMediaKind'
 import { useTimedPack } from '../lib/remoteTiming'
 import { RemoteTiming } from './RemoteTiming'
 import { RemoteClock, RemoteSeconds } from './RemoteClock'
@@ -770,7 +771,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
         <Hint text={navHint.text} />
         {paperMode && phase === 'question' && !gameState.timer_started_at
           && !(isAnagram && gameState.reveal)
-          && !(round.questions[step]?.media.question ?? []).some(m => /\.(mp3|mp4|webm|wav)$/i.test(m)) && (
+          && !(round.questions[step]?.media.question ?? []).some(isPackAudioVideo) && (
           <MainButton className="adm-btn primary adm-start-question"
             onClick={() => void runAction('запуск таймера', () => startTimer({
               gameId: gameState.game_id, roundNumber: gameState.round_number,

@@ -3,6 +3,7 @@
 // (useAnswers в ShowAnswers), вердикт — ровно та же формула, что в ShowAnswers (is_correct ведущего, иначе autocheck),
 // и только когда ShowAnswers объявил проверку (`checked`). Звук, автопоказ, автопроверка, запись is_correct, кнопки —
 // остаются в HostScreen (приходят слотами); здесь ничего не пишется в сеть.
+import { isPackPicture } from '../../lib/packMediaKind'
 import { useMemo, type ReactNode } from 'react'
 import { QuestionVideo, AnswerAudio } from '../../components/screens/QuestionScreen'
 import { AudioGate } from '../../components/AudioGate'
@@ -16,7 +17,6 @@ import type { CwTallyRow, CwTeamRow } from '../../forest/stage3/CrosswordC'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Answer, CrosswordGrid, GameState, Question } from '../../types/quiz'
 
-const isAv = (m: string) => /\.(mp3|mp4|webm|wav)$/i.test(m)
 const isSound = (m: string) => /\.(mp3|wav|m4a|ogg)$/i.test(m)
 export const crosswordGridOf = (round: LoadedRound) => (round.settings as { grid?: CrosswordGrid | null } | null)?.grid ?? null
 
@@ -43,7 +43,7 @@ export function ForestCrosswordQuestion({ pack, round, q, qIndex, qCount, gameSt
   const open = revealMode === 'after_question' && gameState.reveal
   const past = new Set(nums.slice(0, qIndex).filter((x): x is number => x != null))
   const media = q.media.question ?? []
-  const imgs = q.media.hidden ? [] : media.filter(x => !isAv(x))
+  const imgs = q.media.hidden ? [] : media.filter(isPackPicture)
   const vids = media.filter(x => /\.(mp4|webm)$/i.test(x))
   const amedia = q.media.answer ?? []
   const apics = open ? amedia.filter(x => !isSound(x)) : []

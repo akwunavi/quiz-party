@@ -1,6 +1,7 @@
 // ═══ Состояние редактора компоновки на предпросмотре вопроса (экраны «Вопрос» и «Ответ») ═══
 // Вынесено из QuestionPreview.tsx, чтобы предпросмотр оставался тонкой оболочкой над боевыми компонентами (preview-no-copy.test.ts).
 // Черновики подставляются в q.service.layout → QuestionScreen / AnswerScreen перерисовывают их теми же компонентами, что и проектор.
+import { isPackPicture } from '../../lib/packMediaKind'
 import { useRef, useState, type ReactNode } from 'react'
 import { Hint, useHint } from '../../components/Hint'
 import { LayoutEditor, measureRects } from './LayoutEditor'
@@ -13,7 +14,6 @@ import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Question } from '../../types/quiz'
 
 type Mode = 'auto' | 'manual'
-const isPic = (m: string) => !/\.(mp3|mp4|webm|wav)$/i.test(m)
 const SCREENS: LayoutScreen[] = ['question', 'answer']
 type PerScreen<T> = Record<LayoutScreen, T>
 
@@ -31,7 +31,7 @@ export function useLayoutEdit({ pack, round, q, canEdit, whyReadOnly, onSaved }:
   const [service, setService] = useState<Record<string, unknown> | null>(null)   // свежий service после сохранения (до перезагрузки пакета)
   const baselines = useRef<PerScreen<Rects | null>>({ question: null, answer: null })
 
-  const qImgs = (q?.media.question ?? []).filter(isPic)
+  const qImgs = (q?.media.question ?? []).filter(isPackPicture)
   const imgsOf = (s: LayoutScreen) => (s === 'answer' && round.mechanic !== 'four_pics' ? (q ? answerLayoutImgs(q.media, isStagedAnswer(q), round.mechanic) : []) : qImgs)
   const nTilesOf = (s: LayoutScreen) => (!q || round.mechanic === 'four_pics' ? 0 : s === 'question' ? tileCount(q, qImgs.length) : answerTileCount(q))
   const hasTimer = round.mechanic !== 'four_pics' && round.mechanic !== 'jeopardy'

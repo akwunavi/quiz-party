@@ -1,3 +1,4 @@
+import { isPackAudioVideo } from '../lib/packMediaKind'
 import { useTimedPack } from '../lib/remoteTiming'
 import { useRemoteAudio } from './RemoteAudio'
 import { Stage } from '../theatre/Stage'
@@ -1540,7 +1541,7 @@ function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manua
   gameId?: string
   roundNumber?: number
 }) {
-  const hasOwnAV = (q.media.question ?? []).some(m => /\.(mp3|mp4|webm|wav)$/i.test(m))
+  const hasOwnAV = (q.media.question ?? []).some(isPackAudioVideo)
   const voiceRef = useRef<HTMLAudioElement | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   // отмечает, что старт уже запрошен: по нему страховка понимает,

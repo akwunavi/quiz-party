@@ -1,5 +1,6 @@
 // Какая «дальность» декора у новогодних тем на каком экране игры (макеты: плотность
 // экрана — чем больше игры, тем меньше леса/комнаты). Чистая функция, без сети.
+import { isPackPicture } from '../lib/packMediaKind'
 import type { Density } from './types'
 
 export type NyThemeKey = 'ny_book' | 'ny_home'
@@ -29,6 +30,6 @@ export function isPlainQuestion(
 ): boolean {
   if (!q) return false
   if (mechanic && OWN_SCREEN.has(mechanic)) return false
-  const imgs = (q.media?.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+  const imgs = (q.media?.question ?? []).filter(isPackPicture)
   return imgs.length === 0 && q.answer?.mode === 'free_text'
 }

@@ -1,6 +1,7 @@
 // ═══ «120 СЕКУНД»: все вопросы на одном слайде ═══
 // Поток: слайд → пауза startDelaySec → таймер + фоновая музыка →
 // таймер вышел → пауза afterTimerSec → фаза разбора (по одному вопросу).
+import { isPackPicture } from '../../lib/packMediaKind'
 import { useEffect, useState } from 'react'
 import { mediaUrl, lenClass } from '../../lib/media'
 import { startTimer, gotoAnswers } from '../../lib/gameActions'
@@ -121,12 +122,12 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
 
 /** Картинка вопроса на слайде — первая не-звуковая из медиа вопроса (та же выборка, что у карточки). */
 function sprintImg(q: Question): string | undefined {
-  const img = (q.media.question ?? []).find(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+  const img = (q.media.question ?? []).find(isPackPicture)
   return img ? mediaUrl(img) : undefined
 }
 
 function SprintCard({ n, q }: { n: number; q: Question }) {
-  const img = (q.media.question ?? []).find(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+  const img = (q.media.question ?? []).find(isPackPicture)
   return (
     <div className="sprint-card">
       <span className="sprint-num">{n}</span>

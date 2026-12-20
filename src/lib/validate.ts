@@ -1,4 +1,5 @@
 // ═══ Валидатор готовности пакета (ТЗ п.8) ═══
+import { isPackPicture } from './packMediaKind'
 import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
 import { rulesMentionTop, rulesMentionVoid } from './melodyAuction'
@@ -107,7 +108,7 @@ function validateQuestion(round: LoadedRound, q: Question, ri: number, qi: numbe
       if (a.choices.length < 2) push('Меньше 2 вариантов ответа')
       const texts = a.choices.map(c => c.text.trim().toLowerCase()).filter(Boolean)
       if (new Set(texts).size !== texts.length) push('Есть одинаковые варианты ответа')
-      const imgs = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+      const imgs = (q.media.question ?? []).filter(isPackPicture)
       if (imgs.length > 0 && imgs.length !== a.choices.length && texts.length === 0)
         push(`Картинок ${imgs.length}, а вариантов ${a.choices.length} — не совпадает`)
       if (!a.correct_choice) push('Не отмечен верный вариант')
@@ -127,7 +128,7 @@ function validateQuestion(round: LoadedRound, q: Question, ri: number, qi: numbe
       if (a.left.length > 6) push('Больше 6 пар для сопоставления — не поместятся на экран')
       // номера на картинках и кнопки на телефоне берутся из числа пар:
       // картинок больше/меньше — команды не смогут ответить про лишние (9.76)
-      const mImgs = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+      const mImgs = (q.media.question ?? []).filter(isPackPicture)
       if (mImgs.length > 0 && mImgs.length !== a.left.length)
         push(`Картинок ${mImgs.length}, а пар ${a.left.length} — поменяй число пар («Пар: − +»)`)
       if (a.correct_pairs.length !== a.left.length)
@@ -255,7 +256,7 @@ function validateFourPics(round: LoadedRound, ri: number, out: Problem[]) {
   round.questions.forEach((q, qi) => {
     const push = (text: string) => out.push({ roundIdx: ri, questionIdx: qi, text })
     if (q.answer.mode !== 'crossword_word') { push('3 попытки: тип ответа должен быть «слово в сетку»'); return }
-    const imgs = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+    const imgs = (q.media.question ?? []).filter(isPackPicture)
     if (imgs.length < 2) push(`3 попытки: картинок ${imgs.length}, нужно минимум 2`)
     if (!q.answer.word.trim()) push('3 попытки: не задано слово ответа')
     const flatLen = q.answer.word.trim().replace(/\s+/g, '').length

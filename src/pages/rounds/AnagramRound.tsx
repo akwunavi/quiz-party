@@ -10,6 +10,7 @@
 //
 // Разметка — та же вложенность, что у обычного вопроса (host-topbar →
 // контент → host-actions), иначе не сработают проверенные правила высот.
+import { isPackPicture } from '../../lib/packMediaKind'
 import type { CSSProperties } from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TheatreScramble } from '../../theatre/puzzles'
@@ -358,7 +359,7 @@ function AnagramBoardClassic({
 
   // ── вычисления для разметки (без хуков) ──
   const media = q.media.question ?? []
-  const imgs = q.media.hidden ? [] : media.filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m)).slice(0, 1)
+  const imgs = q.media.hidden ? [] : media.filter(isPackPicture).slice(0, 1)
   const clue = q.question_text.trim()
   const rows = answers.filter(a => a.question_ref === `q-${q.id}`)
   const hintedSet = new Set(hinted)
@@ -474,7 +475,7 @@ function AnagramBoardBook({
   const plan = useMemo(() => anagramBookCellPlan(anagramWordSpecs(template.words)), [template])
 
   const media = q.media.question ?? []
-  const imgs = q.media.hidden ? [] : media.filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m)).slice(0, 1)
+  const imgs = q.media.hidden ? [] : media.filter(isPackPicture).slice(0, 1)
   const clue = q.question_text.trim()
   const rows = answers.filter(a => a.question_ref === `q-${q.id}`)
   const { winnerTeam, start, winnerMs, rightTeams } = anagramOutcome({ rows, teams, phrase, race, shown, qid: q.id, startedAt })
@@ -562,7 +563,7 @@ function ForestAnagramBoard({ pack, round, q, qIndex, qCount, gameState, effects
   const tm = useRealTimer(timerOff ? null : startedAt, round.timer_seconds, true)
 
   const media = q.media.question ?? []
-  const img = q.media.hidden ? null : media.find(m => !/\.(mp3|mp4|webm|wav)$/i.test(m)) ?? null
+  const img = q.media.hidden ? null : media.find(isPackPicture) ?? null
   const rows = answers.filter(a => a.question_ref === `q-${q.id}`)
   const { winnerTeam, start, winnerMs, rightTeams } = anagramOutcome({ rows, teams, phrase, race, shown, qid: q.id, startedAt })
   const col = (c: string) => tcol(hueOf(c))

@@ -1,6 +1,7 @@
 // ═══ Тело экрана ответа для вариантов, сопоставления и порядка — общее для проектора (HostScreen.ShowAnswers) и общего AnswerScreen (предпросмотр, ручная раскладка) ═══
 // Вынесено из HostScreen.tsx (10.71) БЕЗ изменения разметки и тайминга (ступени показа вариантов, подсветка верного, каскад пар/порядка); новое — только необязательный `tileRects`:
 // ручная раскладка экрана ответа ставит каждую плитку в свою рамку (`layout.answer.tiles`), ступени и подсветка остаются теми же.
+import { isPackPicture } from '../../lib/packMediaKind'
 import { useEffect, useState } from 'react'
 import type React from 'react'
 import { useFitText } from '../../hooks/useFitText'
@@ -80,43 +81,35 @@ export function StagedChoices({ q, choices, imgs, theme, tileRects, final }: {
   // правильной ТЕКСТОВОЙ плитки (формат 1). У картинок (формат 3) и у
   // одиночного текстового ответа (формат 2) галочки нет по решению плана.
   const magicCheck = theme === 'potter'
-  const plate = (c: { key: string; text: string }, manual: boolean) => {
+  const frames = tileRects?.length === choices.length ? tileRects : undefined
+  const tiles = choices.map((c, i) => {
     const state = cls(c.key)
-    return (
-      <ChoicePlate key={c.key} label={c.key} state={state} delaySeconds={delay(c.key)}
-        text={manual ? <FitTileText text={c.text} /> : c.text}>
+    const delaySeconds = delay(c.key)
+    const tile = imgs ? (
+      <div key={c.key} className={`choice-img${state}`}
+        style={{ animationDelay: `${delaySeconds}s`, ...(frames && { width: '100%', height: '100%' }) }}>
+        <img src={mediaUrl(imgs[i])} alt="" />
+        <span className="key">{c.key}{c.text ? ` — ${c.text}` : ''}</span>
+      </div>
+    ) : (
+      <ChoicePlate key={c.key} label={c.key} state={state} delaySeconds={delaySeconds}
+        text={frames ? <FitTileText text={c.text} /> : c.text}>
         {magicCheck && state === ' correct' && <MagicCheck />}
       </ChoicePlate>
     )
-  }
-  if (tileRects && tileRects.length === choices.length) return (
-    <>
-      {choices.map((c, i) => (
-        <div key={c.key} className="lay-tile" data-lay="tile" data-lay-i={i} style={pctStyle(tileRects[i])}>
-          {imgs
-            ? <div className={`choice-img${cls(c.key)}`} style={{ animationDelay: `${delay(c.key)}s`, width: '100%', height: '100%' }}>
-                <img src={mediaUrl(imgs[i])} alt="" /><span className="key">{c.key}{c.text ? ` — ${c.text}` : ''}</span>
-              </div>
-            : plate(c, true)}
-        </div>
-      ))}
-    </>
-  )
-  if (imgs) return (
-    <div className="choice-imgs">
-      {choices.map((c, i) => (
-        <div key={c.key} className={`choice-img${cls(c.key)}`}
-          style={{ animationDelay: `${delay(c.key)}s` }}>
-          <img src={mediaUrl(imgs[i])} alt="" />
-          <span className="key">{c.key}{c.text ? ` — ${c.text}` : ''}</span>
-        </div>
-      ))}
-    </div>
-  )
+    if (!frames) return tile
+    return (
+      <div key={c.key} className="lay-tile" data-lay="tile" data-lay-i={i} style={pctStyle(frames[i])}>
+        {tile}
+      </div>
+    )
+  })
+  if (frames) return <>{tiles}</>
+  if (imgs) return <div className="choice-imgs">{tiles}</div>
   return (
     <div className={`choices-grid${choicesLenClass(choices.map(c => c.text))}`}
       style={{ width: '100%', marginTop: 0, paddingTop: 0 }}>
-      {choices.map(c => plate(c, false))}
+      {tiles}
     </div>
   )
 }
@@ -137,7 +130,7 @@ function MagicCheck() {
 export function MatchAnswer({ q, tileRects }: { q: Question; tileRects?: Rect[] }) {
   if (q.answer.mode !== 'match') return null
   const spec = q.answer
-  const imgs = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+  const imgs = (q.media.question ?? []).filter(isPackPicture)
   const pairs = spec.correct_pairs
   const manual = tileRects && tileRects.length === spec.left.length ? tileRects : null
   return (
@@ -203,6 +196,6 @@ export function stagedAnswerBody(q: Question, o: { theme?: ThemeKey; tileRects?:
   if (a.mode === 'match') return <MatchAnswer q={q} tileRects={o.tileRects} />
   if (a.mode === 'order') return <OrderAnswer q={q} tileRects={o.tileRects} book={o.theme === 'ny_book'} />
   if (a.mode !== 'choice') return null
-  const pics = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+  const pics = (q.media.question ?? []).filter(isPackPicture)
   return <StagedChoices q={q} choices={a.choices} imgs={pics.length === a.choices.length ? pics : undefined} theme={o.theme} tileRects={o.tileRects} final={o.final} />
 }

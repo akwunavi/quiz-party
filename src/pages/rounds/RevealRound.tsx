@@ -8,6 +8,7 @@
 // Автопереход по таймеру — ТОЛЬКО здесь (на проекторе). Админка двигает
 // фазу вручную кнопкой — если бы оба экрана дёргали переход одновременно,
 // фаза могла бы перепрыгнуть.
+import { isPackPicture } from '../../lib/packMediaKind'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { room } from '../../lib/transport'
 import { autocheck } from '../../lib/autocheck'
@@ -145,7 +146,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
     const RevealView = pack.theme === 'theatre' ? TheatreReveal : ForestReveal
     const phaseSec = preview && rv.phase && rv.phase !== 'review'
       ? revealPhaseSec(s, rv.phase, !!rv.short) : rv.phaseSec ?? null
-    const fImgs = q ? (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m)).map(mediaUrl) : []
+    const fImgs = q ? (q.media.question ?? []).filter(isPackPicture).map(mediaUrl) : []
     return (
       <>
         <RevealView key={pack.theme === 'theatre' ? q?.id : undefined} qid={q?.id ?? null} imgs={fImgs} phase={rv.phase ?? 1} startedAt={preview ? null : rv.startedAt ?? null} phaseSec={phaseSec}
@@ -176,7 +177,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
     </div>
   )
 
-  const imgs = (q.media.question ?? []).filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
+  const imgs = (q.media.question ?? []).filter(isPackPicture)
   const phase = rv.phase ?? 1
   // в редакторе компоновки (preview.showAllPics) авто-вид «3 попыток» показывает ВСЕ картинки сразу — чтобы замер дал реальные положения каждой; в игре — по фазам
   const shownImgs = (preview?.showAllPics && rv.phase !== 'review' ? imgs : revealVisibleIndices(imgs.length, phase).map(i => imgs[i]))

@@ -1,3 +1,4 @@
+import { isPackAudioVideo, isPackPicture } from '../../lib/packMediaKind'
 import { TheatreQuestion } from '../../theatre/Question'
 // ═══ Экран обычного вопроса (проектор) ═══
 // Вынесено из HostScreen.tsx (9.51, объединение предпросмотра с боевым
@@ -157,8 +158,8 @@ function ClassicQuestionScreen({
   timerSlot, effectsSlot, actionsSlot, quiet,
 }: QuestionScreenProps) {
   const media = q.media.question ?? []
-  const imgs = media.filter(m => !/\.(mp3|mp4|webm|wav)$/i.test(m))
-  const avs = media.filter(m => /\.(mp3|mp4|webm|wav)$/i.test(m))
+  const imgs = media.filter(isPackPicture)
+  const avs = media.filter(isPackAudioVideo)
   // Сплит «текст слева — картинки справа»: для одной картинки и (9.83) для
   // ДВУХ, если они не картинки-варианты с буквами. Раньше две картинки шли
   // рядом под рамкой во всю ширину, и рамке оставалась полоска: кегль

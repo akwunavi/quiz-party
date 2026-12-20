@@ -17,3 +17,11 @@ describe('answerScreenImages: картинки на экране ответа', 
     expect(answerScreenImages(undefined).revealImgs).toEqual([])
   })
 })
+
+it('сохраняет старое правило расширений, повторения и порядок файлов пакета', () => {
+  const images = ['x.m4a', 'y.ogg', 'z.mp3?v=1', 'a', 'a', 'b.png']
+  const files = ['v.WEBM', ...images, 'm.Mp3', 'v.mp4', 's.WAV']
+  expect(answerScreenImages({ question: files, answer: files })).toEqual({
+    questionImgs: images, answerImgs: images, revealImgs: images,
+  })
+})
