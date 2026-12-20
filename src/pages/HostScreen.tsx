@@ -42,6 +42,7 @@ import {
 } from '../lib/gameActions'
 import { ThemeLayer } from '../components/ThemeLayer'
 import { isNyTheme, isPlainQuestion } from '../ny/density'
+import { useResultSheet } from '../hooks/useResultSheet'
 import { isForestTheme } from '../forest/config'
 import { ForestLobby } from '../forest/lobby/ForestLobby'
 import { ForestSprintReview, ForestBlitz } from '../forest/rounds/ForestRounds'
@@ -2821,7 +2822,9 @@ function SecretBoard({ pack, teams, plan, step, onDone, actions }: {
   onDone: (step: number) => void; actions: React.ReactNode
 }) {
   const frame = useFinaleFrame(plan, step, onDone)
-  const fit = useFitText<HTMLTableElement>([plan, frame], { minScale: .3 })
+  const plain = pack.theme !== 'theatre' && !isForestTheme(pack.theme)
+  const sheet = useResultSheet(plan.finalOrder.length, plan.table.cols.length, plain && frame.table)
+  const fit = useFitText<HTMLTableElement>([plan, frame, sheet.page], { minScale: .3 })
   const activeRound = Object.values(frame.rows).find(r => !r.drum && r.delta?.sub)?.delta?.sub
   const title = frame.label || (frame.flash
     ? (plan.finalOrder.filter(id => plan.place.get(id) === 1).length > 1 ? 'Победители игры' : 'Победитель игры')
@@ -2847,7 +2850,7 @@ function SecretBoard({ pack, teams, plan, step, onDone, actions }: {
     if (frame.table) return <><TheatreBoard rows={data} scores={scores} pack={pack} revealed={data.length}/>{buttons}</>
     return <><Stage title="Финал игры" label={title}>
       <section className="th-fin-scene th-fin-board">
-        <table ref={fit} className="th-fin-table" style={{ '--th-fin-rows': Math.max(5, data.length) } as CSSProperties}>
+        <table ref={fit} className="th-fin-table th-secret-live" style={{ '--th-fin-rows': Math.max(5, data.length) } as CSSProperties}>
           <thead><tr><th className="th-fin-place">Место</th><th className="th-fin-name">Команда</th><th>Баллы</th><th>Итого</th></tr></thead>
           <tbody>{data.map(r => <tr key={r.team.id} className="th-fin-line" data-place={r.place}>
             <td className="th-fin-place">{r.place || '·'}</td><td className="th-fin-name">{r.team.name}</td>
@@ -2866,16 +2869,18 @@ function SecretBoard({ pack, teams, plan, step, onDone, actions }: {
       rows:rows.map((r,i) => ({...r, secret: frame.table ? undefined : { hidden:data[i].hidden, delta:data[i].delta } })),
     }}/>{buttons}</>
   }
-  return <div className="host-screen grid-bg fin-screen">
-    <div className="mono-tag">{title}</div>
+  const visible = frame.table ? data.slice(sheet.rowStart, sheet.rowEnd) : data
+  const cols = plan.table.cols.slice(sheet.colStart, sheet.colEnd)
+  return <div className="host-screen grid-bg fin-screen secret-results">
+    <div className="mono-tag">{title}{frame.table && sheet.count > 1 && ` · ${sheet.page + 1} / ${sheet.count}`}</div>
     <div className="fin-breakdown"><div className="fin-table-wrap">
-      <table ref={fit} className={`fin-table${tableSize(data.length)}`} style={{ '--half':Math.ceil(data.length/2) } as CSSProperties}>
+      <table ref={fit} className={`fin-table${tableSize(visible.length)}`} style={{ '--half':Math.ceil(visible.length/2) } as CSSProperties}>
         <thead><tr><th/><th>Команда</th>
-          {frame.table ? plan.table.cols.map(c => <th key={c.idx}>Р{c.num}</th>) : <th>Баллы</th>}<th>Σ</th>
+          {frame.table ? cols.map(c => <th key={c.idx}>Р{c.num}</th>) : <th>Баллы</th>}<th>Σ</th>
         </tr></thead>
-        <tbody>{data.map(r => <tr key={r.team.id} className={`fin-row is-in${r.place===1?' fin-first':''}`} style={{'--tc':r.team.color} as CSSProperties}>
-          <td className="fin-pos">{r.place || '·'}</td><td className="sb-name">{r.team.name}</td>
-          {frame.table ? plan.scoredIdx.map(i => <td key={i}>{scores.get(r.team.id)?.[i]}</td>) : <td>{r.delta}</td>}
+        <tbody>{visible.map(r => <tr key={r.team.id} className={`fin-row is-in${r.place===1?' fin-first':''}`} style={{'--tc':r.team.color} as CSSProperties}>
+          <td className="fin-pos">{r.place || '·'}</td><td className="secret-name"><span className="sb-name">{r.team.name}</span></td>
+          {frame.table ? cols.map(c => <td key={c.idx}>{scores.get(r.team.id)?.[c.idx]}</td>) : <td>{r.delta}</td>}
           <td><b>{r.hidden ? '?' : r.total}</b></td>
         </tr>)}</tbody>
       </table>

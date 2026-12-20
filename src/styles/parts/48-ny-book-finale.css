@@ -132,3 +132,21 @@
   .theme-ny_book .host-screen.bkf-screen > .bkf-flash { animation: none; }
   .theme-ny_book .host-screen.bkf-screen > .bkf-flash { opacity: .5; }
 }
+
+/* Сгиб проходит между числами. На коротком листе кегль ограничен
+   шириной столбца, даже когда высоты хватает на очень крупные цифры. */
+.theme-ny_book .bkf-table[data-cols="5"] :is(th,td).n { width: 40%; }
+.theme-ny_book .bkf-table[data-cols="6"] :is(th,td).n { width: 31%; }
+.theme-ny_book .bkf-table:has(th:nth-child(6)) { --tf: min(calc(var(--trh) * .5), 2.8cqw); }
+
+/* Для большого состава оставляем ход ленты справа, ширину имени
+   определяет дорожка, высота строки задаёт только масштаб декора. */
+.theme-ny_book .bkf-stage:has(.bkf-row:nth-child(13)) {
+  --base: calc(var(--lane) * .78);
+  --nw: calc(var(--base) - var(--rh) * 8);
+}
+.theme-ny_book .bkf-stage:has(.bkf-row:nth-child(13)) .bkf-mid > i {
+  flex-grow: 1;
+  background-size: calc(100% * var(--bkf-art-w) / var(--bkf-tile-w)) 100%;
+  background-position: calc(100% * var(--bkf-tile-x) / (var(--bkf-art-w) - var(--bkf-tile-w))) 0;
+}

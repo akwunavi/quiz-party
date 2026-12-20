@@ -282,3 +282,25 @@
   .sb-row, .fin-row, .sb-row.is-in > td, .fin-row.is-in > td {
     animation: none; visibility: visible; }
 }
+
+/* В «Тайном победителе» шапка состоит из одной строки. Оставляем низ
+   под управление, а место большой заставки отдаём раскрытию мест. */
+.host-screen.fin-screen.secret-results {
+  padding-top: 5vh;
+  gap: 1.5vh;
+}
+.secret-results .fin-breakdown { margin-top: 0; }
+.secret-results .fin-table-wrap .fin-table { width: 100%; font-variant-numeric: tabular-nums; }
+.secret-results .fin-table-wrap .fin-table :is(td, th) {
+  padding: .23em .42em;
+  line-height: 1.1;
+}
+.secret-results .fin-table-wrap .fin-table .secret-name {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.secret-results .fin-table-wrap .fin-table td:not(.secret-name) { white-space: nowrap; }
+.secret-results .fin-table-wrap .fin-table.rows-16 :is(td, th) {
+  padding-block: .06em;
+}

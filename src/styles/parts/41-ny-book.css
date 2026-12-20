@@ -1681,3 +1681,23 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 .theme-ny_book .answer-block .scroll-text > span {
   display: block; min-width: 0; width: 100%; line-height: 1.06;
 }
+
+/* Для семи-восьми развёрнутых вариантов оставляем буквы и печать
+   на странице. Место бантов и зазоров отдаём самому тексту. */
+.theme-ny_book .answer-block > .choices-grid:has(> :nth-child(7)):has(> :is(.pl-xl,.pl-xxl)) {
+  row-gap: 0;
+}
+.theme-ny_book .answer-block > .choices-grid:has(> :nth-child(7)):has(> :is(.pl-xl,.pl-xxl)) .choice-plate {
+  --sh: calc(53 * var(--u));
+  border: none;
+  border-bottom: 1px solid #97714466;
+  padding-inline: calc(4 * var(--u)) !important;
+  padding-block: 0 !important;
+  filter: none;
+}
+.theme-ny_book .answer-block > .choices-grid:has(> :nth-child(7)):has(> :is(.pl-xl,.pl-xxl)) .choice-plate.correct::after {
+  margin-right: 0;
+}
+.theme-ny_book .answer-block > .choices-grid:has(> :nth-child(7)):has(> :is(.pl-xl,.pl-xxl)) .choice-plate.dimmed {
+  opacity: .73;
+}

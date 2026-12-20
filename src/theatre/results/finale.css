@@ -274,3 +274,16 @@
 .th-fin-award-name { text-wrap: balance; min-width: 0; }
 .th-fin-retro-card { grid-template-columns: minmax(0, 1fr); }
 .th-fin-retro-card h3, .th-fin-retro-card > strong { min-width: 0; }
+
+/* Пока идёт раскрытие, видны все команды. Ширину под названия берём
+   из свободных колонок раундов, которые появятся только в конце. */
+.th-fin-board .th-secret-live:has(.th-fin-line:nth-child(13)) .th-fin-name {
+  width: 60%;
+  font-size: 1em;
+}
+.th-fin-board .th-secret-live:has(.th-fin-line:nth-child(13)) :is(td, th) {
+  padding-block: .04em;
+}
+.th-fin-board .th-secret-live:has(.th-fin-line:nth-child(13)) {
+  font-size: min(2.2cqw, calc(74cqh / var(--th-fin-rows)));
+}

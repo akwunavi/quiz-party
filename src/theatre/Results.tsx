@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useSheet } from '../hooks/useResultSheet'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { displayRoundNumber, type LoadedPack, type LoadedRound } from '../lib/roundMeta'
 import type { RankRow } from '../lib/ranking'
 import type { Team } from '../types/quiz'
@@ -18,16 +19,6 @@ type Scored = {
 
 const points = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',').replace('-', '−')
 const vars = (custom: Record<string, number | string>) => custom as CSSProperties
-
-function useSheet(count: number, rotate: boolean, delayMs = 8000) {
-  const [offset, setOffset] = useState(0)
-  useEffect(() => {
-    if (!rotate || count <= 1) return
-    const handle = window.setInterval(() => setOffset(i => (i + 1) % count), delayMs)
-    return () => window.clearInterval(handle)
-  }, [count, rotate, delayMs])
-  return offset % Math.max(1, count)
-}
 
 function Page({ page, count }: { page: number; count: number }) {
   return count > 1 ? <span className="th-fin-page">{page + 1} / {count}</span> : null

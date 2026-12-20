@@ -4,6 +4,7 @@
 // и отдаёт переходам стилей (CSS) плавность. Таймеры чистятся в cleanup. Начало шага = конец предыдущего (перезагрузка проектора не ломает картину).
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
+import { useResultSheet } from '../../hooks/useResultSheet'
 import { useFitText } from '../../hooks/useFitText'
 import { TeamMark } from '../../components/TeamMark'
 import { FIN_T, startFrame, stepTimeline, type Frame, type FinalePlan, type RowFrame } from '../../lib/finalePlan'
@@ -106,6 +107,10 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
   const byId = useMemo(() => new Map(teams.map(t => [t.id, t])), [teams])
   const frame = useFinaleFrame(plan, step, onDone)
   const n = plan.teamIds.length
+  const sheet = useResultSheet(plan.table.rows.length, plan.table.cols.length, frame.table)
+  const rows = plan.table.rows.slice(sheet.rowStart, sheet.rowEnd)
+  const cols = plan.table.cols.slice(sheet.colStart, sheet.colEnd)
+  const caption = frame.table && sheet.count > 1 ? `${frame.label} · ${sheet.page + 1} / ${sheet.count}` : frame.label
   // шапка с названием — только у гонки и таблицы; в раскрытии подписей нет, и места под них тоже (по виду шага, а не по тексту кадра: размер сцены не прыгает внутри шага)
   const headRoom = plan.steps[Math.min(step, plan.steps.length - 1)].kind === 'race' || frame.table
   const size = n <= 6 ? 'l' : n <= 8 ? 'm' : 's'
@@ -113,7 +118,7 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
     <div className="host-screen bkr-screen bkf-screen" data-teams={n} data-size={size} data-table={frame.table ? '1' : undefined} data-flash={frame.flash ? '1' : undefined}>
       <span className="bkf-vig" data-on={frame.vig ? '1' : undefined} aria-hidden="true" />
       {frame.flash && <span className="bkf-flash" aria-hidden="true" />}
-      {headRoom && <Label text={frame.label} />}
+      {headRoom && <Label text={caption} />}
       <div className="bkf-pips" aria-hidden="true">
         {frame.pips.map((p, i) => <span key={i} className={`bkf-pip ${p.state}`}>{p.state === 'secret' ? '?' : p.label}</span>)}
       </div>
@@ -125,19 +130,19 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
           })}
         </div>
         <div className="bkf-tblwrap" data-on={frame.table ? '1' : undefined}>
-          <table className="bkf-table" style={{ '--n': n + 1 } as CSSProperties}>
+          <table className="bkf-table" data-cols={cols.length} style={{ '--n': rows.length + 1 } as CSSProperties}>
             <thead><tr>
               <th className="n">КОМАНДА</th>
-              {plan.table.cols.map(c => <th key={c.idx}>Р{c.num}</th>)}
+              {cols.map(c => <th key={c.idx}>Р{c.num}</th>)}
               <th className="t">ИТОГО</th>
             </tr></thead>
             <tbody>
-              {plan.table.rows.map(r => {
+              {rows.map(r => {
                 const t = byId.get(r.id)
                 return (
                   <tr key={r.id} className={plan.place.get(r.id) === 1 ? 'w' : undefined}>
                     <td className="n"><span className="bkf-tn">{t && <TeamMark className="bkf-tmark" icon={t.icon} color={t.color} />}<TableName name={t?.name ?? ''} /></span></td>
-                    {r.parts.map((v, i) => <td key={i} className={r.best[i] ? 'best' : undefined}>{fmtPts(v)}</td>)}
+                    {r.parts.slice(sheet.colStart, sheet.colEnd).map((v, i) => <td key={i} className={r.best[sheet.colStart + i] ? 'best' : undefined}>{fmtPts(v)}</td>)}
                     <td className="t">{fmtPts(r.total)}</td>
                   </tr>
                 )
