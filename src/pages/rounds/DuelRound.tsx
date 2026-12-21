@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Duel } from '../../theatre/special/Duel'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
+import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
 import { room } from '../../lib/transport'
@@ -157,16 +158,10 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     // нет файла у трека (пустое аудио) — отрывок «отыгран» без звука через короткую паузу, а не зависание на `listen` (10.132)
     const h = url ? playShared(url, { startAt: requested, keepTail: second ? (d.win?.sec ?? sec) : sec }) : null   // вторая — с ТОЙ ЖЕ точки: тот же `keepTail`, что у первой
     let finalStart = requested
-    let advanced = false
-    let started = false
-    let stopT: number | undefined
     let cancelled = false
     let retryT: number | undefined
     // запись «отрывок отыгран» повторяется с отступом, пока стадия не сменилась: сетевой сбой не должен оставлять матч в `listen` навсегда
     const finish = () => {
-      if (advanced) return
-      advanced = true
-      h?.stop()
       const attempt = (n: number) => {
         if (cancelled) return
         const deadline = new Date(serverNow() + st.answerSec * 1000).toISOString()
@@ -176,28 +171,12 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       }
       attempt(0)
     }
-    if (!h) {
-      const t = window.setTimeout(finish, 1500)
-      return () => { cancelled = true; clearTimeout(t); clearTimeout(retryT); setSnip(null) }
-    }
-    void h.result.then(r => { if (r.ok && r.startAt != null) finalStart = r.startAt })
-    // секунды считаются от РЕАЛЬНОГО начала звука; повторный `playing` (докачка) отсчёт не перезапускает
-    const offPlaying = h.on('playing', () => {
-      if (started) return
-      started = true
-      setSnip({ key: playKey, sec, until: serverNow() + sec * 1000 })
-      stopT = window.setTimeout(finish, sec * 1000)
-      clearTimeout(guard)
-    })
-    // страховка: звук так и не пошёл (нет файла, автоплей запрещён) — не зависаем; метаданные файла ждутся до 6 с
-    const guard = window.setTimeout(finish, (sec + 8) * 1000)
+    void h?.result.then(r => { if (r.ok && r.startAt != null) finalStart = r.startAt })
+    const cancelSnippet = watchSnippet(h, sec, until => setSnip({ key: playKey, sec, until }), finish)
     return () => {
       cancelled = true
       clearTimeout(retryT)
-      clearTimeout(guard)
-      if (stopT) clearTimeout(stopT)
-      offPlaying()
-      h.stop()                                       // КОНКРЕТНОЙ операции, а не глобальный stopShared (CLAUDE.md §5)
+      cancelSnippet()
       setSnip(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

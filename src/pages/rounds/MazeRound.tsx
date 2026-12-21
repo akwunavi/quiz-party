@@ -12,6 +12,7 @@ import { Maze as TheatreMaze } from '../../theatre/special/Maze'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
+import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
 import { room } from '../../lib/transport'
@@ -196,16 +197,12 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   const clipKey = inClip && cur ? `${cur.turn}-${cur.track}` : ''
   useEffect(() => {
     if (preview || !clipKey || document.hidden) return
-    let cancelled = false, advanced = false, started = false
-    let h: ReturnType<typeof playShared> | null = null
-    let stopT: number | undefined, guard: number | undefined, retryT: number | undefined
-    let offPlaying = () => {}
+    let cancelled = false
+    let cancelSnippet: (() => void) | undefined
+    let retryT: number | undefined
     let startSec = 0, listenSec = 0, wrote = false
     const turn0 = cur?.turn
     const finish = () => {
-      if (advanced) return
-      advanced = true
-      h?.stop()
       const attempt = (n: number) => {
         if (cancelled) return
         mazeListenDoneAt(gsRef.current, mazeDeadline(cfgRef.current), wrote ? null : { startSec, listenSec })
@@ -236,18 +233,9 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
         }
         write(0)
       }
-      // нет файла у трека — «отрывок» 1,5 с без звука, а не зависание на `listen`
-      h = url ? playShared(url, { startAt: startSec, keepTail: listenSec }) : null
-      if (!h) { stopT = window.setTimeout(finish, 1500); return }
-      void h.result.then(r => { if (r.ok && r.startAt != null) startSec = r.startAt })
-      offPlaying = h.on('playing', () => {
-        if (started) return
-        started = true
-        soundEnd.current = serverNow() + listenSec * 1000
-        stopT = window.setTimeout(finish, listenSec * 1000)
-        clearTimeout(guard)
-      })
-      guard = window.setTimeout(finish, (listenSec + 8) * 1000)   // звук так и не пошёл — не зависаем
+      const h = url ? playShared(url, { startAt: startSec, keepTail: listenSec }) : null
+      void h?.result.then(r => { if (r.ok && r.startAt != null) startSec = r.startAt })
+      cancelSnippet = watchSnippet(h, listenSec, until => { soundEnd.current = until }, finish)
     }
     const c0 = cur
     const wait = stage === 'pause' && c0?.pauseUntil ? new Date(c0.pauseUntil).getTime() - serverNow() : 0
@@ -255,9 +243,9 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     return () => {
       cancelled = true
       soundEnd.current = undefined
-      clearTimeout(startT); clearTimeout(stopT); clearTimeout(guard); clearTimeout(retryT)
-      offPlaying()
-      h?.stop()                                      // КОНКРЕТНОЙ операции, а не глобальный stopShared (CLAUDE.md §5)
+      clearTimeout(startT)
+      clearTimeout(retryT)
+      cancelSnippet?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clipKey, vis])
