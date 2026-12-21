@@ -1,34 +1,16 @@
 """python scripts/e2e/reveal-timer.py <каталог сборки Vite> [all|partial|empty|paper]
 Требуется Python Playwright с Chromium. Сервер и данные временные.
 """
-import json
-from pathlib import Path
 import shutil
-import subprocess
 import sys
-import tempfile
 from time import monotonic
-from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
 
-
-SERVER = """
-import { createServer } from './local-server/server.mjs'
-const { server, pin } = createServer({ dataDir: process.argv[1], appDir: process.argv[2] })
-server.listen(0, '127.0.0.1', () => console.log(JSON.stringify([server.address().port, pin])))
-"""
+from local_game import local_game
 
 
-def check(port, pin, mode):
-    origin = f'http://127.0.0.1:{port}'
-
-    def api(path, body=None, method=None):
-        data = json.dumps(body).encode() if body is not None else None
-        req = Request(f'{origin}/api/{path}', data, {'X-QP-Pin': pin}, method=method)
-        with urlopen(req, timeout=5) as response:
-            return json.loads(response.read() or 'null')
-
+def check(origin, pin, api, mode):
     def wait_phase(phase):
         deadline = monotonic() + 60
         while monotonic() < deadline:
@@ -39,7 +21,6 @@ def check(port, pin, mode):
             page.wait_for_timeout(200)
         raise AssertionError((phase, rv))
 
-    api('arm', {})
     teams = [api('teams', dict(name=name, game_id='test')) for name in
              ([] if mode == 'empty' else ['A', 'B'])]
     q = dict(id='q1', position=0, question_text='', media={}, service={},
@@ -87,14 +68,7 @@ def check(port, pin, mode):
 
 
 if __name__ == '__main__':
-    build = Path(sys.argv[1]).resolve()
     mode = sys.argv[2] if len(sys.argv) > 2 else 'all'
-    assert mode in ('all', 'partial', 'empty', 'paper') and (build / 'index.html').exists()
-    with tempfile.TemporaryDirectory() as data:
-        server = subprocess.Popen(['node', '--input-type=module', '-e', SERVER, data, str(build)],
-                                  cwd=Path(__file__).resolve().parents[2], stdout=subprocess.PIPE)
-        try:
-            check(*json.loads(server.stdout.readline()), mode)
-        finally:
-            server.terminate()
-            server.wait()
+    assert mode in ('all', 'partial', 'empty', 'paper')
+    with local_game(sys.argv[1]) as game:
+        check(*game, mode)
