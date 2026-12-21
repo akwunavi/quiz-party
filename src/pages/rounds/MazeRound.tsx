@@ -12,6 +12,7 @@ import { Maze as TheatreMaze } from '../../theatre/special/Maze'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
+import { retryRoundTransition } from '../../lib/roundTransition'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
@@ -164,20 +165,14 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   useEffect(() => {
     if (preview || !previewKey || !cur?.previewUntil || document.hidden) return
     const until = new Date(cur.previewUntil).getTime(), turn = cur.turn
-    let cancelled = false, retryT: number | undefined
-    const attempt = (n: number) => {
-      if (cancelled) return
-      finishMazePreview(gsRef.current)
-        .then(r => {
-          // `skipped` при снимке, который всё ещё на показе этого хода, — таймер сработал на мс раньше `previewUntil` или опрос отстал: повтор
-          const again = r.status === 'conflict' || (r.status === 'skipped' && mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))?.stage === 'preview'
-            && mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))?.cur?.turn === turn)
-          if (again && n < 30) retryT = window.setTimeout(() => attempt(n + 1), r.status === 'skipped' ? 1000 : 2000)
-        })
-        .catch(() => { if (n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
-    }
-    const t = window.setTimeout(() => attempt(0), Math.max(0, until - serverNow()))
-    return () => { cancelled = true; clearTimeout(t); clearTimeout(retryT) }
+    return retryRoundTransition(() => finishMazePreview(gsRef.current), {
+      afterMs: until - serverNow(),
+      retrySkippedMs: () => {
+        // До previewUntil могли оставаться миллисекунды, или отстал опрос.
+        const current = mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))
+        return current?.stage === 'preview' && current.cur?.turn === turn ? 1000 : undefined
+      },
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey, vis])
 
@@ -197,27 +192,21 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   const clipKey = inClip && cur ? `${cur.turn}-${cur.track}` : ''
   useEffect(() => {
     if (preview || !clipKey || document.hidden) return
-    let cancelled = false
     let cancelSnippet: (() => void) | undefined
-    let retryT: number | undefined
+    let cancelStart: (() => void) | undefined
+    let cancelFinish: (() => void) | undefined
     let startSec = 0, listenSec = 0, wrote = false
     const turn0 = cur?.turn
     const finish = () => {
-      const attempt = (n: number) => {
-        if (cancelled) return
-        mazeListenDoneAt(gsRef.current, mazeDeadline(cfgRef.current), wrote ? null : { startSec, listenSec })
-          .then(r => {
-            // `skipped` не значит «готово»: снимок мог отстать, а запись — отклониться. Пока снимок всё ещё на отрывке ЭТОГО хода — повтор
-            const c = mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))
-            const still = !!c && (c.stage === 'pause' || c.stage === 'listen') && c.cur?.turn === turn0
-            if ((r.status === 'conflict' || (r.status === 'skipped' && still)) && n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000)
-          })
-          .catch(() => { if (n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
-      }
-      attempt(0)
+      cancelFinish = retryRoundTransition(
+        () => mazeListenDoneAt(gsRef.current, mazeDeadline(cfgRef.current), wrote ? null : { startSec, listenSec }),
+        { retrySkippedMs: () => {
+          const c = mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))
+          return c && (c.stage === 'pause' || c.stage === 'listen') && c.cur?.turn === turn0 ? 2000 : undefined
+        } },
+      )
     }
     const go = () => {
-      if (cancelled) return
       const cs = mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))
       const c = cs?.cur
       if (!cs || !c || (cs.stage !== 'pause' && cs.stage !== 'listen')) return
@@ -225,13 +214,11 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       startSec = c.startSec ?? ((url ? loudStartFor(url, listenSec) : null) ?? Math.floor(Math.random() * 30))
       wrote = cs.stage === 'listen'
       if (!wrote) {
-        const write = (n: number) => {
-          if (cancelled) return
-          startMazeListen(gsRef.current, startSec, listenSec)
-            .then(r => { if (r.status === 'written' || r.status === 'skipped') wrote = true; else if (n < 10) retryT = window.setTimeout(() => write(n + 1), 1500) })
-            .catch(() => { if (n < 10) retryT = window.setTimeout(() => write(n + 1), 1500) })
-        }
-        write(0)
+        cancelStart = retryRoundTransition(async () => {
+          const result = await startMazeListen(gsRef.current, startSec, listenSec)
+          if (result.status !== 'conflict') wrote = true
+          return result
+        }, { retries: 10, retryMs: 1500 })
       }
       const h = url ? playShared(url, { startAt: startSec, keepTail: listenSec }) : null
       void h?.result.then(r => { if (r.ok && r.startAt != null) startSec = r.startAt })
@@ -241,10 +228,10 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     const wait = stage === 'pause' && c0?.pauseUntil ? new Date(c0.pauseUntil).getTime() - serverNow() : 0
     const startT = window.setTimeout(go, Math.max(0, wait))
     return () => {
-      cancelled = true
       soundEnd.current = undefined
       clearTimeout(startT)
-      clearTimeout(retryT)
+      cancelStart?.()
+      cancelFinish?.()
       cancelSnippet?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,15 +267,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   useEffect(() => {
     if (preview || !nextKey || !cur?.nextAt || document.hidden) return
     const at = new Date(cur.nextAt).getTime()
-    let cancelled = false, retryT: number | undefined
-    const attempt = (n: number) => {
-      if (cancelled) return
-      openMazeTurnQuiet(gsRef.current, ctx)
-        .then(r => { if (r.status === 'conflict' && n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
-        .catch(() => { if (n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
-    }
-    const t = window.setTimeout(() => attempt(0), Math.max(0, at - serverNow()))
-    return () => { cancelled = true; clearTimeout(t); clearTimeout(retryT) }
+    return retryRoundTransition(() => openMazeTurnQuiet(gsRef.current, ctx), { afterMs: at - serverNow() })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nextKey, vis])
 

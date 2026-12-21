@@ -64,8 +64,12 @@ describe('paper (этап 7): экран и пульт без телефонно
 
 describe('MazeRound: `skipped` не считается завершённым (10.141)', () => {
   it('конец отрывка и таймер показа карты повторяются на `skipped`, пока снимок на том же ходе', () => {
-    expect(src).toMatch(/r\.status === 'skipped' && still/)
-    expect(src).toMatch(/r\.status === 'skipped' && mazeOf/)
+    const preview = src.slice(src.indexOf('const previewKey'), src.indexOf('const doorSig'))
+    const clip = src.slice(src.indexOf('const clipKey'), src.indexOf('const answerKey'))
+    expect(preview).toMatch(/retryRoundTransition\([\s\S]*finishMazePreview\([\s\S]*retrySkippedMs:/)
+    expect(preview).toContain("current?.stage === 'preview' && current.cur?.turn === turn ? 1000 : undefined")
+    expect(clip).toMatch(/retryRoundTransition\([\s\S]*mazeListenDoneAt\([\s\S]*retrySkippedMs:/)
+    expect(clip).toContain("(c.stage === 'pause' || c.stage === 'listen') && c.cur?.turn === turn0 ? 2000 : undefined")
   })
   it('MazeCard: замер двух строк — на смене имени, resize подписан один раз', () => {
     expect(src).toContain('}, [name])')

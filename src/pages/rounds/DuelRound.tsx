@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Duel } from '../../theatre/special/Duel'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
+import { retryRoundTransition } from '../../lib/roundTransition'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
@@ -158,24 +159,17 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     // нет файла у трека (пустое аудио) — отрывок «отыгран» без звука через короткую паузу, а не зависание на `listen` (10.132)
     const h = url ? playShared(url, { startAt: requested, keepTail: second ? (d.win?.sec ?? sec) : sec }) : null   // вторая — с ТОЙ ЖЕ точки: тот же `keepTail`, что у первой
     let finalStart = requested
-    let cancelled = false
-    let retryT: number | undefined
-    // запись «отрывок отыгран» повторяется с отступом, пока стадия не сменилась: сетевой сбой не должен оставлять матч в `listen` навсегда
+    let cancelFinish: (() => void) | undefined
     const finish = () => {
-      const attempt = (n: number) => {
-        if (cancelled) return
+      cancelFinish = retryRoundTransition(() => {
         const deadline = new Date(serverNow() + st.answerSec * 1000).toISOString()
-        duelSnippetDoneAt(gsRef.current, deadline, second ? undefined : finalStart)
-          .then(r => { if (r.status === 'conflict' && n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
-          .catch(() => { if (n < 30) retryT = window.setTimeout(() => attempt(n + 1), 2000) })
-      }
-      attempt(0)
+        return duelSnippetDoneAt(gsRef.current, deadline, second ? undefined : finalStart)
+      })
     }
     void h?.result.then(r => { if (r.ok && r.startAt != null) finalStart = r.startAt })
     const cancelSnippet = watchSnippet(h, sec, until => setSnip({ key: playKey, sec, until }), finish)
     return () => {
-      cancelled = true
-      clearTimeout(retryT)
+      cancelFinish?.()
       cancelSnippet()
       setSnip(null)
     }
