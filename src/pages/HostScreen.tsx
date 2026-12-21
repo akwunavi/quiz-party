@@ -7,7 +7,7 @@ import { Stage } from '../theatre/Stage'
 import { Lobby } from '../theatre/Lobby'
 import { Prompt } from '../theatre/Question'
 import { TheatreSprintReview } from '../theatre/speed/Speed'
-import { TheatreBoard, TheatreWait, TheatreFinale, TheatreFinaleIntro } from '../theatre/Results'
+import { TheatreBoard, TheatreFinale, TheatreFinaleIntro } from '../theatre/Results'
 import { Puzzle, TheatreGrid, TheatrePuzzleQuestion, TheatrePuzzleAnswers } from '../theatre/puzzles'
 import { Rules, RoundIntro, AnswerTimeStage } from '../theatre/Common'
 import { RoomPicker } from './RoomPicker'
@@ -21,7 +21,7 @@ import { mediaUrl, lenClass, primeMedia, releaseMedia, mediaScaleVar } from '../
 import { FitImg } from '../components/FitImg'
 import { collectUsedPaths } from '../lib/usedPaths'
 import { packStats } from '../lib/duration'
-import { Suspense, forwardRef, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
@@ -40,7 +40,7 @@ import { teamTone } from '../forest/rounds/views'
 import { hueOf } from '../forest/util'
 import { ForestAnswerTime, ForestBoard, ForestFin, ForestFinaleIntro, ForestRecap, ForestRoundIntro, ForestRules, ForestTransitions } from '../forest/stage5/game5'
 import { introKindOf } from '../forest/stage5/views'
-import { boardRowsFrom, mmss, podiumSlots, rulesViewFrom, type BoardView } from '../forest/stage5/views'
+import { boardRowsFrom, podiumSlots, rulesViewFrom, type BoardView } from '../forest/stage5/views'
 import { useImageSizes } from '../forest/stage1/gameHooks'
 import { NyLobby } from '../ny/NyLobby'
 import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
@@ -55,7 +55,7 @@ import { BookRoundTitle } from '../ny/book/BookRoundTitle'
 import { LinkBadge } from '../components/LinkBadge'
 import { ScreenFx } from '../components/ScreenFx'
 import { AwardMedal } from '../components/AwardMedal'
-import { AfterRoundActions, AfterRoundNav } from '../components/AfterRoundNav'
+import { AfterRoundNav } from '../components/AfterRoundNav'
 import QrCode from '../components/QrCode'
 import { SnowCurtain } from '../components/NewYearScene'
 import { CrosswordView } from '../components/CrosswordView'
@@ -70,11 +70,11 @@ import { useFitText } from '../hooks/useFitText'
 import { answerScreenImages } from '../lib/answerImages'
 import { RulesFrame } from '../components/RulesFrame'
 import { FinMedal } from '../components/FinMedal'
-import { useScrambleReveal } from '../hooks/useScrambleReveal'
+import { Deco, Title } from './host/Title'
 import { useAnswers } from '../hooks/useAnswers'
 import type { Pack, Question, CrosswordGrid, InfoSlide } from '../types/quiz'
 import { SprintBoard } from './rounds/SprintRound'
-import { MagicCircleTimer } from '../components/MagicCircleTimer'
+import { BreakScreen, CountingScreen } from './host/Intermission'
 import { tableSize } from './host/tableSize'
 import { teamColor } from '../lib/teamColors'
 import { createAudio, stopAllAudio } from '../lib/audioSource'
@@ -165,12 +165,6 @@ export function HostScreen() {
       <LinkBadge corner />
     </ThemeLayer>
   )
-}
-
-function Deco({ theme }: { theme: string }) {
-  if (theme === 'new_year') return <div className="title-deco">🎄 ❄ 🎁 ❄ 🎄</div>
-  if (theme === 'potter') return <div className="title-deco mg-glow">✧ ◆ ✦ ◆ ✧</div>
-  return null
 }
 
 /** Декор титула в киберпанке: полоса-«дешифратор» под заголовком.
@@ -752,57 +746,6 @@ function BackBtn({ gameState }: { gameState: NonNullable<ReturnType<typeof useGa
     : <button className="ghost" onClick={() => void setPhase('round_intro', navFrom(gameState)).catch(quietStale)}>← К титулу</button>
 }
 
-/** Класс размера по длине текста: чем короче вопрос, тем крупнее буквы. */
-
-// lenClass переехал в src/lib/media.ts — см. импорт вверху файла.
-
-/** Заголовок: в НГ-теме буквы выпадают снегом и обрастают сугробом. */
-/** Длина самого длинного слова заголовка. Переносить длинное слово некуда,
- *  поэтому по этой длине CSS выбирает кегль — иначе «ЭЛЕКТРОЭНЦЕФАЛОГРАФИЯ»
- *  уезжает за край колонки и наползает на правила раунда. */
-function longestWord(lines: string[]): number {
-  const words = lines.join(' ').split(/\s+/).filter(Boolean)
-  return Math.min(20, words.reduce((m, w) => Math.max(m, w.length), 0))
-}
-
-// forwardRef: экран полной таблицы итогов (Finale) ужимает этот заголовок,
-// когда таблице не хватает места даже на минимальном кегле — см.
-// useFitText/shrinkBefore и вызов ниже в fullTable.
-const Title = forwardRef<HTMLHeadingElement, { theme: string; lines: string[] }>(
-  function Title({ theme, lines }, ref) {
-  const longest = longestWord(lines)
-  // «Взлом терминала»: заголовок дешифруется посимвольно, только в классике.
-  // Длина строки не меняется (см. lib/scramble.ts) — кегль, посчитанный по
-  // --longest, не прыгает во время дешифровки. Хук стоит ДО раннего return
-  // ниже — иначе разное число хуков между темами уронило бы React (#310).
-  const joined = lines.join('\n')
-  const scrambled = useScrambleReveal(joined, theme === 'classic')
-  const shown = theme === 'classic' ? scrambled.split('\n') : lines
-  if (theme !== 'new_year') {
-    return (
-      <h1 ref={ref} className="neon-title title-anim" data-longest={longest}
-        style={{ '--longest': longest, '--lines': lines.length } as CSSProperties}>
-        {lines.map((l, i) => (
-          <span key={i} style={i === lines.length - 1 && lines.length > 1 ? { color: 'var(--accent)' } : {}}>{shown[i] ?? l}<br /></span>
-        ))}
-      </h1>
-    )
-  }
-  let n = 0
-  return (
-    <h1 ref={ref} className="neon-title" data-longest={longest}
-      style={{ '--longest': longest, '--lines': lines.length } as CSSProperties}>
-      {lines.map((line, li) => (
-        <span key={li} style={{ display: 'block' }}>
-          {[...line].map((ch, i) => ch === ' '
-            ? <span key={i}>&nbsp;</span>
-            : <span key={i} className="ny-letter" style={{ animationDelay: `${0.06 * n++}s` }}>{ch}</span>)}
-        </span>
-      ))}
-    </h1>
-  )
-  })
-
 /** Останавливает ВСЁ звучащее на странице.
  *  Пауз через ссылки на конкретные плееры недостаточно: элементы создаются
  *  и React-разметкой, и вручную, и в модалках раундов. Проще один раз пройти
@@ -1140,7 +1083,7 @@ function InfoScreen({ pack, slide, packId, gameState }: {
   const nav = (
     <HostActions>
       <InfoNav slides={pack.settings?.info_slides ?? []} index={indexOfSlide(pack, slide)}
-        packId={packId} paper={pack.settings?.play_mode === 'paper'} />
+        from={navFrom(gameState)} packId={packId} paper={pack.settings?.play_mode === 'paper'} />
     </HostActions>
   )
   if(pack.theme==='theatre')return <><Rules slide={slide} rounds={rounds} stats={stats} mediaUrl={mediaUrl}/>{nav}</>
@@ -1163,7 +1106,8 @@ function indexOfSlide(pack: LoadedPack, slide: InfoSlide): number {
 }
 
 /** Кнопки перехода: между слайдами и обратно в игру. */
-function InfoNav({ slides, index, packId, paper }: {
+function InfoNav({ slides, index, packId, paper, from }: {
+  from: NavFrom
   slides: InfoSlide[]; index: number; packId: string | null; paper: boolean
 }) {
   // Слайд, назначенный «перед итогами», ведёт ВПЕРЁД — в финал. Кнопка
@@ -1180,9 +1124,9 @@ function InfoNav({ slides, index, packId, paper }: {
       )}
       {toFinale
         ? (paper
-            ? <button onClick={() => void startCounting()}>К подсчёту →</button>
-            : <button onClick={() => void finishGame(packId)}>К итогам →</button>)
-        : <button onClick={() => void setPhase('round_intro')}>К раунду →</button>}
+            ? <button onClick={() => void startCounting(from).catch(quietStale)}>К подсчёту →</button>
+            : <button onClick={() => void finishGame(packId, false, from).catch(quietStale)}>К итогам →</button>)
+        : <button onClick={() => void setPhase('round_intro', from).catch(quietStale)}>К раунду →</button>}
     </>
   )
 }
@@ -1743,117 +1687,6 @@ function AutoAdvance({ round, gameState, isLast }: {
     return () => clearTimeout(t)
   }, [gameState.timer_started_at, gameState.question_index, sec])
   return null
-}
-
-/** Перерыв: гигантский таймер обратного отсчёта (по мотивам старого BreakScreen). */
-function BreakScreen({ pack, round, gameState }: {
-  pack: LoadedPack
-  round: LoadedPack['rounds'][number]
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const minutes = (round.settings as { break_after_minutes?: number }).break_after_minutes ?? 10
-  const [left, setLeft] = useState(minutes * 60)
-  useEffect(() => {
-    const started = gameState.timer_started_at ? new Date(gameState.timer_started_at).getTime() : serverNow()
-    const tick = () => setLeft(Math.max(0, Math.round(minutes * 60 - (serverNow() - started) / 1000)))
-    tick()
-    const t = setInterval(tick, 500)
-    return () => clearInterval(t)
-  }, [gameState.timer_started_at, minutes])
-  const mm = String(Math.floor(left / 60)).padStart(2, '0')
-  const ss = String(left % 60).padStart(2, '0')
-  // «Волшебный лес»: тот же отсчёт (timer_started_at), крупные часы на поляне
-  if(pack.theme==='theatre')return <>
-    <TheatreWait seconds={left} total={minutes*60}/>
-    <AfterRoundActions pack={pack} gameState={gameState} />
-  </>
-  if (isForestTheme(pack.theme)) return (
-    <>
-      <ForestFin view={{ state: 'break', clock: mmss(left), sub: 'Антракт · скоро продолжим' }} step="break" />
-      <AfterRoundActions pack={pack} gameState={gameState} />
-    </>
-  )
-  return (
-    <div className="host-screen grid-bg break-screen">
-      {/* Р3: у Magic крупного «ПЕРЕРЫВ» достаточно — подпись-дублёр не
-          рендерим вовсе (не прячем CSS-ом, просто не выводим). */}
-      {pack.theme !== 'potter' && <div className="mono-tag accent">АНТРАКТ</div>}
-      <Title theme={pack.theme} lines={['ПЕРЕРЫВ']} />
-      <Deco theme={pack.theme} />
-      {pack.theme === 'potter' &&
-        <MagicCircleTimer left={left} seconds={minutes * 60} low={left <= 30} />}
-      <div className="break-timer">{mm}:{ss}</div>
-      <AfterRoundActions pack={pack} gameState={gameState} />
-    </div>
-  )
-}
-
-/** «Считаем баллы» — игра в баре.
- *
- *  Ведущий собрал бланки и сводит результаты; это несколько минут, за которые
- *  зал не должен смотреть в пустой экран. Отсчёт идёт вниз от пяти минут, но
- *  сам ничего не переключает: закончил считать раньше — жмёшь «К итогам»,
- *  затянулось — экран спокойно висит с нулями, а не выкидывает зал в финал
- *  посреди подсчёта. Уйти можно и отсюда, и из админки. */
-function CountingScreen({ pack, gameState }: {
-  pack: LoadedPack
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const MINUTES = 5
-  const [left, setLeft] = useState(MINUTES * 60)
-  useEffect(() => {
-    const started = gameState.timer_started_at
-      ? new Date(gameState.timer_started_at).getTime() : serverNow()
-    const tick = () => setLeft(Math.max(0, Math.round(MINUTES * 60 - (serverNow() - started) / 1000)))
-    tick()
-    const t = setInterval(tick, 500)
-    return () => clearInterval(t)
-  }, [gameState.timer_started_at])
-
-  // Музыка: своя для финала, иначе общая фоновая — тишина в баре читается
-  // как «что-то сломалось».
-  useEffect(() => {
-    const src = pack.settings?.finale_music ?? pack.settings?.bg_music
-    if (!src || document.hidden) return
-    const a = createAudio(); a.src = mediaUrl(src)
-    a.loop = true; a.volume = .55
-    a.play().catch(() => {})
-    return () => { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-  }, [pack.settings?.finale_music, pack.settings?.bg_music])
-  // бутоны команд на поляне «Леса» (только для рисунка): в других темах лишний опрос не нужен
-  const teams = useTeams(isForestTheme(pack.theme) ? gameState.game_id : null)
-
-  // После подсчёта на бумаге сразу переходим к награждению.
-  const finishActions = (
-    <HostActions>
-      <button onClick={() => void finishGame(gameState.pack_id, true)}>К итогам →</button>
-    </HostActions>
-  )
-  const mm = String(Math.floor(left / 60)).padStart(2, '0')
-  const ss = String(left % 60).padStart(2, '0')
-  // «Волшебный лес»: «огоньки собираются к бутону» (этап 5, Финал · Ожидание) + тот же отсчёт
-  if(pack.theme==='theatre')return <>
-    <TheatreWait counting seconds={left} total={MINUTES*60}/>
-    {finishActions}
-  </>
-  if (isForestTheme(pack.theme)) return (
-    <>
-      <ForestFin view={{ state: 'antic', hues: teams.map(t => hueOf(t.color)), title: 'Подводим итоги', sub: 'Скоро объявим победителей', clock: mmss(left) }} step={`antic-${teams.length > 0}`} />
-      {finishActions}
-    </>
-  )
-  return (
-    <div className="host-screen grid-bg break-screen counting-screen">
-      <div className="mono-tag accent">ПОДВОДИМ ИТОГИ</div>
-      <Title theme={pack.theme} lines={['СЧИТАЕМ', 'БАЛЛЫ']} />
-      <Deco theme={pack.theme} />
-      {pack.theme === 'potter' &&
-        <MagicCircleTimer left={left} seconds={MINUTES * 60} low={left <= 30} />}
-      <div className="break-timer">{mm}:{ss}</div>
-      <div className="counting-sub">Скоро объявим победителей</div>
-      {finishActions}
-    </div>
-  )
 }
 
 function NewGameButton() {

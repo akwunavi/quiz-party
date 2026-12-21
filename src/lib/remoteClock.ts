@@ -1,3 +1,4 @@
+import { breakSeconds, intermissionSecondsLeft } from './intermission'
 import type { GameState } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './roundMeta'
 import { navFrom, navMatches } from './navGuard'
@@ -15,10 +16,10 @@ export interface RemoteClockProps {
 export function readClock({ pack, round, gameState: gs }: RemoteClockProps, now: number) {
   if (!gs.timer_started_at || !gs.game_id || pack.id !== gs.pack_id ||
       pack.rounds[gs.round_number]?.id !== round.id) return null
-  const settings = round.settings as { break_after_minutes?: number; answerTimeSeconds?: number; bg_music?: string }
+  const settings = round.settings as { answerTimeSeconds?: number; bg_music?: string }
   let duration: number
   let reason = ''
-  if (gs.phase === 'break') duration = (settings.break_after_minutes ?? 10) * 60
+  if (gs.phase === 'break') duration = breakSeconds(round)
   else if (gs.phase === 'answer_time') duration = settings.answerTimeSeconds ?? 60
   else if (gs.phase === 'question' && !gs.reveal) {
     duration = round.timer_seconds
@@ -41,8 +42,7 @@ export function readClock({ pack, round, gameState: gs }: RemoteClockProps, now:
   const elapsed = now - start
   const remaining = duration * 1000 - elapsed
   if (!(duration > 0) || !Number.isFinite(remaining)) return null
-  const roundTime = gs.phase === 'break' ? Math.round : Math.ceil
-  const seconds = Math.max(0, roundTime(remaining / 1000))
+  const seconds = gs.phase === 'break' ? intermissionSecondsLeft(remaining) : Math.max(0, Math.ceil(remaining / 1000))
   if (typeof gs.state_rev !== 'number') reason = 'В этой комнате доступен только просмотр.'
   if (remaining <= 3000) reason = seconds ? 'Последние 3 секунды. Время уже нельзя изменить.' : 'Время вышло.'
   // Оставляем запас на опрос проектора. Не переносим старт в будущее.

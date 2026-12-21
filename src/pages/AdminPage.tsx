@@ -407,7 +407,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
     // 9.78: номер раунда — из снимка пульта; со старого снимка «дальше» откатило бы уже идущий раунд (lib/navGuard.ts);
     // маршрут — общий с «Дуэлью» (lib/afterRound.ts, 10.132)
     const plan = afterRoundPlan(pack, gameState)
-    return void runAction(plan.label, plan.run)
+    return void runAction(plan.label, plan.run).catch(quietStale)
   }
   const endRound = runAfterRound
 
@@ -477,7 +477,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
     if (phase === 'info') {
       const sl = pack.settings?.info_slides?.[step]
       if (sl?.show_at === 'finale') {
-        return void runAction('переход к финалу', () => finishGame(gameState.pack_id, paperMode))
+        return void runAction('переход к финалу', () => finishGame(gameState.pack_id, paperMode, from)).catch(quietStale)
       }
       return void runAction('возврат к раунду', () => setPhase('round_intro', from))
     }
@@ -523,7 +523,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
     // существует: gotoAnswers увёл бы на пустой экран.
     else if (phase === 'break') {
       const s = (round.settings as { show_scoreboard_after?: boolean })
-      if (s.show_scoreboard_after) void runAction('назад к табло', () => setPhase('scoreboard'))
+      if (s.show_scoreboard_after) void runAction('назад к табло', () => setPhase('scoreboard', from)).catch(quietStale)
       else backToRound()
     }
     else if (phase === 'scoreboard') backToRound()
@@ -759,7 +759,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
             {/* «Подсчёт» уводит на заставку, из которой пути назад в раунд
                 нет — только вперёд, к финалу. Нужна ровно один раз, после последнего раунда на бумаге. */}
             {paperMode && gameState.round_number + 1 >= pack.rounds.length && (
-              <button className="adm-btn" onClick={() => void runAction('заставка подсчёта', () => startCounting(navFrom(gameState)))}
+              <button className="adm-btn" onClick={() => void runAction('заставка подсчёта', () => startCounting(navFrom(gameState))).catch(quietStale)}
                 title="Заставка «считаем баллы» на проекторе">⏳ ПОДСЧЁТ</button>
             )}
           </div>
@@ -1077,7 +1077,7 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
           // настройка раунда «показать табло» раньше игнорировалась здесь:
           // после разбора сразу уходили в финал или в табло независимо от неё
           const from = navFrom(gameState)
-          if (showSb || pauseAfter) { const plan=afterRoundPlan(pack,gameState);void runAction(plan.label, plan.run); return }
+          if (showSb || pauseAfter) { const plan=afterRoundPlan(pack,gameState);void runAction(plan.label, plan.run).catch(quietStale); return }
           // на бумаге между последним раундом и итогами всегда есть пауза:
           // ведущий сводит бланки. Ведём зал на заставку подсчёта, а не в финал
           if (last) {
@@ -1239,11 +1239,9 @@ function CountingPanel({ pack, gameState, teams }: {
       <div className="adm-dim">На проекторе — заставка с отсчётом. Внеси баллы за
         раунды и, когда всё сойдётся, уводи зал к итогам.</div>
       <PaperScores pack={pack} gameState={gameState} teams={teams} />
-      {/* CountingPanel существует только в бумажном режиме (фаза «considering»
-          включается кнопкой, которая сама видна лишь при paperMode) — сценарий
-          финала сразу «награждение», выбирать «шоу» тут незачем. */}
       <MainButton className="adm-btn primary adm-start-question"
-        onClick={() => void finishGame(gameState.pack_id, true)}>ПЕРЕЙТИ К ИТОГАМ →</MainButton>
+        onClick={() => void runAction('переход к итогам', () =>
+          finishGame(gameState.pack_id, true, navFrom(gameState))).catch(quietStale)}>ПЕРЕЙТИ К ИТОГАМ →</MainButton>
     </div>
   )
 }

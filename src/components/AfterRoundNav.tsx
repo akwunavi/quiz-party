@@ -7,7 +7,8 @@
 // проектор в чужой чанк (см. CLAUDE.md, раздел про разрез бандла).
 import { HostActions } from './screens/ProjectorControls'
 import { afterRoundStep } from '../lib/flow'
-import { showScoreboard, startBreak, finishGame, gotoRound, showSlide, slideBeforeFinale, slideForRound } from '../lib/gameActions'
+import { afterRoundPlan } from '../lib/afterRound'
+import { quietStale } from '../lib/navGuard'
 import type { LoadedPack } from '../lib/packLoader'
 import type { GameState } from '../types/quiz'
 
@@ -17,20 +18,7 @@ export function AfterRoundNav({ pack, gameState }: {
 }) {
   const step = afterRoundStep(pack, gameState.round_number, gameState.phase)
   const label = step.label.replace(' →', '').toLowerCase()
-  const run = () => {
-    if (step.kind === 'scoreboard') return void showScoreboard()
-    if (step.kind === 'break') return void startBreak()
-    if (step.kind === 'finale') {
-      // слайд «перед итогами» показываем до финала — ведущему не надо
-      // помнить про кнопку, слайд выходит сам там, где задуман
-      const sl = slideBeforeFinale(pack.settings?.info_slides)
-      return sl == null
-        ? void finishGame(gameState.pack_id, pack.settings?.play_mode === 'paper')
-        : void showSlide(sl)
-    }
-    return void gotoRound(gameState.round_number + 1,
-      slideForRound(pack.settings?.info_slides, gameState.round_number + 1) ?? undefined)
-  }
+  const run = () => void afterRoundPlan(pack, gameState).run().catch(quietStale)
   return <button onClick={run}>
     {label.charAt(0).toUpperCase() + label.slice(1)} →
   </button>
