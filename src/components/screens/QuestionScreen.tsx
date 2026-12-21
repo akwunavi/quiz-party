@@ -33,7 +33,7 @@ import { mediaUrl, mediaScaleVar } from '../../lib/media'
 import { ChoicePlate } from '../ChoicePlate'
 import { choicesLenClass } from '../../lib/questionLayout'
 import { displayRoundNumber } from '../../lib/roundMeta'
-import { createAudio } from '../../lib/audioSource'
+import { createAudio, disposeAudio } from '../../lib/audioSource'
 import { voiceSrcFromUrl, loadFailedFromMemory } from '../../lib/voicePreload'
 import { watchStalls } from '../../lib/audioStall'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
@@ -77,7 +77,7 @@ export function AnswerAudio({ src }: { src: string }) {
     a.loop = false
     const unwatch = watchStalls(a, 'звук ответа')
     a.play().then(() => {
-      if (cancelled) { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
+      if (cancelled) a.pause()
     }).catch(e => {
       // blob из памяти не пошёл — один раз пробуем прямой адрес
       if (!cancelled && loadFailedFromMemory(a, e)) { a.src = src; a.play().catch(() => {}) }
@@ -85,7 +85,7 @@ export function AnswerAudio({ src }: { src: string }) {
     return () => {
       cancelled = true
       unwatch()
-      try { a.pause(); a.src = '' } catch { /* уже мёртв */ }
+      disposeAudio(a)
     }
   }, [src])
   return null

@@ -1,6 +1,7 @@
 import { BlitzScreen } from './rounds/BlitzScreen'
 import { HostActions } from '../components/screens/ProjectorControls'
 import { useFinaleMusic } from './host/useFinaleMusic'
+import { AnswerTime, RecapSlides } from './host/RoundClosing'
 import { QuestionAudio } from './host/QuestionAudio'
 export { stopAllAudio as stopAllMedia } from '../lib/audioSource'
 import { useActivePack } from '../hooks/useActivePack'
@@ -10,8 +11,8 @@ import { Lobby } from '../theatre/Lobby'
 import { Prompt } from '../theatre/Question'
 import { TheatreSprintReview } from '../theatre/speed/Speed'
 import { TheatreBoard, TheatreFinale, TheatreFinaleIntro } from '../theatre/Results'
-import { Puzzle, TheatreGrid, TheatrePuzzleQuestion, TheatrePuzzleAnswers } from '../theatre/puzzles'
-import { Rules, RoundIntro, AnswerTimeStage } from '../theatre/Common'
+import { TheatreGrid, TheatrePuzzleQuestion, TheatrePuzzleAnswers } from '../theatre/puzzles'
+import { Rules, RoundIntro } from '../theatre/Common'
 import { RoomPicker } from './RoomPicker'
 import { LobbyMusic } from '../components/LobbyMusic'
 import { InfoSlideView } from '../components/InfoSlideView'
@@ -19,8 +20,7 @@ import { prefetchArena } from '../lib/bulldog/arena/prefetch'
 import { installAudioKeepAlive } from '../lib/audioKeepAlive'
 import { navFrom, quietStale, type NavFrom } from '../lib/navGuard'
 import { getRoomId } from '../lib/room'
-import { mediaUrl, lenClass, primeMedia, releaseMedia, mediaScaleVar } from '../lib/media'
-import { FitImg } from '../components/FitImg'
+import { mediaUrl, primeMedia, releaseMedia } from '../lib/media'
 import { collectUsedPaths } from '../lib/usedPaths'
 import { packStats } from '../lib/duration'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -40,7 +40,7 @@ import { ForestLobby } from '../forest/lobby/ForestLobby'
 import { ForestSprintReview } from '../forest/rounds/ForestRounds'
 import { teamTone } from '../forest/rounds/views'
 import { hueOf } from '../forest/util'
-import { ForestAnswerTime, ForestBoard, ForestFin, ForestFinaleIntro, ForestRecap, ForestRoundIntro, ForestRules, ForestTransitions } from '../forest/stage5/game5'
+import { ForestBoard, ForestFin, ForestFinaleIntro, ForestRoundIntro, ForestRules, ForestTransitions } from '../forest/stage5/game5'
 import { introKindOf } from '../forest/stage5/views'
 import { boardRowsFrom, podiumSlots, rulesViewFrom, type BoardView } from '../forest/stage5/views'
 import { useImageSizes } from '../forest/stage1/gameHooks'
@@ -52,7 +52,6 @@ import { finaleMode, finaleSettings, type FinalePlan, autoPolicy, autoRemainingM
 import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
-import { answeringLayout } from '../ny/book/answeringLayout'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
 import { LinkBadge } from '../components/LinkBadge'
 import { ScreenFx } from '../components/ScreenFx'
@@ -79,11 +78,9 @@ import { SprintBoard } from './rounds/SprintRound'
 import { BreakScreen, CountingScreen } from './host/Intermission'
 import { tableSize } from './host/tableSize'
 import { teamColor } from '../lib/teamColors'
-import { createAudio } from '../lib/audioSource'
 import { RulesAudio } from '../components/RulesAudio'
 import { voiceSrc } from '../lib/voicePreload'
 import { prepareReversed } from '../lib/reverseAudio'
-import { watchStalls } from '../lib/audioStall'
 import { useVoicePreload } from '../hooks/useVoicePreload'
 import { IntroScreen } from '../components/IntroScreen'
 import { FinalCinematic } from '../components/FinalCinematic'
@@ -105,7 +102,6 @@ import { AnswerScreen } from '../components/screens/AnswerScreen'
 import { CH_STAGE2_MS, CH_STAGGER_MS, CH_HIGHLIGHT_MS } from '../components/screens/AnswerBody'
 import { answerAllowsLayout, answerTileCount, isStagedAnswer, screenLayout } from '../lib/layoutRects'
 import { QuestionScreen, AnswerAudio, displayAnswer } from '../components/screens/QuestionScreen'
-import { answeredCount } from '../lib/answeredCount'
 import { serverNow } from '../lib/serverClock'
 import { LobbyTeams } from '../components/screens/LobbyTeams'
 import { TeamMark } from '../components/TeamMark'
@@ -646,7 +642,7 @@ function HostInner({ gameState, pack }: {
   }
 
   if (gameState.phase === 'recap') {
-    return <RecapSlides pack={pack} round={round} gameState={gameState} />
+    return <RecapSlides key={JSON.stringify([gameState.game_id, gameState.round_number])} pack={pack} round={round} gameState={gameState} />
   }
 
   if (gameState.phase === 'answer_time') {
@@ -755,8 +751,6 @@ function BackBtn({ gameState }: { gameState: NonNullable<ReturnType<typeof useGa
    порядок при большом числе элементов.
    Теперь длительность считается ИЗ ТЕХ ЖЕ ЧИСЕЛ, что и анимация. Меняешь
    тайминг показа — правь константу здесь, и проверка сдвинется сама. */
-/** Сколько держится один слайд повтора, если озвучки нет или она короче. */
-const RECAP_SLIDE_MS = 5000
 const ITEM_FIRST_MS = 100        // первый элемент match/order
 const ITEM_STEP_MS = 600         // шаг между элементами (см. 18-patch-745.css)
 const ITEM_ANIM_MS = 500         // длительность появления элемента
@@ -854,115 +848,6 @@ function GroupsModal({ groups, onClose, book }: { groups: string[][]; onClose: (
           ))}
         </div>
       </div>
-    </div>
-  )
-}
-
-/** Повтор всех вопросов раунда слайдами, перед временем на ответы.
- *
- *  Включается галочкой в редакторе (settings.recap_before_answers).
- *  По умолчанию выключено: раунды, где вопросы читают вслух по одному,
- *  в повторе не нуждаются.
- *
- *  Слайд держится 5 секунд ИЛИ пока играет озвучка вопроса — что дольше.
- *  Смысл в том, что озвучка бывает и длиннее пяти секунд, и обрывать её
- *  на полуслове нельзя. Если озвучки нет, работает простой отсчёт.
- *  Ведущий может пролистнуть вручную или пропустить повтор целиком. */
-function RecapSlides({ pack, round, gameState }: {
-  pack: LoadedPack
-  round: LoadedPack['rounds'][number]
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const questions = useMemo(() => round.questions.filter(q => !q.hidden), [round.questions])
-  const [i, setI] = useState(0)
-  const q = questions[i]
-  const last = i + 1 >= questions.length
-  // только из повтора: если ведущий уже увёл игру с пульта, слайды не тянут её назад
-  const toAnswers = () => void startAnswerTime({ phase: 'recap', round_number: gameState.round_number }).catch(quietStale)
-  const next = () => { if (last) toAnswers(); else setI(n => n + 1) }
-
-  // Слайд живёт максимум из двух: 5 секунд и длительность озвучки.
-  useEffect(() => {
-    if (!q) { toAnswers(); return }
-    let alive = true
-    const go = () => { if (alive) next() }
-    const timer = setTimeout(go, ((round.settings as {recapSec?: number}).recapSec ?? RECAP_SLIDE_MS / 1000) * 1000)
-    const voice = q.media.voice
-    if (!voice) return () => { alive = false; clearTimeout(timer) }
-    // озвучка длиннее слайда — ждём её конца, а не таймер
-    let cancelled = false
-    const a = createAudio()
-    a.src = voiceSrc(voice)
-    const unwatch = watchStalls(a, 'повтор вопросов')
-    // play() асинхронный: pause() до его старта не делает ничего, а звук
-    // всё равно заиграет — уже поверх следующего слайда (та же гонка, что
-    // и с озвучкой вопроса и трека ответа, см. QuestionAudio/AnswerAudio).
-    // Раньше здесь была пауза сразу в cleanup — при быстром пролистывании
-    // (ведущий жмёт «Следующий →», не дожидаясь) слайд успевал смениться
-    // ДО того, как play() реально стартовал, и озвучка звучала уже на
-    // следующем слайде.
-    a.play().then(() => {
-      if (cancelled) { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-    }).catch(() => {})
-    const onEnd = () => { clearTimeout(timer); go() }
-    a.addEventListener('ended', onEnd)
-    return () => {
-      alive = false; cancelled = true; clearTimeout(timer); unwatch()
-      a.removeEventListener('ended', onEnd)
-      try { a.pause(); a.src = '' } catch { /* уже остановлено */ }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, q?.id])
-
-  if (!q) return null
-  const recapActions = (
-    <HostActions>
-      <button className="ghost" onClick={toAnswers}>Пропустить повтор</button>
-      <button onClick={next}>{last ? 'К ответам →' : 'Следующий →'}</button>
-    </HostActions>
-  )
-  // «Волшебный лес»: тот же утверждённый экран вопроса, без таймера и без ответа (озвучка и отсчёт слайда — выше, общие)
-  if(pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) return <>
-    <Puzzle q={q} round={round} step={i} open={false} imgs={q.media.hidden?[]:answerScreenImages(q.media).questionImgs}/>{recapActions}
-  </>
-  if(pack.theme==='theatre') return <><Stage key={q.id} title={round.title_lines.join(' ')} label={`Повтор · ${i+1} из ${questions.length}`}><Prompt q={q} shown={false}/></Stage>{recapActions}</>
-  if (isForestTheme(pack.theme)) return (
-    <>
-      <ForestRecap key={q.id} q={q} roundName={round.title_lines.join(' ').replace(/\s+/g, ' ').trim()}
-        qno={`Повтор вопросов · ${i + 1} из ${questions.length}`} seconds={round.timer_seconds} />
-      {recapActions}
-    </>
-  )
-  const imgs = (q.media.question ?? []).filter(m => !/\.(mp3|wav|mp4|webm)$/i.test(m))
-  const hasText = !!q.question_text.trim()
-  // Классы те же, что на экране вопроса: без них правила вписывания
-  // картинок сюда не достают, и снимок наползал на текст — ровно тот же
-  // дефект, который уже чинили на разборе и на вопросе.
-  return (
-    <div className={`host-screen grid-bg recap-screen${
-      imgs.length ? ' has-media' : ''}${hasText ? '' : ' no-qtext'}`}>
-      <div className="host-topbar">
-        <span className="mono-tag">ПОВТОР ВОПРОСОВ</span>
-        <span className="qnum">{i + 1} / {questions.length}</span>
-      </div>
-      <div className="recap-body" key={q.id}>
-        {hasText && (
-          <p className={`q-text${lenClass(q.question_text)}`}>{q.question_text}</p>
-        )}
-        {imgs.length > 0 && (
-          <div className={`q-media-grid n${Math.min(imgs.length, 4)}${
-            imgs.length > 1 ? ' eq-row' : ''}${
-            imgs.length > 4 ? ' wrap2' : ''}`} style={mediaScaleVar(q)}>
-            {imgs.map((m, k) => <FitImg key={k} src={mediaUrl(m)} />)}
-          </div>
-        )}
-      </div>
-      <div className="recap-dots" aria-hidden="true">
-        {questions.map((_, k) => (
-          <i key={k} className={k === i ? 'on' : k < i ? 'done' : ''} />
-        ))}
-      </div>
-      {recapActions}
     </div>
   )
 }
@@ -1121,101 +1006,6 @@ function InfoNav({ slides, index, packId, paper, from }: {
 // displayAnswer/QuestionVideo переехали в components/screens/QuestionScreen.tsx
 // (9.51) — см. импорт вверху файла. mediaUrl — в lib/media.ts.
 
-/** «Время ответов»: минута на дозаполнение, крупный таймер, контроль связи —
- *  видно, чьи ответы уже долетели (перенос AnswerTimeSlide старого проекта). */
-function AnswerTime({ pack, round, gameState }: {
-  pack: LoadedPack
-  round: LoadedPack['rounds'][number]
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const seconds = (round.settings as { answerTimeSeconds?: number }).answerTimeSeconds ?? 60
-  const paper = pack.settings?.play_mode === 'paper'
-  const teams = useTeams(gameState.game_id)
-  const answers = useAnswers(gameState.game_id, gameState.round_number)
-  const totalQ = round.questions.filter(q => !q.hidden).length
-  // считаем ТОЛЬКО ответы на вопросы раунда: служебные строки (q-adjust-stk*, q-paper-*) — не ответы (10.85)
-
-  // Фоновая музыка на время раздумий. Раньше бралась ТОЛЬКО из настроек
-  // раунда, поэтому при музыке, заданной на уровне пакета, экран молчал —
-  // хотя во время вопросов она играла. Теперь запасной вариант тот же.
-  useEffect(() => {
-    const bg = (round.settings as { bg_music?: string }).bg_music
-      ?? pack.settings?.bg_music
-    if (!bg) return
-    let cancelled = false
-    const a = createAudio(); a.src = mediaUrl(bg)
-    a.loop = true; a.volume = 0.6
-    // play() асинхронный — та же гонка, что и с озвучкой вопроса.
-    a.play().then(() => {
-      if (cancelled) { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-    }).catch(() => {})
-    return () => { cancelled = true; try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-  }, [round.id])
-
-  const atActions = (
-    <HostActions>
-      <button className="ghost dark" onClick={() => void gotoQuestion(round.questions.length - 1, navFrom(gameState)).catch(quietStale)}>← Назад</button>
-      <button onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
-    </HostActions>
-  )
-  // «Волшебный лес»: одуванчик-таймер (тот же timer_started_at и гонг) и листья команд с тем же счётчиком ответов
-  if(pack.theme==='theatre')return <>
-    <AnswerTimeStage num={displayRoundNumber(pack,gameState.round_number)} startedAt={gameState.timer_started_at} seconds={seconds}
-      entries={paper?[]:teams.map(t=>{const got=answeredCount(round.questions,answers,t.id);return {name:t.name,text:got+' / '+totalQ,ok:got>=totalQ?true:null}})}/>
-    {atActions}</>
-  if (isForestTheme(pack.theme)) return (
-    <>
-      <ForestAnswerTime num={displayRoundNumber(pack, gameState.round_number)} paper={paper}
-        startedAt={gameState.timer_started_at} seconds={seconds}
-        teams={paper ? null : teams.map(t => {
-          const got = answeredCount(round.questions, answers, t.id)
-          return { id: t.id, name: t.name, color: teamTone(t.color), got, total: totalQ, done: got >= totalQ }
-        })} />
-      {atActions}
-    </>
-  )
-
-  // «Книга»: без подписей «РАУНД N :: ОЖИДАЮ ОТВЕТЫ» и «КАПИТАНЫ ОТПРАВЛЯЮТ…» (на экране только заголовок, таймер и карточки команд);
-  // размеры заголовка/таймера/карточек — по числу команд (ny/book/answeringLayout.ts). Хуков здесь нет — ранний return выше безопасен.
-  const book = pack.theme === 'ny_book'
-  const lay = answeringLayout(paper ? 0 : teams.length)
-  const bookVars = book && !paper ? {
-    '--at-cols': lay.cols, '--at-title': `calc(${lay.title} * var(--u))`, '--at-timer': `calc(${lay.timer} * var(--u))`, '--at-w': `calc(${lay.width} * var(--u))`,
-  } as CSSProperties : undefined
-  return (
-    <div className={`host-screen grid-bg${paper ? ' paper-answer-time' : ''}`} style={bookVars} data-at-n={book && !paper ? teams.length : undefined}>
-      {!book && <div className="mono-tag">РАУНД {displayRoundNumber(pack, gameState.round_number)} :: ОЖИДАЮ ОТВЕТЫ</div>}
-      <div className="answer-pulse"><Title theme={pack.theme}
-        lines={[paper ? 'СДАВАЙТЕ БЛАНКИ' : 'ОТВЕЧАЙТЕ!']} /></div>
-      {(!book || paper) && <div className="meta-line">{paper
-        ? 'ПЕРЕДАЙТЕ БЛАНКИ ВЕДУЩЕМУ'
-        : 'КАПИТАНЫ ОТПРАВЛЯЮТ ОТВЕТЫ С ТЕЛЕФОНОВ'}</div>}
-      <Timer startedAt={gameState.timer_started_at} seconds={seconds} theme={pack.theme} variant="ring" />
-      {/* Список команд со счётчиком «сколько ответов долетело» нужен только
-          при игре с телефонов: он показывает, кого ещё ждать. На бумаге
-          ответы едут на бланках, счётчик всегда нулевой и смысла не несёт —
-          вместо него зал видит крупный таймер. */}
-      {!paper && (
-        <div className="answer-time-teams">
-          {teams.map(t => {
-            const got = answeredCount(round.questions, answers, t.id)
-            const done = got >= totalQ
-            return (
-              pack.theme === 'ny_book'
-                /* «Книга»: утверждённая карточка команды; «ответила» — золотое свечение, счётчик справа */
-                ? <div key={t.id} className="at-team bk-at"><BookTeamCard name={t.name} ch={lay.ch} color={t.color} icon={t.icon} score={`${got}/${totalQ}`} state={done ? 'selected' : got === 0 ? 'none' : 'normal'} /></div>
-                : <div key={t.id} className={`at-team${done ? ' done' : ''}`}>
-                <span style={{ color: t.color }}>{t.name}</span> · {got}/{totalQ}
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {atActions}
-    </div>
-  )
-}
-
 /** Показ ответов раунда: вопрос остаётся, ответ появляется под ним,
  *  справа — ответы команд крупно (перенос старого ShowAnswers). */
 function ShowAnswers({ pack, round, q, gameState }: {
@@ -1294,7 +1084,8 @@ function ShowAnswers({ pack, round, q, gameState }: {
     : undefined
   // Звук, приложенный к ОТВЕТУ. Раньше из медиа ответа брались только
   // картинки, а mp3 молча выбрасывался — вставленный трек не играл вообще.
-  const answerAudio = (q.media.answer ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+  const track = q.media.answer?.find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+  const audio = revealed && track ? <AnswerAudio key={q.id} src={mediaUrl(track)} /> : null
 
   const actions = (
       <HostActions>
@@ -1311,7 +1102,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
   if (pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) {
     return <TheatrePuzzleAnswers key={q.id} pack={pack} round={round} q={q} step={step} answers={answers} teams={teams}
       allTeams={allTeams} revealed={revealed} checked={checked} paper={paper}
-      effects={revealed && answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null}
+      effects={audio}
       video={revealed && hiddenVideo ? <RevealVideo src={mediaUrl(hiddenVideo)} /> : undefined}
       imgs={revealed ? revealImgs : q.media.hidden ? [] : questionImgs} actions={actions} />
   }
@@ -1319,7 +1110,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
   if (round.mechanic === 'crossword' && isForestTheme(pack.theme) && crosswordGridOf(round)) {
     return <ForestCrosswordAnswers key={q.id} pack={pack} round={round} q={q} step={step} answers={answers} teams={teams}
       allTeams={allTeams} revealed={revealed} checked={checked} paper={paper}
-      effects={revealed && answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null}
+      effects={audio}
       video={revealed && hiddenVideo ? <RevealVideo src={mediaUrl(hiddenVideo)} /> : undefined}
       imgs={revealed ? revealImgs : q.media.hidden ? [] : questionImgs} actions={actions} />
   }
@@ -1337,7 +1128,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
               ok: checked ? (a.is_correct ?? autocheck(q.answer, a.answer_text)) : null }
           })}
           qImgs={q.media.hidden ? [] : questionImgs.map(mediaUrl)} aImgs={revealImgs.map(mediaUrl)} note={q.answer_note || undefined}
-          extra={revealed && answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null} />
+          extra={audio} />
         {actions}
       </>
     )
@@ -1352,13 +1143,13 @@ function ShowAnswers({ pack, round, q, gameState }: {
          text:a.answer_text||'—',ok:checked?(a.is_correct??autocheck(q.answer,a.answer_text)):null
        }))}/>
     </Stage>
-    {revealed&&answerAudio&&<AnswerAudio src={mediaUrl(answerAudio)}/>}{actions}
+    {audio}{actions}
   </>
   if (isForestTheme(pack.theme) && round.mechanic !== 'crossword' && round.mechanic !== 'anagram'
     && q.answer.mode !== 'crossword_word' && q.answer.mode !== 'anagram') {
     return <ForestAnswers key={q.id} round={round} q={q} step={step} answers={answers} teams={teams} allTeams={allTeams}
       revealed={revealed} checked={checked} paper={paper} revealMs={revealDoneMs(q)} answerText={displayAnswer(q)}
-      effects={revealed && answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null}
+      effects={audio}
       video={revealed && hiddenVideo ? <RevealVideo src={mediaUrl(hiddenVideo)} /> : undefined} actions={actions} />
   }
 
@@ -1377,7 +1168,6 @@ function ShowAnswers({ pack, round, q, gameState }: {
   // раскладкой и автоматическим разбором (таймеры, анимация и медиа).
   const manualTiles = isStagedAnswer(q) && screenLayout(q.service, 'answer', [], pack.theme, answerTileCount(q)) !== null
   const configured = answerAllowsLayout(pack.theme, round.mechanic, q, revealed, manualTiles)
-  const audio = answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null
   const effects = configured ? audio : <>{hiddenVideo && <RevealVideo src={mediaUrl(hiddenVideo)} />}{audio}</>
   return (
     <AnswerScreen key={configured ? 'configured' : 'auto'} pack={pack} round={round} q={q}
