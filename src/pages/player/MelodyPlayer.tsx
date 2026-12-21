@@ -1,3 +1,4 @@
+import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useRef, useState } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { Hint, useHint } from '../../components/Hint'
@@ -120,7 +121,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                 <div className="mel-points-hint">2 и 4 сек → 2 балла · 6, 8, 10 сек → 1 балл</div>
                 {top && (lims.n2 > 0 || lims.n4 > 0) && <div className="mel-points-hint mel-top-left">Топ-ставки осталось: 2 с — {lims.n2 > 0 ? `${topLeft(top, team.id, m.key, 2)} из ${lims.n2}` : 'нельзя'} · 4 с — {lims.n4 > 0 ? `${topLeft(top, team.id, m.key, 4)} из ${lims.n4}` : 'нельзя'}{voidTies ? ' · совпавшие ставки гасятся' : ''}</div>}
                 {(!top || (lims.n2 <= 0 && lims.n4 <= 0)) && voidTies && <div className="mel-points-hint">Совпавшие ставки гасятся</div>}
-                {myBid && <div className="pl-sent">Ставка отправлена: {myBid} сек · можно изменить</div>}
+                {myBid && <AnswerStatus teamId={team.id} questionRef={bidRef} pending={`Ставка в очереди: ${myBid} сек`}>Ставка отправлена: {myBid} сек · можно изменить</AnswerStatus>}
               </div>
             </div>
           )}
@@ -153,8 +154,8 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                   </button>}
                 </div>
                 {autoJudge && !locked && <div className="mel-points-hint">Регистр, ё и опечатки не важны. Ответ отправляется один раз.</div>}
-                {!autoJudge && sent && <div className="pl-sent">Отправлено: {sent}</div>}
-                {locked && !myJudge && <div className="pl-sent" role="status">Ответ принят: {sentText} — проверяем</div>}
+                {!autoJudge && sent && <AnswerStatus teamId={team.id} questionRef={ansRef}>Отправлено: {sent}</AnswerStatus>}
+                {locked && !myJudge && <AnswerStatus teamId={team.id} questionRef={ansRef}>Ответ принят: {sentText} — проверяем</AnswerStatus>}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'maybe' && <div className="pl-sent" role="status">Ведущий проверяет ответ</div>}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'miss' && <div className="pl-sent" role="status">✗ Не угадали</div>}
               </div>

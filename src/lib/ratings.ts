@@ -49,9 +49,16 @@ export async function saveRoundComment(args: {
     // Postgres не отдаёт ошибку на запрещённый RLS delete, он просто не
     // видит строк и «успешно» удаляет ноль. Комментарий оставался в базе,
     // хотя команда его стёрла с телефона.
-    const { error } = await supabase.from('question_ratings').delete()
+    const { error, count } = await supabase.from('question_ratings').delete({ count: 'exact' })
       .eq('team_id', args.teamId).eq('question_ref', ref)
     if (error) throw error
+    // Ноль удалённых строк допустим, только если комментария уже нет.
+    if (!count) {
+      const check = await supabase.from('question_ratings').select('question_ref')
+        .eq('team_id', args.teamId).eq('question_ref', ref).maybeSingle()
+      if (check.error) throw check.error
+      if (check.data) throw new Error('Комментарий не удалён')
+    }
     return
   }
   const { error } = await supabase.from('question_ratings').upsert({

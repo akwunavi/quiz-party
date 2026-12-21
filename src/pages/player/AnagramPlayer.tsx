@@ -1,3 +1,4 @@
+import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { Hint, useHint } from '../../components/Hint'
@@ -9,7 +10,7 @@ import {
   readAnagramLocal, persistAnagramLocal, anagramPlayerVerdict, type AnagramBoardState,
   type AnagramLocal,
 } from '../../lib/anagram'
-import { enqueueAnswer } from '../../lib/answerQueue'
+import { enqueueAnswer, hasPending } from '../../lib/answerQueue'
 import { spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
 import { serverNow } from '../../lib/serverClock'
@@ -154,7 +155,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     if (notStarted) return hint.show('Ждём старта')
     if (over) return hint.show('Время вышло — ответ уже не принимается')
     if (!boardComplete(board, template)) return hint.show('Заполни все клетки')
-    if (text === st.sent) return hint.show('Этот ответ уже отправлен')
+    if (text === st.sent) return hint.show(hasPending(team.id, `q-${q.id}`) ? 'Ответ в очереди' : 'Этот ответ уже отправлен')
     const spend = spendsEdit(spec, st.sent ?? '', text)
     if (spend && editsLeft <= 0) return hint.show('Правок больше нет')
     void enqueueAnswer({
@@ -224,7 +225,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
                 <button type="button" className="pl-send" onClick={send}>
                   {st.sent ? 'Изменить ответ' : 'Отправить'}</button>
                 <button type="button" className="pl-erase" onClick={erase}>Стереть</button>
-                {st.sent && <span className="pl-sent">Отправлено: {st.sent}</span>}
+                {st.sent && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`}>Отправлено: {st.sent}</AnswerStatus>}
                 {maxEdits >= 0 && <span className="pl-sent">правок: {st.edits}/{maxEdits}</span>}
               </div>
             )}

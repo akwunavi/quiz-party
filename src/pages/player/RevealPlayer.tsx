@@ -1,3 +1,4 @@
+import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useState } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { useAnswers } from '../../hooks/useAnswers'
@@ -81,7 +82,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
         <div className="pl-list">
           <div className="pl-notice acc">3 ПОПЫТКИ · ФАЗА {rv.phase}</div>
           <div className="pl-card"><div className="pl-card-body" data-testid="reveal-locked">
-            <div className="pl-sent">Ответ принят в фазе {prevPhase}: {shownAnswer ?? '—'}</div>
+            <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`}>Ответ принят в фазе {prevPhase}: {shownAnswer ?? '—'}</AnswerStatus>
             <div className="ed-hint">Менять ответ в следующих фазах нельзя — ждём разбор</div>
           </div></div>
         </div>
@@ -103,7 +104,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
               <button className="pl-send" disabled={!draft.trim() || draft.trim() === shownAnswer}
                 onClick={send}>{shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
             </div>
-            {shownAnswer && <div className="pl-sent">Отправлено: {shownAnswer}</div>}
+            {shownAnswer && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`}>Отправлено: {shownAnswer}</AnswerStatus>}
             <div className="ed-hint">Ответ можно менять, пока идёт эта фаза; в следующей фазе он будет закрыт</div>
           </div>
         </div>

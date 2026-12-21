@@ -13,8 +13,9 @@ import { Hint, useHint } from '../../components/Hint'
 import { TeamMark } from '../../components/TeamMark'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
+import { AnswerStatus } from './AnswerStatus'
 import { enqueueAnswer, hasPending } from '../../lib/answerQueue'
-import { mazeDoorRef, mazeExited, mazeOf, mazePlaces, mazeScores, mazeSettingsOf } from '../../lib/maze'
+import { mazeMoveRef, mazeDoorRef, mazeExited, mazeOf, mazePlaces, mazeScores, mazeSettingsOf } from '../../lib/maze'
 import {
   mazeAnswerPending, mazeAutoSubmit, mazeDoorPending, mazeDoorSubmitted, mazeDraftKey, mazeLastOutcome, mazeMyAnswer, mazeMyDoorRow,
   mazePhoneDoors, mazePlayerScreen, mazeVoidCount, readMazeDraft, writeMazeDraft,
@@ -232,7 +233,9 @@ export function MazePlayer({ team, gameState, round, paper }: { team: Team; game
     const shown = doorLocal && doorLocal.turn === turn ? doorLocal.v : rowV > 0 ? rowV : null
     body = (
       <div className="mzp-center">
-        <Badge color={mc}>дорога выбрана</Badge>
+        <Badge color={mc}>
+          <AnswerStatus inline teamId={team.id} questionRef={mazeDoorRef(rn, turn)} pending="выбор в очереди">дорога выбрана</AnswerStatus>
+        </Badge>
         <div className="mzp-big pulse" style={cv(mc)}>{shown ?? '…'}</div>
       </div>
     )
@@ -264,7 +267,11 @@ export function MazePlayer({ team, gameState, round, paper }: { team: Team; game
           </div>
     body = (
       <div className="mzp-col">
-        <Badge color={mc} bad={k === 'answer_late'}>{k === 'answer_sent' ? 'ответ принят' : k === 'answer_late' ? 'время вышло' : k === 'listen' ? 'слушайте' : 'ваш ответ'}</Badge>
+        <Badge color={mc} bad={k === 'answer_late'}>
+          {k === 'answer_sent'
+            ? <AnswerStatus inline teamId={team.id} questionRef={mazeMoveRef(rn, turn)} pending="ответ в очереди">ответ принят</AnswerStatus>
+            : k === 'answer_late' ? 'время вышло' : k === 'listen' ? 'слушайте' : 'ваш ответ'}
+        </Badge>
         {top}
         {input(locked)}
         <Hint text={hint.text} />

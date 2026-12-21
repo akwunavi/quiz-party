@@ -1,45 +1,64 @@
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { useGameState } from '../../hooks/useGameState'
 import { rateQuestion, saveRoundComment } from '../../lib/ratings'
 import type { Team } from '../../types/quiz'
 
-/** Оценка ОДНОГО вопроса, 1..10. Живёт внутри карточки и раскрывается
- *  вместе с ней, поэтому на экране всегда ровно тот вопрос, который перед
- *  глазами. Переголосовать можно сколько угодно, пока идёт раунд.
- *  Ошибки записи глотаем: обратная связь не должна мешать отвечать. */
-export function QuestionRating({ team, gameState, questionId }: {
+type FeedbackProps = {
   team: Team
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-  questionId: string
-}) {
-  const [mark, setMark] = useState<number | null>(null)
-  // 8.59: шкала из 10 кнопок раньше висела на экране всегда, отвлекая от
-  // самого вопроса — теперь свёрнута под шеврон (не дропдаун: это не выбор
-  // ОДНОГО значения из закрытого списка, как цвет/значок команды, а
-  // необязательное лёгкое действие тут же, рядом с вопросом — открывать
-  // для него отдельную шторку было бы лишним слоем). Раскрыта — до выбора
-  // оценки, после выбора сама схлопывается: смотреть там больше не на что.
-  const [open, setOpen] = useState(false)
-  // новый раунд — своя оценка, чужая на экране путала бы
-  useEffect(() => { setMark(null); setOpen(false) }, [gameState.round_number])
+}
+type Status = 'idle' | 'editing' | 'saving' | 'saved' | 'error'
 
-  const rate = (v: number) => {
-    setMark(v)
+// Форма монтируется заново при смене раунда, оценка — при смене вопроса.
+// Записи одного поля идут по порядку. Новая правка сразу отменяет старую подпись.
+function useFeedbackSave() {
+  const [status, setStatus] = useState<Status>('idle')
+  const revision = useRef(0)
+  const tail = useRef(Promise.resolve())
+  const edit = () => {
+    revision.current++
+    setStatus('editing')
+  }
+  const save = (write: () => Promise<void>) => {
+    const id = ++revision.current
+    setStatus('saving')
+    tail.current = tail.current.then(async () => {
+      try {
+        await write()
+        if (id === revision.current) setStatus('saved')
+      } catch {
+        if (id === revision.current) setStatus('error')
+      }
+    })
+  }
+  return { status, edit, save }
+}
+
+export function QuestionRating({ team, gameState, questionId }: FeedbackProps & { questionId: string }) {
+  const [mark, setMark] = useState<number | null>(null)
+  const [open, setOpen] = useState(false)
+  const { status, save } = useFeedbackSave()
+  const rate = (rating: number) => {
+    setMark(rating)
     setOpen(false)
-    void rateQuestion({
-      teamId: team.id, gameId: gameState.game_id,
-      roundNumber: gameState.round_number,
-      questionRef: `q-${questionId}`, rating: v,
-    }).catch(() => {})
+    save(() => rateQuestion({
+      teamId: team.id, gameId: gameState.game_id, roundNumber: gameState.round_number,
+      questionRef: `q-${questionId}`, rating,
+    }))
   }
   return (
     <div className="pl-fb-q">
-      <button type="button" className="pl-fb-toggle" onClick={() => setOpen(v => !v)}>
-        <span className="pl-fb-qtext">
-          {mark ? `Ваша оценка: ${mark}` : 'Оцените вопрос'}
+      <button type="button" className="pl-fb-toggle" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+        <span className="pl-fb-qtext" aria-live="polite">
+          {status === 'saving' ? `Сохраняем оценку ${mark}…`
+            : status === 'error' ? `Оценка ${mark} не сохранена`
+            : status === 'saved' ? `Ваша оценка: ${mark}` : 'Оцените вопрос'}
         </span>
         <span className={`pl-fb-chevron${open ? ' open' : ''}`}>▾</span>
       </button>
+      {status === 'error' && mark != null && (
+        <button type="button" className="ghost" onClick={() => rate(mark)}>Повторить отправку оценки</button>
+      )}
       {open && (
         <div className="pl-fb-scale">
           {Array.from({ length: 10 }, (_, k) => k + 1).map(v => (
@@ -52,31 +71,27 @@ export function QuestionRating({ team, gameState, questionId }: {
   )
 }
 
-/** Комментарий к раунду — один на весь раунд, поле под списком вопросов.
- *  Открыт, пока раунд не кончится. */
-export function RoundComment({ team, gameState }: {
-  team: Team
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
+export function RoundComment({ team, gameState }: FeedbackProps) {
   const [comment, setComment] = useState('')
-  const [saved, setSaved] = useState(false)
-  useEffect(() => { setComment(''); setSaved(false) }, [gameState.round_number])
-
+  const { status, edit, save } = useFeedbackSave()
   const send = () => {
-    setSaved(true)
-    void saveRoundComment({
-      teamId: team.id, gameId: gameState.game_id,
-      roundNumber: gameState.round_number, comment,
-    }).catch(() => {})
+    if (status !== 'editing' && status !== 'error') return
+    save(() => saveRoundComment({
+      teamId: team.id, gameId: gameState.game_id, roundNumber: gameState.round_number, comment,
+    }))
   }
   return (
     <div className="pl-feedback">
       <div className="pl-fb-head"><b>Комментарий к раунду</b></div>
       <div className="pl-fb-comment">
         <textarea rows={3} value={comment} placeholder="По желанию — что понравилось, что нет"
-          onChange={e => { setComment(e.target.value); setSaved(false) }}
-          onBlur={send} />
-        <button disabled={saved} onClick={send}>{saved ? 'Сохранено' : 'Отправить'}</button>
+          onChange={e => { setComment(e.target.value); edit() }}
+          onBlur={e => { if (e.relatedTarget !== e.currentTarget.nextElementSibling) send() }} />
+        <button type="button" disabled={status !== 'editing' && status !== 'error'} onClick={send} aria-live="polite">
+          {status === 'saving' ? 'Сохраняем…' : status === 'saved' ? (comment.trim() ? 'Сохранено' : 'Удалено')
+            : status === 'error' ? 'Повторить' : 'Отправить'}
+        </button>
+        {status === 'error' && <span role="alert">Изменения не сохранены. Повторите отправку.</span>}
       </div>
     </div>
   )

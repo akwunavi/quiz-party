@@ -102,9 +102,13 @@ def check(origin, pin, api, out):
         expect(first.locator('.pl-input-col input')).to_have_value('Париж', timeout=90000)
         expect(first.locator('.pl-send')).to_be_disabled()
         stored('Текст', 'Рим')
+        expect(first.get_by_role('status')).to_have_text('В очереди: Париж')
+        assert page.locator('.pl-fb-toggle, .pl-fb-comment').count() == 0
         shot('offline')
         offline = False
         stored('Текст', 'Париж')
+        expect(first.get_by_role('status')).to_have_text('Отправлено: Париж')
+        shot('delivered')
         move(0, 1)
         opts = cards.nth(1).locator('.pl-opt')
         opts.first.tap()

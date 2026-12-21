@@ -2,6 +2,8 @@
 
 **Открытая задача по дизайну.** [Заново спроектировать UX/UI «120 секунд» и «Блица»](docs-dev/plans/sprint-blitz-redesign.md) без учёта прежних комментариев заказчика по этим раундам. Игрокам понравились сами механики.
 
+**10.177 · Подтверждения на телефоне (#60, #62).** Игровые ответы показывают ожидание отправки. В облачной игре отзывы сохраняются с подтверждением и ручным повтором при отказе. В локальной игре вместо формы отзывов показано ограничение. [Проверки](docs-dev/audit/refactor-10.177.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
+
 **10.176 · Форма ответа (#60, #62).** В src/pages/player выделены AnswerForm, AnswerPicker и AnswerFeedback. При прямой смене раунда больше не перезаписывается локальная копия ответов. [Проверки](docs-dev/audit/refactor-10.176.md) · [Статусы записи](docs-dev/audit/player-feedback-status.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
 
 **10.175 · Таймер на бумаге и «Угадай мелодию» (#60, #62).** Убраны команды запуска без вопроса, сохранён ручной старт «3 попыток» и «120 секунд». На пульте admin/MelodyControls, на телефоне player/MelodyPlayer в src/pages. [Проверки](docs-dev/audit/refactor-10.175.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md) · [Арены](docs-dev/plans/bulldog-arenas.md). Без публикации.

@@ -1,3 +1,5 @@
+import { isLocalMode } from '../../lib/transport/mode'
+import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { lettersFromAnswers } from '../../components/CrosswordView'
@@ -22,6 +24,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   team: Team; round: LoadedRound; roundLabel: string
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
+  const local = isLocalMode()
   const questions = round.questions.filter(q => !q.hidden)
   // Заглушка «в раунде нет вопросов» стоит НИЖЕ всех хуков — см. конец функции.
   // Здесь её быть не может: при скрытии последнего вопроса набор хуков менялся
@@ -290,7 +293,10 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                     </label>
                   ))}
                   <div className="pl-row-bottom">
-                    {state.answers[i] && <span className="pl-sent">Отправлено: {state.answers[i]}</span>}
+                    <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`}
+                      pending={state.answers[i] ? `В очереди: ${state.answers[i]}` : 'Изменения в очереди'}>
+                      {state.answers[i] && `Отправлено: ${state.answers[i]}`}
+                    </AnswerStatus>
                     {state.answers[i] && (
                       <button className="pl-erase" onClick={() => clearAnswer(i)}>Стереть</button>
                     )}
@@ -303,14 +309,15 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                   {/* Оценка ЭТОГО вопроса — прямо под полем ответа.
                       Раньше все оценки лежали общим списком внизу, и на
                       экране дублировались все вопросы раунда. */}
-                  <QuestionRating team={team} gameState={gameState} questionId={q.id} />
+                  {!local && <QuestionRating team={team} gameState={gameState} questionId={q.id} />}
                 </div>
               )}
             </div>
           )
         })}
         {/* Внизу — только комментарий к раунду: оценки переехали в карточки */}
-        <RoundComment team={team} gameState={gameState} />
+        {local ? <div className="pl-notice">Оценки и комментарии доступны в облачной игре</div>
+          : <RoundComment team={team} gameState={gameState} />}
       </div>
     </div>
   )

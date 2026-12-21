@@ -12,8 +12,9 @@ import { Hint, useHint } from '../../components/Hint'
 import { TeamMark } from '../../components/TeamMark'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
+import { AnswerStatus } from './AnswerStatus'
 import { enqueueAnswer, hasPending } from '../../lib/answerQueue'
-import { duelBidRef, duelOf, duelSettingsOf } from '../../lib/duel'
+import { duelRowRef, duelBidRef, duelOf, duelSettingsOf } from '../../lib/duel'
 import { answerLeft, duelAnswerText } from '../../lib/duelView'
 import {
   duelAnswerPending, duelAutoSubmit, duelBidProblem, duelBidRow, duelBidSubmitted, duelDraftKey, duelMyAnswer, duelMyBidText,
@@ -241,7 +242,9 @@ export function DuelPlayer({ team, gameState, round }: { team: Team; gameState: 
     const passed = was ? pend === 'pass' : mine != null && mine.sec == null
     body = (
       <div className="dlp-center">
-        <Badge color={mc}>{passed ? 'пас' : 'ставка принята'}</Badge>
+        <Badge color={mc}>
+          <AnswerStatus inline teamId={team.id} questionRef={duelBidRef(rn, track)} pending="в очереди">{passed ? 'пас' : 'ставка принята'}</AnswerStatus>
+        </Badge>
         <div className="dlp-big" style={cv(mc)}>{passed ? '—' : <>{shown ?? '…'}<small>с</small></>}</div>
         {log(true)}
       </div>
@@ -278,7 +281,11 @@ export function DuelPlayer({ team, gameState, round }: { team: Team; gameState: 
     const val = locked ? (sentText ?? text) : text
     body = (
       <div className="dlp-col">
-        <Badge color={mc} bad={k === 'answer_late'}>{k === 'answer_sent' ? 'ответ принят' : k === 'answer_late' ? 'время вышло' : 'ваш ответ'}</Badge>
+        <Badge color={mc} bad={k === 'answer_late'}>
+          {k === 'answer_sent'
+            ? <AnswerStatus inline teamId={team.id} questionRef={duelRowRef(rn, track)} pending="ответ в очереди">ответ принят</AnswerStatus>
+            : k === 'answer_late' ? 'время вышло' : 'ваш ответ'}
+        </Badge>
         {k === 'answer_sent'
           ? <PlaneIcon color={mc} />
           : <>

@@ -23,6 +23,7 @@ export function withStake(base: Omit<PendingAnswer, 'stake'>, stake: number | nu
 
 const LS = 'qp-answer-queue'
 let flushing = false
+let failed = false
 const listeners = new Set<(state: QueueState) => void>()
 
 export interface QueueState { pending: number; lastError: boolean }
@@ -33,14 +34,16 @@ function read(): PendingAnswer[] {
 function write(q: PendingAnswer[]) {
   localStorage.setItem(LS, JSON.stringify(q))
 }
-function notify(lastError: boolean) {
-  const s: QueueState = { pending: read().length, lastError }
+function notify(lastError = failed) {
+  const pending = read().length
+  failed = pending > 0 && lastError
+  const s: QueueState = { pending, lastError: failed }
   listeners.forEach(fn => fn(s))
 }
 
 export function subscribeQueue(fn: (s: QueueState) => void): () => void {
   listeners.add(fn)
-  fn({ pending: read().length, lastError: false })
+  fn({ pending: read().length, lastError: failed })
   return () => { listeners.delete(fn) }
 }
 
@@ -55,7 +58,7 @@ export async function enqueueAnswer(a: PendingAnswer) {
   }
   q.push(a)
   write(q)
-  notify(false)
+  notify()
   void flush()
 }
 
@@ -68,7 +71,7 @@ export function hasPending(team_id: string, question_ref: string): boolean {
  *  телефона он снова полетел бы на сервер. Сервер такую запись всё равно не примет (миграция 0017), это — чтобы не слать зря. */
 export function dropPending(team_id: string, question_ref: string) {
   const q = read(); const rest = q.filter(x => !(x.team_id === team_id && x.question_ref === question_ref))
-  if (rest.length !== q.length) { write(rest); notify(false) }
+  if (rest.length !== q.length) { write(rest); notify() }
 }
 
 export async function flush() {
