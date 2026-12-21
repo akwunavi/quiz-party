@@ -17,15 +17,20 @@ function clip(seconds = 5, result: SharedPlayback['result'] = Promise.resolve({ 
   const fail = vi.fn()
   const clock = { position: undefined as number | undefined, current: true, ended: false }
   const stop = vi.fn(), detach = vi.fn(), start = vi.fn(), done = vi.fn()
+  // currentTime — позиция в файле. Во время загрузки она остаётся на нуле.
+  let startedAt: number | undefined
   let playing!: () => void
   const playback: SharedPlayback = {
     el: {
-      get currentTime() { return clock.position ?? Date.now() / 1000 },
+      get currentTime() { return clock.position ?? (startedAt == null ? 0 : (Date.now() - startedAt) / 1000) },
       get ended() { return clock.ended },
     } as HTMLAudioElement, result, isCurrent: () => clock.current,
     on(event, cb) {
       expect(event).toBe('playing')
-      playing = cb
+      playing = () => {
+        startedAt ??= Date.now()
+        cb()
+      }
       return detach
     },
     stop,
@@ -36,6 +41,8 @@ function clip(seconds = 5, result: SharedPlayback['result'] = Promise.resolve({ 
 }
 
 it('считает от первого playing, даже если загрузка дольше отрывка', () => {
+  // При подстановке Unix-времени в currentTime последние 50 мс округлялись до 51.
+  vi.setSystemTime(new Date('2026-12-21T10:46:40.002Z'))
   const c = clip()
   vi.advanceTimersByTime(12000)
   expect(c.start).not.toHaveBeenCalled()

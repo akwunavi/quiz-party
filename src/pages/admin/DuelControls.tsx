@@ -1,3 +1,4 @@
+import { RoundAnswer } from './RoundAnswer'
 import { SnippetRecovery, snippetLabel } from './SnippetRecovery'
 import { recoverSnippet, failedSnippet, stalledSnippet } from '../../lib/snippetRecovery'
 import { MainButton } from './Dock'
@@ -6,7 +7,8 @@ import { MainButton } from './Dock'
 // Лента стадий + карточки команд + ввод ставок вслух + панель ответа + главная кнопка. Состояние — `melody.duel` (читать только
 // через `duelOf`), решения — `lib/duelAdmin.ts`, запись — ТОЛЬКО через `lib/duelActions.ts` (CAS + guardSession, «откуда жали»).
 // Состояния — цветом, пиктограммой, анимацией; текстов-статусов («думает…») нет. Хуки — до раннего return (React #310).
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRoundRemote } from '../../hooks/useRoundRemote'
+import type { CSSProperties } from 'react'
 import { Hint, useHint } from '../../components/Hint'
 import { SecretAnswer } from '../../components/SecretAnswer'
 import { TeamMark } from '../../components/TeamMark'
@@ -14,12 +16,9 @@ import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
 import { useDuelAutoJudge } from '../../hooks/useDuelAutoJudge'
 import { useEnsureDuelSeed } from '../../hooks/useEnsureDuelSeed'
-import { runAction } from '../../lib/actionStatus'
-import { getRoomId } from '../../lib/room'
-import { room } from '../../lib/transport'
 import { duelOf, duelRowRef, duelSettingsOf } from '../../lib/duel'
 import {
-  DUEL_STEPS, duelAnswerRow, duelAnswerTime, duelBidChoices, duelBidControls, duelLastBid, duelMain, duelOverrideTeams, duelStep,
+  DUEL_STEPS, duelAnswerRow, duelBidChoices, duelBidControls, duelLastBid, duelMain, duelOverrideTeams, duelStep,
 } from '../../lib/duelAdmin'
 import {
   closeDuelBids, duelBidAction, finishDuel, duelScopeOf, duelUndoAction, finishDuelRound, gradeDuel, openDuelBids, openNextMatch, overrideDuelMissClick,
@@ -27,13 +26,9 @@ import {
 } from '../../lib/duelActions'
 import { currentDuelJudge } from '../../lib/duelJudgeFlow'
 import { duelAnswerText, duelTrackOf, duelView, answerLeft, type DuelTeamView } from '../../lib/duelView'
-import { ADMIN_MISS_PASS_MS, judgeStatusText, missWaitMs } from '../../lib/melodyJudgeFlow'
-import { judgeReasonText } from '../../lib/melodyJudge'
-import { serverNow } from '../../lib/serverClock'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { GameState, Team } from '../../types/quiz'
 
-const NO_ANSWER_ARM_MS = 6000
 
 function ResIcon({ kind }: { kind: 'ok' | 'bad' }) {
   const c = kind === 'ok' ? 'var(--ok)' : 'var(--danger)'
@@ -66,12 +61,7 @@ function TeamCard({ v, team, hot }: { v: DuelTeamView; team: Team | undefined; h
 }
 
 export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedPack; round: LoadedRound; gameState: GameState }) {
-  // Снимок пульта обновляется опросом раз в 2 с, а ведущий вводит ставки вслух быстрее: после КАЖДОГО нажатия перечитываем сессию и
-  // берём её, пока опрос не догонит (по `state_rev`). Иначе вторая ставка подряд уходила бы с экрана «до первой» и честно
-  // отклонялась бы защитой «откуда жали» (`sameSpot`). Защита остаётся: замороженный экран всё равно пишет только по своему снимку.
-  const [fresh, setFresh] = useState<GameState | null>(null)
-  const gameState = fresh && fresh.game_id === polled.game_id && typeof fresh.state_rev === 'number'
-    && fresh.state_rev > (typeof polled.state_rev === 'number' ? polled.state_rev : -1) ? fresh : polled
+  const { gameState, gsRef, now, go, confirmed } = useRoundRemote(polled)
   const scope = duelScopeOf(gameState)
   const d = duelOf(gameState.melody, scope)
   const paper = pack.settings?.play_mode === 'paper'
@@ -87,18 +77,6 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   // запасной путь автопроверки (проектор может спать): те же эффекты, но с задержкой
   useDuelAutoJudge({ gameState, settings: st, track, answers, enabled: autoJudge, who: 'admin' })
 
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 500); return () => clearInterval(t) }, [])
-  // «ответа нет — всё равно засчитать?»: первое нажатие объясняет, второе в течение 6 с пишет
-  const armed = useRef<{ key: string; at: number } | null>(null)
-
-  const gsRef = useRef(gameState); gsRef.current = gameState
-  // ошибку `runAction` уже записал в шину статуса (её показывает админка) — здесь она только не должна стать необработанной
-  const go = (label: string, fn: () => Promise<unknown>) => {
-    void runAction(label, fn).catch(() => {}).finally(() => {
-      void room.readSession(getRoomId()).then(s => { if (s) setFresh(s) }).catch(() => {})
-    })
-  }
 
   // хуки выше — безусловно (React #310)
   if (!d) {
@@ -126,7 +104,6 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const answering = stage === 'answering' || stage === 'answering2'
   const showAnswer = answering || (!paper && (stage === 'listen' || stage === 'listen2'))
   const overrides = duelOverrideTeams(d, answers, gameState.round_number, paper)
-  const took = ans ? duelAnswerTime(ans, d.deadline, st.answerSec) : null
   const matchIds = view.teams.map(t => t.id)
   const correctText = q ? duelAnswerText(q.answer) : ''
   const showTheme = d.track >= 0 && stage !== 'idle' && stage !== 'done' && !!q?.question_text
@@ -170,10 +147,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const grade = (correct: boolean) => {
     if (!actorId) return
     if (correct && !paper && !ans?.answer_text?.trim()) {
-      const key = `${d.track}-${d.turn ?? 0}`
-      const a = armed.current
-      if (!a || a.key !== key || Date.now() - a.at > NO_ANSWER_ARM_MS) {
-        armed.current = { key, at: Date.now() }
+      if (!confirmed(`grade-${d.track}-${d.turn ?? 0}-${actorId}`)) {
         return hint.show('Ответа с телефона ещё нет. Если команда ответила вслух — нажмите «Верно» ещё раз.')
       }
     }
@@ -188,12 +162,9 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   }
   // аварийное «Завершить дуэль»: два нажатия подряд (6 с) — первое объясняет, второе пишет; живая кнопка в любой стадии
   const onEnd = () => {
-    const a = armed.current
-    if (!a || a.key !== 'end' || Date.now() - a.at > NO_ANSWER_ARM_MS) {
-      armed.current = { key: 'end', at: Date.now() }
+    if (!confirmed(`end-${stage}-${d.track}-${d.turn ?? 0}`)) {
       return hint.show('Завершить дуэль досрочно? Очки сыгранных матчей останутся, идущий матч не засчитается. Нажмите ещё раз в течение 6 секунд.')
     }
-    armed.current = null
     go('завершение дуэли', () => finishDuel(gsRef.current).then(r => { if (r.status !== 'written') throw new Error('Дуэль уже завершена или экран устарел') }))
   }
   const setOver = (patch: { answerSec?: number; bidMode?: 'voice' | 'phones' }) =>
@@ -267,41 +238,10 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
       )}
 
       {showAnswer && (
-        <div className={`dla-ans${answering ? ' on' : ''}`} style={{ '--c': colorOf(actor) } as CSSProperties} data-testid="duel-answer">
-          <div className="dla-cap">{paper ? `Отвечает ${actor?.name ?? '—'} · вслух` : `Ответ ${actor?.name ?? '—'} · виден только вам`}</div>
-          {!paper && <div className="dla-ans-t">{ans?.answer_text?.trim() ? `«${ans.answer_text.trim()}»` : '—'}</div>}
-          {answering && (
-            <div className="dla-tbar" style={{ '--w': `${Math.round(left.frac * 100)}%` } as CSSProperties}>
-              <i />
-            </div>
-          )}
-          {answering && <div className="dla-sm">осталось {left.left} из {st.answerSec} с{took != null && <> · ответили за {String(took).replace('.', ',')} с</>}</div>}
-          {autoJudge && answering && ans?.answer_text && ans.is_correct == null && (
-            <div className={`dla-judge ${!jNow ? 'wait' : jNow.verdict === 'ok' ? 'ok' : jNow.verdict === 'maybe' ? 'wait' : 'bad'}`}
-              role="status" data-testid="duel-judge">
-              {!jNow ? 'Автопроверка: проверяем…'
-                : jNow.verdict === 'miss'
-                  ? <>Автопроверка: {judgeStatusText(jNow)} · ход уйдёт не позже чем через {Math.ceil(missWaitMs(jNow.at, now, ADMIN_MISS_PASS_MS) / 1000)} с</>
-                  : `Автопроверка: ${judgeStatusText(jNow)}${jNow.verdict === 'maybe' ? ` · ${judgeReasonText(jNow)}` : ''}`}
-            </div>
-          )}
-          {answering && (
-            <div className="dla-key">Верный:{' '}
-              <SecretAnswer force={autoJudge && jNow?.verdict === 'maybe'} revealed={false} resetKey={`duel-${d.track}-${d.turn ?? 0}`}>
-                <b>{correctText || '—'}</b>
-              </SecretAnswer>
-            </div>
-          )}
-        </div>
-      )}
-
-      {answering && (
-        <div className="dla-row dla-verdict">
-          <button type="button" className="dla-yes" data-testid="duel-yes" onClick={() => grade(true)}>
-            {autoJudge && jNow?.verdict === 'maybe' ? '✓ Засчитать' : '✓ Верно'}
-          </button>
-          <button type="button" className="dla-no" data-testid="duel-no" onClick={() => grade(false)}>✗ Нет</button>
-        </div>
+        <RoundAnswer round="duel" resetKey={`duel-${d.track}-${d.turn ?? 0}`} paper={paper} answering={answering}
+          name={actor?.name} color={colorOf(actor)} answer={ans} correct={correctText}
+          deadline={d.deadline} seconds={st.answerSec} left={left} now={now}
+          autoJudge={autoJudge} judge={jNow} grade={grade} />
       )}
 
       {overrides.length > 0 && (

@@ -1,3 +1,4 @@
+import { RoundAnswer } from './RoundAnswer'
 import { SnippetRecovery, snippetLabel } from './SnippetRecovery'
 import { recoverSnippet, failedSnippet, stalledSnippet } from '../../lib/snippetRecovery'
 import { MainButton } from './Dock'
@@ -8,7 +9,8 @@ import { MainButton } from './Dock'
 // Состояние — `melody.maze` (читать только через `mazeOf`), решения — `lib/mazeAdmin.ts`, запись — ТОЛЬКО `lib/mazeActions.ts`
 // (CAS + guardSession, «откуда жали»). Образец — `DuelControls.tsx`. Хуки — до раннего return (React #310). На проекторе пояснений нет,
 // на пульте короткие подписи допустимы; серые кнопки — `aria-disabled` + подсказка `useHint` (объясняет, а не молчит).
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRoundRemote } from '../../hooks/useRoundRemote'
+import { useRef, useState, type CSSProperties } from 'react'
 import { Hint, useHint } from '../../components/Hint'
 import { SecretAnswer } from '../../components/SecretAnswer'
 import { TeamMark } from '../../components/TeamMark'
@@ -16,9 +18,6 @@ import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
 import { useEnsureMazeSeed } from '../../hooks/useEnsureMazeSeed'
 import { useMazeAutoJudge } from '../../hooks/useMazeAutoJudge'
-import { runAction } from '../../lib/actionStatus'
-import { getRoomId } from '../../lib/room'
-import { room } from '../../lib/transport'
 import { mazeOf, mazeSettingsOf } from '../../lib/maze'
 import {
   MAZE_STEPS, fitMazeSetting, mazeAnswerRow, mazeCircle, mazeDoorChoices, mazeLastOutcome, mazeMain, mazeOverrideTarget, mazePatchFor,
@@ -31,14 +30,9 @@ import {
 import { currentMazeJudge } from '../../lib/mazeJudgeFlow'
 import { mazeScreen } from '../../lib/mazeView'
 import { duelAnswerText, duelTrackOf, answerLeft } from '../../lib/duelView'
-import { duelAnswerTime } from '../../lib/duelAdmin'
-import { ADMIN_MISS_PASS_MS, judgeStatusText, missWaitMs } from '../../lib/melodyJudgeFlow'
-import { judgeReasonText } from '../../lib/melodyJudge'
-import { serverNow } from '../../lib/serverClock'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { GameState, Team } from '../../types/quiz'
 
-const ARM_MS = 6000
 const fmt = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',')
 const colorOf = (t: Team | undefined) => t?.color || 'var(--accent2)'
 
@@ -55,11 +49,7 @@ function ResIcon({ kind }: { kind: 'ok' | 'bad' }) {
 }
 
 export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedPack; round: LoadedRound; gameState: GameState }) {
-  // Снимок пульта обновляется опросом раз в 2 с — после КАЖДОГО нажатия перечитываем сессию и держим её, пока опрос не догонит по
-  // `state_rev` (иначе вторая запись подряд ушла бы с экрана «до первой» и защита `sameSpot` честно её отклонила бы).
-  const [fresh, setFresh] = useState<GameState | null>(null)
-  const gameState = fresh && fresh.game_id === polled.game_id && typeof fresh.state_rev === 'number'
-    && fresh.state_rev > (typeof polled.state_rev === 'number' ? polled.state_rev : -1) ? fresh : polled
+  const { gameState, gsRef, now, go, confirmed } = useRoundRemote(polled)
   const scope = mazeScopeOf(gameState)
   const d = mazeOf(gameState.melody, scope)
   const paper = pack.settings?.play_mode === 'paper'
@@ -78,16 +68,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
   // запасной путь автопроверки/автопередачи/починки итогов (проектор может спать): те же эффекты, но с задержкой
   useMazeAutoJudge({ gameState, cfg, ctx, track, answers, enabled: autoJudge, who: 'admin' })
 
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 500); return () => clearInterval(t) }, [])
-  const armed = useRef<{ key: string; at: number } | null>(null)
-  const gsRef = useRef(gameState); gsRef.current = gameState
   const ctxRef = useRef(ctx); ctxRef.current = ctx
-  const go = (label: string, fn: () => Promise<unknown>) => {
-    void runAction(label, fn).catch(() => {}).finally(() => {
-      void room.readSession(getRoomId()).then(s => { if (s) setFresh(s) }).catch(() => {})
-    })
-  }
 
   // хуки выше — безусловно (React #310)
   if (!d) {
@@ -113,7 +94,6 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
   const showAnswer = answering || (!paper && stage === 'listen')
   const overTarget = mazeOverrideTarget(d, answers, gameState.round_number)
   const outcome = mazeLastOutcome(d)
-  const took = ans ? duelAnswerTime(ans, cur?.deadline, cfg.answerSec) : null
   const correctText = q ? duelAnswerText(q.answer) : ''
   const forkNo = (cur?.fork ?? 0) + 1
   const prev = stage === 'preview' && cur?.previewUntil
@@ -150,10 +130,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
   const grade = (correct: boolean) => {
     if (!cur) return
     if (correct && !paper && !ans?.answer_text?.trim()) {
-      const key = `${cur.turn}`
-      const a = armed.current
-      if (!a || a.key !== key || Date.now() - a.at > ARM_MS) {
-        armed.current = { key, at: Date.now() }
+      if (!confirmed(`grade-${cur.turn}-${cur.team}`)) {
         return hint.show('Ответа с телефона ещё нет. Если команда ответила вслух — нажмите «Верно» ещё раз.')
       }
     }
@@ -164,12 +141,9 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
     go('засчитать после промаха', () => overrideMazeMissClick(gsRef.current, overTarget, answers, ctxRef.current))
   }
   const onEnd = () => {
-    const a = armed.current
-    if (!a || a.key !== 'end' || Date.now() - a.at > ARM_MS) {
-      armed.current = { key: 'end', at: Date.now() }
+    if (!confirmed(`end-${stage}-${d.turn}`)) {
       return hint.show('Завершить лабиринт досрочно? Сыгранные ходы останутся, идущий ход не засчитается. Нажмите ещё раз в течение 6 секунд.')
     }
-    armed.current = null
     go('завершение лабиринта', () => finishMaze(gsRef.current).then(r => { if (r.status !== 'written') throw new Error('Лабиринт уже завершён или экран устарел') }))
   }
   const setting = (def: MazeSettingDef, dir: 1 | -1) => {
@@ -255,36 +229,10 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
       )}
 
       {showAnswer && (
-        <div className={`mza-ans${answering ? ' on' : ''}`} style={{ '--c': colorOf(actor) } as CSSProperties} data-testid="maze-answer">
-          <div className="mza-cap">{paper ? `Отвечает ${actor?.name ?? '—'} · вслух` : `Ответ ${actor?.name ?? '—'} · виден только вам`}</div>
-          {!paper && <div className="mza-ans-t">{ans?.answer_text?.trim() ? `«${ans.answer_text.trim()}»` : '—'}</div>}
-          {answering && <div className="mza-tbar" style={{ '--w': `${Math.round(left.frac * 100)}%` } as CSSProperties}><i /></div>}
-          {answering && <div className="mza-sm">осталось {left.left} из {cfg.answerSec} с{took != null && <> · ответили за {String(took).replace('.', ',')} с</>}</div>}
-          {autoJudge && answering && ans?.answer_text && ans.is_correct == null && (
-            <div className={`mza-judge ${!jNow ? 'wait' : jNow.verdict === 'ok' ? 'ok' : jNow.verdict === 'maybe' ? 'wait' : 'bad'}`} role="status" data-testid="maze-judge">
-              {!jNow ? 'Автопроверка: проверяем…'
-                : jNow.verdict === 'miss'
-                  ? <>Автопроверка: {judgeStatusText(jNow)} · ход уйдёт не позже чем через {Math.ceil(missWaitMs(jNow.at, now, ADMIN_MISS_PASS_MS) / 1000)} с</>
-                  : `Автопроверка: ${judgeStatusText(jNow)}${jNow.verdict === 'maybe' ? ` · ${judgeReasonText(jNow)}` : ''}`}
-            </div>
-          )}
-          {answering && (
-            <div className="mza-key">Верный:{' '}
-              <SecretAnswer force={autoJudge && jNow?.verdict === 'maybe'} revealed={false} resetKey={`maze-${cur?.turn}-${cur?.track}`}>
-                <b>{correctText || '—'}</b>
-              </SecretAnswer>
-            </div>
-          )}
-        </div>
-      )}
-
-      {answering && (
-        <div className="mza-row mza-verdict">
-          <button type="button" className="mza-yes" data-testid="maze-yes" onClick={() => grade(true)}>
-            {autoJudge && jNow?.verdict === 'maybe' ? '✓ Засчитать' : '✓ Верно'}
-          </button>
-          <button type="button" className="mza-no" data-testid="maze-no" onClick={() => grade(false)}>✗ Нет</button>
-        </div>
+        <RoundAnswer round="maze" resetKey={`maze-${cur?.turn}-${cur?.track}`} paper={paper} answering={answering}
+          name={actor?.name} color={colorOf(actor)} answer={ans} correct={correctText}
+          deadline={cur?.deadline} seconds={cfg.answerSec} left={left} now={now}
+          autoJudge={autoJudge} judge={jNow} grade={grade} />
       )}
 
       {stage === 'verdict' && outcome && (
