@@ -18,6 +18,7 @@ function apply(patch: SessionPatch) {
     session.state_rev += 1
 }
 const fakeRoom = {
+  markQuestionShown: vi.fn(),
   async readSession(): Promise<GameState | null> { return { ...session } },
   async patchSession(_r: string | null, patch: SessionPatch) { apply(patch) },
   async casSession(_r: string | null, rev: number, patch: SessionPatch): Promise<CasResult> {
@@ -29,7 +30,7 @@ const fakeRoom = {
 }
 vi.mock('../transport', () => ({ get room() { return fakeRoom } }))
 
-const { gotoQuestion, startAnswerTime, gotoRound, revealAnswer, startGame } = await import('../gameActions')
+const { startTimer, gotoQuestion, startAnswerTime, gotoRound, revealAnswer, startGame } = await import('../gameActions')
 const { StaleNavError, navFrom } = await import('../navGuard')
 
 const base = (over: Partial<GameState> = {}): GameState => ({
@@ -158,4 +159,22 @@ describe('Завершение мелодии', () => {
   it('старый таймер не раскрывает ответ после перезапуска', async () => {
     await expect(revealAnswer({ ...navFrom(session), timer_started_at: 'old' })).rejects.toBeInstanceOf(StaleNavError)
   })
+})
+
+it('страховка таймера после заморозки не сдвигает старт и не пишет вторую метку', async () => {
+  session = base({ timer_started_at: null })
+  const question = { gameId: 'g', roundNumber: 2, questionIndex: 8, questionRef: 'q-id' }
+  await startTimer(question)
+  const first = session.timer_started_at
+  expect(first).toBeTruthy()
+  await expect(startTimer(question)).rejects.toBeInstanceOf(StaleNavError)
+  expect(session.timer_started_at).toBe(first)
+  expect(fakeRoom.markQuestionShown).toHaveBeenCalledTimes(1)
+})
+it('таймер не заменяет старт другого проектора между чтением и записью', async () => {
+  session = base({ timer_started_at: null })
+  beforeCas = () => apply({ timer_started_at: 'first' })
+  await expect(startTimer({ gameId: 'g', roundNumber: 2, questionIndex: 8, questionRef: 'q-id' }))
+    .rejects.toBeInstanceOf(StaleNavError)
+  expect(session.timer_started_at).toBe('first')
 })

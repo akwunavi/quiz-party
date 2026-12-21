@@ -124,10 +124,19 @@ export async function gotoQuestionShown(question_index: number, from?: NavFrom) 
  *  (например, обратный отсчёт «время ответов» между раундами) — тогда
  *  запись в question_shown просто не делается. */
 export async function startTimer(question?: {
-  gameId: string; roundNumber: number; questionRef: string
+  gameId: string; roundNumber: number; questionRef: string; questionIndex?: number
 }) {
   const now = serverIso()
-  await room.patchSession(getRoomId(), { timer_started_at: now })
+  if (question?.questionIndex != null) {
+    // Страховка через 2 секунды может видеть старый снимок. Запускать
+    // разрешено только на прежнем вопросе с ещё пустым временем старта.
+    await patchSessionFrom({
+      game_id: question.gameId, round_number: question.roundNumber,
+      phase: 'question', question_index: question.questionIndex, timer_started_at: null,
+    }, { timer_started_at: now })
+  } else {
+    await room.patchSession(getRoomId(), { timer_started_at: now })
+  }
   if (question) {
     // не блокируем игру, если это не записалось — markQuestionShown сама
     // логирует ошибку и не бросает (тайминг это аналитика, а не то, без

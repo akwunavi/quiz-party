@@ -54,6 +54,16 @@ describe('sessionBag: updateMelodyBag', () => {
     })
   })
 
+  it('поздняя готовность звука после выхода с доски не попадает в финал', async () => {
+    const { updateBoardAudio } = await import('../sessionBag')
+    const old = fakeRoom.getSnapshot()
+    const ready = (cur: MelodyState): MelodyState => ({ ...cur, audio: { state: 'ready' } })
+    expect((await updateBoardAudio(old, ready)).status).toBe('written')
+    await fakeRoom.patchSession(null, { phase: 'finale', melody: {} })
+    expect((await updateBoardAudio(old, ready)).status).toBe('skipped')
+    expect(fakeRoom.getSnapshot().melody).toEqual({})
+  })
+
   // S1: проектор уходит из listen в bidding по дедлайну, пульт ОДНОВРЕМЕННО
   // жмёт аварийное «закрыть» — оба прочитали ОДНУ версию до записи. Ни в
   // каком порядке применения закрытие не должно теряться/откатываться.

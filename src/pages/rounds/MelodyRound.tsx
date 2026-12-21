@@ -13,6 +13,7 @@ import { nyNavEnabled } from '../../ny/config'
 // играет С ТОЙ ЖЕ точки m.startSec, не с начала) → answering (ответ +
 // фоновая музыка) → passed (вторая слушает трек целиком, с начала)
 // → done (трек закрыт)
+import { updateBoardAudio } from '../../lib/sessionBag'
 import { quietStale } from '../../lib/navGuard'
 import { createAudio, preloadAudio, preloadAudioAll } from '../../lib/audioSource'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
@@ -475,7 +476,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (storedSig && wroteSig.current === audioSig) return      // чужая подпись поверх нашей — не воюем
     const t = window.setTimeout(() => {
       wroteSig.current = audioSig
-      void updateMelody(gameState, cur => (sigOf(cur.audio) === audioSig ? null : { ...cur, audio: audioNow }))
+      void updateBoardAudio(gameState, cur => (sigOf(cur.audio) === audioSig ? null : { ...cur, audio: audioNow }))
     }, 600)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps

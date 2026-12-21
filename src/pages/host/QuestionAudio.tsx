@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createAudio, stopAllAudio } from '../../lib/audioSource'
 import { watchStalls } from '../../lib/audioStall'
+import { quietStale } from '../../lib/navGuard'
 import { startTimer } from '../../lib/gameActions'
 import { mediaUrl } from '../../lib/media'
 import { updateMelody } from '../../lib/melodyActions'
@@ -40,7 +41,7 @@ function release(audio: HTMLAudioElement | null) {
 
 /** HostScreen монтирует новый экземпляр для каждой игры, раунда, вопроса и режима.
  * Уже идущий при подключении таймер не должен перезапускать озвучку. */
-export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manual = false, gameId, roundNumber }: {
+export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manual = false, gameId, roundNumber, questionIndex }: {
   startedAt?: string | null
   seconds?: number
   q: LoadedPack['rounds'][number]['questions'][number]
@@ -52,6 +53,7 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
   manual?: boolean
   gameId?: string
   roundNumber?: number
+  questionIndex: number
 }) {
   const hasOwnAV = (q.media.question ?? []).some(isPackAudioVideo)
   const voiceRef = useRef<HTMLAudioElement | null>(null)
@@ -86,7 +88,7 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
       }
       if (!waitForHost) {
         void startTimer(gameId && roundNumber != null
-          ? { gameId, roundNumber, questionRef: `q-${q.id}` } : undefined)
+          ? { gameId, roundNumber, questionIndex, questionRef: `q-${q.id}` } : undefined).catch(quietStale)
       }
     }
 
@@ -113,7 +115,7 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
       voiceRef.current = null
       release(track)
     }
-  }, [enabled, waitForHost, voice, own, reverse, q.id, gameId, roundNumber])
+  }, [enabled, waitForHost, voice, own, reverse, q.id, gameId, roundNumber, questionIndex])
 
   // ── Страховка: таймер обязан пойти ──
   // Запрос на старт мог не дойти (у команд и проектора связь рвётся), а
@@ -132,10 +134,10 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
       const voicePlaying = !!v && !v.paused && !v.ended
       if (voicePlaying) return          // ждём дальше, время не идёт
       void startTimer(gameId && roundNumber != null
-        ? { gameId, roundNumber, questionRef: `q-${q.id}` } : undefined)
+        ? { gameId, roundNumber, questionIndex, questionRef: `q-${q.id}` } : undefined).catch(quietStale)
     }, 2000)
     return () => clearInterval(t)
-  }, [q.id, timerRunning, manual, gameId, roundNumber])
+  }, [q.id, timerRunning, manual, gameId, roundNumber, questionIndex])
 
   // фоновая музыка раунда, пока тикает таймер
   const background = useRef<HTMLAudioElement | null>(null)

@@ -17,17 +17,6 @@ import type { Answer, GameState, MelodyState } from '../types/quiz'
 
 const STALE_CLICK = 'Экран уже перешёл дальше — кнопка устарела'
 
-/** Слепая запись без защиты от гонки. Единственные оставшиеся вызовы —
- *  «Своя игра» (JeopardyRound.tsx, AdminPage.tsx — ServiceDrawer её ещё не
- *  использует нигде для мелодии) и осознанный жёсткий сброс между раундами
- *  (finishMelodyRound/сброс в AdminPage) — там триггер БД всё равно поднимет
- *  версию сам, любые устаревшие CAS-попытки, летящие в этот момент,
- *  корректно не пройдут после сброса. Удалить полностью для мелодии, когда
- *  «Своя игра» тоже переедет на CAS (см. HANDOFF §7, P2a). */
-export async function saveMelody(next: MelodyState) {
-  await room.patchSession(getRoomId(), { melody: next })
-}
-
 /** Тонкая обёртка над updateMelodyBag — для автопереходов (эффекты), где
  *  устаревшая попытка просто тихо пропускается (skipped/conflict не
  *  считается ошибкой пользователя — эффект просто ничего не сделал). */

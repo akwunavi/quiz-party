@@ -629,7 +629,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
                 : void runAction('повтор вопроса', () => startTimer(
                 timerQuestion ? {
                   gameId: gameState.game_id, roundNumber: gameState.round_number,
-                  questionRef: `q-${timerQuestion.id}`,
+                  questionIndex: gameState.question_index, questionRef: `q-${timerQuestion.id}`,
                 } : undefined))}
                 title="Заново запустить таймер на этом же вопросе">↻ ПОВТОР ВОПРОСА</button>
             )}
@@ -724,7 +724,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
           <MainButton className="adm-btn primary adm-start-question"
             onClick={() => void runAction('запуск таймера', () => startTimer({
               gameId: gameState.game_id, roundNumber: gameState.round_number,
-              questionRef: `q-${timerQuestion.id}`,
+              questionIndex: gameState.question_index, questionRef: `q-${timerQuestion.id}`,
             }))}
             title="Прочитал вопрос залу — пускаем время, музыку и звук вопроса">
             Запустить таймер

@@ -77,3 +77,10 @@ export async function updateMelodyBag(
 
   return { status: 'conflict' }
 }
+
+/** Асинхронный отчёт о загрузке аудио нужен только на доске текущего раунда.
+ * После конфликта не возвращаем статус на табло, в финал или в чужую игру. */
+export function updateBoardAudio(base: GameState, fn: BagFn) {
+  return updateMelodyBag(base, fn, 3, current => current.phase === 'question'
+    && current.game_id === base.game_id && current.round_number === base.round_number)
+}
