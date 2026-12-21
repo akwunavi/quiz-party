@@ -48,7 +48,7 @@ describe('MazeRound: предпросмотр не пишет и не играе
 
 describe('paper (этап 7): экран и пульт без телефонного ответа', () => {
   const modal = readFileSync(join(here, '..', '..', 'pages', 'rounds', 'maze', 'MazeModal.tsx'), 'utf8')
-  const admin = readFileSync(join(here, '..', '..', 'pages', 'AdminPage.tsx'), 'utf8')
+  const admin = readFileSync(join(here, '..', '..', 'pages', 'admin', 'PaperScores.tsx'), 'utf8')
   it('проектор: модалка получает paper и не рисует «•••» с курсором — вместо него значок микрофона', () => {
     expect(src).toMatch(/<MazeModal[^]*paper=\{paper\}/)
     expect(modal).toMatch(/p\.paper\s*\n?\s*\?[^]*mz-mic[^]*:\s*<div className="mz-mans"/)

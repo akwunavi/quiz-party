@@ -1,3 +1,6 @@
+import { PaperScores } from './admin/PaperScores'
+import { AdmOverlay } from './admin/AdmOverlay'
+import { ResultsPanel } from './admin/ResultsPanel'
 import { MelodyControls } from './admin/MelodyControls'
 import { RaceControls } from './admin/RaceControls'
 import { AnagramControls } from './admin/AnagramControls'
@@ -28,26 +31,22 @@ import {
   gotoRound, slideForRound, slideBeforeFinale, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
   gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart,
-  setFinaleStep, registerTeam, deleteTeam, renameTeam, startTimer, resetGameHard,
+  setFinaleStep, startTimer, resetGameHard,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { finaleMode, finaleSettings, clampStep, finalePlanFromGame, finaleFrom, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { chooseFinale, finaleGoto, setFinaleAuto } from '../lib/finaleActions'
 import { runAction } from '../lib/actionStatus'
-import { loadRatings, summarize, type RatingRow } from '../lib/ratings'
 import {
   isDevMode, disableDevMode, seedTeams, seedRoundAnswers, checkRoundScoring, clearSeed,
   type CheckRow,
 } from '../lib/devSeed'
-import { teamColor, nextFreeColor } from '../lib/teamColors'
+import { teamColor } from '../lib/teamColors'
 import { computeTotals, computeRoundScores } from '../lib/totals'
 import { afterRoundPlan } from '../lib/afterRound'
-import {
-  computeStakesPenalty, stakesPenaltyActive, isStakesServiceRef, teamAnswerCounts, markersToWrite, stakesRoundClosed, gameViewOf,
-} from '../lib/stakesPenalty'
-import { closeStakesRounds, setStakesWaive } from '../lib/stakesPenaltyActions'
+import { computeStakesPenalty, stakesPenaltyActive, teamAnswerCounts, stakesRoundClosed, gameViewOf } from '../lib/stakesPenalty'
+import { setStakesWaive } from '../lib/stakesPenaltyActions'
 import { rankTeams } from '../lib/ranking'
-import { exportAnswersCsv } from '../lib/exportAnswers'
 import { autocheck } from '../lib/autocheck'
 // Пульты «Своей игры» и мелодии в телефоне работают на ТЕХ ЖЕ вызовах, что и
 // проектор: чистые переходы в lib/melody.ts + lib/jeopardyRef.ts, запись — в
@@ -57,7 +56,6 @@ import { navFrom, quietStale } from '../lib/navGuard'
 import { casEnabled } from '../lib/sessionBag'
 import { reverseFailText } from '../lib/wavReverse'
 import { room } from '../lib/transport'
-import { uuid } from '../lib/uuid'
 import { listPacks } from '../lib/packLoader'
 import { usePackOffline } from '../hooks/usePackOffline'
 import { OfflineDownloadPanel } from '../components/OfflineDownload'
@@ -102,7 +100,6 @@ export function AdminPage() {
   const answers = useAnswers(gameState?.game_id ?? null, gameState?.round_number)
   const [linkCopied, setLinkCopied] = useState<string | null>(null)
   const linkHint = useHint()
-
 
   // Офлайн-предзагрузка пакета (шаг 5 плана, Part A) — как и usePreloadNext
   // на проекторе, хук стоит ДО ранних return: иначе число хуков между
@@ -1234,164 +1231,6 @@ function AnswerTimeBoard({ round, gameState, answers, teams, showTally }: {
   )
 }
 
-// ── Бумажный режим: ручные баллы за раунд ──
-/** Команды в админке. На бумаге это ЕДИНСТВЕННЫЙ способ их завести:
- *  QR никто не сканирует, значит регистрации с телефонов не будет. */
-function TeamsPanel({ gameId, teams }: { gameId: string; teams: Team[] }) {
-
-  const [name, setName] = useState('')
-  const addIdRef = useRef(uuid())
-  const [busy, setBusy] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const hint = useHint()
-
-  const add = async () => {
-    const n = name.trim()
-    if (busy) return
-    // Пустое поле — не молчаливый отказ, а объяснение: на бумажной игре
-    // команды заводит ведущий руками, и «ничего не произошло» здесь особенно
-    // сбивает с толку.
-    if (!n) return hint.show('Впиши название команды в поле слева, потом жми «+ ДОБАВИТЬ».', inputRef.current)
-    if (teams.some(t => t.name.toLowerCase() === n.toLowerCase()))
-      return hint.show(`Команда «${n}» уже есть. Придумай другое название, иначе на табло их не различить.`, inputRef.current)
-    hint.clear()
-    setBusy(true)
-    try {
-      // id попытки: если ответ потерялся и ведущий жмёт снова — это та же
-      // команда, а не вторая «Ёжики» (с 10.80 имя больше не уникально в базе)
-      await registerTeam(n, nextFreeColor(teams.map(t => t.color)), gameId, null, addIdRef.current)
-      addIdRef.current = uuid()
-      setName('')
-    } finally { setBusy(false) }
-  }
-
-  return (
-    <div className="adm-box">
-      <div className="adm-dim">КОМАНДЫ ({teams.length})</div>
-      {teams.length === 0 && <div className="adm-dim">Ни одной команды. Добавь их здесь —
-        на бумаге сами они не подключатся.</div>}
-      {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => (
-        <div key={t.id} className="paper-row">
-          <span className="team-dot" style={{ background: t.color }} />
-          <input defaultValue={t.name} style={{ flex: 1, minWidth: 0 }}
-            onBlur={e => { const v = e.target.value.trim()
-              if (v && v !== t.name) void renameTeam(t.id, v) }} />
-          <button className="adm-btn danger" style={{ flex: '0 0 auto', padding: '8px 12px' }}
-            onClick={() => { if (confirm(`Удалить «${t.name}» вместе с её баллами?`)) void deleteTeam(t.id) }}>✕</button>
-        </div>
-      ))}
-      <div className="paper-row">
-        <input ref={inputRef} placeholder="Название команды" value={name} style={{ flex: 1, minWidth: 0 }}
-          onChange={e => setName(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') void add() }} />
-        <button className="adm-btn primary" style={{ flex: '0 0 auto' }}
-          disabled={busy} onClick={() => void add()}>+ ДОБАВИТЬ</button>
-      </div>
-      <Hint text={hint.text} />
-    </div>
-  )
-}
-
-function PaperScores({ pack, gameState, teams }: {
-  pack: LoadedPack; teams: Team[]
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const answers = useAnswers(gameState.game_id)
-  // раунд, который правим: по умолчанию текущий, но можно вернуться к прошлым —
-  // на бумаге ошибки в подсчёте всплывают уже после того, как раунд закрыт
-  const [ri, setRi] = useState(gameState.round_number)
-  useEffect(() => { setRi(gameState.round_number) }, [gameState.round_number])
-  const [vals, setVals] = useState<Record<string, string>>({})
-  const [saved, setSaved] = useState<Record<string, boolean>>({})
-  const hint = useHint(12000)   // ошибку записи держим на экране дольше
-
-  // подтягиваем уже сохранённые баллы, иначе ведущий правит вслепую
-  const stored = new Map<string, number>()
-  for (const a of answers) {
-    if (a.question_ref === `q-paper-${ri}`) stored.set(a.team_id, Number(a.stake ?? 0))
-  }
-  useEffect(() => { setVals({}); setSaved({}) }, [ri])
-
-  const save = async (teamId: string) => {
-    const raw = vals[teamId]
-    const pts = Number(raw === undefined || raw === '' ? stored.get(teamId) ?? 0 : raw)
-    if (Number.isNaN(pts)) return hint.show('Балл должен быть числом. Дробные пиши через точку.')
-    // onConflict ОБЯЗАН совпадать с уникальным индексом в базе, а он —
-    // `unique (team_id, question_ref)` (миграция 0001). Здесь стояло
-    // «team_id,game_id,question_ref», такого индекса нет, и Postgres отвечал
-    // 400: «no unique or exclusion constraint matching the ON CONFLICT
-    // specification». Баллы не сохранялись НИ РАЗУ, а галочка всё равно
-    // загоралась зелёным — потому что ошибку никто не смотрел. В итогах
-    // стояли нули, и понять причину можно было только из консоли браузера.
-    try {
-      await runAction('баллы за раунд (бумага)', () => room.upsertAnswers([{
-        team_id: teamId, game_id: gameState.game_id, question_ref: `q-paper-${ri}`,
-        round_number: ri, answer_text: String(pts), stake: pts, is_correct: true,
-        updated_at: new Date().toISOString(),
-      }]))
-    } catch (err) {
-      // молчать нельзя: на бумаге это единственный источник баллов
-      return hint.show(`Балл НЕ сохранён: ${(err as Error).message}. Проверь связь и нажми ещё раз.`)
-    }
-    hint.clear()
-    setSaved(v => ({ ...v, [teamId]: true }))
-    setTimeout(() => setSaved(v => ({ ...v, [teamId]: false })), 1500)
-  }
-
-  const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel' || pack.rounds[ri]?.mechanic === 'maze'
-  const duelAuto = isDuel ? computeRoundScores(pack, teams, answers) : new Map<string, number[]>()
-  const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
-  const sum = teams.reduce((acc, t) => acc + (Number(vals[t.id] ?? stored.get(t.id) ?? 0) || 0), 0)
-
-  return (
-    <div className="adm-box">
-      <div className="adm-dim">БАЛЛЫ ЗА РАУНД (БУМАГА)</div>
-      {/* выбор раунда: правки задним числом — обязательный сценарий на бумаге */}
-      <div className="paper-rounds">
-        {scored.map(({ r, i }) => (
-          <button key={r.id} className={`adm-round${i === ri ? ' active' : ''}`}
-            onClick={() => setRi(i)}>Р{displayRoundNumber(pack, i)}</button>
-        ))}
-      </div>
-      {ri !== gameState.round_number &&
-        <div className="adm-warn">правишь ПРОШЛЫЙ раунд Р{displayRoundNumber(pack, ri)}</div>}
-      {/* на бумаге ставок в базе нет — штраф за непоставленные не считается сам */}
-      {(pack.rounds[ri]?.settings as { penalizeMissingStakes?: boolean } | undefined)?.penalizeMissingStakes
-        && pack.rounds[ri]?.mechanic === 'stakes_unique' &&
-        <div className="adm-warn">В этом раунде включён штраф за непоставленные ставки. На бумаге он
-          сам не считается — впишите баллы уже с учётом штрафа.</div>}
-      {/* «Дуэль мелодий» на бумаге считается сама (✓ на пульте); введённое здесь ЗАМЕНИТ счёт раунда у команды (HANDOFF §3hd, этап 7) */}
-      {pack.rounds[ri]?.mechanic === 'melody_duel' &&
-        <div className="adm-warn">Баллы дуэли считаются сами — по «Верно» на пульте. Число, внесённое здесь,
-          ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
-      {/* «Лабиринт» на бумаге: очки раунда пишет проектор в `q-maze-res-<раунд>`, введённое здесь ЗАМЕНИТ их (HANDOFF §3he, этап 7) */}
-      {pack.rounds[ri]?.mechanic === 'maze' &&
-        <div className="adm-warn">Баллы лабиринта считаются сами — по «Верно» на пульте и местам на выходе. Число,
-          внесённое здесь, ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
-      {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
-        const has = stored.has(t.id)
-        const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
-        return (
-          <div key={t.id} className="paper-row">
-            <span style={{ color: t.color, flex: 1 }}><TeamName team={t} markClass="pl-team-icon" /></span>
-            <input inputMode="numeric" className={has ? 'has' : ''}
-              style={{ width: 80, textAlign: 'center' }}
-              value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
-              placeholder={auto != null ? String(auto) : '—'}
-              onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
-            <button className={`adm-btn ok${saved[t.id] ? ' flash' : ''}`}
-              style={{ flex: '0 0 auto', padding: '8px 14px' }}
-              onClick={() => void save(t.id)}>{saved[t.id] ? '✔' : '✓'}</button>
-          </div>
-        )
-      })}
-      <Hint text={hint.text} />
-      <div className="adm-dim">введено за раунд: {sum} · без оценки: {
-        teams.filter(t => !stored.has(t.id) && !vals[t.id]).length}</div>
-    </div>
-  )
-}
-
 /** Пульт на время подсчёта (игра в баре). */
 function CountingPanel({ pack, gameState, teams }: {
   pack: LoadedPack; teams: Team[]
@@ -1409,190 +1248,6 @@ function CountingPanel({ pack, gameState, teams }: {
       <MainButton className="adm-btn primary adm-start-question"
         onClick={() => void finishGame(gameState.pack_id, true)}>ПЕРЕЙТИ К ИТОГАМ →</MainButton>
     </div>
-  )
-}
-
-/** Оверлей блока «Команды» (8.62): шторка снизу на телефоне, модалка по
- *  центру на широком экране (переключает только медиазапрос, см.
- *  .adm-ov-backdrop). Раскрытие НА МЕСТЕ не подходит: внутри — таблица на
- *  N раундов со скроллом и форма со списком правок, которые в узкой боковой
- *  колонке не поместятся, а на телефоне двигали бы «Служебное» и низ экрана
- *  при каждом открытии — кнопки ведущего в этом проекте держат на
- *  стабильном месте (см. .host-actions). */
-function AdmOverlay({ title, onClose, children }: {
-  title: string; onClose: () => void; children: React.ReactNode
-}) {
-  // Без этого фон страницы под шторкой оставался прокручиваемым — на
-  // телефоне это давало ровно то самое «залипание» при вводе баллов:
-  // тапаешь по клавиатуре/полю ввода, страница ПОЗАДИ шторки чуть
-  // прокручивается или скроллится вместе с открытием клавиатуры, и
-  // следующий тап по кнопке «✓» физически попадает уже не в неё, а в
-  // то, что оказалось под пальцем на фоне. Стандартный приём модалок —
-  // блокировать скролл body, пока оверлей открыт, и вернуть как было
-  // при закрытии.
-  useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prev }
-  }, [])
-  return (
-    <div className="adm-ov-backdrop" onClick={onClose}>
-      <div className="adm-ov-panel" onClick={e => e.stopPropagation()}>
-        <div className="adm-ov-head">
-          <span>{title}</span>
-          <button type="button" className="adm-ov-close" onClick={onClose} aria-label="Закрыть">✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-/** Блок «Команды» (8.59, переверстан 8.62) — таблица результатов, ручная
- *  коррекция баллов (или «внести баллы» на бумаге) и оценки игры. Раньше
- *  жили только внутри FinalePanel (видны лишь на фазе «финал»), а ведущему
- *  нужна сверка в ЛЮБОЙ момент игры, не только в конце. Рендерится в
- *  AdminPage() безусловно (пока выбран пакет и есть команды), а не по фазе.
- *  Сама себе тянет ответы за ВСЮ игру (useAnswers(gameId) без round_number)
- *  — top-level `answers` в AdminPage() нарочно обрезан текущим раундом (для
- *  панели проверки ответов ЭТОГО раунда), для подсчёта итогов такой
- *  обрезанный список даст неверную сумму. */
-function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
-  initiallyOpen?: boolean
-  pack: LoadedPack
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-  teams: Team[]
-}) {
-  const gameId = gameState.game_id
-  const answers = useAnswers(gameId)
-  const shownAt = useQuestionShown(gameId)
-  const totals = computeTotals(pack, teams, answers)
-  const perRound = computeRoundScores(pack, teams, answers)
-  const scored = pack.rounds.filter(r => !r.off_scoreboard)
-  const rows = rankTeams(teams, totals, answers, perRound)
-  const paperMode = pack.settings?.play_mode === 'paper'
-  const [open, setOpen] = useState<'roster' | 'results' | 'adjust' | 'ratings' | null>(null)
-  // Свёрнут по умолчанию — как «Служебное»: строки-превью на постоянном
-  // экране вопроса занимали место каждый раз, хотя нужны не на каждом
-  // вопросе. Сворачивается/разворачивается мгновенно (обычный JSX-if, не
-  // ленивая загрузка) — данные уже под рукой из хуков выше, показывать
-  // нечего ждать.
-  const [expanded, setExpanded] = useState(initiallyOpen)
-
-  const existingAdjust = answers.filter(a =>
-    a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
-    && Number(a.stake ?? 0) !== 0).length
-
-  // Закрыватель штрафа за ставки (10.85) — СТРАХОВКА: основной путь — переходы в gameActions.nav. Когда раунд со штрафом закрыт по
-  // состоянию игры (разбор/табло/перерыв/следующий раунд), а маркера у команды
-  // нет — дописываем. Идемпотентно (один ключ на команду), сам перепишет только
-  // недостающее; `written` — чтобы не слать одно и то же каждые 2 с опроса.
-  const written = useRef(new Set<string>())
-  useEffect(() => {
-    if (answers.length === 0 || teams.length === 0) return
-    const todo = markersToWrite(pack, teams.map(t => t.id), answers, gameViewOf(pack, gameState))
-      .filter(x => !written.current.has(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
-    if (todo.length === 0) return
-    todo.forEach(x => written.current.add(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`))
-    // closeStakesRounds сам перечитывает состояние и решает по свежему (а не по смеси двух опросов)
-    void closeStakesRounds(pack, gameId)
-      .then(n => { if (n === 0) todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
-      .catch(() => { todo.forEach(x => written.current.delete(`${gameId}:${x.ri}:${x.teamId}:${gameState.phase}:${gameState.round_number}`)) })
-  }, [pack, teams, answers, gameState, gameId])
-
-  return (
-    <>
-      <div className="adm-box">
-        <button className="adm-cmd-row head" onClick={() => setExpanded(e => !e)}>
-          <span>{expanded ? '▾' : '▸'} команды</span><span className="car">—</span>
-        </button>
-        {expanded && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-        {/* На бумаге QR никто не сканирует — список команд заводит ведущий
-            здесь же, рядом с баллами, а не отдельным блоком в другом месте
-            экрана (были рассинхронизированы — заводишь команду в одном
-            разделе, баллы ей ставишь в другом). */}
-        {paperMode && (
-          <button className="adm-cmd-row" onClick={() => setOpen('roster')}>
-            <span>▸ Список команд</span><span className="car">{teams.length}</span>
-          </button>
-        )}
-        <button className="adm-cmd-row" onClick={() => setOpen('results')}>
-          <span>▸ Таблица результатов</span><span className="car">сверка</span>
-        </button>
-        <button className="adm-cmd-row" onClick={() => setOpen('adjust')}>
-          <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Ручная коррекция баллов'}</span>
-          <span className="car">{paperMode ? '' : (existingAdjust > 0 ? `${existingAdjust} правок` : '')}</span>
-        </button>
-        {!paperMode && (
-          <button className="adm-cmd-row" onClick={() => setOpen('ratings')}>
-            <span>▸ Оценки игры</span><span className="car">★</span>
-          </button>
-        )}
-        </div>
-        )}
-      </div>
-
-      {open === 'roster' && (
-        <AdmOverlay title="Список команд" onClose={() => setOpen(null)}>
-          <TeamsPanel gameId={gameId} teams={teams} />
-        </AdmOverlay>
-      )}
-
-      {open === 'results' && (
-        <AdmOverlay title="Таблица результатов" onClose={() => setOpen(null)}>
-          <div className="adm-score-wrap">
-            <table className="adm-score-table">
-              <thead>
-                <tr>
-                  <th>#</th><th>Команда</th>
-                  {scored.map((r, i) => <th key={r.id}>Р{i + 1}</th>)}
-                  <th>Σ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(row => {
-                  const t = row.team
-                  const all = perRound.get(t.id) ?? []
-                  return (
-                    <tr key={t.id}>
-                      <td>{row.place}{row.shared && '='}</td>
-                      <td style={{ color: t.color }}><TeamName team={t} markClass="pl-team-icon" /></td>
-                      {scored.map(r => <td key={r.id}>{all[pack.rounds.indexOf(r)] ?? 0}</td>)}
-                      <td className="total">{totals.get(t.id) ?? 0}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          <button className="adm-link" onClick={() => {
-            const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-')
-            const safe = pack.name.replace(/[^\wА-Яа-яЁё-]+/g, '_').slice(0, 40)
-            const csv = exportAnswersCsv(pack, teams, answers, shownAt)
-            const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-            const a = document.createElement('a')
-            a.href = url; a.download = `${safe}_ответы_${stamp}.csv`; a.click()
-            URL.revokeObjectURL(url)
-          }}>⤓ ВЫГРУЗИТЬ ОТВЕТЫ (CSV)</button>
-        </AdmOverlay>
-      )}
-
-      {open === 'adjust' && (
-        <AdmOverlay title={paperMode ? 'Внести баллы за раунд' : 'Ручная коррекция баллов'}
-          onClose={() => setOpen(null)}>
-          {paperMode
-            ? <PaperScores pack={pack} gameState={gameState} teams={teams} />
-            : <ScoreAdjustPanel pack={pack} gameId={gameId} teams={teams} answers={answers} />}
-        </AdmOverlay>
-      )}
-
-      {open === 'ratings' && !paperMode && (
-        <AdmOverlay title="Оценки игры" onClose={() => setOpen(null)}>
-          <RatingsBody pack={pack} gameState={gameState} />
-        </AdmOverlay>
-      )}
-    </>
   )
 }
 
@@ -1687,103 +1342,6 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
   )
 }
 
-/** Ручная корректировка баллов (8.56) — на случай, если автоподсчёт где-то
- *  сбойнул (задвоенный проход, забытая оценка). Пишет запись answers с
- *  ключом `q-adjust-<раунд>` (тот же приём, что у бумажных баллов) —
- *  computeTotals/computeRoundScores читают её и прибавляют поверх обычного
- *  счёта раунда, см. lib/totals.ts. Список ниже — уже применённые
- *  корректировки, их можно снять кнопкой «убрать» (обнуляет ставку). */
-function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
-  pack: LoadedPack; gameId: string; teams: Team[]; answers: Answer[]
-}) {
-  const hint = useHint(12000)
-  const [teamId, setTeamId] = useState(teams[0]?.id ?? '')
-  const [ri, setRi] = useState(0)
-  const [delta, setDelta] = useState('')
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const existing = answers.filter(a =>
-    a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
-    && Number(a.stake ?? 0) !== 0)
-
-  const write = async (tId: string, roundIdx: number, stake: number, text: string) => {
-    try {
-      await runAction('корректировка баллов', () => room.upsertAnswers([{
-        team_id: tId, game_id: gameId, question_ref: `q-adjust-${roundIdx}`,
-        round_number: roundIdx, answer_text: text, stake, is_correct: true,
-        updated_at: new Date().toISOString(),
-      }]))
-      return null
-    } catch (err) {
-      return err instanceof Error ? err : new Error(String(err))
-    }
-  }
-
-  const save = async () => {
-    const n = Number(delta)
-    if (!teamId) return hint.show('Выбери команду.')
-    if (delta.trim() === '' || Number.isNaN(n) || n === 0) {
-      return hint.show('Введи число очков, отличное от нуля — можно со знаком минус.')
-    }
-    setBusy(true)
-    try {
-      const error = await write(teamId, ri, n, note.trim())
-      if (error) return hint.show(`Не сохранено: ${error.message}. Проверь связь и нажми ещё раз.`)
-      hint.clear()
-      setDelta(''); setNote('')
-    } finally { setBusy(false) }
-  }
-
-  return (
-    <div>
-      <div className="adm-dim">
-        Прибавляет или вычитает очки к счёту команды за раунд — если
-        автоподсчёт где-то сбойнул. Сразу отражается в таблице результатов и на
-        табло/финале у игроков.
-      </div>
-      <div className="adm-adjust-form">
-        <select value={teamId} onChange={e => setTeamId(e.target.value)}>
-          {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        <select value={ri} onChange={e => setRi(Number(e.target.value))}>
-          {pack.rounds.map((r, i) => (
-            <option key={r.id} value={i}>Р{i + 1}. {(r.title_lines ?? []).join(' ') || '—'}</option>
-          ))}
-        </select>
-        <input type="number" placeholder="+5 или -3" value={delta}
-          onChange={e => setDelta(e.target.value)} />
-        <input type="text" placeholder="комментарий (необязательно)" value={note}
-          onChange={e => setNote(e.target.value)} />
-        <button className="adm-btn" disabled={busy} onClick={() => void save()}>Сохранить</button>
-      </div>
-      <Hint text={hint.text} />
-      {existing.length > 0 && (
-        <div className="adm-adjust-list">
-          {existing.map(a => {
-            const t = teams.find(x => x.id === a.team_id)
-            const rNum = Number(a.question_ref.slice('q-adjust-'.length))
-            const stake = Number(a.stake ?? 0)
-            return (
-              <div key={a.id} className="adm-adjust-row">
-                <span style={{ color: t?.color }}>{t?.name ?? '?'}</span>
-                <span className="adm-dim">Р{rNum + 1}</span>
-                <span className={stake > 0 ? 'adm-adjust-plus' : 'adm-adjust-minus'}>
-                  {stake > 0 ? `+${stake}` : stake}
-                </span>
-                {a.answer_text && <span className="adm-dim">{a.answer_text}</span>}
-                <button className="adm-link" onClick={() => void write(a.team_id, rNum, 0, '')}>
-                  убрать
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /** Панель репетиции: видна ТОЛЬКО при ?dev=1 в адресе.
  *  На боевой игре её не существует — случайно нажать нечего. */
 function DevSeedPanel({ pack, gameState }: {
@@ -1860,7 +1418,6 @@ function DevSeedPanel({ pack, gameState }: {
   )
 }
 
-
 /** Показ слайдов-брифингов из админки. Работает в ЛЮБОЙ фазе: слайд не
  *  привязан к раунду, и вернуться можно туда же, откуда ушёл. */
 function InfoSlidesButtons({ pack, gameState }: {
@@ -1898,72 +1455,6 @@ function InfoSlidesButtons({ pack, gameState }: {
     </div>
   )
 }
-
-
-/** Оценки команд: средняя по раундам, худшие вопросы, комментарии.
- *  Раньше грузилось по отдельной кнопке «★ ОЦЕНКИ КОМАНД», сейчас содержимое
- *  оверлея «Команды → Оценки игры» — монтируется только когда оверлей открыт
- *  (см. ResultsPanel), а значит грузить можно сразу, без своей кнопки-триггера:
- *  лишнего опроса базы вне оверлея по-прежнему нет. */
-function RatingsBody({ pack, gameState }: {
-  pack: LoadedPack
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const [rows, setRows] = useState<RatingRow[] | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const load = async () => {
-    setBusy(true)
-    try { setRows(await loadRatings(gameState.game_id)) }
-    catch { setRows([]) }
-    finally { setBusy(false) }
-  }
-  useEffect(() => { void load() }, [])
-
-  const sum = rows ? summarize(rows) : null
-  const qText = new Map<string, string>()
-  pack.rounds.forEach(r => r.questions.forEach((q, i) =>
-    qText.set(`q-${q.id}`, `${i + 1}. ${q.question_text.slice(0, 60)}`)))
-
-  return (
-    <div className="adm-rt">
-      <button className="adm-btn" disabled={busy} onClick={() => void load()}>
-        {busy ? 'загружаю…' : 'обновить'}
-      </button>
-      {sum && sum.size === 0 && <div className="adm-dim">оценок пока нет</div>}
-      {sum && [...sum.values()].sort((a, b) => a.roundNumber - b.roundNumber).map(s => {
-        const round = pack.rounds[s.roundNumber]
-        const worst = [...s.byQuestion.entries()]
-          .sort((a, b) => a[1].avg - b[1].avg).slice(0, 3)
-        return (
-          <div key={s.roundNumber} className="adm-rt-round">
-            <div className="adm-rt-head">
-              <b>Р{s.roundNumber + 1} {(round?.title_lines ?? []).join(' ')}</b>
-              <span className={`adm-rt-avg${(s.avg ?? 0) < 6 ? ' low' : ''}`}>
-                {s.avg == null ? '—' : s.avg.toFixed(1)}
-              </span>
-              <span className="adm-dim">{s.votes} голосов</span>
-            </div>
-            {worst.length > 0 && (
-              <div className="adm-rt-worst">
-                слабее всего:
-                {worst.map(([ref, v]) => (
-                  <div key={ref}>
-                    <b>{v.avg.toFixed(1)}</b> {qText.get(ref) ?? ref}
-                  </div>
-                ))}
-              </div>
-            )}
-            {s.comments.map((c, i) => (
-              <div key={i} className="adm-rt-comment">«{c}»</div>
-            ))}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
 
 // ── Финал «Книги» с раскрытием закрытых раундов (10.84, HANDOFF §3gm): шаг — question_index, флаг «автоматически» — melody.fin.auto ──
 function SecretFinaleControls({ pack, teams, answers, gameState }: {

@@ -1,0 +1,171 @@
+import { Hint, useHint } from '../../components/Hint'
+import { useEffect, useRef, useState } from 'react'
+import type { useGameState } from '../../hooks/useGameState'
+import { useAnswers } from '../../hooks/useAnswers'
+import { displayRoundNumber, type LoadedPack } from '../../lib/packLoader'
+import { registerTeam, deleteTeam, renameTeam } from '../../lib/gameActions'
+import { runAction } from '../../lib/actionStatus'
+import { nextFreeColor } from '../../lib/teamColors'
+import { computeRoundScores } from '../../lib/totals'
+import { room } from '../../lib/transport'
+import { uuid } from '../../lib/uuid'
+import type { Team } from '../../types/quiz'
+import { TeamName } from '../../components/TeamName'
+
+// ── Бумажный режим: ручные баллы за раунд ──
+/** Команды в админке. На бумаге это ЕДИНСТВЕННЫЙ способ их завести:
+ *  QR никто не сканирует, значит регистрации с телефонов не будет. */
+export function TeamsPanel({ gameId, teams }: { gameId: string; teams: Team[] }) {
+
+  const [name, setName] = useState('')
+  const addIdRef = useRef(uuid())
+  const [busy, setBusy] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const hint = useHint()
+
+  const add = async () => {
+    const n = name.trim()
+    if (busy) return
+    // Пустое поле — не молчаливый отказ, а объяснение: на бумажной игре
+    // команды заводит ведущий руками, и «ничего не произошло» здесь особенно
+    // сбивает с толку.
+    if (!n) return hint.show('Впиши название команды в поле слева, потом жми «+ ДОБАВИТЬ».', inputRef.current)
+    if (teams.some(t => t.name.toLowerCase() === n.toLowerCase()))
+      return hint.show(`Команда «${n}» уже есть. Придумай другое название, иначе на табло их не различить.`, inputRef.current)
+    hint.clear()
+    setBusy(true)
+    try {
+      // id попытки: если ответ потерялся и ведущий жмёт снова — это та же
+      // команда, а не вторая «Ёжики» (с 10.80 имя больше не уникально в базе)
+      await registerTeam(n, nextFreeColor(teams.map(t => t.color)), gameId, null, addIdRef.current)
+      addIdRef.current = uuid()
+      setName('')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="adm-box">
+      <div className="adm-dim">КОМАНДЫ ({teams.length})</div>
+      {teams.length === 0 && <div className="adm-dim">Ни одной команды. Добавь их здесь —
+        на бумаге сами они не подключатся.</div>}
+      {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => (
+        <div key={t.id} className="paper-row">
+          <span className="team-dot" style={{ background: t.color }} />
+          <input defaultValue={t.name} style={{ flex: 1, minWidth: 0 }}
+            onBlur={e => { const v = e.target.value.trim()
+              if (v && v !== t.name) void renameTeam(t.id, v) }} />
+          <button className="adm-btn danger" style={{ flex: '0 0 auto', padding: '8px 12px' }}
+            onClick={() => { if (confirm(`Удалить «${t.name}» вместе с её баллами?`)) void deleteTeam(t.id) }}>✕</button>
+        </div>
+      ))}
+      <div className="paper-row">
+        <input ref={inputRef} placeholder="Название команды" value={name} style={{ flex: 1, minWidth: 0 }}
+          onChange={e => setName(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') void add() }} />
+        <button className="adm-btn primary" style={{ flex: '0 0 auto' }}
+          disabled={busy} onClick={() => void add()}>+ ДОБАВИТЬ</button>
+      </div>
+      <Hint text={hint.text} />
+    </div>
+  )
+}
+
+export function PaperScores({ pack, gameState, teams }: {
+  pack: LoadedPack; teams: Team[]
+  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
+}) {
+  const answers = useAnswers(gameState.game_id)
+  // раунд, который правим: по умолчанию текущий, но можно вернуться к прошлым —
+  // на бумаге ошибки в подсчёте всплывают уже после того, как раунд закрыт
+  const [ri, setRi] = useState(gameState.round_number)
+  useEffect(() => { setRi(gameState.round_number) }, [gameState.round_number])
+  const [vals, setVals] = useState<Record<string, string>>({})
+  const [saved, setSaved] = useState<Record<string, boolean>>({})
+  const hint = useHint(12000)   // ошибку записи держим на экране дольше
+
+  // подтягиваем уже сохранённые баллы, иначе ведущий правит вслепую
+  const stored = new Map<string, number>()
+  for (const a of answers) {
+    if (a.question_ref === `q-paper-${ri}`) stored.set(a.team_id, Number(a.stake ?? 0))
+  }
+  useEffect(() => { setVals({}); setSaved({}) }, [ri])
+
+  const save = async (teamId: string) => {
+    const raw = vals[teamId]
+    const pts = Number(raw === undefined || raw === '' ? stored.get(teamId) ?? 0 : raw)
+    if (Number.isNaN(pts)) return hint.show('Балл должен быть числом. Дробные пиши через точку.')
+    // onConflict ОБЯЗАН совпадать с уникальным индексом в базе, а он —
+    // `unique (team_id, question_ref)` (миграция 0001). Здесь стояло
+    // «team_id,game_id,question_ref», такого индекса нет, и Postgres отвечал
+    // 400: «no unique or exclusion constraint matching the ON CONFLICT
+    // specification». Баллы не сохранялись НИ РАЗУ, а галочка всё равно
+    // загоралась зелёным — потому что ошибку никто не смотрел. В итогах
+    // стояли нули, и понять причину можно было только из консоли браузера.
+    try {
+      await runAction('баллы за раунд (бумага)', () => room.upsertAnswers([{
+        team_id: teamId, game_id: gameState.game_id, question_ref: `q-paper-${ri}`,
+        round_number: ri, answer_text: String(pts), stake: pts, is_correct: true,
+        updated_at: new Date().toISOString(),
+      }]))
+    } catch (err) {
+      // молчать нельзя: на бумаге это единственный источник баллов
+      return hint.show(`Балл НЕ сохранён: ${(err as Error).message}. Проверь связь и нажми ещё раз.`)
+    }
+    hint.clear()
+    setSaved(v => ({ ...v, [teamId]: true }))
+    setTimeout(() => setSaved(v => ({ ...v, [teamId]: false })), 1500)
+  }
+
+  const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel' || pack.rounds[ri]?.mechanic === 'maze'
+  const duelAuto = isDuel ? computeRoundScores(pack, teams, answers) : new Map<string, number[]>()
+  const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
+  const sum = teams.reduce((acc, t) => acc + (Number(vals[t.id] ?? stored.get(t.id) ?? 0) || 0), 0)
+
+  return (
+    <div className="adm-box">
+      <div className="adm-dim">БАЛЛЫ ЗА РАУНД (БУМАГА)</div>
+      {/* выбор раунда: правки задним числом — обязательный сценарий на бумаге */}
+      <div className="paper-rounds">
+        {scored.map(({ r, i }) => (
+          <button key={r.id} className={`adm-round${i === ri ? ' active' : ''}`}
+            onClick={() => setRi(i)}>Р{displayRoundNumber(pack, i)}</button>
+        ))}
+      </div>
+      {ri !== gameState.round_number &&
+        <div className="adm-warn">правишь ПРОШЛЫЙ раунд Р{displayRoundNumber(pack, ri)}</div>}
+      {/* на бумаге ставок в базе нет — штраф за непоставленные не считается сам */}
+      {(pack.rounds[ri]?.settings as { penalizeMissingStakes?: boolean } | undefined)?.penalizeMissingStakes
+        && pack.rounds[ri]?.mechanic === 'stakes_unique' &&
+        <div className="adm-warn">В этом раунде включён штраф за непоставленные ставки. На бумаге он
+          сам не считается — впишите баллы уже с учётом штрафа.</div>}
+      {/* «Дуэль мелодий» на бумаге считается сама (✓ на пульте); введённое здесь ЗАМЕНИТ счёт раунда у команды (HANDOFF §3hd, этап 7) */}
+      {pack.rounds[ri]?.mechanic === 'melody_duel' &&
+        <div className="adm-warn">Баллы дуэли считаются сами — по «Верно» на пульте. Число, внесённое здесь,
+          ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
+      {/* «Лабиринт» на бумаге: очки раунда пишет проектор в `q-maze-res-<раунд>`, введённое здесь ЗАМЕНИТ их (HANDOFF §3he, этап 7) */}
+      {pack.rounds[ri]?.mechanic === 'maze' &&
+        <div className="adm-warn">Баллы лабиринта считаются сами — по «Верно» на пульте и местам на выходе. Число,
+          внесённое здесь, ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
+      {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
+        const has = stored.has(t.id)
+        const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
+        return (
+          <div key={t.id} className="paper-row">
+            <span style={{ color: t.color, flex: 1 }}><TeamName team={t} markClass="pl-team-icon" /></span>
+            <input inputMode="numeric" className={has ? 'has' : ''}
+              style={{ width: 80, textAlign: 'center' }}
+              value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
+              placeholder={auto != null ? String(auto) : '—'}
+              onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
+            <button className={`adm-btn ok${saved[t.id] ? ' flash' : ''}`}
+              style={{ flex: '0 0 auto', padding: '8px 14px' }}
+              onClick={() => void save(t.id)}>{saved[t.id] ? '✔' : '✓'}</button>
+          </div>
+        )
+      })}
+      <Hint text={hint.text} />
+      <div className="adm-dim">введено за раунд: {sum} · без оценки: {
+        teams.filter(t => !stored.has(t.id) && !vals[t.id]).length}</div>
+    </div>
+  )
+}
