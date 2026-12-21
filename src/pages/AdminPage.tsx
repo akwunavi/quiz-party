@@ -30,7 +30,7 @@ import { useAnswers } from '../hooks/useAnswers'
 import { useQuestionShown } from '../hooks/useQuestionShown'
 import { metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
-  gotoRound, slideForRound, slideBeforeFinale, showSlide,
+  gotoRound, slideForRound, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
   gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart,
   startTimer, resetGameHard,
@@ -976,11 +976,9 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
   const q = questions[step]
   const [ungraded,setUngraded]=useState(false)
   const rows = answers.filter(a => a.question_ref === `q-${q?.id}`)
-  const last = gameState.round_number + 1 >= pack.rounds.length
+  const exit = afterRoundPlan(pack, gameState)
   const [hideOn] = useHideAnswers()
   const paperMode = pack.settings?.play_mode === 'paper'
-  const showSb = !!(round.settings as { show_scoreboard_after?: boolean }).show_scoreboard_after
-  const pauseAfter = !!(round.settings as {break_after_minutes?:number}).break_after_minutes
   const recapOn = !!(round.settings as { recap_before_answers?: boolean }).recap_before_answers
 
   // Запасное автораскрытие. Основной таймер (3 с) — на проекторе (ShowAnswers); если его вкладка спит/скрыта, ответ
@@ -1065,23 +1063,8 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
           if (step < total - 1) {
             void runAction('следующий ответ', () => gotoAnswers(step + 1, false, navFrom(gameState))); return
           }
-          // настройка раунда «показать табло» раньше игнорировалась здесь:
-          // после разбора сразу уходили в финал или в табло независимо от неё
-          const from = navFrom(gameState)
-          if (showSb || pauseAfter) { const plan=afterRoundPlan(pack,gameState);void runAction(plan.label, plan.run).catch(quietStale); return }
-          // на бумаге между последним раундом и итогами всегда есть пауза:
-          // ведущий сводит бланки. Ведём зал на заставку подсчёта, а не в финал
-          if (last) {
-            // слайд «перед итогами», если он назначен, идёт первым
-            const sl = slideBeforeFinale(pack.settings?.info_slides)
-            if (sl != null) { void runAction('показ слайда', () => showSlide(sl, from)).catch(quietStale); return }
-            if (paperMode) { void runAction('подсчёт', () => startCounting(from)); return }
-            void runAction('переход к финалу', () => finishGame(gameState.pack_id, false, from)); return
-          }
-          else void runAction('переход к раунду', () => gotoRound(gameState.round_number + 1,
-            slideForRound(pack.settings?.info_slides, gameState.round_number + 1) ?? undefined, from))
-        }}>{step < total - 1 ? 'СЛЕД. ВОПРОС →'
-          : showSb ? 'К табло' : pauseAfter ? 'Перерыв' : last ? (paperMode ? 'К ПОДСЧЁТУ →' : 'ФИНАЛ →') : 'СЛЕД. РАУНД →'}</MainButton>
+          void runAction(exit.label, exit.run).catch(quietStale)
+        }}>{step < total - 1 ? 'СЛЕД. ВОПРОС →' : exit.button.toUpperCase()}</MainButton>
         )}
       </div>
     </div>

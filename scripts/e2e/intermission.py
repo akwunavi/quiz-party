@@ -68,8 +68,12 @@ def check(browser, mode, theme, width, origin, pin, api):
         expect(timer).to_have_text(re.compile('^(0 сек|00:00)$'), timeout=20000)
         assert api('session')['phase'] == 'break'
         shot('zero')
+        # После перерыва именно основная кнопка должна вести к подсчёту на бланках.
+        tap('Дальше')
+        expect(admin.locator('.remote-head small').first).to_have_text(re.compile('Подсчёт|Финал'), timeout=60000)
+        print(mode, 'primary', api('session')['phase'])
         if paper:
-            admin.get_by_title('Заставка «считаем баллы» на проекторе').tap()
+            assert api('session')['phase'] == 'counting'
             phase('Подсчёт')
             expect(timer).to_have_text(re.compile(r'^(2[5-9]\d сек|300 сек|0[45]:\d\d)$'), timeout=20000)
             age(305)
@@ -81,8 +85,6 @@ def check(browser, mode, theme, width, origin, pin, api):
             expect(row.locator('button')).to_have_text('✔', timeout=15000)
             shot('counting')
             tap('ПЕРЕЙТИ К ИТОГАМ →')
-        else:
-            tap('Дальше')
         phase('Финал')
         host.locator('.th-secret-live, .secret-results').first.wait_for()
         row = host.locator('tbody tr').filter(has_text='Альфа').first

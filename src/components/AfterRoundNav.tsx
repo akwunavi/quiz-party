@@ -6,7 +6,6 @@
 // Лежит в components/, а не в HostScreen.tsx — импорт оттуда утащил бы весь
 // проектор в чужой чанк (см. CLAUDE.md, раздел про разрез бандла).
 import { HostActions } from './screens/ProjectorControls'
-import { afterRoundStep } from '../lib/flow'
 import { afterRoundPlan } from '../lib/afterRound'
 import { quietStale } from '../lib/navGuard'
 import type { LoadedPack } from '../lib/packLoader'
@@ -16,12 +15,9 @@ export function AfterRoundNav({ pack, gameState }: {
   pack: LoadedPack
   gameState: GameState
 }) {
-  const step = afterRoundStep(pack, gameState.round_number, gameState.phase)
-  const label = step.label.replace(' →', '').toLowerCase()
-  const run = () => void afterRoundPlan(pack, gameState).run().catch(quietStale)
-  return <button onClick={run}>
-    {label.charAt(0).toUpperCase() + label.slice(1)} →
-  </button>
+  const plan = afterRoundPlan(pack, gameState)
+  const run = () => void plan.run().catch(quietStale)
+  return <button onClick={run}>{plan.button}</button>
 }
 
 /** Отдельная панель, когда переход после раунда — единственное действие. */
