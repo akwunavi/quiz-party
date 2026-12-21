@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  jeopardyRef, jeopardyTile, jpOpen, jpClose, jpShowAnswer, jpReplay, jpOpenTile, jpNextReplay,
+  jeopardyRef, jeopardyTile, jpLocate, jpOpen, jpClose, jpShowAnswer, jpReplay, jpOpenTile, jpNextReplay,
 } from '../jeopardyRef'
 import { computeTotals, computeRoundScores } from '../totals'
 import type { LoadedPack } from '../packLoader'
@@ -24,6 +24,27 @@ const answer = (ref: string, roundNumber: number): Answer =>
   ({ id: ref + roundNumber, team_id: 't1', game_id: 'g', question_ref: ref,
      round_number: roundNumber, answer_text: 'ответ', stake: null, is_correct: true,
      updated_at: '2026-01-01T00:00:00Z' } as Answer)
+
+describe('цена плитки на экранах и в итогах', () => {
+  const themes = [
+    { name: 'А', tiles: tiles.slice(0, 1) },
+    { name: 'Б', tiles: [] },
+    { name: 'В', tiles: tiles.slice(1) },
+  ]
+  const uneven = { rounds: [{ ...jeopardyRound('r'), settings: { themes } }] } as unknown as LoadedPack
+
+  it('после короткой и пустой темы стоимость совпадает с ручным зачётом', () => {
+    const at = jpLocate(themes, 2)
+    expect(at).toMatchObject({ key: '2-1', tile: { value: 1.5 } })
+    const row = answer(jeopardyRef(0, 2), 0)
+    expect(computeTotals(uneven, [team], [row]).get(team.id)).toBe(at?.tile.value)
+    expect(computeTotals(uneven, [team], [{ ...row, is_correct: null }]).get(team.id)).toBe(0)
+  })
+
+  it('вне поля цена недоступна', () => {
+    for (const index of [-1, 0.5, 4]) expect(jpLocate(themes, index)).toBeNull()
+  })
+})
 
 describe('ключ плитки «Своей игры»', () => {
   it('новый ключ содержит раунд и плитку', () => {

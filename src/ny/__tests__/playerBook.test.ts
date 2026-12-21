@@ -44,12 +44,20 @@ describe('Книга на телефоне: декор', () => {
     expect(deco.length).toBeGreaterThan(0)
     for (const s of deco) expect(s, s).toMatch(/\.pl-center|\.pl-calm/)
   })
-  it('в PlayerPage pl-calm стоит только на экранах ожидания/разбора, а не на формах ввода', () => {
-    const lines = read('src/pages/PlayerPage.tsx').split('\n')
-    const calm = lines.filter(l => l.includes('pl-root pl-calm'))
-    expect(calm.length).toBe(5)       // «Своя игра»: ждём плитку; «3 попытки»: ждём/разбор/закрыто; разбор раунда
-    // на формах ввода (AnswerForm, мелодия, скачки, скрэмбл) класса нет
-    const src = lines.join('\n')
+  it('у игрока pl-calm стоит только на экранах ожидания/разбора, а не на формах ввода', () => {
+    const page = read('src/pages/PlayerPage.tsx')
+    const players = import.meta.glob<string>('../../pages/player/*.tsx', {
+      eager: true, query: '?raw', import: 'default',
+    })
+    const src = [page, ...Object.values(players)].join('\n')
+    // «Своя игра»: ждём плитку; «3 попытки»: ждём/разбор/закрыто; разбор раунда
+    expect(src.match(/pl-root pl-calm/g)).toHaveLength(5)
+    const jp = players['../../pages/player/JeopardyPlayer.tsx']
+    const form = jp.lastIndexOf('return (')
+    expect(form).toBeGreaterThan(0)
+    expect(jp.slice(0, form)).toContain('pl-root pl-calm')
+    expect(jp.slice(form)).toContain('pl-input-col')
+    expect(jp.slice(form)).not.toContain('pl-calm')
     for (const fn of ['function AnswerForm', 'function MelodyPlayer', 'function RacePlayer', 'function AnagramPlayer']) {
       const start = src.indexOf(fn); expect(start).toBeGreaterThan(0)
       const next = src.indexOf('\nfunction ', start + 10), body = src.slice(start, next < 0 ? undefined : next)

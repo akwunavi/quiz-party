@@ -1,5 +1,7 @@
 # HANDOFF — рабочая память проекта Quiz Party
 
+**10.171 · Своя игра (#60, #62).** На пульте admin/JeopardyControls, у команды player/JeopardyPlayer и общий player/PlayerHeader в src/pages. Проектор, пульт и игрок получают плитку через jpLocate. Баллы за верный ответ равны цене плитки. [Сравнение и повтор трека](docs-dev/audit/refactor-10.171.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
+
 **10.170 · Блиц (#60, #62).** Проектор ведёт автопроверку в rounds/BlitzScreen, ведущий управляет ходом в admin/BlitzControls, телефон команды отправляет ответ в player/BlitzPlayer. Во всех трёх случаях каталог начинается с src/pages. Смена команды и списание времени остались в blitzState. [Сравнение](docs-dev/audit/refactor-10.170.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
 
 **10.169 · Экраны ответов и модальные окна (#60).** ShowAnswers использует AnswerScreen для общей разметки. ModalTimer и ModalAnswer сохраняют различия «Мелодии» и «Своей игры». В ручной последовательности без рамки recall возможно пересечение вопроса и плиток на обеих версиях. [Сравнение](docs-dev/audit/refactor-10.169.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
