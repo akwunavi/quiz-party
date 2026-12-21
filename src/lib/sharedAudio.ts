@@ -131,11 +131,17 @@ export function stopShared(): void {
   try { if (el) el.currentTime = 0 } catch { /* уже мёртв */ }
 }
 
+// 10 мс тишины, WAV PCM 8 кГц, моно, 8 бит. Встроен для работы без сети.
+// После NotAllowedError в src может оставаться реальное задание. Даже
+// синхронный play → pause на нём способен выдать начало трека до повтора.
+const SILENT_WAV = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
+
 export function unlockAudio(): void {
   if (unlocked || current !== null) return
-  ensureEl()
-  el!.play().catch(() => {})
-  el!.pause()
+  const audio = ensureEl()
+  audio.src = SILENT_WAV
+  void audio.play().catch(() => {})
+  audio.pause()
   unlocked = true
 }
 

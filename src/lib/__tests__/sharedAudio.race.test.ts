@@ -199,3 +199,60 @@ describe('sharedAudio: контроллер вытеснения (реальны
     await expect(h.result).resolves.toEqual({ ok: false, reason: 'superseded' })
   })
 })
+
+describe('разблокировка общего плеера', () => {
+  it('после запрета автозапуска жест не запускает отрывок до повтора', async () => {
+    const { playShared, unlockAudio } = await load()
+    const blocked = playShared('track.mp3')
+    const audio = audios[0]
+    const play = vi.spyOn(audio, 'play')
+    play.mockRejectedValueOnce(new DOMException('autoplay', 'NotAllowedError'))
+    expect((await blocked.result).ok).toBe(false)
+    blocked.stop()
+    expect(audio.src).toBe('track.mp3')
+    const calls: string[] = []
+    play.mockImplementationOnce(() => {
+      calls.push(audio.src)
+      return Promise.resolve()
+    })
+    unlockAudio()
+    unlockAudio()
+    expect(calls).toEqual([expect.stringMatching(/^data:audio\/wav;base64,/)])
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(audio.paused).toBe(true)
+    const retry = playShared('track.mp3')
+    await tick()
+    expect(audios).toHaveLength(1)
+    expect(audio.src).toBe('track.mp3')
+    audio._canPlay()
+    expect((await retry.result).ok).toBe(true)
+  })
+
+  it('первый клик не подменяет источник активной операции', async () => {
+    const { playShared, unlockAudio } = await load()
+    const h = playShared('first.mp3')
+    unlockAudio()
+    await tick()
+    const audio = audios[0]
+    audio._canPlay()
+    await h.result
+    unlockAudio()
+    expect(audio.srcLog).toEqual(['first.mp3'])
+    expect(audio.paused).toBe(false)
+    expect(h.isCurrent()).toBe(true)
+  })
+
+  it('после предварительного клика сразу запускается первый трек без лишнего playing', async () => {
+    const { playShared, unlockAudio } = await load()
+    unlockAudio()
+    const h = playShared('first.mp3')
+    const started = vi.fn()
+    h.on('playing', started)
+    await tick()
+    expect(started).not.toHaveBeenCalled()
+    audios[0]._canPlay()
+    expect((await h.result).ok).toBe(true)
+    expect(started).toHaveBeenCalledTimes(1)
+    expect(audios[0].src).toBe('first.mp3')
+  })
+})
