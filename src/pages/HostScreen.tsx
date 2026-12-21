@@ -1,5 +1,6 @@
 import { BlitzScreen } from './rounds/BlitzScreen'
 import { HostActions } from '../components/screens/ProjectorControls'
+import { useFinaleMusic } from './host/useFinaleMusic'
 import { QuestionAudio } from './host/QuestionAudio'
 export { stopAllAudio as stopAllMedia } from '../lib/audioSource'
 import { useActivePack } from '../hooks/useActivePack'
@@ -1458,19 +1459,8 @@ function Finale({ pack, gameId, gameState }: {
   // поведение пакетов без нужной настройки не меняется, как и у интро.
   const [cinematicDone, setCinematicDone] = useState(!pack.settings?.show_final_cinematic)
 
-  // Музыка финала: раньше играла только на бумажном экране «считаем баллы»
-  // перед этим экраном, а сам финал (табло/награждение) шёл в тишине —
-  // в онлайн-режиме и на «шоу»-сценарии подсчёта нет вовсе, титры молчали.
-  // Ждёт cinematicDone: у заставки своя музыка (intro.mp3), поверх неё
-  // фоновый трек финала звучал бы вторым слоем.
-  useEffect(() => {
-    const src = pack.settings?.finale_music ?? pack.settings?.bg_music
-    if (!src || document.hidden || !cinematicDone) return
-    const a = createAudio(); a.src = mediaUrl(src)
-    a.loop = true; a.volume = .55
-    a.play().catch(() => {})
-    return () => { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-  }, [pack.settings?.finale_music, pack.settings?.bg_music, cinematicDone])
+  // Заставка звучит сама, фоновый трек ждёт её окончания.
+  useFinaleMusic(pack, cinematicDone)
 
   // та же обёртка + подгон, что у промежуточного табло: ступени tableSize()
   // калиброваны по ширине и не знают про реальную высоту невысоких экранов.

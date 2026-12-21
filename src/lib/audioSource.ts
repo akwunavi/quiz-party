@@ -83,14 +83,22 @@ export function createAudio(): HTMLAudioElement {
   return a
 }
 
+/** Экран окончательно отпускает свой плеер. Другие источники звука продолжают играть. */
+export function disposeAudio(audio: HTMLAudioElement) {
+  live.delete(audio)
+  mutedByProjector.delete(audio)
+  audio.pause()
+  audio.removeAttribute('src')
+  audio.load()
+}
+
 // ═══ ХУКИ ГЛОБАЛЬНОЙ ОСТАНОВКИ ═══
 // sharedAudio.ts держит СВОЙ отдельный текущий элемент/операцию и не виден
 // отсюда напрямую (циклический импорт). Чтобы stopAllAudio() умела погасить
 // и его, он подписывается сюда одной строкой при загрузке модуля.
 const stopAllHooks = new Set<() => void>()
 
-/** Подписаться на глобальную остановку. Возвращает функцию отписки
- *  (на практике не используется — подписка на весь модуль живёт вечно). */
+/** Подписаться на глобальную остановку. Возвращает функцию отписки. */
 export function onStopAll(fn: () => void): () => void {
   stopAllHooks.add(fn)
   return () => stopAllHooks.delete(fn)

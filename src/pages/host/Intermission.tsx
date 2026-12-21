@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AfterRoundActions } from '../../components/AfterRoundNav'
 import { MagicCircleTimer } from '../../components/MagicCircleTimer'
 import { HostActions } from '../../components/screens/ProjectorControls'
@@ -7,10 +7,9 @@ import { ForestFin } from '../../forest/stage5/game5'
 import { mmss } from '../../forest/stage5/views'
 import { hueOf } from '../../forest/util'
 import { useTeams } from '../../hooks/useTeams'
-import { createAudio } from '../../lib/audioSource'
 import { finishGame } from '../../lib/gameActions'
 import { breakSeconds, COUNTING_SECONDS, intermissionSecondsLeft } from '../../lib/intermission'
-import { mediaUrl } from '../../lib/media'
+import { useFinaleMusic } from './useFinaleMusic'
 import { navFrom, quietStale } from '../../lib/navGuard'
 import type { LoadedPack } from '../../lib/roundMeta'
 import { useNow } from '../../hooks/useNow'
@@ -75,16 +74,7 @@ export function CountingScreen({ pack, gameState }: {
 }) {
   const seconds = COUNTING_SECONDS
   const left = useCountdown(gameState.timer_started_at, seconds)
-  // Музыка: своя для финала, иначе общая фоновая — тишина в баре читается
-  // как «что-то сломалось».
-  useEffect(() => {
-    const src = pack.settings?.finale_music ?? pack.settings?.bg_music
-    if (!src || document.hidden) return
-    const a = createAudio(); a.src = mediaUrl(src)
-    a.loop = true; a.volume = .55
-    a.play().catch(() => {})
-    return () => { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-  }, [pack.settings?.finale_music, pack.settings?.bg_music])
+  useFinaleMusic(pack)
   // бутоны команд на поляне «Леса» (только для рисунка): в других темах лишний опрос не нужен
   const teams = useTeams(isForestTheme(pack.theme) ? gameState.game_id : null)
 

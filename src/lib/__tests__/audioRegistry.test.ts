@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createAudio, playAudio, setProjectorMediaMuted, stopAllAudio, syncProjectorMedia } from '../audioSource'
+import { createAudio, disposeAudio, isBlobInUse, playAudio, setProjectorMediaMuted, stopAllAudio, syncProjectorMedia } from '../audioSource'
 
 // Плееры, созданные через new Audio(), НЕ находятся в документе.
 // Раньше «заглушить всё» искало только по документу и их не трогало —
@@ -10,6 +10,8 @@ class FakeAudio {
   muted = false
   src = 'track.mp3'
   pause() { this.paused = true }
+  removeAttribute(name: string) { if (name === 'src') this.src = '' }
+  load() { this.currentTime = 0 }
   play() { this.paused = false; return Promise.resolve() }
 }
 
@@ -95,4 +97,19 @@ describe('приглушение медиа проектора', () => {
     setProjectorMediaMuted(false)
     expect(video.muted).toBe(true)
   })
+})
+
+it('уход с экрана освобождает его трек без остановки соседнего плеера', () => {
+  const music = createAudio()
+  const other = createAudio()
+  music.src = 'blob:finale'
+  expect(isBlobInUse(music.src)).toBe(true)
+  disposeAudio(music)
+  expect(music.paused).toBe(true)
+  expect(music.src).toBe('')
+  expect(isBlobInUse('blob:finale')).toBe(false)
+  expect(other.paused).toBe(false)
+  setProjectorMediaMuted(true)
+  expect(music.muted).toBe(false)
+  expect(other.muted).toBe(true)
 })
