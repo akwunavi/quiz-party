@@ -142,7 +142,7 @@ describe('экран ответа и «3 попытки»', () => {
   })
 })
 
-import { imgKey, answerUsesSharedScreen } from '../layoutRects'
+import { imgKey, answerAllowsLayout } from '../layoutRects'
 describe('ревью: утечка путей и делегирование ответа', () => {
   const a = ['secret/answer-1.jpg', 'secret/answer-2.jpg']
   it('layout.answer хранит хеши, не пути; layout.question — пути', () => {
@@ -161,11 +161,11 @@ describe('ревью: утечка путей и делегирование от
     expect(screenLayout(old, 'answer', a)).not.toBeNull()
     expect(JSON.stringify(withScreenLayout(old, 'question', null))).not.toContain('secret')
   })
-  it('AnswerScreen ведёт только РАСКРЫТЫЙ ответ; до раскрытия (в т.ч. anagram вне «Скрэмбла») — нет', () => {
+  it('до раскрытия, в том числе для anagram, ручные рамки ответа отключены', () => {
     const q = { answer: { mode: 'anagram' }, media: {} }
-    expect(answerUsesSharedScreen('classic', 'standard', q, false)).toBe(false)
-    expect(answerUsesSharedScreen('classic', 'standard', { answer: { mode: 'free_text' }, media: {} }, true)).toBe(true)
-    expect(answerUsesSharedScreen('classic', 'standard', { answer: { mode: 'free_text' }, media: {} }, false)).toBe(false)
+    expect(answerAllowsLayout('classic', 'standard', q, false)).toBe(false)
+    expect(answerAllowsLayout('classic', 'standard', { answer: { mode: 'free_text' }, media: {} }, true)).toBe(true)
+    expect(answerAllowsLayout('classic', 'standard', { answer: { mode: 'free_text' }, media: {} }, false)).toBe(false)
   })
 })
 
@@ -302,12 +302,12 @@ describe('10.71: экран ответа — плитки, вопрос, кол�
     expect(screenLayout(svc, 'answer', ['x/secret.jpg'], 'classic', 4)!.tiles).toBeUndefined()
     expect(screenLayout(svc, 'answer', ['x/secret.jpg'], 'classic', 3)!.teams).toBeTruthy()
   })
-  it('общий AnswerScreen для вариантов/порядка/пар — только при ручной раскладке; свободный ответ — как раньше', () => {
+  it('для вариантов, порядка и пар требуется настроенная раскладка плиток', () => {
     const ch = { answer: { mode: 'choice' }, media: {} }
-    expect(answerUsesSharedScreen('classic', 'standard', ch, true)).toBe(false)
-    expect(answerUsesSharedScreen('classic', 'standard', ch, true, true)).toBe(true)
-    expect(answerUsesSharedScreen('classic', 'standard', ch, false, true)).toBe(false)
-    expect(answerUsesSharedScreen('enchanted_forest', 'standard', ch, true, true)).toBe(false)
+    expect(answerAllowsLayout('classic', 'standard', ch, true)).toBe(false)
+    expect(answerAllowsLayout('classic', 'standard', ch, true, true)).toBe(true)
+    expect(answerAllowsLayout('classic', 'standard', ch, false, true)).toBe(false)
+    expect(answerAllowsLayout('enchanted_forest', 'standard', ch, true, true)).toBe(false)
   })
   it('предупреждения: вопрос и колонка команд тоже проверяются', () => {
     const w = layoutWarnings({ ...base, recall: { x: .3, y: .01, w: .3, h: .05 }, teams: { x: .45, y: .5, w: .1, h: .2 } } as Rects, 'ny_book').join(' ')
@@ -357,10 +357,10 @@ describe('ребус «3+3» в ручной раскладке (28.11.2026)', (
     expect(answerLayoutImgs(media, false, 'rebus')).toEqual(['a.jpg', 'b.jpg'])
     expect(answerLayoutImgs(media, false, 'standard')).toEqual(['ans.jpg'])
   })
-  it('раскрытый ответ ребуса ведёт общий AnswerScreen; скрытое медиа — прежний экран', () => {
-    expect(answerUsesSharedScreen('ny_book', 'rebus', free, true)).toBe(true)
-    expect(answerUsesSharedScreen('ny_book', 'rebus', free, false)).toBe(false)
-    expect(answerUsesSharedScreen('ny_book', 'rebus', { ...free, media: { hidden: true } }, true)).toBe(false)
+  it('ручная раскладка ребуса доступна при раскрытии без скрытого медиа', () => {
+    expect(answerAllowsLayout('ny_book', 'rebus', free, true)).toBe(true)
+    expect(answerAllowsLayout('ny_book', 'rebus', free, false)).toBe(false)
+    expect(answerAllowsLayout('ny_book', 'rebus', { ...free, media: { hidden: true } }, true)).toBe(false)
   })
   it('раскладка v:2 с двумя рамками картинок читается и привязана к картинкам', () => {
     const r = { x: 0.1, y: 0.2, w: 0.2, h: 0.3 }

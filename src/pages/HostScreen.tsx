@@ -1,4 +1,4 @@
-import { HostActions, QuestionNumber } from '../components/screens/ProjectorControls'
+import { HostActions } from '../components/screens/ProjectorControls'
 import { isPackAudioVideo } from '../lib/packMediaKind'
 import { useActivePack } from '../hooks/useActivePack'
 import { useRemoteAudio } from './RemoteAudio'
@@ -60,11 +60,9 @@ import { BookFinale, useFinaleFrame } from '../ny/book/BookFinale'
 import { finaleMode, finaleSettings, type FinalePlan, autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
-import { TeamAnswers } from '../components/screens/TeamAnswers'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { answeringLayout } from '../ny/book/answeringLayout'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
-import { AnswerNote } from '../components/screens/AnswerNote'
 import { LinkBadge } from '../components/LinkBadge'
 import { ScreenFx } from '../components/ScreenFx'
 import { AwardMedal } from '../components/AwardMedal'
@@ -85,7 +83,7 @@ import { RulesFrame } from '../components/RulesFrame'
 import { FinMedal } from '../components/FinMedal'
 import { useScrambleReveal } from '../hooks/useScrambleReveal'
 import { useAnswers } from '../hooks/useAnswers'
-import type { Answer, Pack, Question, CrosswordGrid, InfoSlide } from '../types/quiz'
+import type { Pack, Question, CrosswordGrid, InfoSlide } from '../types/quiz'
 import { SprintBoard } from './rounds/SprintRound'
 import { MagicCircleTimer } from '../components/MagicCircleTimer'
 import { rankTeams } from '../lib/ranking'
@@ -115,10 +113,8 @@ import { Hint, useHint } from '../components/Hint'
 import { JeopardyBoard } from './rounds/JeopardyRound'
 import { Timer } from '../components/Timer'
 import { AnswerScreen } from '../components/screens/AnswerScreen'
-import { AnswerPlate } from '../components/screens/AnswerPlate'
-import { RebusPics } from '../components/screens/RebusAnswer'
-import { stagedAnswerBody, CH_STAGE2_MS, CH_STAGGER_MS, CH_HIGHLIGHT_MS } from '../components/screens/AnswerBody'
-import { answerUsesSharedScreen, answerTileCount, isStagedAnswer, screenLayout } from '../lib/layoutRects'
+import { CH_STAGE2_MS, CH_STAGGER_MS, CH_HIGHLIGHT_MS } from '../components/screens/AnswerBody'
+import { answerAllowsLayout, answerTileCount, isStagedAnswer, screenLayout } from '../lib/layoutRects'
 import { QuestionScreen, AnswerAudio, displayAnswer } from '../components/screens/QuestionScreen'
 import { answeredCount } from '../lib/answeredCount'
 import { serverNow } from '../lib/serverClock'
@@ -1851,7 +1847,6 @@ function ShowAnswers({ pack, round, q, gameState }: {
   const revealLiveRef = useRef(REVEAL_LIVE_INIT)
   revealLiveRef.current = revealLiveStep(revealLiveRef.current, `${gameState.game_id}:${gameState.round_number}:${step}`, revealed)
   const revealLive = revealLiveRef.current.live
-  const isBook = pack.theme === 'ny_book'
 
   // подстраховка из старого: авто-раскрытие через 3 сек
   // document.hidden здесь убран (FLOW-03): эффект срабатывает ОДИН раз на вопрос, и если в этот момент вкладка была
@@ -1892,7 +1887,7 @@ function ShowAnswers({ pack, round, q, gameState }: {
   }, [checked, step, rows.length, rows.map(r => r.answer_text).join('|')])
 
   // на бумаге колонки «ответы команд» нет — освободившееся место отдаём контенту
-  const { answerImgs, questionImgs, revealImgs } = answerScreenImages(q.media)
+  const { questionImgs, revealImgs } = answerScreenImages(q.media)
   // Нет своей картинки у ответа — берём картинку вопроса: на разборе она
   // нужнее текста вопроса, который уже прозвучал.
   // Картинки вопроса показываем на разборе и тогда, когда во время вопроса
@@ -1983,99 +1978,19 @@ function ShowAnswers({ pack, round, q, gameState }: {
     )
   }
 
-  // Обычный ответ (свободный текст + картинки + пояснение): общий компонент AnswerScreen — тот же, что в предпросмотре редактора; логика (автораскрытие, автопроверка) остаётся выше.
-  // варианты / порядок / пары идут общим экраном только при ручной раскладке ответа (иначе — прежний экран ниже)
-  const answerFx = <>{hiddenVideo && <RevealVideo src={mediaUrl(hiddenVideo)} />}{answerAudio && <AnswerAudio src={mediaUrl(answerAudio)} />}</>
-  const manualAnswer = (q.answer.mode === 'choice' || q.answer.mode === 'order' || q.answer.mode === 'match') && screenLayout(q.service, 'answer', [], pack.theme, answerTileCount(q)) !== null
-  // Обе раскладки используют один порядок команд и приоритет ручной оценки.
-  const teamOf = (id: string) => teams.find(t => t.id === id) ?? allTeams.find(t => t.id === id)
-  const shownOf = (a: Answer) => a.is_correct ?? autocheck(q.answer, a.answer_text)
-  if (answerUsesSharedScreen(pack.theme, round.mechanic, q, revealed, manualAnswer)) {
-    return <AnswerScreen pack={pack} round={round} q={q} step={step} total={total} roundIdx={gameState.round_number} paper={paper}
-      rows={rows} teamOf={teamOf} checked={checked} revealLive={revealLive}
-      shownOf={shownOf} actions={actions}
-      extra={answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null} />
-  }
-
+  // Оставляем границу перемонтирования при переходе между настроенной
+  // раскладкой и автоматическим разбором (таймеры, анимация и медиа).
+  const manualTiles = isStagedAnswer(q) && screenLayout(q.service, 'answer', [], pack.theme, answerTileCount(q)) !== null
+  const configured = answerAllowsLayout(pack.theme, round.mechanic, q, revealed, manualTiles)
+  const audio = answerAudio ? <AnswerAudio src={mediaUrl(answerAudio)} /> : null
+  const effects = configured ? audio : <>{hiddenVideo && <RevealVideo src={mediaUrl(hiddenVideo)} />}{audio}</>
   return (
-    <div className={`host-screen grid-bg${paper ? ' paper-answers' : ''}`}
-      style={{ justifyContent: 'flex-start' }}>
-      <div className="host-topbar">
-        <span className="mono-tag">РАУНД {displayRoundNumber(pack, gameState.round_number)} :: ОТВЕТЫ</span>
-        <QuestionNumber index={step} total={total} />
-      </div>
-      <div className={`answers-layout${revealed ? ' revealed' : ''}`} style={{ marginTop: 60 }}>
-        {/* Раскладка вынесена в CSS: инлайновый `display: flex` бил любые
-            правила, и переключить колонку на две при одной картинке было
-            невозможно. Числовые пропорции остались здесь. */}
-        <div className={`answers-main${revealed ? ' revealed' : ''}`}
-          style={{ flex: 1.4, minHeight: 0 }}>
-
-          {/* ── ДО ПОКАЗА ОТВЕТА: экран вопроса как он был ── */}
-          {!revealed && <>
-            <p className={`q-text${lenClass(q.question_text)}`}>{q.question_text}</p>
-            {questionImgs.length > 0 && !q.media.hidden && (
-              <div className={`q-media-grid n${Math.min(questionImgs.length, 4)}${
-                  questionImgs.length > 1 ? ' eq-row' : ''}${
-                  questionImgs.length > 4 ? ' wrap2' : ''}`}
-                style={mediaScaleVar(q)}>
-                {questionImgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-              </div>
-            )}
-          </>}
-
-          {/* ── ПОСЛЕ ПОКАЗА: вопрос остаётся сверху, мельче ──
-              Зал разбирает ответ через минуту после того, как вопрос
-              прозвучал, и половина стола уже не помнит формулировку. Поэтому
-              текст вопроса не исчезает, а ужимается и уходит наверх, а ответ
-              встаёт под ним.
-              Сопоставление — исключение: у него свой разбор во всю ширину
-              (пары «номер — буква»), и лишняя строка сверху его ломает. */}
-          {revealed && q.answer.mode !== 'match' && q.question_text.trim() && (
-            <p className={`q-recall${lenClass(q.question_text)}`}>{q.question_text}</p>
-          )}
-          {/* Если у ответа есть своя картинка, картинки ВОПРОСА на экране ответа не показываем (revealImgs = answerImgs): они мешали и перекрывали ответ. */}
-          {revealed && (
-            <div className={`answer-block reveal-in${revealLive ? ' bk-live' : ''}${isBook && (q.answer_note ?? '').length <= 160 ? ' bk-shortnote' : ''}`}>
-              {/* скрытое видео вопроса — появляется ВМЕСТЕ с ответом, 10 сек; звук ответа — целиком, пока ведущий не перелистнёт слайд.
-                  Подпись + слово — общая плашка AnswerPlate (в «Книге» свиток с бантом); у плиточных ответов подпись остаётся над плитками */}
-              {round.mechanic === 'rebus' ? (
-                // у ребуса свой разбор: две картинки с подсветкой слогов
-                <>
-                  <AnswerPlate book={isBook} answer={displayAnswer(q)} between={answerFx} />
-                  <RebusPics paths={questionImgs} words={[q.service.word1, q.service.word2]} />
-                </>
-              ) : isStagedAnswer(q) ? (
-                <>
-                  <div className="answer-label">ПРАВИЛЬНЫЙ ОТВЕТ</div>
-                  {answerFx}
-                  {stagedAnswerBody(q, { theme: pack.theme })}
-                </>
-              ) : (<>
-                <AnswerPlate book={isBook} answer={displayAnswer(q)} between={answerFx} />
-                {/* картинка ответа (или вопроса, если своей нет) — под ответом */}
-                {revealImgs.length > 0 && (
-                  <div className={`q-media-grid answer-media n${Math.min(revealImgs.length, 4)}${
-                      revealImgs.length > 1 ? ' eq-row' : ''}${
-                      revealImgs.length > 4 ? ' wrap2' : ''}${
-                      // is-own — своя картинка ответа (media.answer), is-recall — картинки вопроса вместо неё
-                      answerImgs.length ? ' is-own' : ' is-recall'}`}>
-                    {revealImgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-                  </div>
-                )}
-              </>)}
-
-              {/* подсказка выходит ВМЕСТЕ с автопроверкой — когда ответ
-                  показан целиком, включая сопоставление и порядок */}
-              {checked && q.answer_note && <AnswerNote text={q.answer_note} isBook={isBook} />}
-            </div>
-          )}
-        </div>
-        {!paper && <TeamAnswers rows={rows} isBook={isBook} teamOf={teamOf} shownOf={shownOf}
-          revealed={revealed} checked={checked} />}
-      </div>
-      {actions}
-    </div>
+    <AnswerScreen key={configured ? 'configured' : 'auto'} pack={pack} round={round} q={q}
+      step={step} total={total} roundIdx={gameState.round_number} paper={paper}
+      presentation={!revealed ? 'question' : configured ? 'configured' : 'auto'}
+      rows={rows} teamOf={id => teams.find(t => t.id === id) ?? allTeams.find(t => t.id === id)}
+      shownOf={a => a.is_correct ?? autocheck(q.answer, a.answer_text)}
+      checked={checked} revealLive={revealLive} actions={actions} extra={effects} />
   )
 }
 

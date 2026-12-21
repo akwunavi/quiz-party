@@ -6,7 +6,7 @@ import { nyNavEnabled } from '../../ny/config'
 // Вынесено из HostScreen.tsx (9.51, объединение предпросмотра с боевым
 // экраном) — импорт оттуда тянул бы весь проектор в чужой чанк, а
 // предпросмотру в редакторе нужен ровно этот компонент, не копия.
-import { BookTimer } from '../../ny/book/BookTimer'
+import { ModalAnswer, ModalTimer } from '../../components/screens/RoundModalParts'
 import { ScrollModal } from '../../ny/book/ScrollModal'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TileCard } from '../../components/TileCard'
@@ -343,17 +343,10 @@ function TileModal(props: TileProps) {
             <div className="jp-modal-theme">{theme.name}</div>
             <div className="mono-tag">ПЛИТКА · {tile.value}</div>
           </div>
-          {packTheme === 'ny_book'
-            ? <div className="jp-count bk-mel-timer"><BookTimer t={{ seconds: Math.max(remaining, totalRef.current), left: remaining, frac: totalRef.current ? Math.max(0, Math.min(1, remaining / totalRef.current)) : 0, low: remaining <= 5, zero: remaining <= 0, running: playing }} /></div>
-            : <div className={`jp-count${playing ? ' on' : ''}`}>{String(remaining).padStart(2, '0')}</div>}
+          <ModalTimer kind="jeopardy" theme={packTheme} left={remaining} total={totalRef.current} running={playing} />
         </div>
 
-        {showAnswer && (
-          <div className="answer-reveal hud-frame" style={{ padding: '12px 18px' }}>
-            <div className="answer-label">ПРАВИЛЬНЫЙ ОТВЕТ</div>
-            <div className="answer-main" data-n={(tile.correct ?? '').length <= 14 ? 's' : (tile.correct ?? '').length <= 30 ? 'm' : (tile.correct ?? '').length <= 60 ? 'l' : 'xl'} style={{ fontSize: 'clamp(24px,3vw,40px)' }}>{tile.correct}</div>
-          </div>
-        )}
+        {showAnswer && <ModalAnswer kind="jeopardy" answer={tile.correct} />}
 
         <div className="jp-answers">
           <div className="mono-tag">

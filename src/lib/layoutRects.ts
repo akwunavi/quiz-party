@@ -228,9 +228,9 @@ export function answerTileCount(q: { answer: { mode: string; choices?: unknown[]
   return 0
 }
 
-/** Вёрстку ответа ведёт общий AnswerScreen? Только раскрытый ответ поддержанного вида (до раскрытия — экран вопроса, в т.ч. для answer.mode==='anagram' вне «Скрэмбла»).
- *  Варианты/порядок/пары — только когда для них есть ручная раскладка (`manualAnswer`); без неё остаётся прежний экран ShowAnswers (авто-вид не меняется). */
-export function answerUsesSharedScreen(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean } }, revealed: boolean, manualAnswer = false): boolean {
+/** Можно ли применять настроенную раскладку ответа на проекторе?
+ * При автоматической раскладке плиток и скрытом видео рамки не используются. */
+export function answerAllowsLayout(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean } }, revealed: boolean, manualAnswer = false): boolean {
   const staged = q.answer.mode === 'choice' || q.answer.mode === 'order' || q.answer.mode === 'match'
   return revealed && !q.media.hidden && answerLayoutUnsupportedReason(theme, mechanic, q) === null && (!staged || manualAnswer)
 }

@@ -3,6 +3,7 @@ import ts from 'typescript'
 
 // #60. Считаем места создания разметки без комментариев и селекторов редактора.
 const owners = {
+  'answer-reveal': { '../components/screens/RoundModalParts.tsx': 1, '../components/screens/QuestionScreen.tsx': 1 },
   // У гонки своя панель. В спринте и гонке qnum — название, в повторе — короткий счётчик.
   'host-actions': { '../components/screens/ProjectorControls.tsx': 1, '../pages/rounds/RaceRound.tsx': 3 },
   qnum: { '../components/screens/ProjectorControls.tsx': 1, '../pages/HostScreen.tsx': 1,

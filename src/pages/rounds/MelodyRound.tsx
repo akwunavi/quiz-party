@@ -25,9 +25,8 @@ import { nameText } from '../../lib/fitName'
 import { bidCardHeight } from '../../ny/book/answersColumn'
 import { afterRoundStep } from '../../lib/flow'
 import { showScoreboard, startBreak, finishGame } from '../../lib/gameActions'
-import { BookTimer } from '../../ny/book/BookTimer'
+import { ModalAnswer, ModalTimer, modalTextSize } from '../../components/screens/RoundModalParts'
 import { ScrollModal } from '../../ny/book/ScrollModal'
-import { MagicCircleTimer } from '../../components/MagicCircleTimer'
 import { TileCard } from '../../components/TileCard'
 import { MelStar } from '../../components/MelStar'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -89,12 +88,6 @@ const inSec = (s: number) => new Date(serverNow() + s * 1000).toISOString()
  *  дальше, к доске. Раньше было продублировано как магическая константа
  *  15_000 в двух местах — не расходится, потому что теперь оно одно. */
 const REVEAL_TRACK_MS = 15_000
-
-/** Ступень длины названия (для кегля акцента на свитке «Книги»): чем длиннее исполнитель, тем мельче — иначе 100 знаков не уместятся. */
-function lenStep(s: string | undefined): 's' | 'm' | 'l' | 'xl' {
-  const n = (s ?? '').length
-  return n <= 14 ? 's' : n <= 30 ? 'm' : n <= 60 ? 'l' : 'xl'
-}
 
 /** Трек на показе ответа: ровно 15 секунд с начала.
  *  Длину держим фиксированной, а не «до конца файла»: полноразмерная песня
@@ -668,14 +661,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                   реальным стартом звука) — ведущий прямо попросил убрать
                   тут таймер совсем, не пытаться сделать его точным. */}
               {!!deadline && m.stage !== 'listen' && (
-                // те же часы, что у большого таймера: --r = доля остатка
-                pack.theme === 'ny_book'
-                  ? <div className="mel-count bk-mel-timer"><BookTimer t={{ seconds: total, left, frac: total ? Math.max(0, Math.min(1, left / total)) : 0, low: left <= 5, zero: left <= 0, running: true }} /></div>
-                  : <div className="mel-count">
-                  {pack.theme === 'potter'
-                    ? <MagicCircleTimer left={left} seconds={total} low={left <= 5} />
-                    : left}
-                </div>
+                <ModalTimer kind="melody" theme={pack.theme} left={left} total={total} running />
               )}
             </div>
 
@@ -756,11 +742,7 @@ function ClassicMelodyBoard(props: BoardProps) {
             </>)}
 
             {m.stage === 'reveal' && (<>
-              <div className="answer-reveal" style={{ padding: '18px 28px' }}>
-                {/* 9.76: никто не угадал — ответ всё равно показываем */}
-                <div className={`answer-label${m.wonTeam ? ' is-stamp ok' : ''}`}>{m.wonTeam ? `ВЕРНО ✓ · +${m.wonPts ?? 0}` : 'ПРАВИЛЬНЫЙ ОТВЕТ'}</div>
-                <div className="answer-main" data-n={lenStep(track?.correct)}>{track?.correct}</div>
-              </div>
+              <ModalAnswer kind="melody" answer={track?.correct} points={m.wonTeam ? m.wonPts ?? 0 : undefined} />
               {/* Дослушать трек: 15 секунд с начала, вместе с показом ответа.
                   Раньше музыка обрывалась в момент угадывания, и зал не
                   успевал узнать песню. В предпросмотре звук НЕ запускаем —
@@ -768,7 +750,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                   (HANDOFF.md), а надпись про 15 секунд не нужна редактору. */}
               {!preview && track?.audio && <RevealTrack src={mediaUrl(track.audio)} />}
               {pack.theme === 'ny_book'
-                ? <div className="mel-big bk-sm-winner" data-n={lenStep(teams.find(t => t.id === m.wonTeam)?.name)}>
+                ? <div className="mel-big bk-sm-winner" data-n={modalTextSize(teams.find(t => t.id === m.wonTeam)?.name)}>
                     {m.wonTeam
                       ? <><span className="nm">{nameText(teams.find(t => t.id === m.wonTeam)?.name ?? '—', true)}</span><span className="lab">забирает баллы</span></>
                       : <span className="nm">Никто не угадал</span>}
@@ -802,10 +784,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                   : <span style={{ opacity: .6 }}>ждём ответ…</span>}
               </div>
               {ans?.is_correct === true && (
-                <div className="answer-reveal hud-frame">
-                  <div className="answer-label is-stamp ok">ВЕРНО ✓</div>
-                  <div className="answer-main" data-n={lenStep(track?.correct)}>{track?.correct}</div>
-                </div>
+                <ModalAnswer kind="correct" answer={track?.correct} />
               )}
               {/* автопроверка (10.114): «проверяем» — спорный ответ ждёт решения ведущего; явный промах — тот же штамп «НЕВЕРНО», ход уйдёт сам */}
               {judgeChecking && (pack.theme === 'ny_book'

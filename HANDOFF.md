@@ -1,5 +1,7 @@
 # HANDOFF — рабочая память проекта Quiz Party
 
+**10.169 · Экраны ответов и модальные окна (#60).** ShowAnswers использует AnswerScreen для общей разметки. ModalTimer и ModalAnswer сохраняют различия «Мелодии» и «Своей игры». В ручной последовательности без рамки recall возможно пересечение вопроса и плиток на обеих версиях. [Сравнение](docs-dev/audit/refactor-10.169.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
+
 **10.168 · Имя команды (#60).** TeamName заменяет 17 сочетаний значка и текста без дополнительной обёртки. Для отдельных жетонов сохранять TeamMark, для действующей «Книги» — BookTeamCard. [Проверки](docs-dev/audit/refactor-10.168.md) · [Оставшаяся работа](docs-dev/plans/refactor-remaining.md) · [Звук на площадке](docs-dev/plans/projector-audio-recovery.md). Без публикации.
 
 **10.167 · Общие часы игровых экранов (#60).** В 15 местах useNow из src/hooks читает serverNow с прежним шагом 200, 250 или 500 мс. Условные таймеры с игровыми действиями оставлены отдельно. [Сравнение](docs-dev/audit/refactor-10.167.md) · [Что осталось по #60 и #62](docs-dev/plans/refactor-remaining.md) · [Проверка звука на площадке](docs-dev/plans/projector-audio-recovery.md). Без публикации.
