@@ -1,5 +1,6 @@
 // ═══ «Книга» на телефоне игрока 10.75: всё под классом темы, ассеты лёгкие и существуют, декор — только на экранах ожидания/разбора ═══
 import { describe, it, expect } from 'vitest'
+import ts from 'typescript'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -58,10 +59,14 @@ describe('Книга на телефоне: декор', () => {
     expect(jp.slice(0, form)).toContain('pl-root pl-calm')
     expect(jp.slice(form)).toContain('pl-input-col')
     expect(jp.slice(form)).not.toContain('pl-calm')
-    for (const fn of ['function AnswerForm', 'function MelodyPlayer', 'function RacePlayer', 'function AnagramPlayer']) {
-      const start = src.indexOf(fn); expect(start).toBeGreaterThan(0)
-      const next = src.indexOf('\nfunction ', start + 10), body = src.slice(start, next < 0 ? undefined : next)
-      expect(body.includes('pl-calm'), fn).toBe(false)
+    // Границы компонента не зависят от порядка файлов и наличия export.
+    const forms = [page, ...Object.values(players)].flatMap(source =>
+      ts.createSourceFile('player.tsx', source, ts.ScriptTarget.Latest, true)
+        .statements.filter(ts.isFunctionDeclaration))
+    for (const name of ['AnswerForm', 'MelodyPlayer', 'RacePlayer', 'AnagramPlayer']) {
+      const matches = forms.filter(fn => fn.name?.text === name)
+      expect(matches, name).toHaveLength(1)
+      expect(matches[0].getText(), name).not.toContain('pl-calm')
     }
   })
 })
