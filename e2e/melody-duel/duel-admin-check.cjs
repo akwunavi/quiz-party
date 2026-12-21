@@ -223,7 +223,12 @@ async function main() {
       const noBid = await adm.locator('.ui-hint').textContent().catch(() => null); if (!noBid || !/Торг без ставок/.test(noBid)) fail('flow: «Закрыть торг» без ставок не объяснила')
       if ((await sess()).stage !== 'bidding') fail('flow: «Закрыть торг» без ставок что-то записала')
       await adm.locator('.dla-bid[data-sec="9"]').click(); await waitFor(async () => (await sess()).bids.length === 1, 6000)
-      await adm.waitForFunction(() => /Закрыть торг · играют/.test(document.querySelector('[data-testid=duel-main]')?.textContent || ''), null, { timeout: 8000 }).catch(() => fail('flow: подпись «Закрыть торг · играют …» не появилась'))
+      await adm.waitForFunction(() => {
+        const button = document.querySelector('[data-testid=duel-main]')
+        const team = button?.querySelector('.round-action-team')?.textContent?.trim()
+        return button?.textContent?.includes('Закрыть торг · 9 с') && team && team !== '—'
+          && button.scrollHeight <= button.clientHeight + 1
+      }, null, { timeout: 8000 }).catch(() => fail('flow: кнопка закрытия торга должна вмещать ставку 9 с и название команды'))
       console.log('  главная кнопка:', await adm.locator('[data-testid=duel-main]').textContent())
       await click('duel-main', 'Закрыть торг')           // вторая команда пасует сама, играет держатель 9 с
       const l3 = await waitFor(async () => { const d = await sess(); return d && d.stage === 'listen' && d.track === 1 ? d : null }, 10000)

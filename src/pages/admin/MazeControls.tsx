@@ -1,3 +1,4 @@
+import { RoundActionLabel, RoundMode, RoundSteps } from './RoundControls'
 import { RoundAnswer } from './RoundAnswer'
 import { SnippetRecovery, snippetLabel } from './SnippetRecovery'
 import { recoverSnippet, failedSnippet, stalledSnippet } from '../../lib/snippetRecovery'
@@ -158,9 +159,9 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
   const mainTeam = teamOf(main.team)
   const mainText = ({
     start: 'Старт →', skip_preview: 'Пропустить показ карты →', next: main.sec ? `Дальше → · ${main.sec} с` : 'Дальше →', finish: 'Завершить раунд →',
-    choosing: `Выбор двери · ${mainTeam?.name ?? '—'}`, pausing: `Пауза · ${main.sec ?? 0} с`, playing: snippetLabel(d.snippet),
+    choosing: <RoundActionLabel action="Выбор двери" team={mainTeam?.name} />, pausing: `Пауза · ${main.sec ?? 0} с`, playing: snippetLabel(d.snippet),
     waiting: `Ждём ответ · ${main.sec ?? 0} с`,
-  } as Record<string, string>)[main.kind]
+  })[main.kind]
   const defs = mazeSettingDefs(cfg)
 
   return (
@@ -179,10 +180,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
           () => recoverSnippet(gameState, 'maze', action, cfg.answerSec))}
       />}
 
-      <div className="mza-steps" aria-label="стадия хода">
-        <div className="mza-bar">{MAZE_STEPS.map((x, i) => <i key={x} className={i < step ? 'd' : i === step ? 'c' : ''} />)}</div>
-        <div className="mza-lab">{MAZE_STEPS.map((x, i) => <span key={x} className={i === step ? 'c' : ''}>{x}</span>)}</div>
-      </div>
+      <RoundSteps round="maze" labels={MAZE_STEPS} step={step} />
 
       {(stage === 'done' ? finalRows : scr.cards).map(c => {
         const t = teamOf(c.team)
@@ -281,10 +279,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
             {!paper && (
               <div className="mza-srow">
                 <div className="mza-cap">Выбор двери</div>
-                <div className="mza-seg" role="group" aria-label="режим выбора двери">
-                  <button type="button" aria-pressed={cfg.chooseMode !== 'phones'} data-testid="maze-mode-voice" onClick={() => setMode('voice')}>вслух</button>
-                  <button type="button" aria-pressed={cfg.chooseMode === 'phones'} data-testid="maze-mode-phones" onClick={() => setMode('phones')}>с телефонов</button>
-                </div>
+                <RoundMode round="maze" phones={cfg.chooseMode === 'phones'} onChange={setMode} />
               </div>
             )}
           </div>

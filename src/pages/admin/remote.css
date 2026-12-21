@@ -21,6 +21,9 @@
 .remote button:disabled{opacity:.5}
 .remote .remote-head,.remote .remote-dock{background:var(--rbg);padding:10px 16px}
 .remote .remote-head{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:10;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--rline)}
+/* У статуса пульта свой контраст. На проекторе остаётся приглушённый индикатор. */
+.remote-head .link-badge:not(.is-error){color:var(--muted);opacity:1;font-size:11px;letter-spacing:.06em}
+.remote-head .link-badge.is-busy:not(.is-error){color:var(--accent)}
 .remote-head>div:first-child{flex:1;min-width:0}
 .remote-head b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px}
 .remote-head small{font-size:14px;font-weight:600;color:var(--accent)}
@@ -57,3 +60,6 @@
 .remote .adm-grade{box-shadow:none}
 .remote .adm-grade.ok.on{color:var(--rbg);background:var(--accent)}
 .remote .adm-grade.no.on{color:var(--rbg);background:var(--danger)}
+
+.remote-slot .round-action-label{display:block;min-width:0;max-width:100%;line-height:1.15;font-size:clamp(14px,4vw,16px)}
+.remote-slot .round-action-team{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}

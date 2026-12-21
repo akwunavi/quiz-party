@@ -1,3 +1,4 @@
+import { RoundActionLabel, RoundMode, RoundSteps } from './RoundControls'
 import { RoundAnswer } from './RoundAnswer'
 import { SnippetRecovery, snippetLabel } from './SnippetRecovery'
 import { recoverSnippet, failedSnippet, stalledSnippet } from '../../lib/snippetRecovery'
@@ -173,10 +174,10 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const mainTeam = teamOf(main.team)
   const mainText = ({
     start: 'Стартуем →', to_bids: 'К торгу →', next: 'Следующая пара →', to_final: 'К итогам →', finish: 'Завершить раунд →',
-    close_bids: main.sec != null ? `Закрыть торг · играют ${mainTeam?.name ?? '—'}, ${main.sec} с` : 'Закрыть торг',
+    close_bids: main.sec != null ? <RoundActionLabel action={`Закрыть торг · ${main.sec} с`} team={mainTeam?.name} /> : 'Закрыть торг',
     playing: snippetLabel(d.snippet),
     waiting: `Ждём ответ · ${main.sec ?? 0} с`,
-  } as Record<string, string>)[main.kind]
+  })[main.kind]
 
   return (
     <div className="adm-duel" data-testid="duel-ctl" data-stage={stage} data-n={matchIds.length}>
@@ -192,10 +193,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
           () => recoverSnippet(gameState, 'duel', action, st.answerSec))}
       />}
 
-      <div className="dla-steps" aria-label="стадия матча">
-        <div className="dla-bar">{DUEL_STEPS.map((x, i) => <i key={x} className={i < step ? 'd' : i === step ? 'c' : ''} />)}</div>
-        <div className="dla-lab">{DUEL_STEPS.map((x, i) => <span key={x} className={i === step ? 'c' : ''}>{x}</span>)}</div>
-      </div>
+      <RoundSteps round="duel" labels={DUEL_STEPS} step={step} />
 
       {showTheme && <div className="dla-theme"><div className="dla-cap">Тема</div><div className="dla-theme-t">{q?.question_text}</div></div>}
 
@@ -278,10 +276,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
           </div>
           {!paper && <>
             <div className="dla-cap">Торг</div>
-            <div className="dla-seg" role="group" aria-label="режим торга">
-              <button type="button" aria-pressed={st.bidMode !== 'phones'} data-testid="duel-mode-voice" onClick={() => setOver({ bidMode: 'voice' })}>вслух</button>
-              <button type="button" aria-pressed={st.bidMode === 'phones'} data-testid="duel-mode-phones" onClick={() => setOver({ bidMode: 'phones' })}>с телефонов</button>
-            </div>
+            <RoundMode round="duel" phones={st.bidMode === 'phones'} onChange={bidMode => setOver({ bidMode })} />
           </>}
         </div>
       )}
