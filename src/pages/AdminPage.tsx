@@ -1,3 +1,4 @@
+import { infoNavigation } from '../lib/infoNavigation'
 import { FinalePanel } from './admin/FinalePanel'
 import { PaperScores } from './admin/PaperScores'
 import { AdmOverlay } from './admin/AdmOverlay'
@@ -32,7 +33,7 @@ import {
   gotoRound, slideForRound, slideBeforeFinale, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
   gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart,
-  setFinaleStep, startTimer, resetGameHard,
+  startTimer, resetGameHard,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { runAction } from '../lib/actionStatus'
@@ -467,19 +468,9 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
     // с табло и из перерыва идём по общему маршруту: с табло может быть
     // ещё перерыв, а вот из перерыва — только вперёд
     if (phase === 'scoreboard' || phase === 'break') runAfterRound()
-    // Слайд-брифинг («Дальше» тут раньше молчала — ни одно из условий выше
-    // не про info, клик просто ничего не делал). Слайд перед раундом — это
-    // то же место, что gotoRound уже поставил (round_number готов, не
-    // хватает только войти в round_intro); слайд перед финалом — отдельный
-    // show_at, там «дальше» значит «показать итоги». Слайды, вызванные
-    // ведущим вручную (show_at: 'manual'), возвращают туда же, куда и
-    // существующая кнопка «Вернуться к раунду» — round_intro.
     if (phase === 'info') {
-      const sl = pack.settings?.info_slides?.[step]
-      if (sl?.show_at === 'finale') {
-        return void runAction('переход к финалу', () => finishGame(gameState.pack_id, paperMode, from)).catch(quietStale)
-      }
-      return void runAction('возврат к раунду', () => setPhase('round_intro', from))
+      const { next } = infoNavigation(pack, gameState)
+      return void runAction(next.label, next.run).catch(quietStale)
     }
   }
   /** Куда возвращает «Назад» с табло/перерыва: у обычного раунда — на разбор
@@ -1083,7 +1074,7 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
           if (last) {
             // слайд «перед итогами», если он назначен, идёт первым
             const sl = slideBeforeFinale(pack.settings?.info_slides)
-            if (sl != null) { void runAction('показ слайда', () => showSlide(sl, from)); return }
+            if (sl != null) { void runAction('показ слайда', () => showSlide(sl, from)).catch(quietStale); return }
             if (paperMode) { void runAction('подсчёт', () => startCounting(from)); return }
             void runAction('переход к финалу', () => finishGame(gameState.pack_id, false, from)); return
           }
@@ -1342,7 +1333,7 @@ function InfoSlidesButtons({ pack, gameState }: {
           {slides.map((sl, i) => (
             <button key={sl.id} className="adm-btn"
               onClick={() => {
-                void runAction('показ слайда', async () => { await setFinaleStep(i); await setPhase('info') })
+                void runAction('показ слайда', () => showSlide(i, navFrom(gameState))).catch(quietStale)
                 setOpen(false)
               }}>
               {i + 1}. {sl.title || 'без названия'}
@@ -1350,7 +1341,7 @@ function InfoSlidesButtons({ pack, gameState }: {
           ))}
           {active && (
             <button className="adm-btn primary"
-              onClick={() => { void runAction('возврат к раунду', () => setPhase('round_intro')); setOpen(false) }}>
+              onClick={() => { void runAction('возврат к раунду', infoNavigation(pack, gameState).toRound).catch(quietStale); setOpen(false) }}>
               ← ВЕРНУТЬСЯ К РАУНДУ
             </button>
           )}

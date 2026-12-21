@@ -9,34 +9,31 @@ import { useActivePack } from '../hooks/useActivePack'
 import { useRemoteAudio } from './RemoteAudio'
 import { Lobby } from '../theatre/Lobby'
 import { TheatreGrid, TheatrePuzzleQuestion } from '../theatre/puzzles'
-import { Rules, RoundIntro } from '../theatre/Common'
+import { RoundIntro } from '../theatre/Common'
 import { RoomPicker } from './RoomPicker'
 import { LobbyMusic } from '../components/LobbyMusic'
-import { InfoSlideView } from '../components/InfoSlideView'
+import { InfoScreen } from './host/InfoScreen'
+import { infoNavigation } from '../lib/infoNavigation'
 import { prefetchArena } from '../lib/bulldog/arena/prefetch'
 import { installAudioKeepAlive } from '../lib/audioKeepAlive'
 import { navFrom, quietStale, type NavFrom } from '../lib/navGuard'
 import { getRoomId } from '../lib/room'
 import { mediaUrl, primeMedia, releaseMedia } from '../lib/media'
 import { collectUsedPaths } from '../lib/usedPaths'
-import { packStats } from '../lib/duration'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
-  selectPackAndStart, startGame, gotoRound, slideForRound, gotoQuestion, revealAnswer, finishGame, resetGame, setPhase,
+  selectPackAndStart, startGame, gotoRound, slideForRound, gotoQuestion, revealAnswer, resetGame, setPhase,
   gotoQuestionShown,
-  gotoAnswers, startAnswerTime, setFinaleStep,
-  startCounting,
+  gotoAnswers, startAnswerTime,
 } from '../lib/gameActions'
 import { ThemeLayer } from '../components/ThemeLayer'
 import { isNyTheme, isPlainQuestion } from '../ny/density'
 import { isForestTheme } from '../forest/config'
 import { ForestLobby } from '../forest/lobby/ForestLobby'
-import { ForestRoundIntro, ForestRules, ForestTransitions } from '../forest/stage5/game5'
+import { ForestRoundIntro, ForestTransitions } from '../forest/stage5/game5'
 import { introKindOf } from '../forest/stage5/views'
-import { rulesViewFrom } from '../forest/stage5/views'
-import { useImageSizes } from '../forest/stage1/gameHooks'
 import { NyLobby } from '../ny/NyLobby'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
@@ -52,7 +49,7 @@ import { sortTeamsForLobby } from '../lib/teamOrder'
 import { RulesFrame } from '../components/RulesFrame'
 import { Deco, Title } from './host/Title'
 import { useAnswers } from '../hooks/useAnswers'
-import type { Pack, CrosswordGrid, InfoSlide } from '../types/quiz'
+import type { Pack, CrosswordGrid } from '../types/quiz'
 import { SprintBoard } from './rounds/SprintRound'
 import { BreakScreen, CountingScreen } from './host/Intermission'
 import { teamColor } from '../lib/teamColors'
@@ -607,10 +604,8 @@ function HostInner({ gameState, pack }: {
   }
 
   if (gameState.phase === 'info') {
-    const slides = pack?.settings?.info_slides ?? []
-    const slide = slides[gameState.question_index] ?? slides[0]
-    if (slide) return <InfoScreen pack={pack} slide={slide} packId={gameState.pack_id}
-      gameState={gameState} />
+    const navigation = infoNavigation(pack, gameState)
+    if (navigation.slide) return <InfoScreen pack={pack} navigation={navigation} />
   }
 
   if (gameState.phase === 'recap') {
@@ -843,86 +838,6 @@ function useRoundMediaPriming(pack: LoadedPack | null, roundNumber: number) {
     void primeMedia(paths)
     return () => releaseMedia(paths)
   }, [pack, roundNumber])
-}
-
-/** Слайд-брифинг: правила, туториал, что угодно между раундами.
- *
- *  Содержимое целиком задаёт ведущий в редакторе — текст правится от игры к
- *  игре, поэтому зашивать его в код нельзя. Сводку по раундам собираем из
- *  самого пакета: номер, название и число вопросов всегда актуальны и
- *  дублировать их руками не нужно.
- *
- *  К раундам слайд не привязан: показывается кнопкой из админки в любой
- *  момент, поэтому и живёт в настройках ПАКЕТА, а не раунда. */
-function InfoScreen({ pack, slide, packId, gameState }: {
-  pack: LoadedPack; slide: InfoSlide; packId: string | null
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  // Внешний вид живёт в общем компоненте: им же рисуется превью в
-  // редакторе, поэтому «на экране» и «в редакторе» совпадают всегда.
-  const rounds = pack.rounds.filter(r => !r.off_scoreboard).map(r => ({
-    id: r.id,
-    name: (r.title_lines ?? []).join(' ') || '—',
-    count: r.questions.filter(q => !q.hidden).length,
-  }))
-  // Слайд показывается после лобби — команды к этому моменту уже
-  // зарегистрированы, реальное число известно (в отличие от редактора,
-  // где игры ещё нет и packStats получает teamCount === undefined).
-  const teams = useTeams(gameState.game_id)
-  const stats = packStats(pack, teams.length)
-  // «Волшебный лес»: размер единственной картинки слайда — для рамы из ветвей (хук до любого return)
-  const forest = isForestTheme(pack.theme)
-  const imgUrls = forest && (slide.images ?? []).length === 1 ? [mediaUrl(slide.images[0])] : []
-  const imgSize = useImageSizes(imgUrls)
-  const nav = (
-    <HostActions>
-      <InfoNav slides={pack.settings?.info_slides ?? []} index={indexOfSlide(pack, slide)}
-        from={navFrom(gameState)} packId={packId} paper={pack.settings?.play_mode === 'paper'} />
-    </HostActions>
-  )
-  if(pack.theme==='theatre')return <><Rules slide={slide} rounds={rounds} stats={stats} mediaUrl={mediaUrl}/>{nav}</>
-  if (forest) {
-    // «Лоза правил» этапа 5; сочетания, которых нет в лаборатории (картинка + раунды/статистика, несколько картинок),
-    // остаются прежним экраном — ничего из слайда не теряется
-    const view = rulesViewFrom({ slide, rounds, stats, image: imgUrls.length ? { src: imgUrls[0], ...imgSize.sizes[0] } : null })
-    if (view) return <>{imgUrls.length && !imgSize.ready ? null : <ForestRules view={view} />}{nav}</>
-  }
-  return (
-    <>
-      <InfoSlideView slide={slide} rounds={rounds} stats={stats} mediaUrl={mediaUrl} />
-      {nav}
-    </>
-  )
-}
-
-function indexOfSlide(pack: LoadedPack, slide: InfoSlide): number {
-  return (pack.settings?.info_slides ?? []).findIndex(s => s.id === slide.id)
-}
-
-/** Кнопки перехода: между слайдами и обратно в игру. */
-function InfoNav({ slides, index, packId, paper, from }: {
-  from: NavFrom
-  slides: InfoSlide[]; index: number; packId: string | null; paper: boolean
-}) {
-  // Слайд, назначенный «перед итогами», ведёт ВПЕРЁД — в финал. Кнопка
-  // «к раунду» на нём была бы дорогой назад, в уже сыгранный раунд.
-  // В баре между ним и итогами есть ещё подсчёт баллов — туда и ведём.
-  const toFinale = slides[index]?.show_at === 'finale'
-  return (
-    <>
-      {index > 0 && (
-        <button className="ghost" onClick={() => void setFinaleStep(index - 1)}>← Назад</button>
-      )}
-      {index + 1 < slides.length && (
-        <button className="ghost" onClick={() => void setFinaleStep(index + 1)}>Дальше →</button>
-      )}
-      {toFinale
-        ? (paper
-            ? <button onClick={() => void startCounting(from).catch(quietStale)}>К подсчёту →</button>
-            : <button onClick={() => void finishGame(packId, false, from).catch(quietStale)}>К итогам →</button>)
-        : <button onClick={() => void setPhase('round_intro', from).catch(quietStale)}>К раунду →</button>}
-    </>
-  )
 }
 
 /** Автопоказ ответа: как только таймер вышел — открываем ответ сам. */

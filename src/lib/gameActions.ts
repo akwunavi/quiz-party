@@ -75,7 +75,7 @@ export async function startGame(o: { intro: boolean; slide?: number }, from?: Na
 
 /** Показать слайд-брифинг, не трогая номер раунда. */
 export async function showSlide(slideIndex: number, from?: NavFrom) {
-  await nav({ phase: 'info', question_index: slideIndex, reveal: false }, from)
+  await nav({ phase: 'info', question_index: slideIndex, timer_started_at: null, reveal: false }, from)
 }
 
 /** Останавливает звук на ЭТОЙ вкладке. На проекторе то же делает
@@ -252,12 +252,6 @@ export async function resetGame() {
     // разбивка команд показывается ОДИН раз: на следующей игре она не нужна
     random_groups: [], jeopardy_opened: [], melody: {},
   })
-}
-
-/** Шаг финала. Хранится в question_index сессии — так им можно рулить
- *  и с проектора, и с телефона ведущего (важно для награждения в баре). */
-export async function setFinaleStep(step: number) {
-  await room.patchSession(getRoomId(), { question_index: step })
 }
 
 /** Удалить команду вместе с её ответами (ведущий ошибся при вводе). */
