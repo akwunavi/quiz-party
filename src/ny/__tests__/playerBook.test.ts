@@ -63,7 +63,7 @@ describe('Книга на телефоне: декор', () => {
     const forms = [page, ...Object.values(players)].flatMap(source =>
       ts.createSourceFile('player.tsx', source, ts.ScriptTarget.Latest, true)
         .statements.filter(ts.isFunctionDeclaration))
-    for (const name of ['AnswerForm', 'MelodyPlayer', 'RacePlayer', 'AnagramPlayer']) {
+    for (const name of ['AnswerForm', 'AnswerPicker', 'MatchPicker', 'MelodyPlayer', 'RacePlayer', 'AnagramPlayer']) {
       const matches = forms.filter(fn => fn.name?.text === name)
       expect(matches, name).toHaveLength(1)
       expect(matches[0].getText(), name).not.toContain('pl-calm')
