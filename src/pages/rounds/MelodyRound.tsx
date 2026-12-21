@@ -16,6 +16,7 @@ import { getRoomId } from '../../lib/room'
 import { createAudio, preloadAudio, preloadAudioAll } from '../../lib/audioSource'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { unlockAudio, playShared, stopShared, type SharedPlayback } from '../../lib/sharedAudio'
+import { watchMelodyPreview } from '../../lib/melodyPreviewTimer'
 import { usePlaybackActive } from '../../lib/playbackActive'
 import { BookMelodyCovers } from '../../ny/book/BookMelody'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
@@ -383,18 +384,12 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     const cancelCue = leadLeft > 0 ? playListenCue(leadLeft) : () => {}
     let h: SharedPlayback | null = null
     let unbindVinyl = () => {}
-    let offPlaying = () => {}
-    let stop: number | undefined
-    let guard: number | undefined
-    let advanced = false
-    let started = false
+    let cancelPreview = () => {}
     // Исправленная точка копится ЗДЕСЬ и уходит в ту же запись, что и
     // переход стадии (HANDOFF §3bu, F9) — отрывок по ставке стартует
     // с той же, уже проверенной точки.
     let correctedStart: number | undefined
     const advance = () => {
-      if (advanced) return
-      advanced = true
       h?.stop()
       unbindVinyl()
       void updateMelody(gameState, guardMelody(
@@ -417,24 +412,13 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
         const finalStart = r.ok && r.startAt != null ? r.startAt : requested
         if (Math.abs(finalStart - (m.startSec ?? 0)) > 0.01) correctedStart = finalStart
       })
-      // секунда считается от РЕАЛЬНОГО начала звука; повторный `playing`
-      // (докачка посреди) отсчёт не перезапускает
-      offPlaying = hh.on('playing', () => {
-        if (started) return
-        started = true
-        stop = window.setTimeout(advance, 1000)
-      })
-      // страховка: если звук так и не пошёл (нет файла) — не зависаем.
-      // Метаданные ждём до 6 с (seekSafely), поэтому и потолок чуть больше
-      guard = window.setTimeout(advance, 8000)
+      cancelPreview = watchMelodyPreview(hh, advance)
     }
     const beginTimer = window.setTimeout(begin, leadLeft)
     return () => {
       clearTimeout(beginTimer)
       cancelCue()
-      if (stop) clearTimeout(stop)
-      if (guard) clearTimeout(guard)
-      offPlaying()
+      cancelPreview()
       unbindVinyl()
       // защита на будущее: штатно звук останавливает advance() ДО записи
       // новой стадии, но если эффект размонтируется/перезапустится другим
