@@ -21,7 +21,7 @@ import { mediaUrl, lenClass, primeMedia, releaseMedia, mediaScaleVar } from '../
 import { FitImg } from '../components/FitImg'
 import { collectUsedPaths } from '../lib/usedPaths'
 import { packStats } from '../lib/duration'
-import { Suspense, forwardRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, forwardRef, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
@@ -40,12 +40,11 @@ import { teamTone } from '../forest/rounds/views'
 import { hueOf } from '../forest/util'
 import { ForestAnswerTime, ForestBoard, ForestFin, ForestFinaleIntro, ForestRecap, ForestRoundIntro, ForestRules, ForestTransitions } from '../forest/stage5/game5'
 import { introKindOf } from '../forest/stage5/views'
-import { boardRowsFrom, mmss, playedCols, podiumSlots, rulesViewFrom, type BoardView } from '../forest/stage5/views'
+import { boardRowsFrom, mmss, podiumSlots, rulesViewFrom, type BoardView } from '../forest/stage5/views'
 import { useImageSizes } from '../forest/stage1/gameHooks'
 import { NyLobby } from '../ny/NyLobby'
 import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
 import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
-import { BookInterim } from '../ny/book/BookResults'
 import { BookFinale, useFinaleFrame } from '../ny/book/BookFinale'
 import { finaleMode, finaleSettings, type FinalePlan, autoPolicy, autoRemainingMs, clampStep, finaleSnapshot, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
@@ -60,7 +59,7 @@ import { AfterRoundActions, AfterRoundNav } from '../components/AfterRoundNav'
 import QrCode from '../components/QrCode'
 import { SnowCurtain } from '../components/NewYearScene'
 import { CrosswordView } from '../components/CrosswordView'
-import { computeTotals, computeRoundScores } from '../lib/totals'
+import { ScoreboardScreen } from './host/ScoreboardScreen'
 import { autocheck } from '../lib/autocheck'
 import { isLocalMode } from '../lib/transport/mode'
 import { supabase } from '../lib/supabase'
@@ -76,7 +75,7 @@ import { useAnswers } from '../hooks/useAnswers'
 import type { Pack, Question, CrosswordGrid, InfoSlide } from '../types/quiz'
 import { SprintBoard } from './rounds/SprintRound'
 import { MagicCircleTimer } from '../components/MagicCircleTimer'
-import { rankTeams } from '../lib/ranking'
+import { tableSize } from './host/tableSize'
 import { teamColor } from '../lib/teamColors'
 import { createAudio, stopAllAudio } from '../lib/audioSource'
 import { RulesAudio } from '../components/RulesAudio'
@@ -665,7 +664,7 @@ function HostInner({ gameState, pack }: {
   }
 
   if (gameState.phase === 'scoreboard') {
-    return <ScoreboardScreen pack={pack} gameState={gameState} />
+    return <ScoreboardScreen key={JSON.stringify([gameState.game_id, gameState.round_number])} pack={pack} gameState={gameState} />
   }
 
   if (gameState.phase === 'break') {
@@ -867,21 +866,6 @@ function RevealVideo({ src }: { src: string }) {
       <video ref={ref} src={src} playsInline muted={false} />
     </div>
   )
-}
-
-/** Ступень кегля таблицы итогов по числу команд.
- *  Шесть команд — обычный зал (замер по базе), там таблица крупная; дальше
- *  строки начинают не влезать, и кегль уступает место читаемости целиком. */
-function tableSize(teams: number): string {
-  // Ступени названы по нижней границе: сколько команд — такой класс.
-  // Пороги подобраны замером на 1920×1080 (самый тесный случай) с восемью
-  // раундами: на каждой ступени все строки влезают в экран целиком.
-  if (teams > 15) return ' rows-16'
-  if (teams > 13) return ' rows-14'
-  if (teams > 11) return ' rows-12'
-  if (teams > 9) return ' rows-10'
-  if (teams > 6) return ' rows-7'
-  return ''
 }
 
 /** Боковая панель лобби в киберпанке.
@@ -1759,193 +1743,6 @@ function AutoAdvance({ round, gameState, isLast }: {
     return () => clearTimeout(t)
   }, [gameState.timer_started_at, gameState.question_index, sec])
   return null
-}
-
-// AfterRoundNav переехал в components/AfterRoundNav.tsx (8.62) — понадобился
-// и RaceRound.tsx, а импортировать что-либо из HostScreen.tsx нельзя: утащит
-// весь проектор в чужой чанк (см. CLAUDE.md, раздел про разрез бандла).
-
-/** Табло с разбивкой по раундам (перенос идеи старого Scoreboard, новогодний визуал). */
-function ScoreboardScreen({ pack, gameState }: {
-  pack: LoadedPack
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const teams = useTeams(gameState.game_id)
-  const answers = useAnswers(gameState.game_id)
-  const totals = computeTotals(pack, teams, answers)
-  const perRound = computeRoundScores(pack, teams, answers)
-  const scored = pack.rounds.filter(r => !r.off_scoreboard)
-  const rows = rankTeams(teams, totals, answers, perRound)
-  const ranked = rows.map(r => r.team)
-  // раскрытие интригой: с последнего места, по одной строке каждые 2.2 сек
-  const [revealed, setRevealed] = useState(0)
-  useEffect(() => {
-    setRevealed(0)
-    if (ranked.length === 0) return
-    const t = setInterval(() => setRevealed(p => (p >= ranked.length ? p : p + 1)), 2200)
-    return () => clearInterval(t)
-  }, [ranked.length, gameState.round_number])
-  // Ступени tableSize() считают по ЧИСЛУ КОМАНД и калиброваны по ширине
-  // (vw). На невысоких экранах (1366×768, 1600×900) при восьми командах и
-  // восьми раундах нижняя строка всё равно уезжала под кнопку «Дальше»:
-  // формула не знает про реальную высоту экрана. Досчитывает useFitText —
-  // тот же приём, что и для текста вопроса: таблица лежит в подрезанной по
-  // высоте обёртке (.sb-table-wrap, flex: 1 1 0 + overflow: hidden) и
-  // довписывается в неё замером, а не только формулой.
-  // Заголовок — «клапан» на случай, если даже минимальный кегль таблицы не
-  // влезает (много команд на невысоком экране): подгон сперва жмёт саму
-  // таблицу, а если и так не влезло — ужимает title, освобождая высоту
-  // соседу по flex-колонке. Полный список команд важнее размера заголовка.
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  const fitTable = useFitText<HTMLTableElement>(
-    [ranked.length, scored.length], { shrinkBefore: titleRef },
-  )
-  // ── Э4 «Цифровая пересборка» (только classic): строки табло один раз
-  // проезжают FLIP-анимацией со своего места В ПРЕДЫДУЩЕМ раунде на место
-  // в ТЕКУЩЕМ. rankTeams/computeTotals/computeRoundScores НЕ трогаем —
-  // предыдущий рейтинг считаем чистой функцией здесь же, вычитая из уже
-  // готовых totals/perRound вклад ИМЕННО текущего раунда (gameState.
-  // round_number — индекс в pack.rounds, как и везде в этом файле).
-  const prevRanked = useMemo(() => {
-    const prevTotals = new Map(teams.map(t => {
-      const cur = totals.get(t.id) ?? 0
-      const thisRoundScore = (perRound.get(t.id) ?? [])[gameState.round_number] ?? 0
-      return [t.id, cur - thisRoundScore] as const
-    }))
-    const prevPerRound = new Map(teams.map(t =>
-      [t.id, (perRound.get(t.id) ?? []).slice(0, gameState.round_number)] as const))
-    return rankTeams(teams, prevTotals, answers, prevPerRound).map(r => r.team)
-  }, [teams, totals, perRound, answers, gameState.round_number])
-  const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
-  const flippedRound = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    if (pack.theme !== 'classic' && pack.theme !== 'potter') return
-    if (ranked.length === 0 || revealed < ranked.length) return
-    if (flippedRound.current === gameState.round_number) return
-    flippedRound.current = gameState.round_number
-    // reduced-motion: считаем шаг сделанным (флаг выше уже выставлен), но
-    // саму сдвижку не проигрываем вовсе — ни JS-transform, ни CSS. Кроме
-    // случая, когда ведущий явно попросил эффекты кнопкой «✨» — тот же
-    // `fx-force-motion` на <html>, что и в 32-cyber-motion.css, см.
-    // ScreenFx.tsx (это личный экран ведущего, не чужая страница).
-    const forced = typeof document !== 'undefined' &&
-      document.documentElement.classList.contains('fx-force-motion')
-    if (!forced && typeof matchMedia === 'function' &&
-      matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const prevIndex = new Map(prevRanked.map((t, i) => [t.id, i]))
-    ranked.forEach((t, newIdx) => {
-      const el = rowRefs.current.get(t.id)
-      if (!el) return
-      const oldIdx = prevIndex.get(t.id) ?? newIdx
-      const delta = oldIdx - newIdx
-      if (delta === 0) return
-      const h = el.getBoundingClientRect().height
-      el.style.transition = 'none'
-      el.style.transform = `translateY(${delta * h}px)`
-      el.classList.add('sb-flip')
-      // форсируем рефлоу, чтобы браузер зафиксировал стартовую позицию
-      // ДО того, как мы включим transition и уберём transform
-      void el.offsetHeight
-      requestAnimationFrame(() => {
-        el.style.transition = ''
-        el.style.transform = ''
-      })
-    })
-    const t = setTimeout(() => {
-      rowRefs.current.forEach(el => el.classList.remove('sb-flip'))
-    }, 900)
-    return () => clearTimeout(t)
-  }, [revealed, ranked, prevRanked, pack.theme, gameState.round_number])
-  // «Волшебный лес»: листья на ветви (этап 5). Те же строки/места/очки, тот же счётчик раскрытия (по строке в 2.2 с);
-  // колонки — сыгранные раунды (и любые, где уже есть очки).
-  if(pack.theme==='theatre')return <>
-    <TheatreBoard rows={rows} scores={perRound} pack={pack} round={gameState.round_number} revealed={revealed}/>
-    <AfterRoundActions pack={pack} gameState={gameState} />
-  </>
-  if (isForestTheme(pack.theme)) {
-    const colIdx = scored.map(r => pack.rounds.indexOf(r))
-    const n = playedCols(colIdx, gameState.round_number, rows.map(r => colIdx.map(i => (perRound.get(r.team.id) ?? [])[i] ?? 0)))
-    const shown = colIdx.slice(0, n)
-    const hasPrev = colIdx.some(i => i < gameState.round_number)
-    const view: BoardView = {
-      kind: 'regular', title: 'Табло', sub: `после раунда ${n} из ${scored.length}`, flip: false,
-      cols: shown.map(i => displayRoundNumber(pack, i)),
-      rows: boardRowsFrom(rows, perRound, shown, teamTone, hasPrev
-        ? { order: prevRanked.map(t => t.id) } : undefined),
-    }
-    return (
-      <>
-        <ForestBoard view={view} reveal={revealed} flipKey={hasPrev ? String(gameState.round_number) : null} />
-        <AfterRoundActions pack={pack} gameState={gameState} />
-      </>
-    )
-  }
-  // «Книга» (28.11.2026): пьедестал + список, без колонок раундов и без плитки-подложки; места/суммы/прирост — те же данные
-  if (pack.theme === 'ny_book') {
-    const scoredNow = !pack.rounds[gameState.round_number]?.off_scoreboard
-    return <BookInterim rows={rows} revealed={revealed} total={r => totals.get(r.team.id) ?? 0}
-      delta={r => scoredNow ? (perRound.get(r.team.id) ?? [])[gameState.round_number] ?? 0 : null}
-      actions={<AfterRoundNav pack={pack} gameState={gameState} />} />
-  }
-  return (
-    <div className="host-screen grid-bg sb-screen">
-      <div className="mono-tag">ПОЛОЖЕНИЕ КОМАНД</div>
-      {/* заголовок намеренно НЕ через Title: он был крупнее самой таблицы */}
-      <h2 className="sb-title" ref={titleRef}>ПРОМЕЖУТОЧНЫЕ РЕЗУЛЬТАТЫ</h2>
-      {/* Кегль крупный, ступени по числу команд — это первый, грубый подгон
-          под ширину. Обёртка ниже держит границы по высоте, а useFitText
-          довписывает то, что ступени не учли. */}
-      <div className="sb-table-wrap">
-      <table ref={fitTable} className={`score-table${tableSize(ranked.length)}`}>
-        <thead>
-          <tr>
-            <th></th><th>Команда</th>
-            {scored.map((r, i) => <th key={r.id}>Р{i + 1}</th>)}
-            <th>Σ</th>
-          </tr>
-        </thead>
-        <tbody>
-          {/* ВСЕ строки рендерятся ВСЕГДА (константная разметка) — иначе
-              useFitText мерил бы таблицу из нуля строк на первом кадре и
-              подгонял кегль по пустоте (баг 8.47). Раскрытие — только
-              видимостью: строка «в игре», если её индекс попал в последние
-              `revealed` мест снизу списка (последнее место открывается
-              первым, лидер — последним). */}
-          {ranked.map((t, idx) => {
-            const row = rows.find(r => r.team.id === t.id)
-            const place = row?.place ?? 1
-            const isIn = idx >= ranked.length - revealed
-            return (
-            <tr key={t.id} ref={el => {
-              if (el) rowRefs.current.set(t.id, el); else rowRefs.current.delete(t.id)
-            }} className={`sb-row${isIn ? ' is-in' : ' is-veiled'}${place === 1 ? ' leader' : ''}`}>
-              {/* при равных очках место общее: 1, 2, 2, 4. Медаль — та же
-                  тематическая, что на экране награждения (components/
-                  AwardMedal.tsx): цифра места уже нарисована на самом
-                  элементе, --medal-size ужат под ячейку таблицы. Для мест
-                  ниже третьего своей картинки нет — как и раньше, просто
-                  номер места текстом. */}
-              <td>{place <= 3
-                ? <span className="sb-medal"><AwardMedal theme={pack.theme} place={place} /></span>
-                : place}{row?.shared && <span className="sb-eq">=</span>}</td>
-              <td style={{ color: t.color, fontFamily: 'var(--font-display)' }}>
-                {pack.theme === 'ny_book' ? <BookTeamCard em ch={1.9} name={t.name} color={t.color} icon={t.icon} /> : <span className="sb-name">{t.name}</span>}</td>
-              {/* perRound индексируется по ВСЕМ раундам, а колонок столько,
-                  сколько зачётных: без пересчёта индекса разогрев (Р0) сдвигал
-                  все баллы на колонку влево */}
-              {scored.map(r => {
-                const all = perRound.get(t.id) ?? []
-                return <td key={r.id}>{all[pack.rounds.indexOf(r)] ?? 0}</td>
-              })}
-              <td className="total">{totals.get(t.id) ?? 0}</td>
-            </tr>
-          )})}
-        </tbody>
-      </table>
-      </div>
-      <AfterRoundActions pack={pack} gameState={gameState} />
-    </div>
-  )
 }
 
 /** Перерыв: гигантский таймер обратного отсчёта (по мотивам старого BreakScreen). */

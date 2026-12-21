@@ -13,8 +13,7 @@
 // Суммы НЕ пересчитываются: итог берётся из computeTotals, очки раундов — из computeRoundScores, места — из rankTeams (plan получает их готовыми).
 // Расхождение (ручная корректировка и т. п.) относится на последний показываемый раунд, чтобы итог на экране всегда равнялся итогу в таблице.
 import type { Answer, Team, GameState } from '../types/quiz'
-import { computeRoundScores, computeTotals } from './totals'
-import { rankTeams } from './ranking'
+import { standings } from './standings'
 import { sortTeamsForLobby } from './teamOrder'
 import { displayRoundNumber, type LoadedPack } from './roundMeta'
 
@@ -464,11 +463,9 @@ function buildTimeline(plan: FinalePlan, step: number): Timeline {
 /** Один расчёт на снимок игры. Пульт и проектор берут из него и места
  * для награждения, и порядок раскрытия, включая разделённые места. */
 export function finaleSnapshot(pack: LoadedPack, teams: Team[], answers: Answer[], mode: FinaleMode) {
-  const totals = computeTotals(pack, teams, answers)
-  const roundScores = computeRoundScores(pack, teams, answers)
-  const rows = rankTeams(teams, totals, answers, roundScores)
+  const board = standings(pack, teams, answers)
+  const { rows, roundScores } = board
   const places = [...new Set(rows.map(r => r.place))].filter(p => p <= 3).sort((a, b) => b - a)
-  const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
   const plan = mode === 'secret' ? buildFinalePlan({
     teamIds: sortTeamsForLobby(teams).map(t => t.id),
     ranked: rows.map(r => ({ id: r.team.id, total: r.total, place: r.place })),
@@ -480,7 +477,7 @@ export function finaleSnapshot(pack: LoadedPack, teams: Team[], answers: Answer[
     })),
     roundScores,
   }) : null
-  return { totals, roundScores, rows, places, scored, plan }
+  return { ...board, places, plan }
 }
 
 /** Отпечаток плана: поллинг базы каждый раз пересобирает план, а проигрыш шага должен перезапускаться только если ИЗМЕНИЛИСЬ данные. */

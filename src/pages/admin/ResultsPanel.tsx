@@ -3,10 +3,9 @@ import type { useGameState } from '../../hooks/useGameState'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useQuestionShown } from '../../hooks/useQuestionShown'
 import type { LoadedPack } from '../../lib/packLoader'
-import { computeTotals, computeRoundScores } from '../../lib/totals'
+import { standings } from '../../lib/standings'
 import { isStakesServiceRef, markersToWrite, gameViewOf } from '../../lib/stakesPenalty'
 import { closeStakesRounds } from '../../lib/stakesPenaltyActions'
-import { rankTeams } from '../../lib/ranking'
 import { exportAnswersCsv } from '../../lib/exportAnswers'
 import type { Answer, Team } from '../../types/quiz'
 import { TeamName } from '../../components/TeamName'
@@ -122,10 +121,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
 function ResultsTable({ pack, teams, answers, shownAt }: {
   pack: LoadedPack; teams: Team[]; answers: Answer[]; shownAt: Map<string, string>
 }) {
-  const totals = computeTotals(pack, teams, answers)
-  const perRound = computeRoundScores(pack, teams, answers)
-  const scored = pack.rounds.filter(r => !r.off_scoreboard)
-  const rows = rankTeams(teams, totals, answers, perRound)
+  const { roundScores: perRound, scored, rows } = standings(pack, teams, answers)
   return (
     <>
       <div className="adm-score-wrap">
@@ -133,7 +129,7 @@ function ResultsTable({ pack, teams, answers, shownAt }: {
           <thead>
             <tr>
               <th>#</th><th>Команда</th>
-              {scored.map((r, i) => <th key={r.id}>Р{i + 1}</th>)}
+              {scored.map(({ r }, i) => <th key={r.id}>Р{i + 1}</th>)}
               <th>Σ</th>
             </tr>
           </thead>
@@ -145,8 +141,8 @@ function ResultsTable({ pack, teams, answers, shownAt }: {
                 <tr key={t.id}>
                   <td>{row.place}{row.shared && '='}</td>
                   <td style={{ color: t.color }}><TeamName team={t} markClass="pl-team-icon" /></td>
-                  {scored.map(r => <td key={r.id}>{all[pack.rounds.indexOf(r)] ?? 0}</td>)}
-                  <td className="total">{totals.get(t.id) ?? 0}</td>
+                  {scored.map(({ r, i }) => <td key={r.id}>{all[i] ?? 0}</td>)}
+                  <td className="total">{row.total}</td>
                 </tr>
               )
             })}

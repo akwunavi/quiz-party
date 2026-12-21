@@ -4,6 +4,8 @@
 
 **Открытая задача по дизайну.** [Заново спроектировать UX/UI «120 секунд» и «Блица»](docs-dev/plans/sprint-blitz-redesign.md) без учёта прежних комментариев заказчика по этим раундам. Игрокам понравились сами механики.
 
+**10.180 · Промежуточное табло (#60, #62).** Экран выделен в pages/host. Общая сборка результатов в lib/standings. Исправлена очистка подсветки при опросе. [Проверки](docs-dev/audit/refactor-10.180.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
+
 **10.179 · Финал (#60, #62).** Выделен пульт FinalePanel. Пульт и проектор используют finaleSnapshot. Проверены ничья, возврат и автоматическое раскрытие в «Театре». [Проверки](docs-dev/audit/refactor-10.179.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
 
 **10.178 · Результаты пульта (#60, #62).** Вынесены компоненты результатов и ручного ввода. Таблица рассчитывается при открытии. В корректировках исправлена нумерация при раундах вне зачёта, ключи записей сохранены. [Проверки](docs-dev/audit/refactor-10.178.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.

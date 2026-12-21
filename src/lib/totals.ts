@@ -246,7 +246,7 @@ export function computeRoundScores(
     // та же корректировка, что в computeTotals — применяется ПОСЛЕ, чтобы
     // не трогать каждую ветку механики выше по отдельности. per[ri] уже
     // существует для каждого раунда (индексы не пропускаются, см. коммент
-    // у вызова в HostScreen.tsx:ScoreboardScreen).
+    // у вызова в pages/host/ScoreboardScreen.tsx).
     pack.rounds.forEach((round, ri) => {
       const adj = manualAdjustment(ri, t.id, answers)
       if (adj) per[ri] = (per[ri] ?? 0) + adj
