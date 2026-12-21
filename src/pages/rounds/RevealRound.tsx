@@ -23,7 +23,7 @@ import { useTeams } from '../../hooks/useTeams'
 import { displayRoundNumber } from '../../lib/roundMeta'
 import { saveReveal, clearReveal } from '../../lib/revealActions'
 import {
-  revealStart, revealNext, revealSwitchAt, revealVisibleIndices, revealGroups,
+  revealForQuestion, revealStart, revealNext, revealSwitchAt, revealVisibleIndices, revealGroups,
   revealAllAnswered, revealMusicSrc, revealPhaseSec,
 } from '../../lib/reveal'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
@@ -67,7 +67,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
   // новое состояние): без этой развязки на новом вопросе на миг мелькнул
   // бы экран разбора старого.
   const rawRv: RevealState = bag.rv ?? {}
-  const rv: RevealState = q && rawRv.qid === q.id ? rawRv : {}
+  const rv = revealForQuestion(rawRv, q?.id)
   const rows = q ? answers.filter(a => a.question_ref === `q-${q.id}`) : []
 
   const bagRef = useRef(bag)

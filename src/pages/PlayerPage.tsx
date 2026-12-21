@@ -1,3 +1,5 @@
+import { Waiting } from './player/Waiting'
+import { RevealPlayer } from './player/RevealPlayer'
 import { PlayerHeader } from './player/PlayerHeader'
 import { JeopardyPlayer } from './player/JeopardyPlayer'
 import { BlitzPlayer } from './player/BlitzPlayer'
@@ -20,8 +22,6 @@ import { isLocalMode } from '../lib/transport/mode'
 import { room } from '../lib/transport'
 import { uuid } from '../lib/uuid'
 import type { AnswerSpec, Team, CrosswordGrid, RaceSettings, MelodySettings } from '../types/quiz'
-import { revealPointsFor } from '../lib/scoring'
-import { revealFormState, revealSentPhase } from '../lib/reveal'
 import { spendsEdit } from '../lib/edits'
 import {
   anagramQuestion, anagramHintOrder, anagramHintsOpen, anagramMaxHints, applyHints, placeTile,
@@ -45,7 +45,6 @@ import { melodyPoints } from '../lib/melody'
 import { currentJudge, judgeScopeOf } from '../lib/melodyJudgeFlow'
 import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
-import { TeamName } from '../components/TeamName'
 import { TeamIcon } from '../components/TeamMark'
 import { DuelPlayer } from './player/DuelPlayer'
 import { MazePlayer } from './player/MazePlayer'
@@ -202,109 +201,6 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
     return <AnswerForm team={team} round={round} gameState={gameState}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
-}
-
-/** «3 попытки» у игрока: поле ответа. Внутри ОДНОЙ фазы ответ можно менять (лимит max_edits тут не при чём — у механики своя цена ответа по фазе);
- *  ответ, принятый в прошлой фазе, в следующих фазах менять нельзя — форма недоступна до разбора (`revealFormState`, lib/reveal.ts).
- *  Источник «уже отвечали» — своя отправка (она ещё может лететь в очереди) ИЛИ строка в базе (переживает перезагрузку страницы). */
-function RevealPlayer({ team, gameState, round, roundLabel }: {
-  team: Team; roundLabel: string
-  round: LoadedRound
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const q = round.questions[gameState.question_index]
-  const rawRv = gameState.melody?.rv ?? {}
-  const rv = q && rawRv.qid === q.id ? rawRv : {}
-  const [draft, setDraft] = useState('')
-  const [sent, setSent] = useState<string | null>(null)
-  const [sentPhase, setSentPhase] = useState<number | null>(null)
-  const answers = useAnswers(gameState.game_id, gameState.round_number, 3000)
-  // смена вопроса — сбрасываем черновик, иначе останется ответ на прошлый
-  // (та же ловушка уже чинили в JeopardyPlayer)
-  useEffect(() => { setDraft(''); setSent(null); setSentPhase(null) }, [q?.id])
-
-  if (!q) return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
-
-  if (!rv.phase) return (
-    <div className="pl-root pl-calm">
-      <PlayerHeader team={team} round={roundLabel} />
-      <ConnectionDot />
-      <div className="pl-list">
-        <div className="pl-notice acc">3 ПОПЫТКИ</div>
-        <div className="pl-card"><div className="pl-card-body" style={{ textAlign: 'center' }}>
-          <div className="pl-wait">Ждём начала</div>
-        </div></div>
-      </div>
-    </div>
-  )
-
-  const mine = answers.find(a => a.team_id === team.id && a.question_ref === `q-${q.id}`)
-  const prevPhase = revealSentPhase(sentPhase, mine)
-  const shownAnswer = sent ?? (mine?.answer_text.trim() ? mine.answer_text : null)
-  const form = revealFormState(rv.phase, prevPhase)
-
-  const send = () => {
-    void enqueueAnswer({
-      team_id: team.id, game_id: gameState.game_id, question_ref: `q-${q.id}`,
-      round_number: gameState.round_number, answer_text: draft.trim(),
-      stake: typeof rv.phase === 'number' ? rv.phase : null,
-    })
-    setSent(draft.trim())
-    setSentPhase(typeof rv.phase === 'number' ? rv.phase : null)
-  }
-
-  if (form === 'closed') {
-    return (
-      <div className="pl-root pl-calm">
-        <PlayerHeader team={team} round={roundLabel} />
-        <ConnectionDot />
-        <div className="pl-list">
-          <div className="pl-notice acc">3 ПОПЫТКИ · РАЗБОР</div>
-          <div className="pl-card"><div className="pl-card-body">
-            <div className="pl-sent">Ваш ответ: {shownAnswer ?? '—'}</div>
-          </div></div>
-        </div>
-      </div>
-    )
-  }
-
-  if (form === 'locked') {
-    return (
-      <div className="pl-root pl-calm">
-        <PlayerHeader team={team} round={roundLabel} />
-        <ConnectionDot />
-        <div className="pl-list">
-          <div className="pl-notice acc">3 ПОПЫТКИ · ФАЗА {rv.phase}</div>
-          <div className="pl-card"><div className="pl-card-body" data-testid="reveal-locked">
-            <div className="pl-sent">Ответ принят в фазе {prevPhase}: {shownAnswer ?? '—'}</div>
-            <div className="ed-hint">Менять ответ в следующих фазах нельзя — ждём разбор</div>
-          </div></div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="pl-root">
-      <PlayerHeader team={team} round={roundLabel} />
-      <ConnectionDot />
-      <div className="pl-list">
-        <div className="pl-notice acc">3 ПОПЫТКИ · ФАЗА {rv.phase}</div>
-        <div className="pl-card">
-          <div className="pl-qlabel">ЗА ВЕРНЫЙ ОТВЕТ — {revealPointsFor(typeof rv.phase === 'number' ? rv.phase : null)} БАЛЛА</div>
-          <div className="pl-card-body">
-            <div className="pl-input-col">
-              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Слово" />
-              <button className="pl-send" disabled={!draft.trim() || draft.trim() === shownAnswer}
-                onClick={send}>{shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
-            </div>
-            {shownAnswer && <div className="pl-sent">Отправлено: {shownAnswer}</div>}
-            <div className="ed-hint">Ответ можно менять, пока идёт эта фаза; в следующей фазе он будет закрыт</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
 }
 
 /** «Скрэмбл» у игрока: плитки и клетки. Тап по плитке — в первую пустую
@@ -1372,19 +1268,6 @@ function Register({ onDone, gameId }: { onDone: (t: Team) => void; gameId: strin
           </div>
         </BottomSheet>
       )}
-    </div>
-  )
-}
-
-function Waiting({ message, sub, team }: { message: string; sub?: string; team?: Team }) {
-  return (
-    <div className="pl-center">
-      <ConnectionDot />
-      {team && <div className="pl-team-badge" style={{ color: team.color }}>
-        <TeamName team={team} markClass="pl-team-icon" />
-      </div>}
-      <div className="pl-wait">{message}</div>
-      {sub && <div className="pl-wait-sub">{sub}</div>}
     </div>
   )
 }

@@ -1,10 +1,25 @@
 import { describe, it, expect } from 'vitest'
 import {
-  revealStart, revealNext, revealSwitchAt, revealDeadline, revealVisibleIndices,
+  revealForQuestion, revealStart, revealNext, revealSwitchAt, revealDeadline, revealVisibleIndices,
   revealGroups, revealLetterOpen, revealAllAnswered, revealPhaseSec, revealFormState, revealSentPhase, revealMusicSrc,
   REVEAL_GRACE_MS, REVEAL_DEFAULTS,
 } from '../reveal'
 import type { RevealSettings } from '../../types/quiz'
+
+describe('revealForQuestion', () => {
+  it('показывает текущую фазу и разбор только своего вопроса', () => {
+    const current = revealStart('q1', {}, 1000)
+    const review = { qid: 'q1', phase: 'review' } as const
+    expect(revealForQuestion(current, 'q1')).toEqual(current)
+    expect(revealForQuestion(review, 'q1')).toEqual(review)
+    expect(revealForQuestion(review, 'q2')).toEqual({})
+  })
+
+  it('без вопроса или состояния ожидает начала', () => {
+    expect(revealForQuestion({ phase: 'review' }, undefined)).toEqual({})
+    expect(revealForQuestion(undefined, 'q1')).toEqual({})
+  })
+})
 
 describe('revealPhaseSec/revealStart', () => {
   it('использует дефолты, если настройки пустые', () => {

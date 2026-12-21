@@ -1,5 +1,7 @@
 # HANDOFF — рабочая память проекта Quiz Party
 
+**10.172 · 3 попытки (#60, #62).** В src/pages выделены admin/RevealControls, player/RevealPlayer и player/Waiting. Три роли читают фазу через revealForQuestion. Сохранён старый дефект сокращения второй фазы по таймеру при ответах всех команд. [Проверки](docs-dev/audit/refactor-10.172.md) · [Дефект](docs-dev/audit/reveal-auto-short.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
+
 **10.171 · Своя игра (#60, #62).** На пульте admin/JeopardyControls, у команды player/JeopardyPlayer и общий player/PlayerHeader в src/pages. Проектор, пульт и игрок получают плитку через jpLocate. Баллы за верный ответ равны цене плитки. [Сравнение и повтор трека](docs-dev/audit/refactor-10.171.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
 
 **10.170 · Блиц (#60, #62).** Проектор ведёт автопроверку в rounds/BlitzScreen, ведущий управляет ходом в admin/BlitzControls, телефон команды отправляет ответ в player/BlitzPlayer. Во всех трёх случаях каталог начинается с src/pages. Смена команды и списание времени остались в blitzState. [Сравнение](docs-dev/audit/refactor-10.170.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.

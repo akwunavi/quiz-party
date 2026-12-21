@@ -27,6 +27,11 @@ export function revealPhaseSec(s: RevealSettings, phase: 1 | 2 | 3, short: boole
   return phase === 2 ? (s.p2Sec ?? REVEAL_DEFAULTS.p2Sec) : (s.p3Sec ?? REVEAL_DEFAULTS.p3Sec)
 }
 
+/** Между вопросами в сессии ещё может оставаться разбор предыдущего. */
+export function revealForQuestion(rv: RevealState | undefined, questionId: string | undefined): RevealState {
+  return questionId !== undefined && rv?.qid === questionId ? rv : {}
+}
+
 /** Старт вопроса: всегда с фазы 1, не укорочена. */
 export function revealStart(qid: string, s: RevealSettings, now = serverNow()): RevealState {
   return {
