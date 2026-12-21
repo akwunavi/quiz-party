@@ -6,6 +6,7 @@
 // обе через очередь ответов (`answerQueue`, ретраи), без `stake`. Таймер ответа — по серверному дедлайну из состояния (`serverNow()`).
 // Правильный ответ на телефоне не показывается НИКОГДА; текст ответа соперников — тоже (читаются только свои строки).
 // Части разметки — функции (не вложенные компоненты): тик 250 мс иначе перезапускал бы анимации. Хуки — только до ранних `return`.
+import { useNow } from '../../hooks/useNow'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { Hint, useHint } from '../../components/Hint'
@@ -106,8 +107,7 @@ export function MazePlayer({ team, gameState, round, paper }: { team: Team; game
   const live = !!d && d.stage !== 'idle' && d.stage !== 'done'
   const rows = useAnswers(live ? gid : null, rn, 2000, team.id)
   const hint = useHint()
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 250); return () => clearInterval(t) }, [])
+  const now = useNow(250)
 
   const turn = d?.cur?.turn ?? -1
   const ids = { team: team.id, game: gid, round: rn, turn }

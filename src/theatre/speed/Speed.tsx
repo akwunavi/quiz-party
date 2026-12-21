@@ -1,6 +1,6 @@
 import { useState, useEffect, type ComponentProps, type CSSProperties } from 'react'
 import { useRealTimer } from '../../forest/useTimer'
-import { useNow } from '../../forest/stage1/gameHooks'
+import { useNow } from '../../hooks/useNow'
 import { blitzSceneView, type BlitzInput } from '../../forest/rounds/views'
 import type { ForestSprintBoard, ForestSprintReview, ForestReveal } from '../../forest/rounds/ForestRounds'
 import { blitzAnswerVisible } from '../../lib/blitzState'

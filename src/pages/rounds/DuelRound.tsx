@@ -4,6 +4,7 @@
 // Состояние — `melody.duel` (читать только через `duelOf`), модель экрана — `lib/duelView.ts`, запись — ТОЛЬКО через `lib/duelActions.ts`
 // (CAS). Проектор пишет: создание состояния (раз), разбор ставок с телефонов, переход «отрывок отыгран → приём ответа» (вместе с точкой
 // старта), «Пас» по истёкшему времени без ответа, кнопки ведущего «дальше». Ввод ставок и ✓/✗ — пульт (`pages/admin/DuelControls.tsx`, этап 4), не здесь.
+import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Duel } from '../../theatre/special/Duel'
@@ -124,8 +125,7 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
 
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 250); return () => clearInterval(t) }, [])
+  const now = useNow(250)
 
   // ── все треки раунда — в память при входе; анализ громкости — в фоне (как в «Угадай мелодии») ──
   const trackUrls = round.questions.map(x => x.media.question?.[0]).filter((a): a is string => !!a).map(mediaUrl)

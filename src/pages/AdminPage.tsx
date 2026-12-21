@@ -1,3 +1,4 @@
+import { useNow } from '../hooks/useNow'
 import { isPackAudioVideo } from '../lib/packMediaKind'
 import { useActivePack } from '../hooks/useActivePack'
 import { RemoteTiming } from './RemoteTiming'
@@ -1224,8 +1225,7 @@ function AnswerTimeBoard({ round, gameState, answers, teams, showTally }: {
   showTally: boolean
 }) {
   const seconds = (round.settings as { answerTimeSeconds?: number }).answerTimeSeconds ?? 60
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 500); return () => clearInterval(t) }, [])
+  const now = useNow(500)
   const startedAt = gameState.timer_started_at ? new Date(gameState.timer_started_at).getTime() : null
   const left = startedAt ? Math.max(0, Math.ceil(seconds - (now - startedAt) / 1000)) : seconds
   const mm = String(Math.floor(left / 60)).padStart(2, '0')
@@ -2150,9 +2150,8 @@ function JeopardyControls({ round, gameState, onBack, onFinish }: {
   const teams = useTeams(gameState.game_id)
   const answers = useAnswers(gameState.game_id, gameState.round_number)
   const clipSeconds = (round.settings as { clipSeconds?: number }).clipSeconds ?? 30
-  const [now, setNow] = useState(serverNow())
   // хуки — все до ранних return (React #310, см. CLAUDE.md)
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 500); return () => clearInterval(t) }, [])
+  const now = useNow(500)
 
   const opened = jeopardyOpened(gameState)
   const flat = jpOpenTile(gameState.melody)
@@ -2247,8 +2246,7 @@ function JeopardyControls({ round, gameState, onBack, onFinish }: {
 
 /** Сколько секунд осталось до автопередачи хода после промаха (тик 0,5 с, серверные часы). */
 function MissCountdown({ at, passMs }: { at: string; passMs: number }) {
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 500); return () => clearInterval(t) }, [])
+  const now = useNow(500)
   return <>{Math.ceil(missWaitMs(at, now, passMs) / 1000)}</>
 }
 
@@ -2676,9 +2674,8 @@ function RevealControls({ pack, round, gameState, isLast, onFinish }: {
   const rawRv = bag.rv ?? {}
   const rv = q && rawRv.qid === q.id ? rawRv : {}
   const rows = q ? answers.filter(a => a.question_ref === `q-${q.id}`) : []
-  const [now, setNow] = useState(serverNow())
   // хуки — все до ранних return (React #310, см. CLAUDE.md)
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 250); return () => clearInterval(t) }, [])
+  const now = useNow(250)
 
   const grade = (a: Answer, correct: boolean) =>
     void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))

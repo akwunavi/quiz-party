@@ -1,3 +1,4 @@
+import { useNow } from '../hooks/useNow'
 import { useActivePack } from '../hooks/useActivePack'
 import { RoomPicker } from './RoomPicker'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -1322,11 +1323,7 @@ function BlitzPlayer({ team, gameState, round }: {
   const [skipSent, setSkipSent] = useState(false)
   // Секунды окна на исправление тикают локально: состояние в базе
   // опрашивается раз в секунду, и отсчёт по нему дёргался бы.
-  const [now, setNow] = useState(() => serverNow())
-  useEffect(() => {
-    const t = setInterval(() => setNow(serverNow()), 250)
-    return () => clearInterval(t)
-  }, [])
+  const now = useNow(250)
 
   const cur = state?.current ?? null
   const qid = cur?.questionId

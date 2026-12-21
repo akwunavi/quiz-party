@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useNow } from './useNow'
+import { useRef, useState } from 'react'
 import { runAction } from '../lib/actionStatus'
 import { getRoomId } from '../lib/room'
 import { createRoundConfirmation, roundSnapshot, sameRoundScreen } from '../lib/roundRemote'
-import { serverNow } from '../lib/serverClock'
 import { room } from '../lib/transport'
 import type { GameState } from '../types/quiz'
 
@@ -12,11 +12,7 @@ export function useRoundRemote(polled: GameState) {
   const gsRef = useRef(gameState)
   gsRef.current = gameState
   const [confirmation] = useState(createRoundConfirmation)
-  const [now, setNow] = useState(serverNow)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(serverNow()), 500)
-    return () => clearInterval(timer)
-  }, [])
+  const now = useNow(500)
 
   // Ставки и настройки могут меняться чаще, чем обновляется общий опрос.
   // После отказа тоже читаем состояние: запись могла успеть пройти.

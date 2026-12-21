@@ -5,6 +5,7 @@
 // Правильный ответ на телефоне после разбора виден, только если он есть в пакете игрока (на защищённой базе урезан — миграция 0018).
 // Текст ответа СОПЕРНИКА не показывается никогда: строки читаются только свои (`useAnswers(..., team.id)`).
 // Хуки — только до ранних `return` (React #310).
+import { useNow } from '../../hooks/useNow'
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { Hint, useHint } from '../../components/Hint'
@@ -71,8 +72,7 @@ export function DuelPlayer({ team, gameState, round }: { team: Team; gameState: 
   const live = !!d && d.stage !== 'idle' && d.stage !== 'topic' && d.stage !== 'done'
   const rows = useAnswers(live ? gid : null, rn, 2000, team.id)
   const hint = useHint()
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 250); return () => clearInterval(t) }, [])
+  const now = useNow(250)
 
   const track = d?.track ?? -1
   const len = d?.bids.length ?? 0

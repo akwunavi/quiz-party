@@ -1,3 +1,4 @@
+import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { Maze as TheatreMaze } from '../../theatre/special/Maze'
 // ═══ «ЛАБИРИНТ»: экран проектора (10.136, этап 3, HANDOFF §3he) ═══
@@ -143,8 +144,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 250); return () => clearInterval(t) }, [])
+  const now = useNow(250)
   const [live, setLive] = useState(false)
   useEffect(() => { setLive(true) }, [])
 

@@ -5,7 +5,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import gsap from 'gsap'
 import { FALLBACK_SIZE, type Size } from './layout'
-import { serverNow } from '../../lib/serverClock'
 
 const sizeCache = new Map<string, Size>()
 
@@ -53,13 +52,6 @@ export function useStageTl(root: RefObject<HTMLElement>, key: string | null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   useEffect(() => () => { cur.current?.kill() }, [])
-}
-
-/** Текущее время с шагом `ms` — для таймеров, которые считаются из состояния (блиц), а не из timer_started_at. */
-export function useNow(ms = 250): number {
-  const [now, setNow] = useState(() => serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), ms); return () => clearInterval(t) }, [ms])
-  return now
 }
 
 /** Шрифты Леса подгружаются асинхронно: замеры вписывания надо повторить, когда они готовы. */

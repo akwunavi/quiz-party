@@ -3,6 +3,7 @@
 // ставки, часы от startedAt, начисление очков, навигация. Сцена (выбор → переход → отсчёт → гонка → финиш → пьедестал) — components/BulldogStage.
 // Честность прежняя: сид рождается в момент «Старт» (raceActions.startRace) и пишется в game_state вместе с D; из (seed, D) детерминированно
 // считается вся гонка, поэтому любой экран и перезагрузка страницы видят одну и ту же гонку.
+import { useNow } from '../../hooks/useNow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { room } from '../../lib/transport'
 import type { AnswerUpsert } from '../../lib/transport'
@@ -82,8 +83,7 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   const startedMs = race.startedAt ? Date.parse(race.startedAt) : (done ? serverNow() - 1e7 : null)
 
   // тикер ТОЛЬКО для данных раунда (начисление, кнопка выхода); кадры сцены рисует свой rAF
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 500); return () => clearInterval(t) }, [])
+  const now = useNow(500)
   const elapsed = startedMs != null ? (now - startedMs) / 1000 : 0
   const clock = raceObj && startedMs != null ? raceClock(elapsed, raceObj.end) : null
   const allFinished = !!raceObj && startedMs != null && elapsed >= gradeAt(raceObj.end)

@@ -34,3 +34,24 @@ it.each(Object.entries(owners))('разметка .%s остаётся в общ
   }
   expect(found).toEqual(expected)
 })
+
+it('периодическое чтение серверных часов остаётся в useNow', () => {
+  const hooks = import.meta.glob<string>('../{hooks,forest}/**/*.ts', {
+    query: '?raw', import: 'default', eager: true,
+  })
+  const clocks: string[] = []
+  for (const [path, source] of Object.entries({ ...sources, ...hooks })) {
+    if (!source.includes('setInterval') || !source.includes('serverNow')) continue
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
+    function visit(node: ts.Node) {
+      // Не включаем условные таймеры, которые сами завершают игровую фазу.
+      if (ts.isCallExpression(node) && node.expression.getText(file).endsWith('setInterval') &&
+          /=>\s*\w+\(\s*serverNow\(\)\s*\)/.test(node.arguments[0]?.getText(file) ?? '')) {
+        clocks.push(path)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(file)
+  }
+  expect(clocks).toEqual(['../hooks/useNow.ts'])
+})

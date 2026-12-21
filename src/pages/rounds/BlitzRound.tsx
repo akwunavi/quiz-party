@@ -1,8 +1,8 @@
+import { useNow } from '../../hooks/useNow'
 import { useEffect, useState } from 'react'
 import { currentTeam, liveLeft, remainingCount, type BlitzState, type BlitzQuestion } from '../../lib/blitzState'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
 import type { Team } from '../../types/quiz'
-import { serverNow } from '../../lib/serverClock'
 
 // ═══ БЛИЦ НА ПРОЕКТОРЕ ═══
 //
@@ -75,11 +75,7 @@ export function BlitzBoard({ teams, state, bank, questionText, verdict, answerTe
 }) {
   // Таймер перерисовываем сами: состояние в базе меняется редко, а секунды
   // на экране обязаны идти ровно.
-  const [now, setNow] = useState(() => serverNow())
-  useEffect(() => {
-    const t = setInterval(() => setNow(serverNow()), 250)
-    return () => clearInterval(t)
-  }, [])
+  const now = useNow(250)
 
   const ordered = state.order
     .map(id => teams.find(t => t.id === id))

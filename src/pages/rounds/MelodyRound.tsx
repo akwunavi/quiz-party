@@ -1,3 +1,4 @@
+import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { Board, Wave, useBoardPage } from '../../theatre/boards/Board'
 import { Stage } from '../../theatre/Stage'
@@ -158,8 +159,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   }
   const curMult = starOf(m.key ?? '')
   const bgMusic = (round.settings as { bg_music?: string }).bg_music ?? pack.settings?.bg_music
-  const [now, setNow] = useState(serverNow())
-  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 200); return () => clearInterval(t) }, [])
+  const now = useNow(200)
   // (проигрыватель/пластинка из модалки убраны по ТЗ 13.11; usePlaybackActive остаётся — на него подписаны play-эффекты)
   // прежнее назначение: пластинка крутилась только пока трек РЕАЛЬНО играет (события SharedPlayback)
   const vinyl = usePlaybackActive()
