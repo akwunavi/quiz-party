@@ -16,7 +16,7 @@ import { retryRoundTransition } from '../../lib/roundTransition'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
-import { room } from '../../lib/transport'
+import { scheduleAutoPass } from '../../lib/answerTimeout'
 import { serverNow } from '../../lib/serverClock'
 import { useAudioUnlock } from '../../components/AudioGate'
 import { useAnswers } from '../../hooks/useAnswers'
@@ -40,8 +40,6 @@ import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { PreviewCtx } from '../../lib/previewState'
 import type { Answer, GameState, Team } from '../../types/quiz'
 
-/** После дедлайна ответа ждём ещё столько: ответ, отправленный в последнюю секунду, доезжает по опросу (~2 с). */
-const ANSWER_GRACE_MS = 6000
 /** Сколько ✓/✗ висит в модалке, прежде чем она свернётся в цифру и дорога откроется (из 6 с `nextAt`). */
 const VERDICT_SHOW_MS = 1700
 const SHRINK_MS = 520
@@ -239,28 +237,14 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
 
   // ── время на ответ вышло, а ответа нет — ход уходит сам (+6 с запаса). На бумаге часы не решают — решает ведущий ──
   const answerKey = d && stage === 'answering' && cur?.deadline ? `${cur.turn}-${cur.deadline}` : ''
+  const answeringTeam = cur?.team
   useEffect(() => {
-    if (preview || paper || !d || !answerKey || !cur?.deadline || document.hidden) return
-    const dl = new Date(cur.deadline).getTime()
-    let cancelled = false, retryT: number | undefined
-    const attempt = async (n: number) => {
-      if (cancelled) return
-      const gs = gsRef.current
-      const cs = mazeOf(gs.melody, mazeScopeOf(gs))
-      const team = cs?.cur?.team
-      const ref = cs?.cur ? mazeMoveRef(gs.round_number, cs.cur.turn) : ''
-      let rows = answersRef.current
-      try { rows = await room.listAnswers(gs.game_id, gs.round_number) } catch { /* остаёмся на опросе */ }
-      const mine = rows.find(a => a.team_id === team && a.question_ref === ref)
-      if (mine?.is_correct != null || mine?.answer_text?.trim()) return   // есть ответ — судит автомат/ведущий
-      try { await passMaze(gs, mine, ctx) } catch (e) {
-        if (!(e instanceof Error && /устарела|перешёл/.test(e.message)) && n < 20 && !cancelled) retryT = window.setTimeout(() => void attempt(n + 1), 2500)
-      }
-    }
-    const t = window.setTimeout(() => void attempt(0), Math.max(0, dl + ANSWER_GRACE_MS - serverNow()))
-    return () => { cancelled = true; clearTimeout(t); clearTimeout(retryT) }
+    if (preview || paper || !d || !answerKey || !cur?.deadline || !answeringTeam || document.hidden) return
+    return scheduleAutoPass(gameState, cur.deadline, answeringTeam, mazeMoveRef(gameState.round_number, cur.turn),
+      mine => passMaze(gameState, mine, ctx))
+    // Привязываем проверку к исходному ходу. Обновление опроса не должно перезапускать таймер.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answerKey, vis])
+  }, [gameState.game_id, gameState.round_number, answerKey, answeringTeam, preview, paper, vis])
 
   // ── вердикт висит до `nextAt`, затем следующий ход (повтор при сбое сети; устаревшая попытка ничего не пишет) ──
   const nextKey = d && stage === 'verdict' && cur?.nextAt ? `${cur.turn}-${cur.nextAt}` : ''

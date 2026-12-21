@@ -13,7 +13,7 @@ import { retryRoundTransition } from '../../lib/roundTransition'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
-import { room } from '../../lib/transport'
+import { scheduleAutoPass } from '../../lib/answerTimeout'
 import { serverNow } from '../../lib/serverClock'
 import { useAudioUnlock } from '../../components/AudioGate'
 import { useAnswers } from '../../hooks/useAnswers'
@@ -31,8 +31,6 @@ import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { PreviewCtx } from '../../lib/previewState'
 import type { Answer, GameState, Team } from '../../types/quiz'
 
-/** После дедлайна ответа ждём ещё столько: ответ, отправленный в последнюю секунду, доезжает по опросу (~2 с). */
-const ANSWER_GRACE_MS = 6000   // запас на опрос и на письмо с телефона, отправленное на последней секунде (10.132)
 const WAVE = Array.from({ length: 60 }, (_, i) => 18 + Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23)) * 80)
 
 const arc = (a0: number, a1: number, r: number) => {
@@ -180,31 +178,14 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   // На бумаге (этап 7) ответа в базе не бывает вовсе: команда отвечает вслух, и решает ведущий (✓/✗ на пульте), а не часы —
   // автопас закрыл бы ход под рукой у ведущего, пока он слушает. Таймер просто доходит до нуля.
   const answerKey = d && (stage === 'answering' || stage === 'answering2') ? `${d.track}-${stage}-${d.turn ?? 0}-${d.deadline}` : ''
+  const answeringTeam = d?.order?.[d.turn ?? 0]
   useEffect(() => {
-    if (preview || paper || !d || !answerKey || !d.deadline || document.hidden) return
-    const dl = new Date(d.deadline).getTime()
-    let cancelled = false
-    let retryT: number | undefined
-    // перед «Пасом» строка ответа ПЕРЕЧИТЫВАЕТСЯ с сервера (опрос отстаёт), а сбой записи повторяется, пока ход не ушёл
-    const attempt = async (n: number) => {
-      if (cancelled) return
-      const gs = gsRef.current
-      const cur = duelOf(gs.melody, scopeOfState(gs))
-      const team = cur?.order?.[cur.turn ?? 0]
-      const ref = duelRowRef(gs.round_number, cur?.track ?? -1)
-      let rows = answersRef.current
-      try { rows = await room.listAnswers(gs.game_id, gs.round_number) } catch { /* остаёмся на опросе */ }
-      const mine = rows.find(a => a.team_id === team && a.question_ref === ref)
-      if (mine?.is_correct != null || mine?.answer_text?.trim()) return
-      try { await passDuel(gs) } catch (e) {
-        // «кнопка устарела» = ход уже ушёл (не ошибка); сеть — повторяем
-        if (!(e instanceof Error && /устарела|перешёл/.test(e.message)) && n < 20 && !cancelled) retryT = window.setTimeout(() => void attempt(n + 1), 2500)
-      }
-    }
-    const t = window.setTimeout(() => void attempt(0), Math.max(0, dl + ANSWER_GRACE_MS - serverNow()))
-    return () => { cancelled = true; clearTimeout(t); clearTimeout(retryT) }
+    if (preview || paper || !d || !answerKey || !d.deadline || !answeringTeam || document.hidden) return
+    return scheduleAutoPass(gameState, d.deadline, answeringTeam, duelRowRef(gameState.round_number, d.track),
+      () => passDuel(gameState))
+    // Привязываем проверку к исходному ходу. Обновление опроса не должно перезапускать таймер.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answerKey, vis])
+  }, [gameState.game_id, gameState.round_number, answerKey, answeringTeam, preview, paper, vis])
 
   // ── ставки с телефонов (режим «с телефонов»): применяются по очереди хода, повтор ничего не пишет ──
   const bidSig = answers.filter(a => a.question_ref.endsWith('-bid')).map(a => `${a.team_id}:${a.answer_text}`).join('|')
