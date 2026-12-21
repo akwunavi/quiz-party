@@ -1,5 +1,7 @@
 # HANDOFF — рабочая память проекта Quiz Party
 
+**10.170 · Блиц (#60, #62).** Проектор ведёт автопроверку в rounds/BlitzScreen, ведущий управляет ходом в admin/BlitzControls, телефон команды отправляет ответ в player/BlitzPlayer. Во всех трёх случаях каталог начинается с src/pages. Смена команды и списание времени остались в blitzState. [Сравнение](docs-dev/audit/refactor-10.170.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
+
 **10.169 · Экраны ответов и модальные окна (#60).** ShowAnswers использует AnswerScreen для общей разметки. ModalTimer и ModalAnswer сохраняют различия «Мелодии» и «Своей игры». В ручной последовательности без рамки recall возможно пересечение вопроса и плиток на обеих версиях. [Сравнение](docs-dev/audit/refactor-10.169.md) · [План](docs-dev/plans/refactor-remaining.md) · [Звук](docs-dev/plans/projector-audio-recovery.md). Без публикации.
 
 **10.168 · Имя команды (#60).** TeamName заменяет 17 сочетаний значка и текста без дополнительной обёртки. Для отдельных жетонов сохранять TeamMark, для действующей «Книги» — BookTeamCard. [Проверки](docs-dev/audit/refactor-10.168.md) · [Оставшаяся работа](docs-dev/plans/refactor-remaining.md) · [Звук на площадке](docs-dev/plans/projector-audio-recovery.md). Без публикации.
