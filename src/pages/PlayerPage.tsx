@@ -46,7 +46,8 @@ import { melodyPoints } from '../lib/melody'
 import { currentJudge, judgeScopeOf } from '../lib/melodyJudgeFlow'
 import { MelStar } from '../components/MelStar'
 import { computeStakesPenalty, stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../lib/stakesPenalty'
-import { TeamMark, TeamIcon } from '../components/TeamMark'
+import { TeamName } from '../components/TeamName'
+import { TeamIcon } from '../components/TeamMark'
 import { DuelPlayer } from './player/DuelPlayer'
 import { MazePlayer } from './player/MazePlayer'
 
@@ -1515,7 +1516,7 @@ function RoundComment({ team, gameState }: {
 function PlayerHeader({ team, round }: { team: Team; round: string }) {
   return (
     <div className="pl-header">
-      <span className="pl-hname" style={{ color: team.color }}>{team.icon && <TeamMark className="pl-team-icon" icon={team.icon} color={team.color} />}<span className="pl-hname-t">{team.name}</span></span>
+      <span className="pl-hname" style={{ color: team.color }}><TeamName team={team} markClass="pl-team-icon" nameClass="pl-hname-t" /></span>
       <span className="pl-round">РАУНД {round}</span>
     </div>
   )
@@ -1604,7 +1605,7 @@ function Waiting({ message, sub, team }: { message: string; sub?: string; team?:
     <div className="pl-center">
       <ConnectionDot />
       {team && <div className="pl-team-badge" style={{ color: team.color }}>
-        {team.icon && <TeamMark className="pl-team-icon" icon={team.icon} color={team.color} />}{team.name}
+        <TeamName team={team} markClass="pl-team-icon" />
       </div>}
       <div className="pl-wait">{message}</div>
       {sub && <div className="pl-wait-sub">{sub}</div>}

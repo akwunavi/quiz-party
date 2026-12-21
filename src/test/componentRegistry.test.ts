@@ -55,3 +55,11 @@ it('периодическое чтение серверных часов ост
   }
   expect(clocks).toEqual(['../hooks/useNow.ts'])
 })
+
+it('значок перед обычным именем команды создаёт TeamName', () => {
+  // У карточек Книги и у Дуэли есть самостоятельные жетоны без имени.
+  const copies = Object.entries(sources)
+    .filter(([, source]) => /<TeamMark\b[^>]*\/>\s*\}\s*\{\w+\??\.name\b/.test(source))
+    .map(([path]) => path)
+  expect(copies).toEqual([])
+})

@@ -96,7 +96,7 @@ import {
   anagramFirst, anagramWasRun,
 } from '../lib/anagram'
 import { serverNow } from '../lib/serverClock'
-import { TeamMark } from '../components/TeamMark'
+import { TeamName } from '../components/TeamName'
 import { SecretAnswer } from '../components/SecretAnswer'
 import { DuelControls } from './admin/DuelControls'
 import { MazeControls } from './admin/MazeControls'
@@ -1067,7 +1067,7 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
           }}>
             <div className="adm-answer-top">
               <span style={{ color: team?.color, fontWeight: 700 }}>
-                {team?.icon && <TeamMark className="pl-team-icon" icon={team.icon} color={team.color} />}{team?.name ?? '—'}</span>
+                <TeamName team={team} markClass="pl-team-icon" /></span>
               <span className="adm-answer-text">{a.answer_text || '—'}
                 {a.stake != null && <span className="acc"> · ст.{a.stake}</span>}</span>
             </div>
@@ -1202,7 +1202,7 @@ function AnsweredIndicator({ round, gameState, answers, teams }: {
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         {filled.map(({ team, done }) => (
           <span key={team.id} className={`adm-chip${done ? ' done' : ''}`}>
-            {done ? '✓ ' : ''}{team.icon && <TeamMark className="pl-team-icon" icon={team.icon} color={team.color} />}{team.name}
+            {done ? '✓ ' : ''}<TeamName team={team} markClass="pl-team-icon" />
           </span>
         ))}
       </div>
@@ -1248,7 +1248,7 @@ function AnswerTimeBoard({ round, gameState, answers, teams, showTally }: {
         {tally.map(({ team, done }) => (
           <div key={team.id} style={{ display: 'flex', justifyContent: 'space-between',
             fontSize: 14, borderBottom: '1px solid #1c2740', paddingBottom: 6 }}>
-            <span style={{ color: team.color }}>{team.icon && <TeamMark className="pl-team-icon" icon={team.icon} color={team.color} />}{team.name}</span>
+            <span style={{ color: team.color }}><TeamName team={team} markClass="pl-team-icon" /></span>
             <span className="adm-dim">{done} / {total}</span>
           </div>
         ))}
@@ -1396,7 +1396,7 @@ function PaperScores({ pack, gameState, teams }: {
         const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
         return (
           <div key={t.id} className="paper-row">
-            <span style={{ color: t.color, flex: 1 }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
+            <span style={{ color: t.color, flex: 1 }}><TeamName team={t} markClass="pl-team-icon" /></span>
             <input inputMode="numeric" className={has ? 'has' : ''}
               style={{ width: 80, textAlign: 'center' }}
               value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
@@ -1580,7 +1580,7 @@ function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
                   return (
                     <tr key={t.id}>
                       <td>{row.place}{row.shared && '='}</td>
-                      <td style={{ color: t.color }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</td>
+                      <td style={{ color: t.color }}><TeamName team={t} markClass="pl-team-icon" /></td>
                       {scored.map(r => <td key={r.id}>{all[pack.rounds.indexOf(r)] ?? 0}</td>)}
                       <td className="total">{totals.get(t.id) ?? 0}</td>
                     </tr>
@@ -1691,7 +1691,7 @@ function FinalePanel({ pack, gameId, teams, gameState }: {
           const { total, graded, pending } = teamAnswerCounts(answers, t.id)
           return (
             <div key={t.id} className="adm-why-row">
-              <span style={{ color: t.color }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
+              <span style={{ color: t.color }}><TeamName team={t} markClass="pl-team-icon" /></span>
               <span className="adm-dim">
                 ответов {total} · оценено {graded}
                 {pending > 0 && ` · НЕ ОЦЕНЕНО ${pending}`}
@@ -2063,7 +2063,7 @@ function AnagramControls({ pack, round, gameState, teams, answers }: {
                   style={{ borderLeftColor: team?.color ?? 'var(--dim)' }}>
                   <div className="adm-an-top">
                     <span className="adm-an-team" style={{ color: team?.color }}>
-                      {team?.icon && <TeamMark className="pl-team-icon" icon={team.icon} color={team.color} />}{team?.name ?? '—'}</span>
+                      <TeamName team={team} markClass="pl-team-icon" /></span>
                     <span className="adm-an-time">{start.approx && Number.isFinite(ms) && ms >= 0 ? '≈ ' : ''}{formatRaceTime(ms)}</span>
                   </div>
                   <div className="adm-an-text">{a.answer_text}
@@ -2518,7 +2518,7 @@ function MelodyControls({ round, gameState, onFinish, paper }: {
           const b = bids.find(x => x.team_id === t.id)
           return (
             <div key={t.id} className="adm-tally">
-              <span style={{ color: t.color }}>{t.icon && <TeamMark className="pl-team-icon" icon={t.icon} color={t.color} />}{t.name}</span>
+              <span style={{ color: t.color }}><TeamName team={t} markClass="pl-team-icon" /></span>
               <span className={b ? 'ok' : 'adm-dim'}>{b ? 'ставка принята ✓' : '…'}{topN > 0 && ` · топ 2с ${topLeft(topView, t.id, m.key, 2)}/${topLims.n2} 4с ${topLeft(topView, t.id, m.key, 4)}/${topLims.n4}`}</span>
             </div>
           )

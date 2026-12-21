@@ -41,7 +41,7 @@ import { useRealTimer } from '../../forest/useTimer'
 import { hueOf, tcol } from '../../forest/util'
 import type { PreviewCtx } from '../../lib/previewState'
 import { serverNow } from '../../lib/serverClock'
-import { TeamMark } from '../../components/TeamMark'
+import { TeamName } from '../../components/TeamName'
 
 /** Страховка посадки плитки, если `transitionend` не придёт (вкладка в
  *  фоне, переход отключён чужим правилом). Отсчёт — от `transitionstart`
@@ -182,7 +182,7 @@ function AnagramTeamsPanel({ teams, rows, start, phrase, reveal, verdicts, book 
             <li key={t.id} className={`an-team${r.sent ? ' sent' : ''}${mark ? ' ' + mark : ''}`}
               style={{ borderLeftColor: t.color }}>
               <div className="an-team-top">
-                <span className="an-team-name" style={{ color: t.color }}>{t.icon && <TeamMark icon={t.icon} color={t.color} />}{t.name}</span>
+                <span className="an-team-name" style={{ color: t.color }}><TeamName team={t} /></span>
                 <span className="an-team-st">
                   {r.sent
                     ? <>{Number.isFinite(r.ms) && r.ms >= 0 ? `${start.approx ? '≈ ' : ''}${formatRaceTime(r.ms)}` : 'ответил'}</>
@@ -213,7 +213,7 @@ function AnagramResult({ book, race, winnerTeam, winnerMs, start, rightTeams, no
               ? <div className="an-res-line">
                   <span className="an-res-label">БАЛЛ ПОЛУЧАЕТ</span>
                   <span className="an-res-team" style={{ color: winnerTeam.color }}>
-                    {winnerTeam.icon && <TeamMark icon={winnerTeam.icon} color={winnerTeam.color} />}{winnerTeam.name}</span>
+                    <TeamName team={winnerTeam} /></span>
                   {Number.isFinite(winnerMs) && winnerMs >= 0 &&
                     <span className="an-res-time">{start.approx ? '≈ ' : ''}ЗА {formatRaceTime(winnerMs)}</span>}
                 </div>
@@ -223,7 +223,7 @@ function AnagramResult({ book, race, winnerTeam, winnerMs, start, rightTeams, no
                   <span className="an-res-label">УГАДАЛИ</span>
                   {rightTeams.map(t => (
                       <span key={t.id} className="an-res-chip" style={{ color: t.color, borderColor: t.color }}>
-                        {t.icon && <TeamMark icon={t.icon} color={t.color} />}{t.name}</span>
+                        <TeamName team={t} /></span>
                     ))}
                 </div>
               : <div className="an-res-line"><span className="an-res-label">НИКТО НЕ УГАДАЛ</span></div>}
@@ -566,7 +566,7 @@ function ForestAnagramBoard({ pack, round, q, qIndex, qCount, gameState, effects
   const rows = answers.filter(a => a.question_ref === `q-${q.id}`)
   const { winnerTeam, start, winnerMs, rightTeams } = anagramOutcome({ rows, teams, phrase, race, shown, qid: q.id, startedAt })
   const col = (c: string) => tcol(hueOf(c))
-  const chip = (t: Team) => <em key={t.id} style={{ color: col(t.color), borderColor: col(t.color) }}>{t.icon && <TeamMark icon={t.icon} color={t.color} />}{t.name}</em>
+  const chip = (t: Team) => <em key={t.id} style={{ color: col(t.color), borderColor: col(t.color) }}><TeamName team={t} /></em>
   const note = q.answer_note ? <span className="scA-note">{q.answer_note}</span> : null
   // на бумаге ответов в базе нет — результат зачитывает ведущий по бланкам
   const result = paperMode ? null : race

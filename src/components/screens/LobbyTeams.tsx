@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isAlive } from '../../hooks/useTeams'
 import type { Team } from '../../types/quiz'
-import { TeamMark } from '../TeamMark'
+import { TeamName } from '../TeamName'
 
 /** Команды уже отсортированы по времени входа. На каждой странице до четырёх рядов. */
 export function lobbyRange(total: number, page: number) {
@@ -34,7 +34,7 @@ export function LobbyTeams({ teams, paper }: { teams: Team[]; paper: boolean }) 
       {teams.slice(start, end).map(t => (
         <span key={t.id} className="lobby-team team-chip-fx"
           style={{ ['--tc' as string]: t.color, opacity: isAlive(t) ? 1 : .4 }}>
-          {t.icon && <TeamMark className="lobby-team-icon" icon={t.icon} color={t.color} />}{t.name}
+          <TeamName team={t} markClass="lobby-team-icon" />
         </span>
       ))}
     </div>
