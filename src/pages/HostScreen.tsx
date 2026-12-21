@@ -1,6 +1,7 @@
 import { BlitzScreen } from './rounds/BlitzScreen'
 import { HostActions } from '../components/screens/ProjectorControls'
-import { isPackAudioVideo } from '../lib/packMediaKind'
+import { QuestionAudio } from './host/QuestionAudio'
+export { stopAllAudio as stopAllMedia } from '../lib/audioSource'
 import { useActivePack } from '../hooks/useActivePack'
 import { useRemoteAudio } from './RemoteAudio'
 import { Stage } from '../theatre/Stage'
@@ -27,7 +28,7 @@ import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib
 import {
   selectPackAndStart, startGame, gotoRound, slideForRound, gotoQuestion, revealAnswer, finishGame, resetGame, setPhase,
   gotoQuestionShown,
-  startTimer, gotoAnswers, startAnswerTime, setFinaleStep,
+  gotoAnswers, startAnswerTime, setFinaleStep,
   startCounting,
 } from '../lib/gameActions'
 import { ThemeLayer } from '../components/ThemeLayer'
@@ -77,12 +78,10 @@ import { SprintBoard } from './rounds/SprintRound'
 import { BreakScreen, CountingScreen } from './host/Intermission'
 import { tableSize } from './host/tableSize'
 import { teamColor } from '../lib/teamColors'
-import { createAudio, stopAllAudio } from '../lib/audioSource'
+import { createAudio } from '../lib/audioSource'
 import { RulesAudio } from '../components/RulesAudio'
-import { voiceSrc, fallbackToStream, loadFailedFromMemory } from '../lib/voicePreload'
-import { playReversedQuestionAudio } from '../lib/reversePlay'
+import { voiceSrc } from '../lib/voicePreload'
 import { prepareReversed } from '../lib/reverseAudio'
-import { updateMelody } from '../lib/melodyActions'
 import { watchStalls } from '../lib/audioStall'
 import { useVoicePreload } from '../hooks/useVoicePreload'
 import { IntroScreen } from '../components/IntroScreen'
@@ -578,7 +577,7 @@ function HostInner({ gameState, pack }: {
               ответа он остаётся, как у стандартных вопросов: музыка не
               обрывается на показе (ревью 9.75). */}
           {!(gameState.reveal && !gameState.timer_started_at) &&
-            <QuestionAudio startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
+            <QuestionAudio key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
           <AutoAdvance round={round} gameState={gameState} isLast={isLast} />
           <AutoReveal enabled={!gameState.reveal}
             startedAt={gameState.timer_started_at} seconds={round.timer_seconds} from={navFrom(gameState)} />
@@ -597,7 +596,7 @@ function HostInner({ gameState, pack }: {
     const revealMode = (pack.settings?.answers_reveal && round.answers_reveal === 'after_question'
       ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
     const effectsSlot = round.mechanic !== 'jeopardy' && <>
-          <QuestionAudio startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
+          <QuestionAudio key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
           <AutoAdvance round={round} gameState={gameState}
             isLast={gameState.question_index + 1 >= round.questions.length} />
           <AutoReveal enabled={revealMode === 'after_question' && !gameState.reveal}
@@ -745,19 +744,6 @@ function BackBtn({ gameState }: { gameState: NonNullable<ReturnType<typeof useGa
     ? <button className="ghost" onClick={() => void gotoQuestion(gameState.question_index - 1, navFrom(gameState)).catch(quietStale)}>← Назад</button>
     : <button className="ghost" onClick={() => void setPhase('round_intro', navFrom(gameState)).catch(quietStale)}>← К титулу</button>
 }
-
-/** Останавливает ВСЁ звучащее на странице.
- *  Пауз через ссылки на конкретные плееры недостаточно: элементы создаются
- *  и React-разметкой, и вручную, и в модалках раундов. Проще один раз пройти
- *  по всем и остановить. Вызывается при СМЕНЕ вопроса и по концу таймера. */
-export function stopAllMedia() {
-  // вся работа — в реестре плееров: он видит и объекты Audio, созданные
-  // кодом, и элементы из разметки
-  stopAllAudio()
-
-}
-
-/** Стабильное перемешивание: порядок фиксирован для конкретного вопроса. */
 
 /* ── Сколько длится показ верного ответа ──────────────────────────────────
    Раньше автопроверка стояла на СВОЁМ таймере в 4200 мс, никак не связанном
@@ -1133,250 +1119,6 @@ function InfoNav({ slides, index, packId, paper, from }: {
 
 // displayAnswer/QuestionVideo переехали в components/screens/QuestionScreen.tsx
 // (9.51) — см. импорт вверху файла. mediaUrl — в lib/media.ts.
-
-/** «Наоборот» (10.88): звук вопроса задом наперёд — развёрнутая копия, при неудаче тишина (оригинал НЕ играет);
- *  итог пишется в melody.reverse, пульт показывает пометку. Таймер от подготовки звука не зависит. */
-function startReversedOwn(q: LoadedPack['rounds'][number]['questions'][number], ownAudio: string,
-  isCancelled: () => boolean, onAudio: (a: HTMLAudioElement) => void) {
-  void playReversedQuestionAudio({
-    path: ownAudio, src: voiceSrc(ownAudio), isCancelled, onAudio,
-    report: r => {
-      const next = r.state === 'ok' ? { qid: q.id, state: 'ok' as const } : { qid: q.id, state: 'failed' as const, reason: r.reason }
-      // «ок» пишем только поверх старой пометки об ошибке (лишних записей на каждый вопрос не плодим)
-      void updateMelody(null, cur => {
-        const have = cur.reverse
-        if (r.state === 'ok' && !(have && have.state === 'failed')) return null
-        return have && have.qid === next.qid && have.state === next.state && have.reason === (next as { reason?: string }).reason
-          ? null : { ...cur, reverse: next }
-      }).catch(() => {})
-    },
-  })
-}
-
-/** Озвучка → (по окончании) старт таймера → фоновая музыка (если у вопроса нет своего AV).
- *  Перенос логики старого RoundShell: музыка глушится при смене вопроса/уходе с фазы;
- *  скрытая вкладка (второй проектор) молчит. */
-function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manual = false, gameId, roundNumber }: {
-  startedAt?: string | null
-  seconds?: number
-  q: LoadedPack['rounds'][number]['questions'][number]
-  round: LoadedPack['rounds'][number]
-  timerRunning: boolean
-  pack?: LoadedPack
-  /** игра на бумаге: ничего не звучит и время не идёт, пока ведущий не
-   *  нажмёт «ЗАПУСТИТЬ» в админке — он сначала читает вопрос залу вслух */
-  manual?: boolean
-  gameId?: string
-  roundNumber?: number
-}) {
-  const hasOwnAV = (q.media.question ?? []).some(isPackAudioVideo)
-  const voiceRef = useRef<HTMLAudioElement | null>(null)
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  // отмечает, что старт уже запрошен: по нему страховка понимает,
-  // ждём мы озвучку или запрос просто потерялся
-  const requested = useRef(false)
-
-  // ── ЗВУК ВОПРОСА И СТАРТ ТАЙМЕРА ──
-  // Правило: озвучка ВСЕГДА идёт первой и блокирует старт. Всё остальное —
-  // аудио вопроса, видео, таймер, фоновая музыка — стартует ОДНОВРЕМЕННО
-  // после неё. Команда должна слушать трек, пока тикает таймер, а не после.
-  //
-  //   только озвучка        → озвучка, затем таймер + фоновая музыка
-  //   аудио без озвучки     → сразу аудио + таймер
-  //   аудио + озвучка       → озвучка, затем аудио + таймер
-  //   видео без озвучки     → сразу видео + таймер
-  //   видео + озвучка       → озвучка, затем видео + таймер
-  useEffect(() => {
-    // document.hidden из условия УБРАН намеренно: если вкладку свернули на
-    // секунду (или ОС решила, что окно неактивно), таймер не запускался
-    // вообще, и вопрос замирал до перезагрузки страницы.
-    // Новый вопрос — старый звук обязан замолчать НЕМЕДЛЕННО. Раньше пауза
-    // была только в очистке эффекта и не покрывала плееры, созданные вне
-    // этого компонента: при переходе аудио продолжало играть поверх.
-    stopAllMedia()
-    // ── ИГРА В БАРЕ: старт по кнопке ведущего — КРОМЕ вопросов со своим
-    // аудио/видео ──
-    // Вопрос читает человек с микрофоном, и пока он читает, время идти не
-    // должно, а музыка — играть поверх его голоса. Поэтому здесь тишина,
-    // а всё остальное запускает второй эффект, когда ведущий нажмёт кнопку
-    // (то есть когда в игре появится timer_started_at). НО если у вопроса
-    // есть собственное аудио/видео — оно само «читает» вопрос залу, ждать
-    // ведущего незачем: кнопка «Прочитал» тут просто лишний шаг, запускаем
-    // сразу, как в обычном (не бумажном) режиме.
-    if (manual && !hasOwnAV) return
-    if (timerRunning) return
-    let cancelled = false
-    const ownAudio = (q.media.question ?? [])
-      .find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
-
-    requested.current = false
-
-    /** Запускает вопрос: собственное аудио и таймер вместе. */
-    const runQuestion = () => {
-      if (cancelled) return
-      requested.current = true
-      if (ownAudio && q.media.reverse) {
-        startReversedOwn(q, ownAudio, () => cancelled, a => { audioRef.current = a })
-      } else if (ownAudio) {
-        const a = createAudio(); a.src = voiceSrc(ownAudio)
-        audioRef.current = a
-        a.play().catch(() => {})        // не смогли — таймер всё равно идёт
-      }
-      void startTimer(gameId && roundNumber != null
-        ? { gameId, roundNumber, questionRef: `q-${q.id}` } : undefined)
-    }
-
-    if (!q.media.voice) { runQuestion(); return }
-
-    // Озвучка блокирует старт: пока читают вопрос, время не тикает.
-    //
-    // ГОНКА, из-за которой звучала чужая озвучка. play() асинхронный: он
-    // возвращает обещание и начинает воспроизведение ПОЗЖЕ. Если ведущий
-    // успевал перелистнуть вопрос до этого момента, отмена вызывала
-    // pause() у ещё не запустившегося элемента — то есть не делала ничего,
-    // а через миг play() всё-таки стартовал. В итоге на экране вопрос B,
-    // а из колонок читают вопрос A, иногда вообще из прошлого раунда.
-    //
-    // Лечение: после того как play() действительно начался, проверяем, не
-    // отменили ли нас, и глушим. И src обнуляем при отмене, чтобы
-    // недокачанный файл не смог заиграть вовсе.
-    const voicePath = q.media.voice
-    const v = createAudio(); v.src = voiceSrc(voicePath)
-    voiceRef.current = v
-    const unwatch = watchStalls(v, 'озвучка вопроса')
-    v.onended = runQuestion
-    // нет файла — не зависаем; но если не пошёл blob из памяти — один раз пробуем прямой адрес
-    v.onerror = () => { if (!fallbackToStream(v, voicePath)) runQuestion() }
-    const wasBlob = v.src.startsWith('blob:')
-    v.play().then(() => {
-      if (cancelled) { try { v.pause(); v.src = '' } catch { /* уже мёртв */ } }
-    }).catch(e => { if (!loadFailedFromMemory(v, e, wasBlob)) runQuestion() })   // запрет автозапуска — тоже
-
-    return () => {
-      cancelled = true
-      unwatch()
-      const old = voiceRef.current
-      if (old) {
-        old.onended = null; old.onerror = null
-        try { old.pause(); old.src = '' } catch { /* уже мёртв */ }
-      }
-      voiceRef.current = null
-      audioRef.current?.pause()
-    }
-  }, [q.id, manual])
-
-  // ── Игра на бумаге: ведущий нажал «ЗАПУСТИТЬ» ──
-  // Кнопка ставит timer_started_at, и по нему стартует звук вопроса: сначала
-  // озвучка, если она задана, следом собственное аудио. Фоновая музыка
-  // подхватывается общим эффектом ниже — он и так завязан на таймер.
-  // Вопросы со своим аудио/видео сюда не попадают — их уже запустил и
-  // без кнопки первый эффект выше; если бы оба сработали, трек заиграл
-  // бы дважды поверх самого себя.
-  useEffect(() => {
-    if (!manual || !timerRunning || hasOwnAV) return
-    let cancelled = false
-    const ownAudio = (q.media.question ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
-    const playOwn = () => {
-      if (cancelled || !ownAudio) return
-      if (q.media.reverse) { startReversedOwn(q, ownAudio, () => cancelled, a => { audioRef.current = a }); return }
-      const a = createAudio(); a.src = voiceSrc(ownAudio)
-      audioRef.current = a
-      a.play().catch(() => {})
-    }
-    let unwatch: (() => void) | null = null
-    if (q.media.voice) {
-      const voicePath = q.media.voice
-      const v = createAudio(); v.src = voiceSrc(voicePath)
-      voiceRef.current = v
-      unwatch = watchStalls(v, 'озвучка вопроса')
-      v.onended = playOwn
-      v.onerror = () => { if (!fallbackToStream(v, voicePath)) playOwn() }
-      // play() асинхронный — та же гонка, что и в обычном режиме:
-      // проверяем отмену уже после реального старта
-      const wasBlob = v.src.startsWith('blob:')
-      v.play().then(() => {
-        if (cancelled) { try { v.pause(); v.src = '' } catch { /* уже мёртв */ } }
-      }).catch(e => { if (!loadFailedFromMemory(v, e, wasBlob)) playOwn() })
-    } else playOwn()
-
-    return () => {
-      cancelled = true
-      unwatch?.()
-      const old = voiceRef.current
-      if (old) {
-        old.onended = null; old.onerror = null
-        try { old.pause(); old.src = '' } catch { /* уже мёртв */ }
-      }
-      voiceRef.current = null
-      audioRef.current?.pause()
-    }
-  }, [q.id, manual, timerRunning])
-
-  // ── Страховка: таймер обязан пойти ──
-  // Запрос на старт мог не дойти (у команд и проектора связь рвётся), а
-  // повторить его было некому: эффект выше срабатывает один раз на вопрос.
-  // Здесь проверяем результат и повторяем попытку, пока таймер не пошёл.
-  useEffect(() => {
-    if (timerRunning) return
-    // В баре таймер запускает ведущий — страховке тут делать нечего,
-    // иначе она сама пустит время через две секунды после показа вопроса.
-    if (manual) return
-    // Пока озвучка РЕАЛЬНО играет — не вмешиваемся, сколько бы она ни длилась.
-    // Фиксированный лимит был ошибкой: озвучки длиннее его обрывались таймером.
-    const t = setInterval(() => {
-      if (timerRunning) return
-      const v = voiceRef.current
-      const voicePlaying = !!v && !v.paused && !v.ended
-      if (voicePlaying) return          // ждём дальше, время не идёт
-      void startTimer(gameId && roundNumber != null
-        ? { gameId, roundNumber, questionRef: `q-${q.id}` } : undefined)
-    }, 2000)
-    return () => clearInterval(t)
-  }, [q.id, timerRunning, manual])
-
-  // фоновая музыка раунда, пока тикает таймер
-  const background = useRef<HTMLAudioElement | null>(null)
-  useEffect(() => {
-    const bg = (round.settings as { bg_music?: string }).bg_music ?? pack?.settings?.bg_music
-    if (!timerRunning || !bg || hasOwnAV) return
-    let cancelled = false
-    const a = createAudio(); a.src = mediaUrl(bg)
-    a.loop = true; a.volume = 0.6
-    // play() асинхронный — та же гонка, что и с озвучкой вопроса: пауза до
-    // реального старта ничего не делает, и трек всё равно заиграет уже над
-    // следующим вопросом.
-    a.play().then(() => {
-      if (cancelled) { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-    }).catch(() => {})
-    background.current = a
-    return () => {
-      cancelled = true
-      background.current = null
-      try { a.pause(); a.src = '' } catch { /* уже мёртв */ }
-    }
-  }, [timerRunning, q.id])
-
-  // Сдвиг отсчёта с пульта меняет момент затухания без перезапуска трека.
-  useEffect(() => {
-    const a = background.current
-    if (!a) return
-    // по истечении таймера музыка играет ЕЩЁ 3 СЕК и мягко глохнет
-    let fade: number | undefined
-    const total = (seconds ?? round.timer_seconds ?? 60) * 1000
-    const msLeft = startedAt ? total - (serverNow() - new Date(startedAt).getTime()) : total
-    const stop = window.setTimeout(() => {
-      fade = window.setInterval(() => {
-        a.volume = Math.max(0, a.volume - 0.1)
-        if (a.volume <= 0.01) { if (fade) clearInterval(fade); a.pause() }
-      }, 80)
-    }, Math.max(0, msLeft) + 3000)
-    return () => {
-      clearTimeout(stop); if (fade) clearInterval(fade)
-    }
-  }, [timerRunning, q.id, startedAt, seconds, round.timer_seconds])
-
-  return null
-}
 
 /** «Время ответов»: минута на дозаполнение, крупный таймер, контроль связи —
  *  видно, чьи ответы уже долетели (перенос AnswerTimeSlide старого проекта). */

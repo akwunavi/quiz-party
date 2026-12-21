@@ -63,8 +63,12 @@ export async function enqueueAnswer(a: PendingAnswer) {
 }
 
 /** Есть неотправленная запись по вопросу (локальное значение ещё не подтверждено сервером). */
+export function pendingAnswer(team_id: string, question_ref: string) {
+  return read().find(x => x.team_id === team_id && x.question_ref === question_ref)
+}
+
 export function hasPending(team_id: string, question_ref: string): boolean {
-  return read().some(x => x.team_id === team_id && x.question_ref === question_ref)
+  return !!pendingAnswer(team_id, question_ref)
 }
 
 /** Убрать из очереди неотправленный ответ на вопрос (например ставку гонки, выбор по которой уже закрыт): иначе после перезагрузки
@@ -78,13 +82,19 @@ export async function flush() {
   if (flushing) return
   flushing = true
   try {
-    let q = read()
-    while (q.length > 0) {
-      const a = q[0]
+    // Ошибка одной записи не должна перекрывать отправку остальных.
+    // Повтор для этой пары — только в следующем проходе, без горячего цикла.
+    const rejected = new Set<string>()
+    const key = (a: PendingAnswer) => JSON.stringify([a.team_id, a.question_ref])
+    while (true) {
+      const a = read().find(row => !rejected.has(key(row)))
+      if (!a) return
       try {
         await room.upsertAnswers([{ ...a, updated_at: serverIso() }])
       } catch {
-        notify(true); return   // сеть/БД легли — повторим при следующем flush
+        rejected.add(key(a))
+        notify(true)
+        continue
       }
       // Раньше здесь было `q = q.slice(1); write(q)` — снимало первый элемент
       // из СНИМКА `q`, прочитанного ДО отправки. Пока запрос летел по сети,
@@ -102,8 +112,7 @@ export async function flush() {
       const idx = fresh.findIndex(same)
       if (idx !== -1) fresh.splice(idx, 1)
       write(fresh)
-      q = fresh
-      notify(false)
+      notify(fresh.some(row => rejected.has(key(row))))
     }
   } finally {
     flushing = false

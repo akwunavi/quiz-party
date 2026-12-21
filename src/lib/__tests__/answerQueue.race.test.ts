@@ -79,3 +79,33 @@ it('ошибка видна при повторной подписке до ус
   expect(hasPending('a', 'q-1')).toBe(false)
   stop()
 })
+
+it('отказ для одного вопроса не блокирует следующий и сохраняется до повтора', async () => {
+  const { flush, subscribeQueue } = await import('../answerQueue')
+  const rows = ['q-1', 'q-2'].map(question_ref => ({
+    team_id: 'a', game_id: 'g', question_ref, round_number: 0, answer_text: 'Рим',
+  }))
+  localStorage.setItem('qp-answer-queue', JSON.stringify(rows))
+  const listener = vi.fn()
+  const stop = subscribeQueue(listener)
+  upsertAnswers.mockRejectedValueOnce(new Error('rejected')).mockResolvedValue(undefined)
+  await flush()
+  expect(upsertAnswers).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(localStorage.getItem('qp-answer-queue')!)).toEqual([rows[0]])
+  expect(listener).toHaveBeenLastCalledWith({ pending: 1, lastError: true })
+  await flush()
+  expect(listener).toHaveBeenLastCalledWith({ pending: 0, lastError: false })
+  stop()
+})
+
+it('при общем отказе каждый вопрос пробуется один раз за проход', async () => {
+  const { flush } = await import('../answerQueue')
+  const rows = ['a', 'b'].map(team_id => ({
+    team_id, game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим',
+  }))
+  localStorage.setItem('qp-answer-queue', JSON.stringify(rows))
+  upsertAnswers.mockRejectedValue(new Error('offline'))
+  await flush()
+  expect(upsertAnswers).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(localStorage.getItem('qp-answer-queue')!)).toEqual(rows)
+})

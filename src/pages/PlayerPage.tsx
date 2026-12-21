@@ -160,7 +160,7 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
     return <MazePlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round}
       paper={pack?.settings?.play_mode === 'paper'} />
   if (phase === 'question' && round?.mechanic === 'four_pics')
-    return <RevealPlayer team={team} gameState={gameState} round={round}
+    return <RevealPlayer key={JSON.stringify([team.id, gameState.game_id, round.questions[gameState.question_index]?.id])} team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'anagram')
     // key по вопросу: состояние доски не должно переживать смену вопроса
