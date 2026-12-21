@@ -11,7 +11,8 @@ export function BulldogPicker({ names, counts, selected, locked, onPick }: {
   // прокрутка → индекс слайда
   const onScroll = () => { const el = box.current; if (el) setIdx(Math.round(el.scrollLeft / el.clientWidth)) }
   const go = (k: number) => { const el = box.current; if (el) el.scrollTo({ left: k * el.clientWidth, behavior: 'smooth' }) }
-  useEffect(() => { go(idx) /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
+  const initialSlide = useRef(idx)
+  useEffect(() => { go(initialSlide.current) }, [])
   return (
     <div className="bd-picker">
       <div className="bd-track" ref={box} onScroll={onScroll}>

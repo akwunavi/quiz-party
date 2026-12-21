@@ -9,14 +9,12 @@ import { JeopardyPlayer } from './player/JeopardyPlayer'
 import { BlitzPlayer } from './player/BlitzPlayer'
 import { useActivePack } from '../hooks/useActivePack'
 import { RoomPicker } from './RoomPicker'
-import { useEffect, useState } from 'react'
+import { usePlayerTeam } from './player/usePlayerTeam'
+import { useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { displayRoundNumber, type LoadedPack, type LoadedRound } from '../lib/packLoader'
-import { registerTeam, heartbeat } from '../lib/gameActions'
+import { registerTeam } from '../lib/gameActions'
 import { ThemeLayer } from '../components/ThemeLayer'
-import { supabase } from '../lib/supabase'
-import { isLocalMode } from '../lib/transport/mode'
-import { room } from '../lib/transport'
 import { uuid } from '../lib/uuid'
 import type { Team, MelodySettings } from '../types/quiz'
 import { useAnswers } from '../hooks/useAnswers'
@@ -34,92 +32,15 @@ import { MazePlayer } from './player/MazePlayer'
 // ответы правятся весь раунд (лимит исправлений), ставки, локальный кеш.
 // На фазе ответов — свой разбор с ✓/✗.
 
-const TEAM_LS = 'qp-team'
-
-/** Полная очистка следов прошлой игры в телефоне.
- *  Удалять одну лишь команду мало: рядом лежат неотправленная очередь
- *  ответов и черновики по каждому раунду (`qp-answers-<игра>-<раунд>`).
- *  Без них на новой игре всплывали старые ответы. */
-function forgetPlayerData() {
-  try {
-    localStorage.removeItem(TEAM_LS)
-    localStorage.removeItem('qp-answer-queue')
-    for (const k of Object.keys(localStorage)) {
-      if (k.startsWith('qp-answers-')) localStorage.removeItem(k)
-    }
-  } catch { /* приватный режим — не критично */ }
-}
-
 export function PlayerPage() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'player')
-  const [team, setTeam] = useState<Team | null>(() => {
-    try { return JSON.parse(localStorage.getItem(TEAM_LS) ?? 'null') } catch { return null }
-  })
-
-
-  // Команда, сохранённая в телефоне, действительна только пока она ЕСТЬ в базе.
-  // Раньше при новой игре телефон просто перепривязывал старую команду к новому
-  // game_id — поэтому после полной очистки на экране снова всплывало старое
-  // название, и помогал только сброс кеша браузера.
-  useEffect(() => {
-    if (!team || !gameState) return
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    // 10.80 (ревью): «связи нет» ≠ «команды нет». На ошибке запроса ничего не
-    // забываем и ПОВТОРЯЕМ проверку с нарастающей паузой, пока не придёт
-    // определённый ответ — иначе телефон со старой командой молча доживал бы
-    // игру, а его ответы никто не видел.
-    const check = async (attempt: number) => {
-      let row: { id: string; game_id: string | null } | null = null
-      try {
-        if (isLocalMode()) {
-          // бар без облака: команды лежат на локальном сервере, а не в облаке
-          row = (await room.listTeams(gameState.game_id)).find(t => t.id === team.id) ?? null
-        } else {
-          const { data, error } = await supabase.from('teams')
-            .select('id, game_id').eq('id', team.id).maybeSingle()
-          if (error) throw error
-          row = data
-        }
-      } catch {
-        if (alive) timer = setTimeout(() => { void check(attempt + 1) }, Math.min(30000, 2000 * 2 ** attempt))
-        return
-      }
-      if (!alive) return
-      if (!row) {
-        // команду удалили вместе с игрой — забываем её и просим зайти заново
-        forgetPlayerData()
-        setTeam(null)
-        return
-      }
-      if (row.game_id !== gameState.game_id) {
-        // Идёт ДРУГАЯ игра: сохранённая команда действительна только для своей
-        // игры — забываем её и просим зарегистрироваться заново.
-        forgetPlayerData()
-        setTeam(null)
-      }
-    }
-    void check(0)
-    return () => { alive = false; if (timer) clearTimeout(timer) }
-  }, [team?.id, gameState?.game_id])
-
-  useEffect(() => {
-    if (!team) return
-    // При обрыве связи следующий тик снова обновит last_seen_at.
-    const ping = () => { void heartbeat(team.id).catch(() => {}) }
-    ping()
-    const t = setInterval(ping, 5000)
-    return () => clearInterval(t)
-  }, [team?.id])
-
+  const { team, remember } = usePlayerTeam(gameState?.game_id)
 
   if (!gsLoading && !roomId) return <RoomPicker route="/player" forPlayer />
   return (
     <ThemeLayer theme={pack?.theme ?? 'classic'}>
-      <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={t => {
-        localStorage.setItem(TEAM_LS, JSON.stringify(t)); setTeam(t)
-      }} />
+      <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={remember} />
     </ThemeLayer>
   )
 }

@@ -400,7 +400,8 @@ export function S10Melody() {
   const themes = MELODY.themes
   const keys = themes.flatMap((th, ti) => th.tracks.map((_, i) => `${ti}-${i}`))
   const free = keys.filter(k => !MELODY.played.includes(k))
-  const spin = useMemo(() => melodySpinPath(free.length, free.indexOf(MELODY.pick), 5000, melodySpinSeed(MELODY.pick + '|demo')), [free.length])
+  const picked = free.indexOf(MELODY.pick)
+  const spin = useMemo(() => melodySpinPath(free.length, picked, 5000, melodySpinSeed(MELODY.pick + '|demo')), [free.length, picked])
   const hot = stage === 'spinning' ? free[melodySpinAt(spin, (t - 1.2) * 1000)] : stage === 'idle' ? null : MELODY.pick
   const [pti, pi] = MELODY.pick.split('-').map(Number)
   const bidT = useGameTimer(MELODY.bidSec, 7.6, 1.2)

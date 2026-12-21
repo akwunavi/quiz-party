@@ -20,7 +20,7 @@ function makeFakeServer() {
   let idCounter = 1
 
   function bump() { rev++ }
-  function stripForDiff(s: Row) { const { updated_at, state_rev, ...rest } = s; return JSON.stringify(rest) }
+  function stripForDiff(s: Row) { const rest = { ...s }; delete rest.updated_at; delete rest.state_rev; return JSON.stringify(rest) }
 
   async function handle(url: string, init?: RequestInit): Promise<Response> {
     const u = new URL(url, 'http://local')

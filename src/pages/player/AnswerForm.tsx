@@ -25,7 +25,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
   const local = isLocalMode()
-  const questions = round.questions.filter(q => !q.hidden)
+  const questions = useMemo(() => round.questions.filter(q => !q.hidden), [round.questions])
   // Заглушка «в раунде нет вопросов» стоит НИЖЕ всех хуков — см. конец функции.
   // Здесь её быть не может: при скрытии последнего вопроса набор хуков менялся
   // бы между рендерами, а это падение React #310 прямо на телефоне игрока.
@@ -71,7 +71,9 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       return { answers: {}, stakes: {}, edits: {} }
     }
   })
-  useEffect(() => { localStorage.setItem(storageKey, JSON.stringify(state)) }, [state, storageKey])
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(state)) } catch { /* черновик остаётся в памяти вкладки */ }
+  }, [state, storageKey])
 
   // вопрос доступен, только если зачитан. В «120 секунд» — все сразу,
   // но после окончания таймера форма блокируется.
@@ -182,7 +184,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       if (q.answer.mode === 'crossword_word') byWord[q.answer.word.toUpperCase().replace(/Ё/g, 'Е')] = state.answers[i] ?? ''
     })
     return lettersFromAnswers(grid, byWord)
-  }, [grid, state.answers])
+  }, [grid, state.answers, questions])
 
   // Ранние выходы — только после последнего хука.
   if (questions.length === 0) return (

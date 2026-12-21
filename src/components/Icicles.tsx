@@ -4,7 +4,7 @@
 import { useMemo } from 'react'
 
 /** Ледяная рамка с сосульками (только НГ-тема). */
-export function Icicles({ seed, low }: { seed: string; low: boolean }) {
+export function Icicles({ seed }: { seed: string; low: boolean }) {
   const items = useMemo(() => {
     let s = 0
     for (const ch of seed) s = (s * 31 + ch.charCodeAt(0)) >>> 0
