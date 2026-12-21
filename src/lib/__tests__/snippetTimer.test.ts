@@ -5,6 +5,7 @@ import { watchSnippet } from '../snippetTimer'
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('window', globalThis)
+  vi.stubGlobal('performance', { now: () => Date.now() })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -12,11 +13,16 @@ afterEach(() => {
 })
 
 function clip(seconds = 5, result: SharedPlayback['result'] = Promise.resolve({ ok: true })) {
+  const progress = vi.fn()
   const fail = vi.fn()
+  const clock = { position: undefined as number | undefined, current: true, ended: false }
   const stop = vi.fn(), detach = vi.fn(), start = vi.fn(), done = vi.fn()
   let playing!: () => void
   const playback: SharedPlayback = {
-    el: {} as HTMLAudioElement, result, isCurrent: () => true,
+    el: {
+      get currentTime() { return clock.position ?? Date.now() / 1000 },
+      get ended() { return clock.ended },
+    } as HTMLAudioElement, result, isCurrent: () => clock.current,
     on(event, cb) {
       expect(event).toBe('playing')
       playing = cb
@@ -24,9 +30,9 @@ function clip(seconds = 5, result: SharedPlayback['result'] = Promise.resolve({ 
     },
     stop,
   }
-  const cancel = watchSnippet(playback, seconds, start, done, fail)
+  const cancel = watchSnippet(playback, seconds, start, done, fail, progress)
   // Сохранённый вызов имитирует событие, уже попавшее в очередь.
-  return { fail, stop, detach, start, done, playing, cancel }
+  return { clock, progress, fail, stop, detach, start, done, playing, cancel }
 }
 
 it('считает от первого playing, даже если загрузка дольше отрывка', () => {
@@ -117,5 +123,56 @@ it('поздний отказ после отмены не меняет попы
   c.cancel()
   await vi.runAllTimersAsync()
   expect(c.fail).not.toHaveBeenCalled()
+  expect(c.done).not.toHaveBeenCalled()
+})
+
+it('пауза не съедает остаток, повторное playing не начинает отрывок заново', () => {
+  const c = clip(4)
+  c.clock.position = 12
+  c.playing()
+  c.clock.position = 13
+  vi.advanceTimersByTime(4300)
+  expect(c.done).not.toHaveBeenCalled()
+  expect(c.progress).toHaveBeenCalled()
+  c.playing()
+  c.clock.position = 16
+  vi.advanceTimersByTime(150)
+  expect(c.start).toHaveBeenCalledTimes(1)
+  expect(c.done).toHaveBeenCalledTimes(1)
+  expect(c.fail).not.toHaveBeenCalled()
+})
+
+it('при остановке файла запас ограничен, старый таймер не открывает ответ', () => {
+  const c = clip(2)
+  c.clock.position = 3
+  const until = Date.now() + 2000
+  c.playing()
+  vi.advanceTimersByTime(7999)
+  expect(c.fail).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1)
+  expect(c.fail).toHaveBeenCalledWith('interrupted', until)
+  c.playing()
+  expect(c.done).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('уже начавшийся файл отсчитывается от фактической точки старта', async () => {
+  const c = clip(2, Promise.resolve({ ok: true, startAt: 5 }))
+  c.clock.position = 5.3
+  c.playing()
+  c.clock.position = 7
+  await vi.advanceTimersByTimeAsync(150)
+  expect(c.done).toHaveBeenCalledTimes(1)
+})
+
+it.each(['ended', 'replaced', 'invalid'])('недоигранный отрывок — %s', reason => {
+  const c = clip(8)
+  c.clock.position = 2
+  c.playing()
+  c.clock.ended = reason === 'ended'
+  c.clock.current = reason !== 'replaced'
+  c.clock.position = reason === 'invalid' ? NaN : reason === 'replaced' ? 100 : 3
+  vi.advanceTimersByTime(200)
+  expect(c.fail).toHaveBeenCalledTimes(1)
   expect(c.done).not.toHaveBeenCalled()
 })

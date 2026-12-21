@@ -16,7 +16,8 @@ function status(t: DuelTeamView, view: DuelView, next?: string) {
 }
 
 const labels = { idle: 'До начала', topic: 'Тема', bidding: 'Торг', play: 'Отрывок', answer: 'Время на ответ', result: 'Разбор', done: 'Итоги раунда' }
-export function Duel({ view, d, teams, topic, answer, note, paper, left, total }: {
+export function Duel({ audioPaused, view, d, teams, topic, answer, note, paper, left, total }: {
+  audioPaused?: boolean
   view: DuelView; d: DuelState; teams: Team[]; topic: string; answer: string; note?: string | null
   paper: boolean; left?: number; total?: number
 }) {
@@ -30,7 +31,8 @@ export function Duel({ view, d, teams, topic, answer, note, paper, left, total }
     : phase === 'answer' ? paper ? 'Ответ вслух' : 'Ответ на телефоне'
     : phase === 'result' ? [!view.winner && 'Никто не угадал', note].filter(Boolean).join(' · ')
     : phase === 'topic' ? circle : ''
-  return <Stage title="Дуэль мелодий" label={second ? 'Попытка 2' : labels[phase]} className="theatre-duel" seconds={left} total={total}>
+  const paused = audioPaused && phase === 'play'
+  return <Stage title="Дуэль мелодий" label={paused ? 'Пауза' : second ? 'Попытка 2' : labels[phase]} className="theatre-duel" seconds={paused ? undefined : left} total={total}>
     <section className="th-duet">
       <Fit className="th-special-title" text={phase === 'idle' ? circle : phase === 'result' ? answer : topic} />
       <div className="th-pianos" data-count={view.teams.length}>
@@ -40,7 +42,7 @@ export function Duel({ view, d, teams, topic, answer, note, paper, left, total }
           <span>{status(t, view, d.order?.[1])}</span>
         </div>)}
       </div>
-      <div className="th-duet-cue">{phase === 'play' ? <Wave /> : <Fit text={cue} />}</div>
+      <div className="th-duet-cue">{phase === 'play' && !paused ? <Wave /> : <Fit text={cue} />}</div>
     </section>
   </Stage>
 }

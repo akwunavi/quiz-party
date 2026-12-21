@@ -225,9 +225,10 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       cancelSnippet = watchSnippet(h, listenSec, until => {
         soundEnd.current = until
         cancelReport = reportSnippet(gameState, 'maze', 'playing', { until, startSec, listenSec })
-      }, finish, reason => {
-        cancelReport = reportSnippet(gameState, 'maze', reason, { startSec, listenSec })
-      })
+      }, finish, (reason, until) => {
+        cancelReport?.()
+        cancelReport = reportSnippet(gameState, 'maze', reason, { until, startSec, listenSec })
+      }, until => { soundEnd.current = until })
     }
     const c0 = cur
     const wait = stage === 'pause' && c0?.pauseUntil ? new Date(c0.pauseUntil).getTime() - serverNow() : 0
@@ -380,7 +381,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
 
   return (
     <div className={theatre ? 'th-special-host' : 'host-screen grid-bg mz-screen'} onPointerDown={preview ? undefined : unlockAudio}>
-      {theatre ? <TheatreMaze d={d} cfg={cfg} scr={scr} maze={maze} vis={mvis} viewTeam={viewTeam} teams={teams}
+      {theatre ? <TheatreMaze audioPaused={failedSnippet(d.snippet)} d={d} cfg={cfg} scr={scr} maze={maze} vis={mvis} viewTeam={viewTeam} teams={teams}
         now={now} answer={answerStr} collapsed={collapsed} soundEnd={soundEnd.current} />
         : <div className="mz-board theme-classic">
         <div ref={stageRef} className="mz-stage" data-n={n} data-phase={stage} data-mode={mode} data-lite={lite ? 1 : 0}>

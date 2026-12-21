@@ -8,7 +8,8 @@ import { Fit, num, Scores, usePage, Wave } from './Common'
 import { RouteMap } from './Map'
 
 const labels = { idle: 'До начала', preview: 'Показ карты', choose: 'Выбор двери', pause: 'Пауза', listen: 'Отрывок', answering: 'Время на ответ', verdict: 'Вердикт', done: 'Итоги раунда' }
-export function Maze({ d, cfg, scr, maze, vis, viewTeam, teams, now, answer, collapsed, soundEnd }: {
+export function Maze({ audioPaused, d, cfg, scr, maze, vis, viewTeam, teams, now, answer, collapsed, soundEnd }: {
+  audioPaused?: boolean
   d: MazeState; cfg: MazeCfg; scr: MazeScreen; maze: MapData; vis: MazeVisible; viewTeam: string
   teams: Team[]; now: number; answer: string; collapsed: boolean; soundEnd?: number
 }) {
@@ -32,7 +33,8 @@ export function Maze({ d, cfg, scr, maze, vis, viewTeam, teams, now, answer, col
   const total = preview ? cfg.previewSec : stage === 'pause' ? cfg.pauseSec : stage === 'listen' ? cur?.listenSec : stage === 'answering' ? cfg.answerSec : undefined
   const until = stage === 'listen' ? soundEnd : Date.parse((preview ? cur?.previewUntil : stage === 'pause' ? cur?.pauseUntil : cur?.deadline) ?? '')
   const left = total != null && until ? Math.max(0, Math.min(total, Math.ceil((until - now) / 1000))) : total
-  return <Stage title="Лабиринт" label={labels[stage]} seconds={left} total={total}>
+  const paused = audioPaused && stage === 'listen'
+  return <Stage title="Лабиринт" label={paused ? 'Пауза' : labels[stage]} seconds={paused ? undefined : left} total={total}>
     <section className={'th-maze' + (collapsed ? ' settled' : '')} data-phase={stage}>
       <Fit className="th-special-title" text={stage === 'idle' ? 'За кулисами' : name(viewTeam)} />
       <div className="th-floor">
@@ -44,7 +46,7 @@ export function Maze({ d, cfg, scr, maze, vis, viewTeam, teams, now, answer, col
             className={'th-door' + (door.state === 'dead' || stage === 'verdict' && scr.outcome !== 'forward' ? ' shut' : '')}>
             <b>{door.digit}</b>
           </div>)}
-          {stage === 'listen' ? <div className="th-maze-cue"><Wave /></div> : good || stage === 'answering' ?
+          {stage === 'listen' && !paused ? <div className="th-maze-cue"><Wave /></div> : good || stage === 'answering' ?
             <Fit className="th-maze-cue" text={good ? answer : '•••'} /> : null}
         </div>}
       </div>

@@ -23,7 +23,13 @@ export function failedSnippet(report?: SnippetReport) {
 // при каждом конфликте. Успешный запуск на другом проекторе важнее отказа.
 export function reportSnippet(gs: GameState, round: Round, status: Exclude<SnippetStatus, 'pending'>, clip: Clip) {
   function next(previous?: SnippetReport): SnippetReport | null {
-    if (previous?.status === 'playing' && (status !== 'playing' || previous.until === clip.until)) return null
+    if (previous?.status === 'playing') {
+      // Ошибка чужого отрывка не отменяет подтверждение этого проектора.
+      const interrupted = status === 'interrupted' && previous.until === clip.until
+      const newStart = status === 'playing' && previous.until !== clip.until
+      if (!interrupted && !newStart) return null
+    }
+    if (previous?.status === 'interrupted' && previous.until === clip.until) return null
     if (failedSnippet(previous) && status !== 'playing') return null
     return { ...clip, attempt: previous?.attempt ?? 0, status }
   }

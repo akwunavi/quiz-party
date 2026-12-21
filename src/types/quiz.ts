@@ -235,7 +235,7 @@ export interface DuelResult {
   order?: string[]
 }
 /** Отчёт проектора о запуске одной попытки. Повтор меняет только номер запуска. */
-export type SnippetStatus = 'pending' | 'playing' | 'blocked' | 'missing' | 'failed' | 'timeout'
+export type SnippetStatus = 'pending' | 'playing' | 'interrupted' | 'blocked' | 'missing' | 'failed' | 'timeout'
 export interface SnippetReport {
   attempt: number
   status: SnippetStatus

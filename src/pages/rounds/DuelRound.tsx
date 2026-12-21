@@ -169,9 +169,10 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
     const cancelSnippet = watchSnippet(h, sec, until => {
       setSnip({ key: playKey, sec, until })
       cancelReport = reportSnippet(gameState, 'duel', 'playing', { until, startSec: finalStart, listenSec: sec })
-    }, finish, reason => {
-      cancelReport = reportSnippet(gameState, 'duel', reason, { startSec: finalStart, listenSec: sec })
-    })
+    }, finish, (reason, until) => {
+      cancelReport?.()
+      cancelReport = reportSnippet(gameState, 'duel', reason, { until, startSec: finalStart, listenSec: sec })
+    }, until => { setSnip({ key: playKey, sec, until }) })
     return () => {
       cancelReport?.()
       cancelFinish?.()
@@ -282,7 +283,7 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   const snippetLeft = snip?.key === playKey ? Math.min(snip.sec, Math.max(0, Math.ceil((snip.until - now) / 1000))) : view.playSec ?? undefined
   return (
     <div className={theatre ? 'th-special-host' : 'host-screen grid-bg duel-screen'} onPointerDown={preview ? undefined : unlockAudio}>
-      {theatre ? <Duel view={view} d={d} teams={teams} topic={q?.question_text ?? ''} answer={answerStr} note={q?.answer_note}
+      {theatre ? <Duel audioPaused={failedSnippet(d.snippet)} view={view} d={d} teams={teams} topic={q?.question_text ?? ''} answer={answerStr} note={q?.answer_note}
         paper={paper} left={phase === 'answer' ? ans.left : snippetLeft} total={phase === 'answer' ? st.answerSec : view.playSec ?? undefined} />
         : <div className="duel-board">
         <div ref={stageRef} className="duel-stage" data-n={n} data-phase={phase} data-second={view.second ? 1 : 0}>

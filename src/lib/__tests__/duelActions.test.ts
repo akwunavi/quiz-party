@@ -193,6 +193,30 @@ describe('duelSnippetDoneAt (10.127)', () => {
     d = ok(duelBid(d, x, 3)); return ok(duelPass(d, y))
   }
 
+  it('обрыв своего запуска удерживает ход и допускает повтор, старое playing его не возобновляет', async () => {
+    const { reportSnippet, recoverSnippet } = await import('../snippetRecovery')
+    fake.set(gsWith(listenState()))
+    const original = fake.get()
+    const clip = { startSec: 11, listenSec: 3, until: Date.now() + 3000 }
+    reportSnippet(original, 'duel', 'playing', clip)
+    reportSnippet(original, 'duel', 'interrupted', clip)
+    await vi.waitFor(() => expect(fake.get().melody?.duel?.snippet?.status).toBe('interrupted'))
+    reportSnippet(original, 'duel', 'playing', clip)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(fake.get().melody?.duel?.snippet?.status).toBe('interrupted')
+    await recoverSnippet(fake.get(), 'duel', 'retry', 24)
+    expect(fake.get().melody?.duel).toMatchObject({ stage: 'listen', snippet: { status: 'pending', attempt: 1, startSec: 11 } })
+  })
+
+  it('обрыв другого запуска не перебивает текущий отрывок', async () => {
+    const { reportSnippet } = await import('../snippetRecovery')
+    const snippet = { attempt: 0, startSec: 11, listenSec: 3, until: 4000, status: 'playing' as const }
+    fake.set(gsWith({ ...listenState(), snippet }))
+    reportSnippet(fake.get(), 'duel', 'interrupted', { ...snippet, until: 3999 })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(fake.get().melody?.duel?.snippet).toEqual(snippet)
+  })
+
   it('повтор сохраняет отрывок и отклоняет дубли и старое завершение', async () => {
     const { recoverSnippet } = await import('../snippetRecovery')
     const { duelSnippetDoneAt } = await import('../duelActions')
