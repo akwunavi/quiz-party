@@ -10,6 +10,7 @@ import {
 } from '../duel'
 
 vi.mock('../room', () => ({ getRoomId: () => 'room1' }))
+vi.mock('../mazePool', () => ({}))
 const nav = vi.hoisted(() => ({ scoreboard: vi.fn(), brk: vi.fn(), finale: vi.fn(), slide: vi.fn(), round: vi.fn(), fail: false, slides: undefined as unknown }))
 vi.mock('../gameActions', () => ({
   showScoreboard: async (from: unknown) => { if (nav.fail) { const { StaleNavError } = await import('../navGuard'); throw new StaleNavError() } nav.scoreboard(from) },
@@ -191,6 +192,40 @@ describe('duelSnippetDoneAt (10.127)', () => {
     const [x, y] = duelMatchOf(d)!.teams
     d = ok(duelBid(d, x, 3)); return ok(duelPass(d, y))
   }
+
+  it('повтор сохраняет отрывок и отклоняет дубли и старое завершение', async () => {
+    const { recoverSnippet } = await import('../snippetRecovery')
+    const { duelSnippetDoneAt } = await import('../duelActions')
+    const d = listenState()
+    const snippet = { attempt: 0, startSec: 12, listenSec: 20, status: 'blocked' as const }
+    fake.set(gsWith({ ...d, snippet }))
+    const old = fake.get()
+    await recoverSnippet(old, 'duel', 'retry', 24)
+    await expect(recoverSnippet(old, 'duel', 'retry', 24)).rejects.toThrow()
+    await expect(recoverSnippet(old, 'duel', 'skip', 24)).rejects.toThrow()
+    expect((await duelSnippetDoneAt(old, 'OLD')).status).toBe('skipped')
+    expect(fake.get().melody?.duel).toMatchObject({ ...d, snippet: { ...snippet, attempt: 1, status: 'pending' } })
+  })
+
+  it('запоздалый пропуск не обрывает музыку другого проектора', async () => {
+    const { recoverSnippet } = await import('../snippetRecovery')
+    const d = listenState()
+    const snippet = { attempt: 1, startSec: 12, listenSec: 20, status: 'blocked' as const }
+    fake.set(gsWith({ ...d, snippet: { ...snippet, status: 'playing' } }, { state_rev: 2 }))
+    await expect(recoverSnippet(gsWith({ ...d, snippet }), 'duel', 'skip', 24)).rejects.toThrow()
+    expect(fake.get().melody?.duel?.stage).toBe('listen')
+  })
+
+  it('пропуск после отказа открывает ответ один раз и очищает статус', async () => {
+    const { recoverSnippet } = await import('../snippetRecovery')
+    const d = listenState()
+    fake.set(gsWith({ ...d, snippet: { attempt: 0, startSec: 12, listenSec: 20, status: 'missing' } }))
+    const old = fake.get()
+    await recoverSnippet(old, 'duel', 'skip', 24)
+    await expect(recoverSnippet(old, 'duel', 'skip', 24)).rejects.toThrow()
+    expect(fake.get().melody?.duel?.stage).toBe('answering')
+    expect(fake.get().melody?.duel?.snippet).toBeUndefined()
+  })
   it('точка старта и переход к ответу — ОДНОЙ записью; дубль → skipped, точка остаётся первой', async () => {
     const { duelSnippetDoneAt } = await import('../duelActions')
     fake.set(gsWith(listenState())); const gs = fake.get()

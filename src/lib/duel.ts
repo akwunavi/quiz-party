@@ -98,7 +98,7 @@ export function duelOpenBids(d: DuelState): DuelState | null {
 function afterBid(d: DuelState, bids: DuelBid[], m: DuelMatch): DuelState {
   const out = duelOutcome(m.teams, bids)
   if (!out) return { ...d, bids }
-  return { ...d, bids, stage: 'listen', win: { team: out.winner, sec: out.sec }, order: out.order, turn: 0, judge: undefined }
+  return { ...d, bids, stage: 'listen', snippet: undefined, win: { team: out.winner, sec: out.sec }, order: out.order, turn: 0, judge: undefined }
 }
 
 /** Ставка команды (в её ход). Итог торга сам переводит матч в `listen`. */
@@ -161,8 +161,8 @@ export function duelSetStart(d: DuelState, startSec: number): DuelState | null {
 
 /** listen → answering / listen2 → answering2: отрывок отыгран, идёт приём ответа до `deadline`. */
 export function duelStartAnswer(d: DuelState, deadline: string): DuelState | null {
-  if (d.stage === 'listen') return { ...d, stage: 'answering', deadline, judge: undefined }
-  if (d.stage === 'listen2') return { ...d, stage: 'answering2', deadline, judge: undefined }
+  if (d.stage === 'listen') return { ...d, stage: 'answering', snippet: undefined, deadline, judge: undefined }
+  if (d.stage === 'listen2') return { ...d, stage: 'answering2', snippet: undefined, deadline, judge: undefined }
   return null
 }
 
@@ -188,7 +188,7 @@ export function duelVerdict(d: DuelState, correct: boolean, team?: string): Duel
   if (d.stage === 'answering') {
     if (correct) return finish(d, resultRows(d, [{ team: who, pts: DUEL_FIRST_POINTS, correct: true }]))
     if (!d.order || d.order.length < 2) return finish(d, resultRows(d, [{ team: who, pts: 0, correct: false }]))
-    return { ...d, stage: 'listen2', turn: 1, deadline: undefined, judge: undefined }
+    return { ...d, stage: 'listen2', snippet: undefined, turn: 1, deadline: undefined, judge: undefined }
   }
   if (d.stage === 'answering2') {
     const first = d.order![0]

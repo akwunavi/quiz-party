@@ -1,0 +1,22 @@
+.snippet-recovery {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #202a42;
+  color: #fff1d2;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.snippet-recovery > div { display: flex; gap: 10px; }
+.snippet-recovery button {
+  flex: 1;
+  min-height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: #37445f;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+.snippet-recovery button:first-child:not(:only-child) { background: #b6e7dc; color: #12282a; }

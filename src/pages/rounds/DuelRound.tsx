@@ -10,6 +10,7 @@ import { Duel } from '../../theatre/special/Duel'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
 import { retryRoundTransition } from '../../lib/roundTransition'
+import { failedSnippet, reportSnippet } from '../../lib/snippetRecovery'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
@@ -140,39 +141,45 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   // ── отрывок: играет проектор (listen — победитель торга `win.sec` с, listen2 — вторая команда с ТОЙ ЖЕ точки) ──
   const [snip, setSnip] = useState<{ key: string; sec: number; until: number } | null>(null)
   const loudPick = useRef<{ key: string; start: number } | null>(null)
-  const playKey = d && (stage === 'listen' || stage === 'listen2') ? `${d.track}-${stage}-${d.turn ?? 0}` : ''
+  const playKey = d && (stage === 'listen' || stage === 'listen2') ? `${d.track}-${stage}-${d.turn ?? 0}-${d.snippet?.attempt ?? 0}` : ''
   useEffect(() => {
-    if (preview || !d || !playKey) return
+    if (preview || !d || !playKey || failedSnippet(d.snippet)) return
     if (document.hidden) return                      // вернётся вкладка — `vis` перезапустит эффект
     const second = stage === 'listen2'
-    const sec = second ? st.secondListenSec : (d.win?.sec ?? 1)
+    const sec = d.snippet?.listenSec ?? (second ? st.secondListenSec : (d.win?.sec ?? 1))
     // точка старта выбирается ОДИН раз: уже записана (перезагрузка/второй экран) — берём её; иначе случайная среди звучащих участков
-    let requested = d.startSec
+    let requested = d.startSec ?? d.snippet?.startSec
     if (requested == null) {
       if (!loudPick.current || loudPick.current.key !== playKey) {
         loudPick.current = { key: playKey, start: (url ? loudStartFor(url, st.maxBidSec) : null) ?? Math.floor(Math.random() * 30) }
       }
       requested = loudPick.current.start
     }
-    // нет файла у трека (пустое аудио) — отрывок «отыгран» без звука через короткую паузу, а не зависание на `listen` (10.132)
     const h = url ? playShared(url, { startAt: requested, keepTail: second ? (d.win?.sec ?? sec) : sec }) : null   // вторая — с ТОЙ ЖЕ точки: тот же `keepTail`, что у первой
     let finalStart = requested
+    let cancelReport: (() => void) | undefined
     let cancelFinish: (() => void) | undefined
     const finish = () => {
       cancelFinish = retryRoundTransition(() => {
         const deadline = new Date(serverNow() + st.answerSec * 1000).toISOString()
-        return duelSnippetDoneAt(gsRef.current, deadline, second ? undefined : finalStart)
+        return duelSnippetDoneAt(gameState, deadline, second ? undefined : finalStart)
       })
     }
-    void h?.result.then(r => { if (r.ok && r.startAt != null) finalStart = r.startAt })
-    const cancelSnippet = watchSnippet(h, sec, until => setSnip({ key: playKey, sec, until }), finish)
+    void h?.result.then(r => { if (r.ok && r.startAt != null) finalStart = r.startAt }, () => {})
+    const cancelSnippet = watchSnippet(h, sec, until => {
+      setSnip({ key: playKey, sec, until })
+      cancelReport = reportSnippet(gameState, 'duel', 'playing', { until, startSec: finalStart, listenSec: sec })
+    }, finish, reason => {
+      cancelReport = reportSnippet(gameState, 'duel', reason, { startSec: finalStart, listenSec: sec })
+    })
     return () => {
+      cancelReport?.()
       cancelFinish?.()
       cancelSnippet()
       setSnip(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playKey, url, vis])
+  }, [gameState.game_id, gameState.round_number, playKey, url, vis, preview])
 
   // ── время на ответ вышло, а ответа нет — ход уходит сам (ответ есть — судит ведущий/автомат, этап 4) ──
   // На бумаге (этап 7) ответа в базе не бывает вовсе: команда отвечает вслух, и решает ведущий (✓/✗ на пульте), а не часы —

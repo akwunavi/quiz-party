@@ -156,7 +156,7 @@ export function mazeChoose(d: MazeState, team: string, digit: number, tracks: nu
   const pool = mazeTrackPool(d, tracks)
   if (pool.length === 0) return doneState(d)
   const track = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]
-  return { ...d, stage: 'pause', cur: { ...cur, door: digit, track, pauseUntil } }
+  return { ...d, stage: 'pause', snippet: undefined, cur: { ...cur, door: digit, track, pauseUntil } }
 }
 
 /** pause → choose: ведущий ошибся дверью (до звука). С `at` (серверное время отмены) выбор запоминается в `voided`: если дверь пришла
@@ -207,7 +207,7 @@ export function mazeStartListen(d: MazeState, startSec: number, listenSec: numbe
 export function mazeListenDone(d: MazeState, deadline: string): MazeState | null {
   const cur = d.cur
   if (d.stage !== 'listen' || !cur) return null
-  return { ...d, stage: 'answering', cur: { ...cur, deadline, judge: undefined } }
+  return { ...d, stage: 'answering', snippet: undefined, cur: { ...cur, deadline, judge: undefined } }
 }
 
 /** Вердикт по ответу (автопроверка, ведущий или «Пас» по времени = `ok: false`). Исход вычисляется ЗДЕСЬ по свежему состоянию.
@@ -223,7 +223,7 @@ export function mazeVerdict(d: MazeState, team: string, ok: boolean, by: 'auto' 
     const exits = { ...d.exits }
     if (exits[team] === last.turn) delete exits[team]
     base = {
-      ...d, stage: 'answering', moves: d.moves.slice(0, -1), guessed: last.ok ? d.guessed.filter(t => t !== last.track) : d.guessed,
+      ...d, stage: 'answering', snippet: undefined, moves: d.moves.slice(0, -1), guessed: last.ok ? d.guessed.filter(t => t !== last.track) : d.guessed,
       exits: Object.keys(exits).length ? exits : undefined,
       lastTurn: Object.keys(exits).length ? d.lastTurn : undefined,
     }

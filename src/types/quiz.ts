@@ -234,8 +234,19 @@ export interface DuelResult {
   /** очередь ответов матча (первая — победитель торга): по ней «задним числом» понятно, кто был первой (2 очка) и кто второй (1) */
   order?: string[]
 }
+/** Отчёт проектора о запуске одной попытки. Повтор меняет только номер запуска. */
+export type SnippetStatus = 'pending' | 'playing' | 'blocked' | 'missing' | 'failed' | 'timeout'
+export interface SnippetReport {
+  attempt: number
+  status: SnippetStatus
+  until?: number
+  startSec: number
+  listenSec: number
+}
+
 /** Состояние механики в мешке `melody.duel`. Читать ТОЛЬКО через `duelOf` (привязка к раунду и игре). */
 export interface DuelState {
+  snippet?: SnippetReport
   round?: number; game?: string
   /** баллы команд на начало раунда — по ним первый круг и очередность торга */
   startScores: Record<string, number>
@@ -304,6 +315,7 @@ export type MazeOver = Pick<MazeSettings, 'pathLen' | 'pauseSec' | 'previewSec' 
 /** Состояние механики в мешке `melody.maze`. Читать ТОЛЬКО через `mazeOf` (привязка к раунду и игре). Лабиринт в состоянии НЕ хранится:
  *  он выводится из сидов (`lib/mazeGen.ts`), в состоянии лишь сиды и факты ходов. */
 export interface MazeState {
+  snippet?: SnippetReport
   round?: number; game?: string
   /** общий сид раунда → профиль развилок (одинаковый у всех команд) */
   seed: number

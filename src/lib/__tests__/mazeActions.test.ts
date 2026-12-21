@@ -13,6 +13,7 @@ import { mazeDoors } from '../mazeGen'
 import { withMazeJudge } from '../mazeJudgeFlow'
 
 vi.mock('../room', () => ({ getRoomId: () => 'room1' }))
+vi.mock('../duelPool', () => ({}))
 const hoisted = vi.hoisted(() => ({
   events: [] as string[], fail: false, startScores: { 'team-a': 5, 'team-b': 1 } as Record<string, number>,
   scoreboard: vi.fn(), brk: vi.fn(), finale: vi.fn(), slide: vi.fn(), round: vi.fn(), after: vi.fn(),
@@ -650,5 +651,41 @@ describe('paper: всё вслух, строк ответа нет', () => {
     expect(events).toEqual(['cas', 'upsert'])
     expect(upserts[0]).toMatchObject({ team_id: B, question_ref: 'q-maze-1-0', answer_text: '(вслух)', is_correct: true })
     expect(mazeNow().moves[0]).toMatchObject({ ok: true, by: 'host' })
+  })
+})
+
+describe('восстановление отрывка', () => {
+  it('повтор сохраняет отрывок и отклоняет дубли и старое завершение', async () => {
+    const { recoverSnippet } = await import('../snippetRecovery')
+    const { mazeListenDoneAt } = await import('../mazeActions')
+    const d = atListen()
+    const snippet = { attempt: 0, startSec: 12, listenSec: 20, status: 'blocked' as const }
+    fake.set(gsWith({ ...d, snippet }))
+    const old = fake.get()
+    await recoverSnippet(old, 'maze', 'retry', 24)
+    await expect(recoverSnippet(old, 'maze', 'retry', 24)).rejects.toThrow()
+    await expect(recoverSnippet(old, 'maze', 'skip', 24)).rejects.toThrow()
+    expect((await mazeListenDoneAt(old, 'OLD')).status).toBe('skipped')
+    expect(fake.get().melody?.maze).toMatchObject({ ...d, snippet: { ...snippet, attempt: 1, status: 'pending' } })
+  })
+
+  it('запоздалый пропуск не обрывает музыку другого проектора', async () => {
+    const { recoverSnippet } = await import('../snippetRecovery')
+    const d = atListen()
+    const snippet = { attempt: 1, startSec: 12, listenSec: 20, status: 'blocked' as const }
+    fake.set(gsWith({ ...d, snippet: { ...snippet, status: 'playing' } }, { state_rev: 2 }))
+    await expect(recoverSnippet(gsWith({ ...d, snippet }), 'maze', 'skip', 24)).rejects.toThrow()
+    expect(fake.get().melody?.maze?.stage).toBe('listen')
+  })
+
+  it('пропуск после отказа открывает ответ один раз и очищает статус', async () => {
+    const { recoverSnippet } = await import('../snippetRecovery')
+    const d = atListen()
+    fake.set(gsWith({ ...d, snippet: { attempt: 0, startSec: 12, listenSec: 20, status: 'missing' } }))
+    const old = fake.get()
+    await recoverSnippet(old, 'maze', 'skip', 24)
+    await expect(recoverSnippet(old, 'maze', 'skip', 24)).rejects.toThrow()
+    expect(fake.get().melody?.maze?.stage).toBe('answering')
+    expect(fake.get().melody?.maze?.snippet).toBeUndefined()
   })
 })

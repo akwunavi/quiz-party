@@ -42,7 +42,8 @@ const guardOf = (scope: MazeScope) => (s: GameState) => s.round_number === scope
 function sameSpot(cur: MazeState, ref: MazeState, clip = false): boolean {
   // `clip`: pause и listen — одна «стадия отрывка»: снимок проектора отстаёт от его же записи `pause → listen` (опрос 2–10 с)
   const clipStage = (x: MazeState) => (x.stage === 'pause' || x.stage === 'listen' ? 'clip' : x.stage)
-  return (clip ? clipStage(cur) === clipStage(ref) : cur.stage === ref.stage) && (cur.turn ?? 0) === (ref.turn ?? 0)
+  return (cur.snippet?.attempt ?? 0) === (ref.snippet?.attempt ?? 0)
+    && (clip ? clipStage(cur) === clipStage(ref) : cur.stage === ref.stage) && (cur.turn ?? 0) === (ref.turn ?? 0)
     && cur.cur?.team === ref.cur?.team && cur.cur?.door === ref.cur?.door
 }
 
@@ -59,12 +60,13 @@ export async function updateMaze(gs: GameState | null, fn: (d: MazeState, cur: M
   const scope = mazeScopeOf(gs)
   const ref = mazeOf(gs.melody, scope)
   if (!ref) return { status: 'skipped' }
+  const inClip = ref.stage === 'listen' || ref.stage === 'pause'
   return updateMelodyBag(gs, cur => {
     const d = mazeOf(cur, scope)
     if (!d || !sameSpot(d, ref, o.clip)) return null
     const next = fn(d, cur)
     return next ? { ...cur, maze: next } : null
-  }, 3, guardOf(scope))
+  }, 3, s => guardOf(scope)(s) && (!inClip || s.phase === 'question'))
 }
 
 /** Для явных кликов ведущего: устаревшая кнопка обязана СКАЗАТЬ об этом (читаемая ошибка — её покажет `runAction`). */

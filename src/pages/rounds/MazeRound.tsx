@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
 import { retryRoundTransition } from '../../lib/roundTransition'
+import { failedSnippet, reportSnippet } from '../../lib/snippetRecovery'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
@@ -187,17 +188,20 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
   // (`startMazeListen`); перезагрузка посреди отрывка берёт их из состояния.
   const soundEnd = useRef<number | undefined>(undefined)
   const inClip = !!d && (stage === 'pause' || stage === 'listen')
-  const clipKey = inClip && cur ? `${cur.turn}-${cur.track}` : ''
+  const clipKey = inClip && cur ? `${cur.turn}-${cur.track}-${d?.snippet?.attempt ?? 0}` : ''
   useEffect(() => {
-    if (preview || !clipKey || document.hidden) return
+    if (preview || !clipKey || document.hidden || failedSnippet(d?.snippet)) return
     let cancelSnippet: (() => void) | undefined
     let cancelStart: (() => void) | undefined
+    let cancelReport: (() => void) | undefined
     let cancelFinish: (() => void) | undefined
-    let startSec = 0, listenSec = 0, wrote = false
+    let startSec = 0, listenSec = 0
     const turn0 = cur?.turn
     const finish = () => {
       cancelFinish = retryRoundTransition(
-        () => mazeListenDoneAt(gsRef.current, mazeDeadline(cfgRef.current), wrote ? null : { startSec, listenSec }),
+        // Снимок эффекта может остаться на pause. Передаём точку всегда,
+        // иначе проверка закончится до CAS. В listen уже сохранённая точка остаётся.
+        () => mazeListenDoneAt(gameState, mazeDeadline(cfgRef.current), { startSec, listenSec }),
         { retrySkippedMs: () => {
           const c = mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))
           return c && (c.stage === 'pause' || c.stage === 'listen') && c.cur?.turn === turn0 ? 2000 : undefined
@@ -210,17 +214,20 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       if (!cs || !c || (cs.stage !== 'pause' && cs.stage !== 'listen')) return
       listenSec = c.listenSec ?? mazePickListen(cfgRef.current, Math.random)
       startSec = c.startSec ?? ((url ? loudStartFor(url, listenSec) : null) ?? Math.floor(Math.random() * 30))
-      wrote = cs.stage === 'listen'
-      if (!wrote) {
-        cancelStart = retryRoundTransition(async () => {
-          const result = await startMazeListen(gsRef.current, startSec, listenSec)
-          if (result.status !== 'conflict') wrote = true
-          return result
-        }, { retries: 10, retryMs: 1500 })
+      if (cs.stage === 'pause') {
+        cancelStart = retryRoundTransition(
+          () => startMazeListen(gameState, startSec, listenSec),
+          { retries: 10, retryMs: 1500 },
+        )
       }
       const h = url ? playShared(url, { startAt: startSec, keepTail: listenSec }) : null
-      void h?.result.then(r => { if (r.ok && r.startAt != null) startSec = r.startAt })
-      cancelSnippet = watchSnippet(h, listenSec, until => { soundEnd.current = until }, finish)
+      void h?.result.then(r => { if (r.ok && r.startAt != null) startSec = r.startAt }, () => {})
+      cancelSnippet = watchSnippet(h, listenSec, until => {
+        soundEnd.current = until
+        cancelReport = reportSnippet(gameState, 'maze', 'playing', { until, startSec, listenSec })
+      }, finish, reason => {
+        cancelReport = reportSnippet(gameState, 'maze', reason, { startSec, listenSec })
+      })
     }
     const c0 = cur
     const wait = stage === 'pause' && c0?.pauseUntil ? new Date(c0.pauseUntil).getTime() - serverNow() : 0
@@ -229,11 +236,12 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       soundEnd.current = undefined
       clearTimeout(startT)
       cancelStart?.()
+      cancelReport?.()
       cancelFinish?.()
       cancelSnippet?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clipKey, vis])
+  }, [gameState.game_id, gameState.round_number, clipKey, vis, preview])
 
   // ── время на ответ вышло, а ответа нет — ход уходит сам (+6 с запаса). На бумаге часы не решают — решает ведущий ──
   const answerKey = d && stage === 'answering' && cur?.deadline ? `${cur.turn}-${cur.deadline}` : ''

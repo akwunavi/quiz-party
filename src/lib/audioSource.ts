@@ -32,6 +32,7 @@ import { fetchMediaBlob } from './media'
 export type PlayResult = { ok: true; startAt?: number } | { ok: false; reason: string }
 
 /** Вытеснено новой операцией — не ошибка, происходит постоянно и штатно. */
+export const AUDIO_BLOCKED = 'браузер не разрешил звук — кликните по экрану'
 export const SUPERSEDED = { ok: false, reason: 'superseded' } as const
 
 // ═══ РЕЕСТР ЖИВЫХ ПЛЕЕРОВ ═══
@@ -332,7 +333,7 @@ export async function playAudio(
         // play() выкидывал заранее скачанный трек, а индикатор врал «все
         // загружены»). Запасной путь тут тоже не поможет — нужен клик.
         if (name === 'NotAllowedError') {
-          return { ok: false, reason: 'браузер не разрешил звук — кликните по экрану' }
+          return { ok: false, reason: AUDIO_BLOCKED }
         }
         // запись протухла (blob отозван/битый) — забываем и идём обычным
         // путём. 9.62 (HANDOFF §3bx, находка 8): раньше запись просто
@@ -359,7 +360,7 @@ export async function playAudio(
     if (signal?.aborted || name === 'AbortError') return SUPERSEDED
     // запрет автозапуска запасным путём не лечится — нужен клик
     if (name === 'NotAllowedError') {
-      return { ok: false, reason: 'браузер не разрешил звук — кликните по экрану' }
+      return { ok: false, reason: AUDIO_BLOCKED }
     }
   }
 

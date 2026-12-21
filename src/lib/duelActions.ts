@@ -33,7 +33,8 @@ const guardOf = (scope: DuelScope) => (s: GameState) => s.round_number === scope
 
 /** Условие «это то же место, что видел экран»: трек, стадия, ход (и число ставок — для торга). */
 function sameSpot(cur: DuelState, ref: DuelState, withBids: boolean): boolean {
-  return cur.track === ref.track && cur.stage === ref.stage && (cur.turn ?? 0) === (ref.turn ?? 0)
+  return (cur.snippet?.attempt ?? 0) === (ref.snippet?.attempt ?? 0)
+    && cur.track === ref.track && cur.stage === ref.stage && (cur.turn ?? 0) === (ref.turn ?? 0)
     && (!withBids || cur.bids.length === ref.bids.length)
 }
 
@@ -47,12 +48,13 @@ export async function updateDuel(gs: GameState | null, fn: (d: DuelState, cur: M
   const scope = duelScopeOf(gs)
   const ref = duelOf(gs.melody, scope)
   if (!ref) return { status: 'skipped' }
+  const inClip = ref.stage === 'listen' || ref.stage === 'listen2'
   return updateMelodyBag(gs, cur => {
     const d = duelOf(cur, scope)
     if (!d || !sameSpot(d, ref, !!o.withBids)) return null
     const next = fn(d, cur)
     return next ? { ...cur, duel: next } : null
-  }, 3, guardOf(scope))
+  }, 3, s => guardOf(scope)(s) && (!inClip || s.phase === 'question'))
 }
 
 /** Для явных кликов ведущего: устаревшая кнопка обязана СКАЗАТЬ об этом (читаемая ошибка — её покажет `runAction`). */

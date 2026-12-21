@@ -1,3 +1,5 @@
+import type { SnippetStatus } from '../types/quiz'
+import { AUDIO_BLOCKED } from './audioSource'
 import { serverNow } from './serverClock'
 import type { SharedPlayback } from './sharedAudio'
 
@@ -9,6 +11,7 @@ export function watchSnippet(
   seconds: number,
   onPlaying: (until: number) => void,
   onFinish: () => void,
+  onFailure: (reason: Exclude<SnippetStatus, 'pending' | 'playing'>) => void,
 ) {
   const duration = seconds * 1000
   let started = false
@@ -26,9 +29,17 @@ export function watchSnippet(
     onFinish()
   }
 
-  // Нет файла — короткая пауза. При запрете автозапуска сохраняем
-  // прежний запас на загрузку метаданных и запуск звука.
-  let timer = window.setTimeout(finish, playback ? duration + 8000 : 1500)
+  function fail(reason: Parameters<typeof onFailure>[0]) {
+    if (closed || started) return
+    cancel()
+    onFailure(reason)
+  }
+
+  // Даже успешный play() без события playing не запускает приём ответов.
+  let timer = window.setTimeout(() => fail(playback ? 'timeout' : 'missing'), playback ? duration + 8000 : 0)
+  void playback?.result.then(result => {
+    if (!result.ok) fail(result.reason === AUDIO_BLOCKED ? 'blocked' : 'failed')
+  }, () => fail('failed'))
   const unsubscribe = playback?.on('playing', () => {
     if (started || closed) return
     started = true

@@ -11,11 +11,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function clip(seconds = 5) {
+function clip(seconds = 5, result: SharedPlayback['result'] = Promise.resolve({ ok: true })) {
+  const fail = vi.fn()
   const stop = vi.fn(), detach = vi.fn(), start = vi.fn(), done = vi.fn()
   let playing!: () => void
   const playback: SharedPlayback = {
-    el: {} as HTMLAudioElement, result: Promise.resolve({ ok: true }), isCurrent: () => true,
+    el: {} as HTMLAudioElement, result, isCurrent: () => true,
     on(event, cb) {
       expect(event).toBe('playing')
       playing = cb
@@ -23,9 +24,9 @@ function clip(seconds = 5) {
     },
     stop,
   }
-  const cancel = watchSnippet(playback, seconds, start, done)
+  const cancel = watchSnippet(playback, seconds, start, done, fail)
   // Сохранённый вызов имитирует событие, уже попавшее в очередь.
-  return { stop, detach, start, done, playing, cancel }
+  return { fail, stop, detach, start, done, playing, cancel }
 }
 
 it('считает от первого playing, даже если загрузка дольше отрывка', () => {
@@ -48,7 +49,7 @@ it('считает от первого playing, даже если загрузк
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('при запрете запуска освобождает звук через длительность плюс 8 с', () => {
+it('без playing сообщает об истечении ожидания через длительность плюс 8 с', () => {
   const c = clip(2)
   vi.advanceTimersByTime(9999)
   expect(c.done).not.toHaveBeenCalled()
@@ -57,7 +58,8 @@ it('при запрете запуска освобождает звук чер�
   c.playing()
   vi.runAllTimers()
   expect(c.start).not.toHaveBeenCalled()
-  expect(c.done).toHaveBeenCalledTimes(1)
+  expect(c.done).not.toHaveBeenCalled()
+  expect(c.fail).toHaveBeenCalledWith('timeout')
 })
 
 it.each([true, false])('отмена без перехода к ответу, звук запущен — %s', started => {
@@ -84,13 +86,36 @@ it('отмена старого таймера не останавливает �
   expect(b.done).toHaveBeenCalledTimes(1)
 })
 
-it.each([true, false])('пустой трек длится 1500 мс, отмена — %s', cancelled => {
+it.each([true, false])('нет файла, отмена — %s', cancelled => {
   const start = vi.fn(), done = vi.fn()
-  const cancel = watchSnippet(null, 30, start, done)
-  vi.advanceTimersByTime(1499)
+  const fail = vi.fn()
+  const cancel = watchSnippet(null, 30, start, done, fail)
   expect(done).not.toHaveBeenCalled()
   if (cancelled) cancel()
   vi.advanceTimersByTime(1)
-  expect(done).toHaveBeenCalledTimes(cancelled ? 0 : 1)
+  expect(fail).toHaveBeenCalledTimes(cancelled ? 0 : 1)
+  if (!cancelled) expect(fail).toHaveBeenCalledWith('missing')
+  expect(done).not.toHaveBeenCalled()
   expect(start).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['браузер не разрешил звук — кликните по экрану', 'blocked'],
+  ['ошибка декодирования', 'failed'],
+])('отказ %s не открывает ответ', async (reason, status) => {
+  const c = clip(3, Promise.resolve({ ok: false, reason }))
+  await vi.runAllTimersAsync()
+  c.playing()
+  expect(c.fail).toHaveBeenCalledWith(status)
+  expect(c.fail).toHaveBeenCalledTimes(1)
+  expect(c.done).not.toHaveBeenCalled()
+  expect(c.start).not.toHaveBeenCalled()
+})
+
+it('поздний отказ после отмены не меняет попытку', async () => {
+  const c = clip(3, Promise.reject(new Error('offline')))
+  c.cancel()
+  await vi.runAllTimersAsync()
+  expect(c.fail).not.toHaveBeenCalled()
+  expect(c.done).not.toHaveBeenCalled()
 })

@@ -69,6 +69,9 @@ describe('MazeRound: `skipped` не считается завершённым (1
     expect(preview).toMatch(/retryRoundTransition\([\s\S]*finishMazePreview\([\s\S]*retrySkippedMs:/)
     expect(preview).toContain("current?.stage === 'preview' && current.cur?.turn === turn ? 1000 : undefined")
     expect(clip).toMatch(/retryRoundTransition\([\s\S]*mazeListenDoneAt\([\s\S]*retrySkippedMs:/)
+    // Если эффект начался на pause, без параметров отрывка проверка
+    // обрывается до CAS, даже когда сервер уже перешёл на listen.
+    expect(clip).toContain('mazeListenDoneAt(gameState, mazeDeadline(cfgRef.current), { startSec, listenSec })')
     expect(clip).toContain("(c.stage === 'pause' || c.stage === 'listen') && c.cur?.turn === turn0 ? 2000 : undefined")
   })
   it('MazeCard: замер двух строк — на смене имени, resize подписан один раз', () => {
