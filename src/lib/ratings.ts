@@ -71,9 +71,10 @@ export async function saveRoundComment(args: {
 
 /** Все оценки игры — для админки и выгрузки. */
 export async function loadRatings(gameId: string): Promise<RatingRow[]> {
-  const { data } = await supabase.from('question_ratings')
+  const { data, error } = await supabase.from('question_ratings')
     .select('team_id, game_id, round_number, question_ref, rating, comment')
     .eq('game_id', gameId)
+  if (error) throw error
   return (data ?? []) as RatingRow[]
 }
 

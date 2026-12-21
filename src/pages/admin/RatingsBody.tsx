@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { useGameState } from '../../hooks/useGameState'
+import { isLocalMode } from '../../lib/transport/mode'
+import { displayRoundNumber } from '../../lib/roundMeta'
 import type { LoadedPack } from '../../lib/packLoader'
 import { loadRatings, summarize, type RatingRow } from '../../lib/ratings'
 
@@ -12,16 +14,24 @@ export function RatingsBody({ pack, gameState }: {
   pack: LoadedPack
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
-  const [rows, setRows] = useState<RatingRow[] | null>(null)
-  const [busy, setBusy] = useState(false)
+  if (isLocalMode()) return <div className="adm-dim">Оценки и комментарии доступны в облачной игре</div>
+  return <CloudRatings key={gameState.game_id} pack={pack} gameId={gameState.game_id} />
+}
 
-  const load = async () => {
-    setBusy(true)
-    try { setRows(await loadRatings(gameState.game_id)) }
-    catch { setRows([]) }
-    finally { setBusy(false) }
-  }
-  useEffect(() => { void load() }, [])
+function CloudRatings({ pack, gameId }: { pack: LoadedPack; gameId: string }) {
+  const [rows, setRows] = useState<RatingRow[] | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const busy = status === 'loading'
+  useEffect(() => {
+    let active = true
+    void loadRatings(gameId).then(result => {
+      if (!active) return
+      setRows(result)
+      setStatus('ready')
+    }, () => { if (active) setStatus('error') })
+    return () => { active = false }
+  }, [attempt, gameId])
 
   const sum = rows ? summarize(rows) : null
   const qText = new Map<string, string>()
@@ -30,10 +40,11 @@ export function RatingsBody({ pack, gameState }: {
 
   return (
     <div className="adm-rt">
-      <button className="adm-btn" disabled={busy} onClick={() => void load()}>
-        {busy ? 'загружаю…' : 'обновить'}
+      <button className="adm-btn" disabled={busy} onClick={() => { setStatus('loading'); setAttempt(n => n + 1) }}>
+        {busy ? 'загружаю…' : status === 'error' ? 'Повторить' : 'обновить'}
       </button>
-      {sum && sum.size === 0 && <div className="adm-dim">оценок пока нет</div>}
+      {status === 'error' && <div role="alert">Не удалось загрузить оценки.{rows?.length ? ' Показаны предыдущие данные.' : ''}</div>}
+      {status === 'ready' && sum && sum.size === 0 && <div className="adm-dim">оценок пока нет</div>}
       {sum && [...sum.values()].sort((a, b) => a.roundNumber - b.roundNumber).map(s => {
         const round = pack.rounds[s.roundNumber]
         const worst = [...s.byQuestion.entries()]
@@ -41,7 +52,7 @@ export function RatingsBody({ pack, gameState }: {
         return (
           <div key={s.roundNumber} className="adm-rt-round">
             <div className="adm-rt-head">
-              <b>Р{s.roundNumber + 1} {(round?.title_lines ?? []).join(' ')}</b>
+              <b>{round?.off_scoreboard ? 'Вне зачёта' : 'Р' + displayRoundNumber(pack, s.roundNumber)} {(round?.title_lines ?? []).join(' ')}</b>
               <span className={`adm-rt-avg${(s.avg ?? 0) < 6 ? ' low' : ''}`}>
                 {s.avg == null ? '—' : s.avg.toFixed(1)}
               </span>
