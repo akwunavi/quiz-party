@@ -142,8 +142,7 @@ function Retrospective({ pack, winners, step }: { pack: LoadedPack; winners: Win
   </section>
 }
 
-export function TheatreFinale({ bar, step, winners, ...data }: Scored & { bar: boolean; step: number; winners: Winner[] }) {
-  const places = [...new Set(data.rows.map(r => r.place))].filter(p => p <= 3).sort((a,b) => b - a)
+export function TheatreFinale({ bar, step, winners, places, ...data }: Scored & { places: number[]; bar: boolean; step: number; winners: Winner[] }) {
   const place = bar ? places[step] : step === winners.length ? 1 : undefined
   if (place) return <Stage title="Финал игры" label={bar ? ['','Первое место','Второе место','Третье место'][place] : 'Победители'}>
     <Award rows={data.rows} place={place} show={!bar} key={place} />

@@ -47,7 +47,7 @@ import { REVEAL_LIVE_INIT, revealLiveStep } from '../ny/book/motion'
 import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
 import { BookInterim } from '../ny/book/BookResults'
 import { BookFinale, useFinaleFrame } from '../ny/book/BookFinale'
-import { finaleMode, finaleSettings, type FinalePlan, autoPolicy, autoRemainingMs, clampStep, finalePlanFromGame, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
+import { finaleMode, finaleSettings, type FinalePlan, autoPolicy, autoRemainingMs, clampStep, finaleSnapshot, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
 import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
 import { BookTeamCard } from '../ny/book/BookTeamCard'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
@@ -2069,13 +2069,8 @@ function Finale({ pack, gameId, gameState }: {
 }) {
   const teams = useTeams(gameId)
   const answers = useAnswers(gameId)
-  const totals = computeTotals(pack, teams, answers)
-  const roundScores = computeRoundScores(pack, teams, answers)
-  const rows = rankTeams(teams, totals, answers, roundScores)
-
-  // Шаг и сценарий живут в сессии: ведущий может вести финал с телефона,
-  // стоя у сцены, — для награждения в баре это обязательно.
   const mode = finaleMode(gameState)
+  const { totals, roundScores, rows, places, scored, plan: planRaw } = finaleSnapshot(pack, teams, answers, mode)
   const bar = mode === 'bar'
   const secret = mode === 'secret'
   const { game_id: finGameId, round_number: finRound } = gameState
@@ -2120,7 +2115,6 @@ function Finale({ pack, gameId, gameState }: {
   )
 
   // раунды, идущие в зачёт, и победитель каждого из них
-  const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
   const roundWinners = scored.map(({ r, i }) => {
     let best: (typeof teams)[number] | null = null, bestVal = -Infinity
     for (const t of teams) {
@@ -2170,7 +2164,6 @@ function Finale({ pack, gameId, gameState }: {
 
   // «Книга»: финал с раскрытием закрытых раундов (10.84, HANDOFF §3gm). План — чистая функция от подсчёта (суммы не пересчитываем);
   // проигрыш шага перезапускается только при ИЗМЕНЕНИИ данных (отпечаток), а не на каждый опрос базы. Хуки — до ранних return.
-  const planRaw = secret ? finalePlanFromGame(pack, teams, answers) : null
   const planSig = planRaw ? finalePlanSignature(planRaw) : ''
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const finPlan = useMemo(() => planRaw, [planSig])
@@ -2238,9 +2231,9 @@ function Finale({ pack, gameId, gameState }: {
   }
 
   if (pack.theme === 'theatre') {
-    const end = bar ? new Set(rows.filter(r => r.place <= 3).map(r => r.place)).size : winnerStep + 1
+    const end = bar ? places.length : winnerStep + 1
     return <>
-      <TheatreFinale pack={pack} rows={rows} scores={roundScores} bar={bar} step={step} revealed={revealedFin} winners={roundWinners}/>
+      <TheatreFinale places={places} pack={pack} rows={rows} scores={roundScores} bar={bar} step={step} revealed={revealedFin} winners={roundWinners}/>
       <HostActions>{step < end
         ? <button onClick={nextLegacy}>Дальше →</button>
         : <NewGameButton />}</HostActions>
@@ -2261,7 +2254,6 @@ function Finale({ pack, gameId, gameState }: {
     const tableScreen = <><ForestBoard view={table} reveal={revealedFin} flipKey={null} />{newGame}</>
     const next = nextLegacy
     if (bar) {
-      const places = [...new Set(rows.map(r => r.place))].filter(p => p <= 3).sort((a, b) => b - a)
       if (step >= places.length) return tableScreen
       const shown = new Set(places.slice(0, step + 1))
       const slots = podiumSlots(rows, teamTone, hueOf).filter(s => shown.has(s.place))
@@ -2353,8 +2345,6 @@ function Finale({ pack, gameId, gameState }: {
     // а с точки зрения ведущего — «место пропущено». Берём места, которые
     // РЕАЛЬНО есть в rows, не больше трёх (медали и цвета есть только под
     // 1/2/3 место, см. AwardMedal).
-    const places = [...new Set(rows.map(r => r.place))]
-      .filter(p => p <= 3).sort((a, b) => b - a)
     if (step >= places.length) return (
       <div className={`host-screen grid-bg fin-screen${finCls}`}>
         {fireworks}

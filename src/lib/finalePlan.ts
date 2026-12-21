@@ -461,12 +461,15 @@ function buildTimeline(plan: FinalePlan, step: number): Timeline {
 }
 
 // ───────────────────────── сборка из игры ─────────────────────────
-/** План из состояния игры. Суммы, очки раундов и места — только из computeTotals/computeRoundScores/rankTeams. */
-export function finalePlanFromGame(pack: LoadedPack, teams: Team[], answers: Answer[]): FinalePlan {
+/** Один расчёт на снимок игры. Пульт и проектор берут из него и места
+ * для награждения, и порядок раскрытия, включая разделённые места. */
+export function finaleSnapshot(pack: LoadedPack, teams: Team[], answers: Answer[], mode: FinaleMode) {
   const totals = computeTotals(pack, teams, answers)
   const roundScores = computeRoundScores(pack, teams, answers)
   const rows = rankTeams(teams, totals, answers, roundScores)
-  return buildFinalePlan({
+  const places = [...new Set(rows.map(r => r.place))].filter(p => p <= 3).sort((a, b) => b - a)
+  const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
+  const plan = mode === 'secret' ? buildFinalePlan({
     teamIds: sortTeamsForLobby(teams).map(t => t.id),
     ranked: rows.map(r => ({ id: r.team.id, total: r.total, place: r.place })),
     rounds: pack.rounds.map((r, i) => ({
@@ -476,7 +479,8 @@ export function finalePlanFromGame(pack: LoadedPack, teams: Team[], answers: Ans
       title: r.title_lines.join(' ').replace(/\s+/g, ' ').trim(),
     })),
     roundScores,
-  })
+  }) : null
+  return { totals, roundScores, rows, places, scored, plan }
 }
 
 /** Отпечаток плана: поллинг базы каждый раз пересобирает план, а проигрыш шага должен перезапускаться только если ИЗМЕНИЛИСЬ данные. */

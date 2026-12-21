@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  autoPolicy, autoRemainingMs, buildFinalePlan, clampStep, denseRanks, FIN_AUTO_GAP_MS, finalePlanFromGame, nextStepLabel,
+  autoPolicy, autoRemainingMs, buildFinalePlan, clampStep, denseRanks, FIN_AUTO_GAP_MS, finaleSnapshot, nextStepLabel,
   openStandings, revealLayout, startFrame, stepTimeline, type DeltaFrame, type FinaleInput, type FinalePlan,
 } from '../finalePlan'
 import type { LoadedPack } from '../roundMeta'
@@ -246,7 +246,7 @@ describe('finalePlan: таблица разбивки', () => {
   })
 })
 
-describe('finalePlanFromGame: суммы берутся из подсчёта, а не пересчитываются', () => {
+describe('finaleSnapshot: суммы берутся из подсчёта, а не пересчитываются', () => {
   const mkRound = (i: number, board = false, off = false) => ({
     id: `r${i}`, pack_id: 'p', position: i, mechanic: 'standard', title_lines: [`Р ${i}`], rules: [], rules_audio: null, timer_seconds: 30,
     settings: board ? { show_scoreboard_after: true } : {}, off_scoreboard: off, answers_reveal: 'after_round', meta_line_override: null, status: 'ready', questions: [],
@@ -255,8 +255,24 @@ describe('finalePlanFromGame: суммы берутся из подсчёта, �
   const teams = [{ id: 'a', name: 'А' }, { id: 'b', name: 'Б' }] as Team[]
   const paper = (t: string, r: number, v: number) => ({ team_id: t, question_ref: `q-paper-${r}`, round_number: r, answer_text: '', stake: v }) as unknown as Answer
   const answers = [paper('a', 0, 3), paper('a', 1, 4), paper('a', 2, 1), paper('a', 4, 2), paper('b', 0, 2), paper('b', 1, 2), paper('b', 2, 9), paper('b', 4, 1), paper('a', 3, 50)]
+  it('ничья не создаёт лишний шаг награждения, все сценарии видят те же места', () => {
+    const tied = answers.map(a => a.team_id === 'a' && a.round_number === 2 ? paper('a', 2, 5) : a)
+    for (const mode of ['secret', 'show', 'bar'] as const) {
+      const result = finaleSnapshot(pack, teams, tied, mode)
+      expect(result.places).toEqual([1])
+      expect(result.rows.map(r => [r.total, r.place, r.shared])).toEqual([[14, 1, true], [14, 1, true]])
+      expect(result.scored.map(x => x.i)).toEqual([0, 1, 2, 4])
+      if (mode === 'secret') expect(result.plan?.finalOrder).toEqual(result.rows.map(r => r.team.id))
+      else expect(result.plan).toBeNull()
+    }
+  })
+  it('при пустом списке нет медалей, при четырёх разных местах награждаем с третьего', () => {
+    expect(finaleSnapshot(pack, [], [], 'bar').places).toEqual([])
+    const four = ['a', 'b', 'c', 'd'].map(id => ({ id, name: id })) as Team[]
+    expect(finaleSnapshot(pack, four, four.map((t, i) => paper(t.id, 0, i)), 'bar').places).toEqual([3, 2, 1])
+  })
   it('раунд вне зачёта (50 очков) не попадает ни в открытый счёт, ни в итог', () => {
-    const p: FinalePlan = finalePlanFromGame(pack, teams, answers)
+    const p: FinalePlan = finaleSnapshot(pack, teams, answers, 'secret').plan!
     expect(p.openRounds).toEqual([0, 1]); expect(p.closedRounds).toEqual([2, 4])
     expect(p.total.get('a')).toBe(10); expect(p.total.get('b')).toBe(14)
     expect(p.open.get('a')).toBe(7); expect(p.closedSum.get('a')).toBe(3)
