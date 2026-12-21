@@ -32,11 +32,17 @@ export interface NavFrom {
   phase: string
   round_number?: number
   question_index?: number
+  timer_started_at?: string | null
+  /** Удаляем данные сыгранной мелодии вместе с переходом, только с того же трека. */
+  clearMelody?: Pick<NonNullable<GameState['melody']>, 'key' | 'stage' | 'turn'>
 }
 
-export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'>,
+export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'timer_started_at' | 'melody'>>,
   from: NavFrom): boolean {
+  const m = from.clearMelody
   return s.phase === from.phase
+    && (from.timer_started_at === undefined || s.timer_started_at === from.timer_started_at)
+    && (!m || (s.melody?.stage === m.stage && s.melody?.key === m.key && s.melody?.turn === m.turn))
     && (from.game_id == null || s.game_id === from.game_id)
     && (from.round_number == null || s.round_number === from.round_number)
     && (from.question_index == null || s.question_index === from.question_index)
@@ -86,11 +92,15 @@ export async function patchSessionFrom(
       throw new StaleNavError()
     }
     if (before && !beforeDone) { beforeDone = true; undo = (await before(cur, patch)) || undefined }
+    // После конфликта читаем оперативные настройки заново из актуальной версии.
+    const update = from.clearMelody ? { ...patch, melody: {
+      remoteTiming: cur.melody?.remoteTiming, projectorMute: cur.melody?.projectorMute,
+    } } : patch
     if (typeof cur.state_rev !== 'number') {        // миграция 0014 не прогнана
-      await room.patchSession(roomId, patch)
+      await room.patchSession(roomId, update)
       return
     }
-    const r = await room.casSession(roomId, cur.state_rev, patch)
+    const r = await room.casSession(roomId, cur.state_rev, update)
     if (r.ok) return
     // между чтением и записью кто-то писал (старт таймера, показ ответа…) —
     // если игра всё ещё там же, пробуем на свежей версии

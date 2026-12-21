@@ -50,7 +50,7 @@ import { autocheck } from '../lib/autocheck'
 // проектор: чистые переходы в lib/melody.ts + lib/jeopardyRef.ts, запись — в
 // *Actions.ts. Своих копий этих переходов в админке нет и быть не должно.
 import { markMelodyAfterTheFact } from '../lib/melodyActions'
-import { navFrom, quietStale } from '../lib/navGuard'
+import { navFrom, quietStale, patchSessionFrom } from '../lib/navGuard'
 import { casEnabled } from '../lib/sessionBag'
 import { reverseFailText } from '../lib/wavReverse'
 import { room } from '../lib/transport'
@@ -859,7 +859,10 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
           {round.mechanic === 'melody' && (
             <button className="adm-link" onClick={async () => {
               if (!confirm('Сбросить раунд «Угадай мелодию»: все плитки снова доступны?\n\nСтавки, потраченные топ-ставки и звёздные плитки тоже обнулятся — звёзды разыграются заново.')) return
-              await runAction('сброс плиток мелодии', () => room.patchSession(getRoomId(), { melody: {remoteTiming:gameState.melody?.remoteTiming, projectorMute:gameState.melody?.projectorMute} }))
+              const { key, stage, turn } = gameState.melody ?? {}
+              await runAction('сброс плиток мелодии', () => patchSessionFrom({
+                ...navFrom(gameState), clearMelody: { key, stage, turn },
+              }, {}))
             }}>↻ СБРОСИТЬ ПЛИТКИ МЕЛОДИИ</button>
           )}
           {round.mechanic === 'four_pics' && (

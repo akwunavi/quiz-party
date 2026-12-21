@@ -127,3 +127,35 @@ describe('переходы «откуда жали» (9.78)', () => {
     expect(session.question_index).toBe(4)
   })
 })
+
+describe('Завершение мелодии', () => {
+  async function plan() {
+    const { afterRoundPlan } = await import('../afterRound')
+    const pack = { rounds: [{ mechanic: 'melody', settings: {} }], settings: { play_mode: 'paper' } }
+    return afterRoundPlan(pack as unknown as Parameters<typeof afterRoundPlan>[0], session)
+  }
+  beforeEach(() => {
+    beforeCas = null
+    session = base({ round_number: 0, melody: { stage: 'idle', played: ['0-0'] } })
+  })
+  it('сброс и подсчёт одной записью, повтор без изменений, свежие настройки переживают конфликт', async () => {
+    const action = await plan()
+    const remoteTiming = { game: 'g', rounds: { '0': { bet: 15 } } }
+    const projectorMute = { game: 'g', round: 0, id: 'm', muted: true }
+    beforeCas = () => apply({ melody: { ...session.melody, remoteTiming, projectorMute } })
+    await action.run()
+    await action.run()
+    expect(session.phase).toBe('counting')
+    expect(session.state_rev).toBe(12)
+    expect(session.melody).toEqual({ remoteTiming, projectorMute })
+  })
+  it('старая кнопка не сбрасывает новую плитку', async () => {
+    const action = await plan()
+    beforeCas = () => apply({ melody: { key: '0-1', stage: 'bids' } })
+    await expect(action.run()).rejects.toBeInstanceOf(StaleNavError)
+    expect(session.melody?.key).toBe('0-1')
+  })
+  it('старый таймер не раскрывает ответ после перезапуска', async () => {
+    await expect(revealAnswer({ ...navFrom(session), timer_started_at: 'old' })).rejects.toBeInstanceOf(StaleNavError)
+  })
+})

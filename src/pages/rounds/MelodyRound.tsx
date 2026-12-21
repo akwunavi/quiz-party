@@ -13,7 +13,7 @@ import { nyNavEnabled } from '../../ny/config'
 // играет С ТОЙ ЖЕ точки m.startSec, не с начала) → answering (ответ +
 // фоновая музыка) → passed (вторая слушает трек целиком, с начала)
 // → done (трек закрыт)
-import { getRoomId } from '../../lib/room'
+import { quietStale } from '../../lib/navGuard'
 import { createAudio, preloadAudio, preloadAudioAll } from '../../lib/audioSource'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { unlockAudio, playShared, stopShared, type SharedPlayback } from '../../lib/sharedAudio'
@@ -23,14 +23,12 @@ import { BookMelodyCovers } from '../../ny/book/BookMelody'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
 import { nameText } from '../../lib/fitName'
 import { bidCardHeight } from '../../ny/book/answersColumn'
-import { afterRoundStep } from '../../lib/flow'
-import { showScoreboard, startBreak, finishGame } from '../../lib/gameActions'
+import { afterRoundPlan } from '../../lib/afterRound'
 import { ModalAnswer, ModalTimer, modalTextSize } from '../../components/screens/RoundModalParts'
 import { ScrollModal } from '../../ny/book/ScrollModal'
 import { TileCard } from '../../components/TileCard'
 import { MelStar } from '../../components/MelStar'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { room } from '../../lib/transport'
 import { mediaUrl } from '../../lib/media'
 // Переходы стадий — общие с пультом ведущего в админке (8.86). Раньше жили
 // здесь inline; пульт писал бы свои копии тех же объектов и рано или поздно
@@ -63,19 +61,7 @@ import { serverNow } from '../../lib/serverClock'
 
 /** Завершение раунда мелодии: дальше по пакету или в финал. */
 async function finishMelodyRound(gameState: GameState, pack: LoadedPack) {
-  // Раньше отсюда прыгали СРАЗУ в следующий раунд, минуя общий маршрут:
-  // настройки «показать табло» и «перерыв» у музыкального раунда просто
-  // игнорировались. Теперь шаг считает тот же модуль, что и везде.
-  await room.patchSession(getRoomId(), { melody: gameState.melody?.remoteTiming ? { remoteTiming: gameState.melody.remoteTiming } : {} })
-  const step = afterRoundStep(pack, gameState.round_number, 'show_answers')
-  if (step.kind === 'scoreboard') return void showScoreboard()
-  if (step.kind === 'break') return void startBreak()
-  if (step.kind === 'finale')
-    return void finishGame(gameState.pack_id, pack.settings?.play_mode === 'paper')
-  await room.patchSession(getRoomId(), {
-    phase: 'round_intro', round_number: gameState.round_number + 1,
-    question_index: 0, timer_started_at: null, reveal: false, melody: gameState.melody?.remoteTiming ? { remoteTiming: gameState.melody.remoteTiming } : {},
-  })
+  await afterRoundPlan(pack, gameState).run().catch(quietStale)
 }
 
 // Единый аудио-элемент и его поколение — вынесены в lib/sharedAudio.ts

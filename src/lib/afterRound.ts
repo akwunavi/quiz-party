@@ -11,8 +11,7 @@ export interface AfterRoundPlan { label: string; button: string; run: () => Prom
 
 /** Конец маршрута одинаков с объявлением и без него. На бланках
  * статус пакета меняется только после подтверждения из подсчёта. */
-export function finaleEntry(pack: LoadedPack, gs: GameState): AfterRoundPlan {
-  const from = navFrom(gs)
+export function finaleEntry(pack: LoadedPack, gs: GameState, from = navFrom(gs)): AfterRoundPlan {
   return pack.settings?.play_mode === 'paper'
     ? { label: 'подсчёт', button: 'К подсчёту →', run: () => startCounting(from) }
     : { label: 'переход к финалу', button: 'К итогам →', run: () => finishGame(gs.pack_id, false, from) }
@@ -21,6 +20,10 @@ export function finaleEntry(pack: LoadedPack, gs: GameState): AfterRoundPlan {
 /** `resetMelody` — при переходе в СЛЕДУЮЩИЙ раунд обнулить мешок `melody` (у дуэли так принято с этапа 2). */
 export function afterRoundPlan(pack: LoadedPack, gs: GameState, o: { phase?: string; resetMelody?: boolean } = {}): AfterRoundPlan {
   const from = navFrom(gs)
+  if (gs.phase === 'question' && pack.rounds[gs.round_number]?.mechanic === 'melody') {
+    const { key, stage, turn } = gs.melody ?? {}
+    from.clearMelody = { key, stage, turn }
+  }
   const st = afterRoundStep(pack, gs.round_number, o.phase ?? gs.phase)
   const button = st.label.charAt(0) + st.label.slice(1).toLowerCase()
   if (st.kind === 'scoreboard') return { label: 'показ табло', button, run: () => showScoreboard(from) }
@@ -28,7 +31,7 @@ export function afterRoundPlan(pack: LoadedPack, gs: GameState, o: { phase?: str
   if (st.kind === 'finale') {
     const sl = slideBeforeFinale(pack.settings?.info_slides)
     return sl == null
-      ? finaleEntry(pack, gs)
+      ? finaleEntry(pack, gs, from)
       : { label: 'показ слайда', button: 'К объявлению →', run: () => showSlide(sl, from) }
   }
   return { label: 'переход к раунду', button, run: () => gotoRound(gs.round_number + 1,
