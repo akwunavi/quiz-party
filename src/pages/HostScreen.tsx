@@ -1,15 +1,13 @@
+import { Finale } from './host/Finale'
 import { ShowAnswers } from './host/ShowAnswers'
 import { BlitzScreen } from './rounds/BlitzScreen'
 import { HostActions } from '../components/screens/ProjectorControls'
-import { useFinaleMusic } from './host/useFinaleMusic'
 import { AnswerTime, RecapSlides } from './host/RoundClosing'
 import { QuestionAudio } from './host/QuestionAudio'
 export { stopAllAudio as stopAllMedia } from '../lib/audioSource'
 import { useActivePack } from '../hooks/useActivePack'
 import { useRemoteAudio } from './RemoteAudio'
-import { Stage } from '../theatre/Stage'
 import { Lobby } from '../theatre/Lobby'
-import { TheatreBoard, TheatreFinale, TheatreFinaleIntro } from '../theatre/Results'
 import { TheatreGrid, TheatrePuzzleQuestion } from '../theatre/puzzles'
 import { Rules, RoundIntro } from '../theatre/Common'
 import { RoomPicker } from './RoomPicker'
@@ -22,7 +20,7 @@ import { getRoomId } from '../lib/room'
 import { mediaUrl, primeMedia, releaseMedia } from '../lib/media'
 import { collectUsedPaths } from '../lib/usedPaths'
 import { packStats } from '../lib/duration'
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
@@ -33,26 +31,17 @@ import {
 } from '../lib/gameActions'
 import { ThemeLayer } from '../components/ThemeLayer'
 import { isNyTheme, isPlainQuestion } from '../ny/density'
-import { useResultSheet } from '../hooks/useResultSheet'
 import { isForestTheme } from '../forest/config'
 import { ForestLobby } from '../forest/lobby/ForestLobby'
-import { teamTone } from '../forest/rounds/views'
-import { hueOf } from '../forest/util'
-import { ForestBoard, ForestFin, ForestFinaleIntro, ForestRoundIntro, ForestRules, ForestTransitions } from '../forest/stage5/game5'
+import { ForestRoundIntro, ForestRules, ForestTransitions } from '../forest/stage5/game5'
 import { introKindOf } from '../forest/stage5/views'
-import { boardRowsFrom, podiumSlots, rulesViewFrom, type BoardView } from '../forest/stage5/views'
+import { rulesViewFrom } from '../forest/stage5/views'
 import { useImageSizes } from '../forest/stage1/gameHooks'
 import { NyLobby } from '../ny/NyLobby'
-import { BOOK_FINALE_TITLE, bookFinaleVariant } from '../ny/book/copy'
-import { BookFinale, useFinaleFrame } from '../ny/book/BookFinale'
-import { finaleMode, finaleSettings, type FinalePlan, autoPolicy, autoRemainingMs, clampStep, finaleSnapshot, finalePlanSignature, finaleFrom, legacyShowTickAllowed, nextStepLabel, raceRunning } from '../lib/finalePlan'
-import { finaleGoto, finaleGotoRetry } from '../lib/finaleActions'
-import { BookTeamCard } from '../ny/book/BookTeamCard'
 import { BookGroupsModal } from '../ny/book/BookGroupsModal'
 import { BookRoundTitle } from '../ny/book/BookRoundTitle'
 import { LinkBadge } from '../components/LinkBadge'
 import { ScreenFx } from '../components/ScreenFx'
-import { AwardMedal } from '../components/AwardMedal'
 import { AfterRoundNav } from '../components/AfterRoundNav'
 import QrCode from '../components/QrCode'
 import { SnowCurtain } from '../components/NewYearScene'
@@ -60,22 +49,18 @@ import { CrosswordView } from '../components/CrosswordView'
 import { ScoreboardScreen } from './host/ScoreboardScreen'
 import { useTeams, isAlive } from '../hooks/useTeams'
 import { sortTeamsForLobby } from '../lib/teamOrder'
-import { useFitText } from '../hooks/useFitText'
 import { RulesFrame } from '../components/RulesFrame'
-import { FinMedal } from '../components/FinMedal'
 import { Deco, Title } from './host/Title'
 import { useAnswers } from '../hooks/useAnswers'
 import type { Pack, CrosswordGrid, InfoSlide } from '../types/quiz'
 import { SprintBoard } from './rounds/SprintRound'
 import { BreakScreen, CountingScreen } from './host/Intermission'
-import { tableSize } from './host/tableSize'
 import { teamColor } from '../lib/teamColors'
 import { RulesAudio } from '../components/RulesAudio'
 import { voiceSrc } from '../lib/voicePreload'
 import { prepareReversed } from '../lib/reverseAudio'
 import { useVoicePreload } from '../hooks/useVoicePreload'
 import { IntroScreen } from '../components/IntroScreen'
-import { FinalCinematic } from '../components/FinalCinematic'
 import { MelodyBoard } from './rounds/MelodyRound'
 // «Дуэль мелодий» (10.127): отдельный чанк — механика редкая, остальным проекторам её код не нужен (CLAUDE.md §5, экраны отдельными файлами)
 const MazeBoard = lazy(() => import('./rounds/MazeRound').then(m => ({ default: m.MazeBoard })))
@@ -92,7 +77,6 @@ import { Timer } from '../components/Timer'
 import { QuestionScreen } from '../components/screens/QuestionScreen'
 import { serverNow } from '../lib/serverClock'
 import { LobbyTeams } from '../components/screens/LobbyTeams'
-import { TeamMark } from '../components/TeamMark'
 
 // ═══ Экран хоста (проектор) ═══
 // Правила экрана: без скроллов; все кнопки — справа внизу; имя пакета — мелко
@@ -654,7 +638,7 @@ function HostInner({ gameState, pack }: {
   }
 
   if (gameState.phase === 'finale') {
-    return <Finale pack={pack} gameId={gameState.game_id} gameState={gameState} />
+    return <Finale key={gameState.game_id} pack={pack} gameState={gameState} />
   }
 
   return <div className="host-screen grid-bg">
@@ -982,451 +966,4 @@ function AutoAdvance({ round, gameState, isLast }: {
     return () => clearTimeout(t)
   }, [gameState.timer_started_at, gameState.question_index, sec])
   return null
-}
-
-function NewGameButton() {
-  return <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame() }}>⟲ Новая игра</button>
-}
-
-function Finale({ pack, gameId, gameState }: {
-  pack: LoadedPack; gameId: string
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const teams = useTeams(gameId)
-  const answers = useAnswers(gameId)
-  const mode = finaleMode(gameState)
-  const { totals, roundScores, rows, places, scored, plan: planRaw } = finaleSnapshot(pack, teams, answers, mode)
-  const bar = mode === 'bar'
-  const secret = mode === 'secret'
-  const { game_id: finGameId, round_number: finRound } = gameState
-  const epoch = finaleSettings(gameState)?.epoch ?? 0
-  const step = gameState.question_index ?? 0
-
-  // Кинематографическая вставка — один раз за игру, сразу по входу в фазу
-  // finale (после того как последний ответ озвучен и ведущий продвинул
-  // игру дальше), ДО ретроспективы по раундам и показа победителя. Флаг
-  // живёт в состоянии компонента, не в БД: Finale не размонтируется между
-  // шагами финала, ref/state этого достаточно. Без галочки в редакторе
-  // (settings.show_final_cinematic) сразу считается «уже показана» —
-  // поведение пакетов без нужной настройки не меняется, как и у интро.
-  const [cinematicDone, setCinematicDone] = useState(!pack.settings?.show_final_cinematic)
-
-  // Заставка звучит сама, фоновый трек ждёт её окончания.
-  useFinaleMusic(pack, cinematicDone)
-
-  // та же обёртка + подгон, что у промежуточного табло: ступени tableSize()
-  // калиброваны по ширине и не знают про реальную высоту невысоких экранов.
-  // titleRef — тот же «клапан», что и там: не влезло даже на минимальном
-  // кегле таблицы — подгон ужимает заголовок «РЕЗУЛЬТАТЫ» над ней.
-  // minScale ниже общего дефолта (0.45): для таблицы итогов полнота списка
-  // команд важнее размера шрифта (см. комментарий у MIN_SCALE в
-  // useFitText.ts — опция для этого и заводилась, но ни один вызов её не
-  // передавал, и на телевизоре с реально уменьшенной высотой экрана
-  // последняя команда обрезалась вместо того, чтобы просто стать мельче).
-  const finTitleRef = useRef<HTMLHeadingElement>(null)
-  const fitFinTable = useFitText<HTMLTableElement>(
-    [rows.length], { shrinkBefore: finTitleRef, minScale: 0.3 },
-  )
-
-  // раунды, идущие в зачёт, и победитель каждого из них
-  const roundWinners = scored.map(({ r, i }) => {
-    let best: (typeof teams)[number] | null = null, bestVal = -Infinity
-    for (const t of teams) {
-      const v = roundScores.get(t.id)?.[i] ?? 0
-      if (v > bestVal) { bestVal = v; best = t }
-    }
-    return { round: r, idx: i, team: best, score: bestVal }
-  })
-
-  // ── СЦЕНАРИЙ «ШОУ»: нарезка раундов по 3 сек → победитель (10 сек) → таблица
-  const SLIDE = 3_000, WINNER = 10_000
-  const winnerStep = roundWinners.length
-  const nextLegacy = () => void finaleGoto(finaleFrom(gameState), step + 1).catch(quietStale)
-  useEffect(() => {
-    // не тикает, пока играет кинематографическая вставка — иначе шаги
-    // ретро успевают проскочить за спиной у зрителя
-    if (!legacyShowTickAllowed({ bookFin: secret, bar, step, winnerStep, cinematicDone })) return
-    const ms = step === winnerStep ? WINNER : SLIDE
-    const from = { game_id: finGameId, round_number: finRound, phase: 'finale', question_index: step, finaleEpoch: epoch }
-    let cancelled = false
-    const t = setTimeout(() => void finaleGotoRetry(from, step + 1, () => cancelled).catch(quietStale), ms)
-    return () => { cancelled = true; clearTimeout(t) }
-  }, [secret, bar, step, winnerStep, cinematicDone, finGameId, finRound, epoch])
-
-  // Полная таблица раскрывается от последнего места к первому, с
-  // ускорением — та же интрига, что у промежуточного табло, только резче
-  // (зал уже смотрит на финал, ждать нечего). deps НЕ включают rows
-  // целиком: массив пересоздаётся на каждый REST-поллинг, эффект
-  // перезапускался бы на каждый тик, а не только при реальной смене шага.
-  const [revealedFin, setRevealedFin] = useState(0)
-  useEffect(() => {
-    setRevealedFin(0)
-    if (secret || rows.length === 0) return
-    let cancelled = false
-    let n = 0
-    let timer: ReturnType<typeof setTimeout>
-    const tick = () => {
-      if (cancelled) return
-      n += 1
-      setRevealedFin(n)
-      if (n >= rows.length) return
-      timer = setTimeout(tick, Math.max(320, 900 - 90 * n))
-    }
-    timer = setTimeout(tick, Math.max(320, 900 - 90 * n))
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [rows.length, step, bar, secret])
-
-  // «Книга»: финал с раскрытием закрытых раундов (10.84, HANDOFF §3gm). План — чистая функция от подсчёта (суммы не пересчитываем);
-  // проигрыш шага перезапускается только при ИЗМЕНЕНИИ данных (отпечаток), а не на каждый опрос базы. Хуки — до ранних return.
-  const planSig = planRaw ? finalePlanSignature(planRaw) : ''
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const finPlan = useMemo(() => planRaw, [planSig])
-  const finStep = finPlan ? clampStep(finPlan, step) : 0
-  const finAuto = !!finaleSettings(gameState)?.auto
-  const gap = finaleSettings(gameState)?.gapSec ?? 15
-  const finHint = useHint()
-  const [finDone, setFinDone] = useState<{ step: number; sig: string; at: number } | null>(null)
-  const onFinDone = useCallback((s: number) => setFinDone({ step: s, sig: planSig, at: serverNow() }), [planSig])
-  // смена шага или данных плана — «отыграл» больше не считается: возврат «← Назад» на сыгранный шаг не должен тут же сработать автопереходом (ревью 10.84)
-  useEffect(() => { setFinDone(null) }, [finStep, planSig])
-  useEffect(() => {
-    // следующий шаг сам: гонка → завеса всегда, остальное — если включён флаг (15 с после конца шага, по часам БАЗЫ); тап ведущего перебивает
-    if (!finPlan || !finDone || finDone.step !== finStep || finDone.sig !== planSig || !cinematicDone) return
-    const pol = autoPolicy(finPlan, finStep, finAuto)
-    if (pol.kind !== 'auto') return
-    const delay = finPlan.steps[finStep]?.kind === 'race' && finPlan.steps[finStep+1]?.kind === 'veil' ? pol.delayMs : gap*1000
-    const since = Math.max(finDone.at, serverNow())
-    let timer: ReturnType<typeof setTimeout>, dead = false
-    const tick = () => {
-      const left = autoRemainingMs(since, delay, serverNow())
-      if (left > 0) { timer = setTimeout(tick, Math.min(left, 1000)); return }
-      void finaleGotoRetry({ game_id: finGameId, round_number: finRound, question_index: step, phase: 'finale', finaleEpoch: epoch }, finStep + 1, () => dead).catch(quietStale)
-    }
-    timer = setTimeout(tick, Math.min(delay, 1000))
-    return () => { dead = true; clearTimeout(timer) }
-  }, [finPlan, planSig, finDone, finStep, step, finAuto, gap, cinematicDone, finGameId, finRound, epoch])
-  const finArmed = useRef(0)   // второй тап «дальше» за 6 с во время гонки пропускает её
-
-  // Все хуки выше уже отработали — гейт можно ставить здесь: и сценарий
-  // «бар» (медали 3→2→1→таблица), и сценарий «шоу» (ретро по раундам →
-  // победитель → таблица) начинаются ПОСЛЕ этой строки.
-  const forest = isForestTheme(pack.theme)
-  if (!cinematicDone) return pack.theme === 'theatre'
-    ? <TheatreFinaleIntro onDone={() => setCinematicDone(true)} />
-    : forest ? <ForestFinaleIntro hues={teams.map(t => hueOf(t.color))} onDone={() => setCinematicDone(true)} />
-    : <FinalCinematic onDone={() => setCinematicDone(true)} />
-
-  // ── «Книга»: раскрытие закрытых раундов вместо «бара/шоу» (план — lib/finalePlan.ts, кожа — ny/book/BookFinale.tsx) ──
-  if (finPlan) {
-    const from = finaleFrom(gameState)   // сырой question_index, не подрезанный finStep (ревью 10.88)
-    const last = finPlan.steps.length - 1
-    const nextLabel = nextStepLabel(finPlan, finStep)
-    const racing = raceRunning(finPlan, finStep, finDone?.step === finStep && finDone.sig === planSig)
-    const buttons = (
-      <>
-        {finStep < last && <button className="ghost" onClick={() => {
-          if (confirm('Пропустить анимацию и сразу показать итоговую таблицу?')) void finaleGoto({ ...from, question_index: undefined }, last).catch(quietStale)
-        }}>⏭ Закончить сразу</button>}
-        {nextLabel && <button onClick={() => {
-          if (racing && Date.now() - finArmed.current > 6000) {
-            finArmed.current = Date.now()
-            finHint.show('Идёт гонка открытых раундов — она переключится сама. Нажми ещё раз, чтобы пропустить, или «Закончить сразу» — до таблицы.'); return
-          }
-          void finaleGoto(from, finStep + 1).catch(quietStale)
-        }}>{nextLabel}</button>}
-        {finStep >= last && <NewGameButton />}
-        <Hint text={finHint.text} />
-      </>
-    )
-    if (pack.theme !== 'ny_book') return <SecretBoard pack={pack} plan={finPlan} step={finStep} onDone={onFinDone}
-      teams={teams} actions={buttons} />
-    return <BookFinale plan={finPlan} step={finStep} onDone={onFinDone} actions={buttons}
-      teams={teams.map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon }))} />
-  }
-
-  if (pack.theme === 'theatre') {
-    const end = bar ? places.length : winnerStep + 1
-    return <>
-      <TheatreFinale places={places} pack={pack} rows={rows} scores={roundScores} bar={bar} step={step} revealed={revealedFin} winners={roundWinners}/>
-      <HostActions>{step < end
-        ? <button onClick={nextLegacy}>Дальше →</button>
-        : <NewGameButton />}</HostActions>
-    </>
-  }
-  // ── «Волшебный лес»: те же шаги, места, очки и таймеры, рисунок этапа 5 (forest/stage5/Finale.tsx) ──
-  if (forest) {
-    const newGame = (
-      <HostActions>
-        <NewGameButton />
-      </HostActions>
-    )
-    const colIdx = scored.map(x => x.i)
-    const table: BoardView = {
-      kind: 'final', title: 'Итоги игры', sub: 'разбивка по раундам', flip: false,
-      cols: colIdx.map(i => displayRoundNumber(pack, i)), rows: boardRowsFrom(rows, roundScores, colIdx, teamTone),
-    }
-    const tableScreen = <><ForestBoard view={table} reveal={revealedFin} flipKey={null} />{newGame}</>
-    const next = nextLegacy
-    if (bar) {
-      if (step >= places.length) return tableScreen
-      const shown = new Set(places.slice(0, step + 1))
-      const slots = podiumSlots(rows, teamTone, hueOf).filter(s => shown.has(s.place))
-      return <ForestFin view={{ state: 'medals', slots }} step={`medals-${step}`} only={places[step] - 1} onClick={next} />
-    }
-    if (step < winnerStep) {
-      const cards = roundWinners.map(w => ({
-        n: displayRoundNumber(pack, w.idx), name: w.round.title_lines.join(' ').replace(/\s+/g, ' ').trim(),
-        team: w.team ? { name: w.team.name, color: teamTone(w.team.color) } : null, pts: w.team ? w.score : 0,
-      }))
-      return <ForestFin view={{ state: 'retro', cards, shown: step + 1 }} step={`retro-${step}`} only={step} onClick={next} />
-    }
-    if (step === winnerStep) {
-      const champs = rows.filter(r => r.place === 1)
-      return <ForestFin view={{ state: 'winner', names: champs.map(r => ({ name: r.team.name, color: teamTone(r.team.color) })), sum: champs[0]?.total ?? 0, hues: teams.map(t => hueOf(t.color)) }}
-        step="winner" onClick={next} />
-    }
-    return tableScreen
-  }
-
-  const colors = ['#ffd700', '#ff2fa0', '#00e5ff', '#b6ff3c', '#ff8c42']
-  const fireworks = (
-    <>
-      {Array.from({ length: 5 }, (_, bi) => (
-        <div key={bi} className="fw-burst" style={{
-          left: `${12 + bi * 19}%`, top: `${18 + (bi % 3) * 14}%`,
-        }}>
-          <span className="fw-flash" style={{
-            background: `radial-gradient(circle, ${colors[bi % colors.length]}55, transparent 70%)`,
-            ['--dur' as string]: `${2.2 + bi * 0.3}s`, ['--delay' as string]: `${bi * 0.45}s`,
-          }} />
-          {Array.from({ length: 10 }, (_, si) => (
-            <span key={si} className="fw-spark" style={{
-              background: colors[(bi + si) % colors.length],
-              ['--a' as string]: `${si * 36}deg`,
-              ['--dur' as string]: `${2.2 + bi * 0.3}s`, ['--delay' as string]: `${bi * 0.45}s`,
-            }} />
-          ))}
-        </div>
-      ))}
-    </>
-  )
-
-  // «Книга» (прототип этапа 2): заголовок «Глава последняя. Наши победители», названия раундов в шапке, три варианта
-  // оформления (?bkfin=1|2|3 — только для согласования). Ранжирование не меняется.
-  const book = pack.theme === 'ny_book'
-  const finCls = book ? ` bk-fin bk-fin-v${bookFinaleVariant()}` : ''
-  const finTitle = book ? [...BOOK_FINALE_TITLE] : ['РЕЗУЛЬТАТЫ']
-  const fullTable = (
-    <div className="fin-breakdown">
-      <div className="mono-tag">РАЗБИВКА ПО РАУНДАМ</div>
-      <div className="fin-table-wrap">
-      <table ref={fitFinTable} className={`fin-table${tableSize(rows.length)}`} style={{ '--half': Math.ceil(rows.length / 2) } as CSSProperties}>
-        {/* ДВЕ пустые колонки: место и название команды. Была одна —
-            заголовки раундов съезжали влево на целый столбец. */}
-        <thead><tr><th /><th>Команда</th>{pack.rounds.map((r, i) => !r.off_scoreboard &&
-          <th key={r.id}>Р{displayRoundNumber(pack, i)}{book &&
-            <small className="fin-rname">{r.title_lines.join(' ').replace(/\s+/g, ' ').trim()}</small>}</th>)}<th>{book ? 'Итого' : 'Σ'}</th></tr></thead>
-        <tbody>
-          {/* Строки — ВСЕ и ВСЕГДА (та же причина, что у табло): подгон
-              кегля меряет постоянную разметку, не растущую по одной
-              строке. Раскрытие — от последнего места к первому. */}
-          {rows.map(({ team: t, place, shared }, idx) => {
-            const isIn = idx >= rows.length - revealedFin
-            return (
-            <tr key={t.id} style={{ '--tc': t.color } as CSSProperties} className={`fin-row${place <= 3 ? ' top3' : ''}${
-              place === 1 ? ' fin-first' : ''}${isIn ? ' is-in' : ' is-veiled'}`}>
-              <td className="fin-pos">{place <= 3 && <FinMedal place={place as 1 | 2 | 3} />}{place}{shared && <span className="sb-eq">=</span>}</td>
-              <td style={{ color: t.color }}>{pack.theme === 'ny_book' ? <BookTeamCard em ch={1.9} name={t.name} color={t.color} icon={t.icon} /> : <span className="sb-name">{t.name}</span>}</td>
-              {pack.rounds.map((r, ri) => !r.off_scoreboard && (
-                <td key={r.id}>{roundScores.get(t.id)?.[ri] ?? 0}</td>
-              ))}
-              <td><b>{totals.get(t.id) ?? 0}</b></td>
-            </tr>
-          )})}
-        </tbody>
-      </table>
-      </div>
-    </div>
-  )
-
-  // ── СЦЕНАРИЙ «БАР»: 3 место → 2 → 1 → таблица, каждый шаг по команде ведущего
-  if (bar) {
-    // Идём по МЕСТАМ (3 → 2 → 1), а не по позициям в списке: при ничьей
-    // одно место могут занимать несколько команд, и все они выходят вместе.
-    // Раньше список мест был жёстко [3,2,1] — с плотной нумерацией (см.
-    // lib/ranking.ts) третьего места иногда просто НЕ существует (мало
-    // команд или общая ничья), и шаг «3 место» показывал пустой прочерк,
-    // а с точки зрения ведущего — «место пропущено». Берём места, которые
-    // РЕАЛЬНО есть в rows, не больше трёх (медали и цвета есть только под
-    // 1/2/3 место, см. AwardMedal).
-    if (step >= places.length) return (
-      <div className={`host-screen grid-bg fin-screen${finCls}`}>
-        {fireworks}
-        <div className="mono-tag">ИТОГИ ИГРЫ</div>
-        <Title ref={finTitleRef} theme={pack.theme} lines={finTitle} />
-        {fullTable}
-        <HostActions>
-          <NewGameButton />
-        </HostActions>
-      </div>
-    )
-    const place = places[step]
-    const winners = rows.filter(r => r.place === place)
-    return (
-      <div className="host-screen grid-bg fin-screen" onClick={nextLegacy}>
-        {place === 1 && fireworks}
-        <div className="mono-tag">НАГРАЖДЕНИЕ</div>
-        <div className={`fin-award p${place}`}>
-          <div className="fin-award-place">{place} МЕСТО</div>
-          <div className="fin-award-medal"><AwardMedal theme={pack.theme} place={place} /></div>
-          {winners.length > 0
-            ? winners.map(r => (
-                book
-                  ? <div key={r.team.id} className="fin-award-name bk-aw">{r.team.icon && <TeamMark className="bk-aw-mark" icon={r.team.icon} color={r.team.color} />}{r.team.name}</div>
-                  : <div key={r.team.id} className="fin-award-name"
-                    style={{ color: r.team.color }}>{r.team.name}</div>
-              ))
-            : <div className="fin-award-name">—</div>}
-        </div>
-      </div>
-    )
-  }
-
-  // ── СЦЕНАРИЙ «ШОУ» ──
-  if (step < winnerStep) {
-    const w = roundWinners[step]
-    return (
-      <div className="host-screen grid-bg fin-screen" onClick={nextLegacy}>
-        <div className="mono-tag">ВСПОМИНАЕМ ИГРУ</div>
-        <div className="fin-slide">
-          <div className="fin-slide-round">
-            Раунд {displayRoundNumber(pack, w.idx)} · {w.round.title_lines.join(' ')}
-          </div>
-          <div className="fin-slide-label">лучший результат</div>
-          {book && w.team
-            ? <div className="fin-slide-team bk-aw">{w.team.icon && <TeamMark className="bk-aw-mark" icon={w.team.icon} color={w.team.color} />}{w.team.name}</div>
-            : <div className="fin-slide-team" style={{ color: w.team?.color }}>
-              {w.team?.name ?? '—'}
-            </div>}
-        </div>
-        {/* полоска времени: видно, сколько осталось до следующего слайда */}
-        <div className="fin-progress" key={step}><i style={{ animationDuration: '3s' }} /></div>
-        <div className="fin-dots">
-          {roundWinners.map((_, i) => <span key={i} className={i === step ? 'on' : ''} />)}
-        </div>
-      </div>
-    )
-  }
-
-  if (step === winnerStep) {
-    // победителей может быть несколько — ничья на первом месте
-    const champs = rows.filter(r => r.place === 1)
-    return (
-      <div className="host-screen grid-bg fin-screen" onClick={nextLegacy}>
-        {fireworks}
-        <div className="mono-tag">
-          {champs.length > 1 ? 'ПОБЕДИТЕЛИ ИГРЫ' : 'ПОБЕДИТЕЛЬ ИГРЫ'}
-        </div>
-        <div className="fin-award p1">
-          <div className="fin-award-medal"><AwardMedal theme={pack.theme} place={1} /></div>
-          {champs.length > 0
-            ? champs.map(r => (
-                book
-                  ? <div key={r.team.id} className="fin-award-name bk-aw">{r.team.icon && <TeamMark className="bk-aw-mark" icon={r.team.icon} color={r.team.color} />}{r.team.name}</div>
-                  : <div key={r.team.id} className="fin-award-name"
-                    style={{ color: r.team.color }}>{r.team.name}</div>
-              ))
-            : <div className="fin-award-name">—</div>}
-          <div className="fin-award-score">{champs[0]?.total ?? 0}</div>
-        </div>
-        <div className="fin-progress" key="w"><i style={{ animationDuration: '10s' }} /></div>
-      </div>
-    )
-  }
-
-  return (
-    <div className={`host-screen grid-bg fin-screen${finCls}`}>
-      {fireworks}
-      <div className="mono-tag">ИТОГИ ИГРЫ</div>
-      <Title ref={book ? finTitleRef : undefined} theme={pack.theme} lines={finTitle} />
-      {fullTable}
-      <HostActions>
-        <NewGameButton />
-      </HostActions>
-    </div>
-  )
-}
-
-
-// Текущие места и очки приходят из того же плана, что в «Книге».
-// До таблицы берём только значения текущего кадра, без итогового рейтинга.
-function SecretBoard({ pack, teams, plan, step, onDone, actions }: {
-  pack: LoadedPack; teams: ReturnType<typeof useTeams>; plan: FinalePlan; step: number
-  onDone: (step: number) => void; actions: React.ReactNode
-}) {
-  const frame = useFinaleFrame(plan, step, onDone)
-  const plain = pack.theme !== 'theatre' && !isForestTheme(pack.theme)
-  const sheet = useResultSheet(plan.finalOrder.length, plan.table.cols.length, plain && frame.table)
-  const fit = useFitText<HTMLTableElement>([plan, frame, sheet.page], { minScale: .3 })
-  const activeRound = Object.values(frame.rows).find(r => !r.drum && r.delta?.sub)?.delta?.sub
-  const title = frame.label || (frame.flash
-    ? (plan.finalOrder.filter(id => plan.place.get(id) === 1).length > 1 ? 'Победители игры' : 'Победитель игры')
-    : activeRound ? `Тайный победитель · ${activeRound}` : 'Тайный победитель')
-  // Та же точность, что у меток прироста, в том числе при сложении дробных баллов.
-  const displayPoints = (value: number) => Math.round(value * 100) / 100
-  const byId = new Map(teams.map(t => [t.id, t]))
-  const ids = frame.table ? plan.finalOrder : [...plan.teamIds].sort((a,b) => frame.rows[a].slot - frame.rows[b].slot)
-  const data = ids.flatMap(id => {
-    const team = byId.get(id)
-    if (!team) return []
-    const row = frame.rows[id]
-    const place = frame.table ? plan.place.get(id) : row.rank
-    const total = frame.table ? plan.total.get(id) : row.score
-    return [{ team, place: place ?? 0, total: displayPoints(total ?? 0), shared: frame.table && ids.some(other => other !== id && plan.place.get(other) === place), delta: row.drum ? '…' : row.delta?.text ?? '', hidden: total == null }]
-  })
-  const scores = new Map((frame.table ? plan.table.rows : []).map(r => [r.id, plan.scoredIdx.reduce<number[]>((out,idx,j) => {
-    out[idx] = displayPoints(r.parts[j])
-    return out
-  }, [])]))
-  const buttons = <HostActions>{actions}</HostActions>
-  if (pack.theme === 'theatre') {
-    if (frame.table) return <><TheatreBoard rows={data} scores={scores} pack={pack} revealed={data.length}/>{buttons}</>
-    return <><Stage title="Финал игры" label={title}>
-      <section className="th-fin-scene th-fin-board">
-        <table ref={fit} className="th-fin-table th-secret-live" style={{ '--th-fin-rows': Math.max(5, data.length) } as CSSProperties}>
-          <thead><tr><th className="th-fin-place">Место</th><th className="th-fin-name">Команда</th><th>Баллы</th><th>Итого</th></tr></thead>
-          <tbody>{data.map(r => <tr key={r.team.id} className="th-fin-line" data-place={r.place}>
-            <td className="th-fin-place">{r.place || '·'}</td><td className="th-fin-name">{r.team.name}</td>
-            <td>{r.delta}</td><td>{r.hidden ? '?' : r.total}</td>
-          </tr>)}</tbody>
-        </table>
-      </section>
-    </Stage>{buttons}</>
-  }
-  if (isForestTheme(pack.theme)) {
-    const cols = frame.table ? plan.scoredIdx : []
-    const rows = boardRowsFrom(data, scores, cols, teamTone)
-    return <><ForestBoard reveal={rows.length} flipKey={null} view={{
-      kind:'final', title:'Финал игры', sub:title, flip:false,
-      cols:cols.map(i => displayRoundNumber(pack,i)),
-      rows:rows.map((r,i) => ({...r, secret: frame.table ? undefined : { hidden:data[i].hidden, delta:data[i].delta } })),
-    }}/>{buttons}</>
-  }
-  const visible = frame.table ? data.slice(sheet.rowStart, sheet.rowEnd) : data
-  const cols = plan.table.cols.slice(sheet.colStart, sheet.colEnd)
-  return <div className="host-screen grid-bg fin-screen secret-results">
-    <div className="mono-tag">{title}{frame.table && sheet.count > 1 && ` · ${sheet.page + 1} / ${sheet.count}`}</div>
-    <div className="fin-breakdown"><div className="fin-table-wrap">
-      <table ref={fit} className={`fin-table${tableSize(visible.length)}`} style={{ '--half':Math.ceil(visible.length/2) } as CSSProperties}>
-        <thead><tr><th/><th>Команда</th>
-          {frame.table ? cols.map(c => <th key={c.idx}>Р{c.num}</th>) : <th>Баллы</th>}<th>Σ</th>
-        </tr></thead>
-        <tbody>{visible.map(r => <tr key={r.team.id} className={`fin-row is-in${r.place===1?' fin-first':''}`} style={{'--tc':r.team.color} as CSSProperties}>
-          <td className="fin-pos">{r.place || '·'}</td><td className="secret-name"><span className="sb-name">{r.team.name}</span></td>
-          {frame.table ? cols.map(c => <td key={c.idx}>{scores.get(r.team.id)?.[c.idx]}</td>) : <td>{r.delta}</td>}
-          <td><b>{r.hidden ? '?' : r.total}</b></td>
-        </tr>)}</tbody>
-      </table>
-    </div></div>{buttons}
-  </div>
 }

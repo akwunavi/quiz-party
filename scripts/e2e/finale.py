@@ -24,6 +24,7 @@ def check(browser, mode, width, origin, pin, api):
     api('answers', records)
     api('session', dict(game_id='test', pack_id='p', phase='finale', round_number=2, question_index=0,
                          melody=dict(fin=dict(game='test', scenario='bar', epoch=1, auto=False))), 'PATCH')
+    original = api('answers')
     ctx = browser.new_context(service_workers='block', has_touch=True)
     ctx.set_default_timeout(60000)
     ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
@@ -91,12 +92,20 @@ def check(browser, mode, width, origin, pin, api):
         admin.get_by_text('РАСКРЫТИЕ ИТОГОВ · ШАГ 6 ИЗ 6').wait_for(timeout=100000)
         table()
         shot('secret')
+        # Повторный вход проектора не должен начинать раскрытие заново.
+        before = api('session')
+        host.reload(wait_until='commit')
+        table()
+        shot('reentry')
+        after = api('session')
+        assert after['phase'] == 'finale' and after['question_index'] == before['question_index'] == 5
+        assert after['melody']['fin'] == before['melody']['fin']
         tap('ШОУ (АВТО)')
         host.locator('.th-fin-retro').wait_for()
         host.locator('.th-fin-award').wait_for()
         table()
         shot('show')
-        assert len(api('answers')) == len(records) and not errors, errors
+        assert api('answers') == original and len(original) == len(records) and not errors, errors
     finally:
         print('end', api('session').get('melody'), errors, admin.locator('body').inner_text()[:450])
         ctx.close()
