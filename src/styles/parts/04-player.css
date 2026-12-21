@@ -210,7 +210,7 @@
 .pl-bz-skip:disabled { opacity: .5; }
 .pl-bz-send:disabled { opacity: .45; }
 
-/* ═══ «Скрэмбл» у игрока (PlayerPage.tsx:AnagramPlayer) ═══
+/* ═══ «Скрэмбл» у игрока (player/AnagramPlayer.tsx) ═══
    Кнопки плиток/клеток — селекторы в 2 класса: общий `button` (01) задаёт
    padding 12px 28px и 17px, `.theme-potter button` (16) — вес 0,1,1;
    ниже вес 0,2,0 их перебивает. position у кнопок не трогаем (ГП ставит

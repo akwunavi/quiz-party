@@ -7,7 +7,7 @@ import { runAction } from '../../lib/actionStatus'
 import { gotoQuestion } from '../../lib/gameActions'
 import { navFrom } from '../../lib/navGuard'
 import type { LoadedPack } from '../../lib/packLoader'
-import { revealForQuestion, revealNext, revealAllAnswered } from '../../lib/reveal'
+import { revealForQuestion, revealNext, revealShouldShorten } from '../../lib/reveal'
 import { saveReveal } from '../../lib/revealActions'
 import { revealPointsFor } from '../../lib/scoring'
 import { room } from '../../lib/transport'
@@ -93,9 +93,8 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
       })}
       <div className="adm-row-btns">
         <MainButton className="adm-btn primary" onClick={() => {
-          const allAnswered = phase === 1 && pack.settings?.play_mode !== 'paper'
-            && revealAllAnswered(teams.map(t => t.id), rows)
-          void runAction('следующая фаза', () => saveReveal(bag, revealNext(rv, s, allAnswered)))
+          const shorten = revealShouldShorten(phase, pack.settings?.play_mode === 'paper', teams, rows)
+          void runAction('следующая фаза', () => saveReveal(bag, revealNext(rv, s, shorten)))
         }}>{nextLabel}</MainButton>
       </div>
     </div>

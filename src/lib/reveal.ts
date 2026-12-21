@@ -116,6 +116,14 @@ export function revealAllAnswered(
   })
 }
 
+/** Решение о сокращении принимаем только при выходе из первой фазы. */
+export function revealShouldShorten(
+  phase: RevealState['phase'], paper: boolean,
+  teams: { id: string }[], rows: { team_id: string; answer_text: string }[],
+): boolean {
+  return phase === 1 && !paper && revealAllAnswered(teams.map(t => t.id), rows)
+}
+
 /** Фаза, в которой команда УЖЕ прислала ответ, — по двум источникам: своя отправка с этого телефона (ещё может лететь в очереди)
  *  и строка в базе (`answers.stake` = фаза последней отправки; переживает перезагрузку страницы). Пустой ответ — не ответ. Нет ни того ни другого — null. */
 export function revealSentPhase(

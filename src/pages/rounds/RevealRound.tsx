@@ -24,7 +24,7 @@ import { displayRoundNumber } from '../../lib/roundMeta'
 import { saveReveal, clearReveal } from '../../lib/revealActions'
 import {
   revealForQuestion, revealStart, revealNext, revealSwitchAt, revealVisibleIndices, revealGroups,
-  revealAllAnswered, revealMusicSrc, revealPhaseSec,
+  revealShouldShorten, revealMusicSrc, revealPhaseSec,
 } from '../../lib/reveal'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { GameState, MelodyState, RevealSettings, RevealState } from '../../types/quiz'
@@ -83,6 +83,10 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview, q?.id, rawRv.qid, paperMode, gameState.timer_started_at])
 
+  // При поступлении последнего ответа обновляем решение для tick.
+  // Дедлайн остаётся привязан к началу фазы, а не к обновлению ответов.
+  const shorten = revealShouldShorten(rv.phase, paperMode, teams, rows)
+
   // ── автопереход по таймеру: строго один раз на фазу ──
   useEffect(() => {
     if (preview || !q || !rv.phase || rv.phase === 'review') return
@@ -92,15 +96,13 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
     const tick = () => {
       if (document.hidden || serverNow() < switchAt || advancedRef.current === key) return
       advancedRef.current = key
-      const allAnswered = rv.phase === 1 && !paperMode
-        && revealAllAnswered(teams.map(t => t.id), rows)
-      void saveReveal(bagRef.current, revealNext(rv, s, allAnswered))
+      void saveReveal(bagRef.current, revealNext(rv, s, shorten))
     }
     tick()
     const t = window.setInterval(tick, 300)
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, q?.id, rv.qid, rv.phase, rv.startedAt, rv.phaseSec])
+  }, [preview, q?.id, rv.qid, rv.phase, rv.startedAt, rv.phaseSec, shorten])
 
   // ── вход в разбор: автопроверка неоценённых ответов, один раз на вопрос ──
   useEffect(() => {
@@ -163,7 +165,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
                 if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
                 return
               }
-              void saveReveal(bag, revealNext(rv, s, false))
+              void saveReveal(bag, revealNext(rv, s, shorten))
             }}>Дальше →</button>}
         </HostActions>}
       </>
@@ -192,7 +194,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
       if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
       return
     }
-    void saveReveal(bag, revealNext(rv, s, false))
+    void saveReveal(bag, revealNext(rv, s, shorten))
   }
 
   // ── РАЗБОР: только картинки вопроса, ответ буквенными ячейками, подсказка снизу и справа колонка «ОТВЕТЫ КОМАНД» — та же, что на экране ответа других раундов ──

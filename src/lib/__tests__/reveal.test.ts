@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   revealForQuestion, revealStart, revealNext, revealSwitchAt, revealDeadline, revealVisibleIndices,
-  revealGroups, revealLetterOpen, revealAllAnswered, revealPhaseSec, revealFormState, revealSentPhase, revealMusicSrc,
+  revealGroups, revealLetterOpen, revealAllAnswered, revealShouldShorten, revealPhaseSec, revealFormState, revealSentPhase, revealMusicSrc,
   REVEAL_GRACE_MS, REVEAL_DEFAULTS,
 } from '../reveal'
 import type { RevealSettings } from '../../types/quiz'
@@ -165,6 +165,29 @@ describe('revealLetterOpen', () => {
     expect(revealLetterOpen(1, [1, 3], 1)).toBe(true)
     expect(revealLetterOpen(2, [1, 3], 1)).toBe(false)
     expect(revealLetterOpen(0, undefined, 2)).toBe(false)
+  })
+})
+
+describe('revealShouldShorten', () => {
+  const teams = [{ id: 'a' }, { id: 'b' }]
+  const rows = teams.map(t => ({ team_id: t.id, answer_text: 'слово' }))
+
+  it('учитывает ответы после старта, сохраняя дедлайн и короткую третью фазу', () => {
+    const settings = { p1Sec: 24, p2Sec: 90, shortSec: 10 }
+    const first = revealStart('q', settings, 0)
+    const at = revealSwitchAt(first)
+    expect(revealShouldShorten(first.phase, false, teams, rows.slice(0, 1))).toBe(false)
+    const shorten = revealShouldShorten(first.phase, false, teams, rows)
+    expect(revealSwitchAt(first)).toBe(at)
+    const second = revealNext(first, settings, shorten, at)
+    expect(second.phaseSec).toBe(10)
+    expect(revealNext(second, settings, false, revealSwitchAt(second)).phaseSec).toBe(10)
+  })
+
+  it('не сокращает на бумаге, без команд и при позднем заполнении во второй фазе', () => {
+    expect(revealShouldShorten(1, true, teams, rows)).toBe(false)
+    expect(revealShouldShorten(1, false, [], rows)).toBe(false)
+    expect(revealShouldShorten(2, false, teams, rows)).toBe(false)
   })
 })
 
