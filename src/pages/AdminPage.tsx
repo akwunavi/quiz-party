@@ -1023,7 +1023,7 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
         // приёмом, что уже красит разбор ответов на проекторе для зала
         // (a.is_correct ?? autocheck(...), см. HostScreen.tsx:ShowAnswers).
         // Нажатие любой из кнопок — это уже РЕШЕНИЕ ведущего, а не догадка.
-        const shown = a.is_correct ?? (q && !(hideOn && !gameState.reveal) ? autocheck(q.answer, a.answer_text) : null)
+        const hint = a.is_correct == null && q && !(hideOn && !gameState.reveal) ? autocheck(q.answer, a.answer_text) : null
         return (
           <div key={a.id} className="adm-answer" style={{
             borderLeft: `4px solid ${a.is_correct === true ? '#22c55e' : a.is_correct === false ? '#ef4444' : (team?.color ?? '#333')}`,
@@ -1034,10 +1034,11 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
               <span className="adm-answer-text">{a.answer_text || '—'}
                 {a.stake != null && <span className="acc"> · ст.{a.stake}</span>}</span>
             </div>
+            {hint != null && <div className="adm-dim">Подсказка · {hint ? 'верно' : 'неверно'}</div>}
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className={`adm-grade ok${shown === true ? ' on' : ''}`}
+              <button aria-pressed={a.is_correct === true} className={`adm-grade ok${a.is_correct === true ? ' on' : ''}`}
                 onClick={() => {if(a.is_correct==null||a.is_correct===true||confirm('Изменить уже выставленную оценку?'))void onGrade(a, true)}}>✓ ВЕРНО</button>
-              <button className={`adm-grade no${shown === false ? ' on' : ''}`}
+              <button aria-pressed={a.is_correct === false} className={`adm-grade no${a.is_correct === false ? ' on' : ''}`}
                 onClick={() => {if(a.is_correct==null||a.is_correct===false||confirm('Изменить уже выставленную оценку?'))void onGrade(a, false)}}>✗ НЕВЕРНО</button>
             </div>
           </div>

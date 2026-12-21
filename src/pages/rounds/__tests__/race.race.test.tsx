@@ -1,25 +1,65 @@
-// ═══ RaceRound: гонка начисления очков на финише (F3, HANDOFF.md §3bu/§3bv) ═══
-// Сама формула упаковки строк для upsertAnswers (одна пачка, а не цикл
-// последовательных patchAnswer) видна прямо в RaceRound.tsx — tsc уже
-// подтверждает форму AnswerUpsert[]. Полноценный regression-тест «сетевой
-// сбой не роняет весь цикл молча» требует того же render-стенда, что и
-// melody.race.test.tsx (см. комментарий там) — в проекте нет
-// @testing-library/react, стенд не построен ни в этой, ни в прошлой сессии.
-//
-// После ревью F3 (HANDOFF §3bv) добавлены ещё два фикса того же класса,
-// тоже требующие полного рендера RaceBoard с реальным useAnswers/useEffect:
-//   - answersLoadedRef: не начислять 0 очков на первом рендере после
-//     перезагрузки, пока useAnswers ещё не сделал ни одного успешного опроса
-//     (bets=[] от того, что данные ЕЩЁ не пришли, а не от того, что ставок
-//     реально нет);
-//   - cancelled-флаг в цикле ретраев upsertAnswers/patchSession: опоздавшая
-//     запись из старого цикла (ведущий уже переключил раунд с пульта, пока
-//     мы ждали между попытками) больше не затирает melody-состояние уже
-//     ДРУГОГО раунда.
-import { describe, it } from 'vitest'
+// @vitest-environment jsdom
+import { act, type ComponentProps } from 'react'
+import { expect, it, vi } from 'vitest'
+import { mount } from '../../../components/__tests__/mount'
+import { RaceBoard } from '../RaceRound'
 
-describe('RaceRound: гонки, требующие render-стенда (не построен ни в этой, ни в прошлых сессиях)', () => {
-  it.todo('F3: сбой сети на upsertAnswers ретраится (до 3 попыток), а не роняет цикл молча и не оставляет stage не записанным')
-  it.todo('после 9.58: перезагрузка проектора при allFinished=true и ещё не загруженных useAnswers не начисляет всем 0 очков (answersLoadedRef)')
-  it.todo('после 9.58: переключение раунда с пульта во время цикла ретраев upsertAnswers не затирает melody-состояние следующего раунда (cancelled-флаг)')
+const io = vi.hoisted(() => ({
+  answers: [] as unknown[], read: vi.fn(), write: vi.fn(), finish: vi.fn(),
+}))
+vi.mock('../../../lib/transport', () => ({ room: { listAnswers: io.read, upsertAnswers: io.write } }))
+vi.mock('../../../lib/raceActions', () => ({ finishRace: io.finish }))
+vi.mock('../../../components/BulldogStage', () => ({ BulldogStage: () => null }))
+vi.mock('../../../components/AfterRoundNav', () => ({ AfterRoundNav: () => null }))
+vi.mock('../../../hooks/useTeams', () => ({ useTeams: () => [] }))
+vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => io.answers }))
+vi.mock('../../../lib/bulldog/engine', () => ({ raceFor: () => ({ end: 30, places: [0,1,2,3,4] }) }))
+vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
+
+const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+async function setup() {
+  vi.useFakeTimers()
+  vi.resetAllMocks()
+  io.answers = []
+  const bet = { team_id: 'a', game_id: 'g', round_number: 0, question_ref: 'q-race-0', answer_text: '1' }
+  io.read.mockResolvedValue([bet])
+  const view = mount()
+  const props = {
+    pack: { settings: {} }, round: { settings: {}, title_lines: ['Гонка'] },
+    gameState: { game_id: 'g', round_number: 0, phase: 'question',
+      melody: { race: { seed: 1, D: 30, stage: 'running', startedAt: new Date(0).toISOString(), noMusic: true } } },
+  } as unknown as ComponentProps<typeof RaceBoard>
+  await view.render(<RaceBoard {...props} />)
+  return {
+    leave: () => view.render(null),
+    load: () => { io.answers = [bet]; return view.render(<RaceBoard {...props} />) },
+  }
+}
+it('ждёт загрузки после перезапуска, сверяет ставку и пишет пять очков', async () => {
+  const view = await setup()
+  await tick(2000)
+  expect(io.finish).not.toHaveBeenCalled()
+  expect(io.read).not.toHaveBeenCalled()
+  await view.load()
+  expect(io.write).toHaveBeenCalledWith([expect.objectContaining({ stake: 5, team_id: 'a' })])
+  expect(io.finish).toHaveBeenCalledTimes(1)
+})
+it('два отказа записи, финиш только после третьей попытки', async () => {
+  const view = await setup()
+  io.write.mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error())
+  await view.load()
+  await tick(1499)
+  expect(io.finish).not.toHaveBeenCalled()
+  await tick(1)
+  expect(io.write).toHaveBeenCalledTimes(3)
+  expect(io.finish).toHaveBeenCalledTimes(1)
+})
+it('уход во время ожидания отменяет следующую попытку и запись финиша', async () => {
+  const view = await setup()
+  io.write.mockRejectedValueOnce(Error())
+  await view.load()
+  await view.leave()
+  await tick(4000)
+  expect(io.write).toHaveBeenCalledTimes(1)
+  expect(io.finish).not.toHaveBeenCalled()
 })

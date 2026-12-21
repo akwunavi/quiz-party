@@ -1,40 +1,73 @@
-// ═══ MelodyRound: гонки, требующие полного рендера экрана ═══
-// (F1, F9, F10 — HANDOFF.md §3bu/§3bv, доразобрано §3bw в 9.61)
-//
-// Логика самих фиксов ПРОВЕРЕНА иначе, без полного React-рендера:
-//   - F1 (устаревший "playing"-листенер стрелял на чужой стадии): теперь
-//     подписки живут на конкретной операции (SharedPlayback.on из
-//     lib/sharedAudio.ts), а не голым addEventListener на общем элементе —
-//     доказано src/lib/__tests__/sharedAudio.race.test.ts, кейс (f)
-//     («h.on("playing") операции B не срабатывает на "долетевшее" событие
-//     от вытесненной A»), с доказательством «красный без фикса» рядом.
-//   - F9 (слияние коррекции startSec в тот же save, что advance()) — видно
-//     прямо в MelodyRound.tsx: checkReal пишет в closure-переменную, а не
-//     делает отдельный save.
-//   - F10 (клик «Играем N сек» против устаревшей пересборки order) — было
-//     защищено ТОЛЬКО на проекторе (ref-guard, работающий в рамках одной
-//     вкладки). 9.61 переводит и это, и клик с ПУЛЬТА на CAS-запись
-//     (guardMelody + lib/sessionBag.ts) — условие проверяется на СВЕЖЕМ
-//     состоянии перед каждой попыткой записи, независимо от того, какой
-//     экран отправил клик. Логическое покрытие условия —
-//     src/lib/__tests__/sessionBag.test.ts, сценарий S2 («пересборка order
-//     не откатывает snippet → bids, с любого экрана»), с доказательством
-//     «красный без фикса» (см. S1 в том же файле — тот же механизм CAS).
-//
-// НЕ покрыто тестом и оставлено как it.todo: ни F1, ни F10 не проверены
-// РЕНДЕРОМ настоящего MelodyBoard (реальный DOM-элемент от playShared(),
-// реальный клик по кнопке в смонтированном дереве) — только логика
-// нижележащих модулей (sharedAudio.ts/sessionBag.ts), которую они
-// используют. Стенд для рендера HostScreen-экранов (React Testing Library
-// + jsdom + мок transport/hooks) в этой сессии не построен — переиспользуемой
-// инфраструктуры для этого пока нет (CLAUDE.md, раздел 6: юнит-тесты
-// вёрстку/DOM-события не ловят, для этого нужен реальный рендер).
-import { describe, it } from 'vitest'
+// @vitest-environment jsdom
+import { act, type ComponentProps } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { mount } from '../../../components/__tests__/mount'
+import type { MelodyState } from '../../../types/quiz'
+import { MelodyBoard } from '../MelodyRound'
+import { MelodyControls } from '../../admin/MelodyControls'
+import { _resetSharedAudioForTests } from '../../../lib/sharedAudio'
 
-describe('MelodyRound: гонки, требующие render-стенда (не построен в этой сессии)', () => {
-  it.todo('F1: реальный DOM playing-эвент от УСТАРЕВШЕГО элемента не долетает до колбэка '
-    + 'НОВОЙ операции внутри смонтированного MelodyBoard (логика уже покрыта sharedAudio.race.test.ts (f))')
-  it.todo('F10: клик "Играем N сек" (оба экрана — проектор И пульт) внутри реально '
-    + 'смонтированных компонентов не откатывается устаревшей пересборкой order '
-    + '(условие уже покрыто sessionBag.test.ts, сценарий S2)')
+type Change = (m: MelodyState) => MelodyState | null
+const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn() }))
+vi.mock('../../../lib/melodyActions', () => ({ updateMelody: io.update, melodyClick: io.click }))
+vi.mock('../../../lib/audioSource', () => ({
+  onStopAll: vi.fn(), createAudio: () => new Audio(), playAudio: io.play,
+  preloadAudio: vi.fn(), preloadAudioAll: () => () => {}, SUPERSEDED: 'superseded',
+}))
+vi.mock('../../../lib/loudAnalysis', () => ({ watchTracks: () => () => {} }))
+vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
+vi.mock('../../../hooks/useTeams', () => ({ useTeams: () => [{ id: 'a', name: 'Альфа' }, { id: 'b', name: 'Бета' }] }))
+vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => [
+  { team_id: 'a', question_ref: 'q-mel-0-0-bid', answer_text: '4', updated_at: '2020-01-01' },
+] }))
+vi.mock('../../../hooks/useEnsureMelodyStars', () => ({ useEnsureMelodyStars: () => {} }))
+vi.mock('../../../hooks/useMelodyAutoJudge', () => ({ useMelodyAutoJudge: () => {} }))
+
+function props(melody: MelodyState) {
+  return {
+    pack: { theme: 'classic', settings: {} },
+    round: { title_lines: ['Музыка'], settings: { themes: [{ name: 'Кино', tracks: [{ audio: 'a' }, { audio: 'b' }] }] } },
+    gameState: { game_id: 'g', phase: 'question', round_number: 0, melody },
+  } as unknown as ComponentProps<typeof MelodyBoard>
+}
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  _resetSharedAudioForTests()
+  io.click.mockResolvedValue(undefined)
+  io.update.mockResolvedValue(undefined)
+})
+it('запоздалый playing до завершения старого play не запускает отсчёт нового трека', async () => {
+  const view = mount()
+  let release!: () => void
+  io.play.mockImplementationOnce(() => new Promise<void>(r => { release = r })).mockResolvedValue('ok')
+  const show = (key: string) => view.render(<MelodyBoard {...props({ key, stage: 'snippet', snippetSec: 4 })} />)
+  await show('0-0')
+  const audio: HTMLAudioElement = io.play.mock.calls[0][0]
+  await show('0-1')
+  const deadlines = () => io.update.mock.calls.filter(([, fn]) => fn({ stage: 'snippet', key: '0-1' })?.deadline)
+  await act(async () => { audio.dispatchEvent(new Event('playing')) })
+  expect(deadlines()).toHaveLength(0)
+  await act(async () => { release() })
+  expect(io.play).toHaveBeenCalledTimes(2)
+  await act(async () => { audio.dispatchEvent(new Event('playing')) })
+  expect(deadlines()).toHaveLength(1)
+})
+it('поздняя пересборка очереди проектора не откатывает клик с пульта или проектора', async () => {
+  const view = mount()
+  const m: MelodyState = { stage: 'bids', key: '0-0', order: ['a'], turn: 0 }
+  const p = props(m)
+  await view.render(<><MelodyBoard {...p} /><MelodyControls round={p.round} gameState={p.gameState} onFinish={() => {}} /></>)
+  const rebuild = io.update.mock.calls.map(([,fn]) => fn as Change).find(fn => fn(m)?.order?.length === 2)
+  expect(rebuild).toBeDefined()
+  const buttons = Array.from(document.body.querySelectorAll('button')).filter(b => /играем 4 сек/i.test(b.textContent ?? ''))
+  expect(buttons).toHaveLength(2)
+  for (const button of buttons) {
+    await act(async () => { button.click() })
+    const fn: Change = io.click.mock.calls.at(-1)?.[1]
+    const next = fn(m)!
+    expect(next).toMatchObject({ stage: 'snippet', snippetSec: 4 })
+    expect(rebuild!(next)).toBeNull()
+  }
+  expect(io.click).toHaveBeenCalledTimes(2)
 })

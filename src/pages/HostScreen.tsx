@@ -16,11 +16,12 @@ import { InfoScreen } from './host/InfoScreen'
 import { infoNavigation } from '../lib/infoNavigation'
 import { prefetchArena } from '../lib/bulldog/arena/prefetch'
 import { installAudioKeepAlive } from '../lib/audioKeepAlive'
-import { navFrom, quietStale, type NavFrom } from '../lib/navGuard'
+import { QuestionAutomation } from '../components/QuestionAutomation'
+import { navFrom, quietStale } from '../lib/navGuard'
 import { getRoomId } from '../lib/room'
 import { mediaUrl, primeMedia, releaseMedia } from '../lib/media'
 import { collectUsedPaths } from '../lib/usedPaths'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
@@ -520,7 +521,7 @@ function HostInner({ gameState, pack }: {
 
   // ── «Скрэмбл»: доска плиток ──
   // Обычный раунд со своей доской (HANDOFF §3ca): показ ответа ВСЕГДА после
-  // каждого вопроса — AutoReveal по концу таймера включён безусловно, «Время
+  // каждого вопроса — автораскрытие по концу таймера включён безусловно, «Время
   // ответов →» здесь нет. Звук/автопролистывание/кнопки — те же, что у
   // обычного вопроса, приходят слотами (из HostScreen.tsx ничего не
   // экспортируется — чанки, HANDOFF §1a). key по вопросу — перелёты плиток
@@ -544,9 +545,8 @@ function HostInner({ gameState, pack }: {
               обрывается на показе (ревью 9.75). */}
           {!(gameState.reveal && !gameState.timer_started_at) &&
             <QuestionAudio key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
-          <AutoAdvance round={round} gameState={gameState} isLast={isLast} />
-          <AutoReveal enabled={!gameState.reveal}
-            startedAt={gameState.timer_started_at} seconds={round.timer_seconds} from={navFrom(gameState)} />
+          <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal
+            advance={isLast ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
         </>}
         actionsSlot={<AnagramNav pack={pack} round={round} gameState={gameState} />} />
     )
@@ -563,10 +563,8 @@ function HostInner({ gameState, pack }: {
       ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
     const effectsSlot = round.mechanic !== 'jeopardy' && <>
           <QuestionAudio key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
-          <AutoAdvance round={round} gameState={gameState}
-            isLast={gameState.question_index + 1 >= round.questions.length} />
-          <AutoReveal enabled={revealMode === 'after_question' && !gameState.reveal}
-            startedAt={gameState.timer_started_at} seconds={round.timer_seconds} from={navFrom(gameState)} />
+          <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal={revealMode === 'after_question'}
+            advance={gameState.question_index + 1 >= round.questions.length ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
         </>
     const actionsSlot = (
           <HostActions>
@@ -838,47 +836,4 @@ function useRoundMediaPriming(pack: LoadedPack | null, roundNumber: number) {
     void primeMedia(paths)
     return () => releaseMedia(paths)
   }, [pack, roundNumber])
-}
-
-/** Автопоказ ответа: как только таймер вышел — открываем ответ сам. */
-function AutoReveal({ enabled, startedAt, seconds, from }: {
-  enabled: boolean; startedAt: string | null; seconds: number
-  /** Откуда авто-раскрытие: если ведущий за это время уже раскрыл/ушёл дальше — ничего не пишем (GAME-03). */
-  from: NavFrom
-}) {
-  const fromRef = useRef(from)
-  fromRef.current = from
-  useEffect(() => {
-    if (!enabled || !startedAt) return
-    const ms = new Date(startedAt).getTime() + seconds * 1000 - serverNow()
-    const f = fromRef.current
-    const t = setTimeout(() => { void revealAnswer(f).catch(quietStale) }, Math.max(0, ms))
-    return () => clearTimeout(t)
-  }, [enabled, startedAt, seconds])
-  return null
-}
-
-/** Автопролистывание: через N сек после конца таймера — следующий вопрос. */
-function AutoAdvance({ round, gameState, isLast }: {
-  round: LoadedPack['rounds'][number]
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-  isLast: boolean
-}) {
-  const sec = (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0
-  useEffect(() => {
-    // document.hidden убран: стоило окну на миг потерять фокус — и
-    // автопролистывание не включалось до конца раунда.
-    if (!sec || !gameState.timer_started_at || isLast) return
-    const started = new Date(gameState.timer_started_at).getTime()
-    const fireAt = started + (round.timer_seconds + sec) * 1000
-    // если время уже вышло (вернулись на вопрос), листаем почти сразу,
-    // а не молчим — раньше при ms <= 0 эффект просто выходил
-    const ms = Math.max(500, fireAt - serverNow())
-    // 9.78: таймер мог сработать на устаревшем снимке (ведущий уже ушёл
-    // дальше с пульта) — листаем, только если игра всё ещё на ЭТОМ вопросе
-    const from = navFrom(gameState)
-    const t = setTimeout(() => { void gotoQuestion(gameState.question_index + 1, from).catch(quietStale) }, ms)
-    return () => clearTimeout(t)
-  }, [gameState.timer_started_at, gameState.question_index, sec])
-  return null
 }
