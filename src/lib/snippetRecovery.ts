@@ -3,17 +3,12 @@ import { duelSetStart, duelStartAnswer } from './duel'
 import { updateDuel } from './duelActions'
 import { updateMaze } from './mazeActions'
 import { mazeStartListen, mazeListenDone } from './maze'
+import { stalledSnippet } from './snippetRemote'
 import { serverNow } from './serverClock'
 import { retryRoundTransition } from './roundTransition'
 
 type Round = 'duel' | 'maze'
 type Clip = Pick<SnippetReport, 'startSec' | 'listenSec' | 'until'>
-
-// Проектор мог закрыться или перезагрузиться после успешного старта.
-// По истечении запаса ведущему снова доступны действия, без автоперехода.
-export function stalledSnippet(report?: SnippetReport) {
-  return report?.status === 'playing' && report.until != null && serverNow() > report.until + 8000
-}
 
 export function failedSnippet(report?: SnippetReport) {
   return !!report && report.status !== 'pending' && report.status !== 'playing'

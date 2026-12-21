@@ -1,34 +1,54 @@
-import { useState } from 'react'
-import type { SnippetReport, SnippetStatus } from '../../types/quiz'
-import { failedSnippet, stalledSnippet } from '../../lib/snippetRecovery'
+import { useRef, useState, type RefObject } from 'react'
+import type { GameState, SnippetStatus } from '../../types/quiz'
+import { recoverSnippet } from '../../lib/snippetRecovery'
+import { snippetRemote } from '../../lib/snippetRemote'
 import './snippet-recovery.css'
 
-const explanation: Record<SnippetStatus, string> = {
+type PanelStatus = Exclude<SnippetStatus, 'playing'> | 'stalled'
+const explanation: Record<PanelStatus, string> = {
   pending: 'Ждём запуска. Если ответа нет, проверьте связь с проектором.',
   interrupted: 'Отрывок прервался. Время на ответ ещё не идёт. Повторите запись или продолжите без музыки.',
   blocked: 'Браузер заблокировал звук. Нажмите на экран проектора, затем повторите отрывок.',
   missing: 'У задания нет аудиофайла. Время на ответ ещё не идёт.',
   failed: 'Не удалось воспроизвести файл. Проверьте подключение и повторите отрывок.',
   timeout: 'Проектор не подтвердил запуск вовремя. Можно повторить отрывок.',
-  playing: 'Проектор подтвердил запуск. По окончании отрывка откроется приём ответов.',
+  stalled: 'Нет подтверждения конца отрывка. Проверьте проектор.',
 }
 
-export function snippetLabel(report?: SnippetReport) {
-  if (stalledSnippet(report)) return 'Проверьте звук'
-  if (report?.status === 'playing') return 'Отрывок · ' + report.listenSec + ' с'
-  return failedSnippet(report) ? 'Сбой звука' : 'Ждём проектор'
+interface Options {
+  gameState: GameState
+  round: 'duel' | 'maze'
+  answerSec: number
+  go: (label: string, action: () => Promise<void>) => void
+  showHint: (text: string) => void
 }
 
-export function SnippetRecovery({ report, onAction }: {
-  report?: SnippetReport
+export function useSnippetControls({ gameState, round, answerSec, go, showHint }: Options) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const { status, key, live, label } = snippetRemote(gameState, round)
+  const panel = status === 'playing' ? null : (
+    <SnippetRecovery key={key} panelRef={panelRef} status={status}
+      onAction={action => go(action === 'retry' ? 'Повтор отрывка' : 'Приём ответов',
+        () => recoverSnippet(gameState, round, action, answerSec))}
+    />
+  )
+  const onMain = () => {
+    if (status === 'playing') showHint('Проектор подтвердил запуск. После отрывка откроется приём ответов.')
+    else if (status === 'pending') showHint('Время на ответ ещё не идёт. Проверьте звук в панели раунда.')
+    else panelRef.current?.scrollIntoView({ block: 'center' })
+  }
+  return { label, live, panel, onMain }
+}
+
+function SnippetRecovery({ status, panelRef, onAction }: {
+  status: PanelStatus
+  panelRef: RefObject<HTMLDivElement>
   onAction: (action: 'retry' | 'skip') => void
 }) {
   const [confirm, setConfirm] = useState(false)
-  const status = stalledSnippet(report) ? 'timeout' : report?.status ?? 'pending'
-  if (status === 'playing') return null
   return (
-    <div className="snippet-recovery" role="status">
-      <span>{confirm ? 'Открыть приём ответов сейчас без отрывка?' : stalledSnippet(report) ? 'Нет подтверждения конца отрывка. Проверьте проектор.' : explanation[status]}</span>
+    <div ref={panelRef} className="snippet-recovery" role="status">
+      <span>{confirm ? 'Открыть приём ответов сейчас без отрывка?' : explanation[status]}</span>
       <div>
         {confirm ? <>
           <button type="button" onClick={() => setConfirm(false)}>Отмена</button>

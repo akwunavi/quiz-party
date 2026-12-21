@@ -1,7 +1,6 @@
 import { RoundActionLabel, RoundMode, RoundSteps } from './RoundControls'
 import { RoundAnswer } from './RoundAnswer'
-import { SnippetRecovery, snippetLabel } from './SnippetRecovery'
-import { recoverSnippet, failedSnippet, stalledSnippet } from '../../lib/snippetRecovery'
+import { useSnippetControls } from './SnippetRecovery'
 import { MainButton } from './Dock'
 // ═══ «ДУЭЛЬ МЕЛОДИЙ»: пульт ведущего (10.128, этап 4, HANDOFF §3hd) ═══
 // Макет утверждён: docs-dev/plans/2026-12-07-melody-duel-mockup.html (функции ADM / teamCard / steps / answerPanel / mainAction).
@@ -70,6 +69,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const teams = useTeams(gameState.game_id)
   const answers = useAnswers(gameState.game_id, gameState.round_number)
   const hint = useHint(7000)
+  const audio = useSnippetControls({ gameState, round: 'duel', answerSec: st.answerSec, go, showHint: hint.show })
   const q = d && d.track >= 0 ? round.questions[d.track] : undefined
   const track = q ? duelTrackOf(q) : undefined
   const autoJudge = !paper && !!st.autoJudge
@@ -139,9 +139,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
     else if (main.kind === 'to_bids') go('к торгу', () => openDuelBids(gsRef.current))
     else if (main.kind === 'close_bids') onClose()
     else if (main.kind === 'finish') go('завершение раунда', () => finishDuelRound(gsRef.current, pack))
-    else if (main.kind === 'playing') hint.show(d.snippet?.status === 'playing'
-      ? 'Проектор подтвердил запуск. После отрывка откроется приём ответов.'
-      : 'Время на ответ ещё не идёт. Проверьте звук в панели раунда.')
+    else if (main.kind === 'playing') audio.onMain()
     else if (paper) hint.show('Команда отвечает вслух: услышали верный ответ — «Верно», нет — «Нет». Время на проекторе само ничего не закроет.')
     else hint.show(ans?.answer_text ? 'Ответ получен — решите: «Верно» или «Нет» ниже. Без решения время само закроет приём.' : 'Ждём ответ команды: время идёт на проекторе. Ответила вслух — жмите «Верно».')
   }
@@ -175,7 +173,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
   const mainText = ({
     start: 'Стартуем →', to_bids: 'К торгу →', next: 'Следующая пара →', to_final: 'К итогам →', finish: 'Завершить раунд →',
     close_bids: main.sec != null ? <RoundActionLabel action={`Закрыть торг · ${main.sec} с`} team={mainTeam?.name} /> : 'Закрыть торг',
-    playing: snippetLabel(d.snippet),
+    playing: audio.label,
     waiting: `Ждём ответ · ${main.sec ?? 0} с`,
   })[main.kind]
 
@@ -186,12 +184,7 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
           {circle && circle.length > 1 && <> · пара <b>{Math.min(d.match + 1, circle.length)}</b>/{circle.length}</>}</span>
       </div>
 
-      {main.kind === 'playing' && <SnippetRecovery
-        key={`${stage}-${d.turn}-${d.snippet?.attempt}-${d.snippet?.status}`}
-        report={d.snippet}
-        onAction={action => go(action === 'retry' ? 'Повтор отрывка' : 'Приём ответов',
-          () => recoverSnippet(gameState, 'duel', action, st.answerSec))}
-      />}
+      {main.kind === 'playing' && audio.panel}
 
       <RoundSteps round="duel" labels={DUEL_STEPS} step={step} />
 
@@ -295,8 +288,8 @@ export function DuelControls({ pack, round, gameState: polled }: { pack: LoadedP
       {stage !== 'done' && (
         <button type="button" className="dla-ghost bad dla-end" data-testid="duel-end" onClick={onEnd}>Завершить дуэль</button>
       )}
-      <MainButton type="button" className={`adm-btn primary dla-main${main.live && (main.kind !== 'playing' || d.snippet?.status === 'playing') ? ' live' : ''}`} data-testid="duel-main" data-kind={main.kind}
-        onClick={main.kind === 'playing' && (failedSnippet(d.snippet) || stalledSnippet(d.snippet)) ? () => document.querySelector('.snippet-recovery')?.scrollIntoView({ block: 'center' }) : onMain}>{mainText}</MainButton>
+      <MainButton type="button" className={`adm-btn primary dla-main${main.live && (main.kind !== 'playing' || audio.live) ? ' live' : ''}`} data-testid="duel-main" data-kind={main.kind}
+        onClick={onMain}>{mainText}</MainButton>
       <Hint text={hint.text} />
     </div>
   )

@@ -1,7 +1,6 @@
 import { RoundActionLabel, RoundMode, RoundSteps } from './RoundControls'
 import { RoundAnswer } from './RoundAnswer'
-import { SnippetRecovery, snippetLabel } from './SnippetRecovery'
-import { recoverSnippet, failedSnippet, stalledSnippet } from '../../lib/snippetRecovery'
+import { useSnippetControls } from './SnippetRecovery'
 import { MainButton } from './Dock'
 // ═══ «ЛАБИРИНТ»: пульт ведущего (10.137, этап 4, HANDOFF §3he) ═══
 // Шапка «Круг · ход команды» → лента стадий → карточки команд → двери цифрами цветом команды (вслух — выбирает ведущий; с телефонов —
@@ -60,6 +59,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
   const teams = useTeams(gameState.game_id)
   const answers = useAnswers(gameState.game_id, gameState.round_number)
   const hint = useHint(7000)
+  const audio = useSnippetControls({ gameState, round: 'maze', answerSec: cfg.answerSec, go, showHint: hint.show })
   const q = d?.cur?.track != null ? round.questions[d.cur.track] : undefined
   const track = q ? duelTrackOf(q) : undefined
   const autoJudge = !paper && !!cfg.autoJudge
@@ -122,9 +122,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
       ? 'Команда выбирает дверь на телефоне. Если телефон молчит — нажмите цифру двери за команду.'
       : 'Команда называет цифру вслух — нажмите её выше. Передумали — «Другая дверь» работает до начала звука.')
     else if (main.kind === 'pausing') hint.show('Пауза перед треком: проектор сам включит звук, когда она кончится.')
-    else if (main.kind === 'playing') hint.show(d.snippet?.status === 'playing'
-      ? 'Проектор подтвердил запуск. После отрывка откроется приём ответов.'
-      : 'Время на ответ ещё не идёт. Проверьте звук в панели раунда.')
+    else if (main.kind === 'playing') audio.onMain()
     else if (paper) hint.show('Команда отвечает вслух: услышали верный ответ — «Верно», нет — «Нет». Время на проекторе само ничего не закроет.')
     else hint.show(ans?.answer_text ? 'Ответ получен — решите: «Верно» или «Нет» ниже. Без решения время само закроет приём.' : 'Ждём ответ команды: время идёт на проекторе. Ответила вслух — жмите «Верно».')
   }
@@ -159,7 +157,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
   const mainTeam = teamOf(main.team)
   const mainText = ({
     start: 'Старт →', skip_preview: 'Пропустить показ карты →', next: main.sec ? `Дальше → · ${main.sec} с` : 'Дальше →', finish: 'Завершить раунд →',
-    choosing: <RoundActionLabel action="Выбор двери" team={mainTeam?.name} />, pausing: `Пауза · ${main.sec ?? 0} с`, playing: snippetLabel(d.snippet),
+    choosing: <RoundActionLabel action="Выбор двери" team={mainTeam?.name} />, pausing: `Пауза · ${main.sec ?? 0} с`, playing: audio.label,
     waiting: `Ждём ответ · ${main.sec ?? 0} с`,
   })[main.kind]
   const defs = mazeSettingDefs(cfg)
@@ -173,12 +171,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
         {stage !== 'done' && stage !== 'idle' && cur && <span className="mza-fork">разв. {forkNo}</span>}
       </div>
 
-      {main.kind === 'playing' && <SnippetRecovery
-        key={`${stage}-${d.turn}-${d.snippet?.attempt}-${d.snippet?.status}`}
-        report={d.snippet}
-        onAction={action => go(action === 'retry' ? 'Повтор отрывка' : 'Приём ответов',
-          () => recoverSnippet(gameState, 'maze', action, cfg.answerSec))}
-      />}
+      {main.kind === 'playing' && audio.panel}
 
       <RoundSteps round="maze" labels={MAZE_STEPS} step={step} />
 
@@ -289,7 +282,7 @@ export function MazeControls({ pack, round, gameState: polled }: { pack: LoadedP
       {stage !== 'done' && (
         <button type="button" className="mza-ghost bad mza-end" data-testid="maze-end" onClick={onEnd}>Завершить лабиринт</button>
       )}
-      <MainButton type="button" className={`adm-btn primary mza-main${main.live && (main.kind !== 'playing' || d.snippet?.status === 'playing') ? ' live' : ''}`} data-testid="maze-main" data-kind={main.kind} onClick={main.kind === 'playing' && (failedSnippet(d.snippet) || stalledSnippet(d.snippet)) ? () => document.querySelector('.snippet-recovery')?.scrollIntoView({ block: 'center' }) : onMain}>{mainText}</MainButton>
+      <MainButton type="button" className={`adm-btn primary mza-main${main.live && (main.kind !== 'playing' || audio.live) ? ' live' : ''}`} data-testid="maze-main" data-kind={main.kind} onClick={onMain}>{mainText}</MainButton>
       <Hint text={hint.text} />
     </div>
   )
