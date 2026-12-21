@@ -281,9 +281,9 @@ export const SCENES = [
       await api.session({ pack_id: PACK_ONLINE, phase: 'finale', round_number: 7, question_index: 2, timer_started_at: null, reveal: true })
     },
   },
-  // прототип этапа 2: три варианта плиток команд в лобби (?bkteam=1|2|3) при 4/8/10/16 командах и с трудными именами
+  // прототип этапа 2: три варианта значков команд в лобби (?bktm=1|2|3) при 4/8/10/16 командах и с трудными именами
   ...[1, 2, 3].flatMap(v => [[4, 4], [8, 8], [10, 10], [16, 16], ['names', 0]].map(([k, n]) => ({
-    id: `17-team-t${v}-${k}`, title: `плитки команд, вариант T${v}: ${k === 'names' ? 'трудные имена' : k + ' команд'}`, ready: '.lobby-screen', settle: 3000, query: `bkteam=${v}`,
+    id: `17-team-t${v}-${k}`, title: `значки команд, вариант T${v}: ${k === 'names' ? 'трудные имена' : k + ' команд'}`, ready: '.lobby-screen', settle: 3000, query: `bktm=${v}`,
     async setup(api) {
       await api.reset()
       if (k === 'names') await api.teams(NAMES_HARD.length, NAMES_HARD); else await api.teams(n)

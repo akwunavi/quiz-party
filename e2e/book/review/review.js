@@ -12,12 +12,12 @@ const VARS = { font: { A: '08d-q-text-choices', B: '60-var-fontB' }, qn: { A: '0
 const varKindOf = id => Object.keys(VARS).find(k => Object.values(VARS[k]).includes(id)) || null
 const S = { font: 'A', qn: 'A', rules: '1', scenes: [], id: q.get('scene'), res: RES[q.get('res')] ? q.get('res') : '1920', teams: q.get('teams'), fin: q.get('fin') || '1', team: q.get('team') || '1', ba: q.get('ba') || 'a', split: q.get('split') === '1' }
 
-// варианты: fin — финал (?bkfin), team — плитки команд (?bkteam)
+// варианты: fin — финал (?bkfin), team — плитки команд (?bktm)
 const baseId = id => id.replace(/-v[23]$/, '').replace(/^17-team-t[123]-/, '17-team-t1-')
 // варианты по видам: ключ состояния, значения, подписи, заголовок группы кнопок
 const KINDS = {
   fin: { key: 'fin', vs: ['1', '2', '3'], lab: ['V1', 'V2', 'V3'], title: 'Финал' },
-  team: { key: 'team', vs: ['1', '2', '3'], lab: ['T1', 'T2', 'T3'], title: 'Плитки команд' },
+  team: { key: 'team', vs: ['1', '2', '3'], lab: ['T1', 'T2', 'T3'], title: 'Значки команд' },
   font: { key: 'font', vs: ['A', 'B'], lab: ['Типографика A', 'Типографика B'], title: 'Типографика' },
   qn: { key: 'qn', vs: ['A', 'B'], lab: ['Плашка A (ярлык)', 'Плашка B (закладка)'], title: 'Плашка номера' },
   rules: { key: 'rules', vs: ['1', '2'], lab: ['Правила 1', 'Правила 2'], title: 'Правила' },
@@ -112,7 +112,7 @@ function stageRender() {
       let u
       if (s.path) u = s.path
       else {
-        const extra = kind === 'fin' ? `&bkfin=${v}` : kind === 'team' ? `&bkteam=${v}` : ''
+        const extra = kind === 'fin' ? `&bkfin=${v}` : kind === 'team' ? `&bktm=${v}` : ''
         u = `/quiz-party/#/?room=stand${extra}${s.query ? '&' + s.query.replace(/bk(fin|team)=\d/, '') : ''}`
       }
       f.src = u; f.addEventListener('load', () => { try { f.contentWindow.addEventListener('keydown', onKey) } catch { /* другой источник */ } })

@@ -99,6 +99,23 @@ export function LayoutEditor({ theme, screen, onScreen, mode, onMode, draft, onD
   saving: boolean
   onSave: () => void; onCancel: () => void; onReset: () => void
 }) {
+  // У старых раскладок вопрос остаётся в потоке над ручными плитками.
+  // Проверяем реальную строку предпросмотра, не перезаписывая данные пакета.
+  const [autoRecall, setAutoRecall] = useState<Rect>()
+  useEffect(() => {
+    if (screen !== 'answer' || mode !== 'manual' || !draft?.tiles?.length || draft.recall) {
+      setAutoRecall(undefined)
+      return
+    }
+    const node = document.querySelector('.pv-backdrop .answers-main > .q-recall')
+    const measure = () => setAutoRecall(measureExtra('answer', 0, false, 'recall').recall)
+    measure()
+    if (!node) return
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    window.addEventListener('resize', measure)
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
+  }, [screen, mode, draft])
   const hint = useHint()
   const drag = useRef<Drag | null>(null)
   const areaRef = useRef<HTMLDivElement>(null)
@@ -312,7 +329,7 @@ export function LayoutEditor({ theme, screen, onScreen, mode, onMode, draft, onD
               </div>
             )}
             {status && <div className="lay-note">{status}</div>}
-            {mode === 'manual' && draft && (() => { const ws = layoutWarnings(draft, theme); return ws.length > 0 && (
+            {mode === 'manual' && draft && (() => { const ws = layoutWarnings(draft, theme, autoRecall); return ws.length > 0 && (
               <details className="lay-warns"><summary><Ic n="warn" /> Перекрытия: {ws.length} — можно оставить, если так задумано</summary>
                 {ws.map(w => <div key={w} className="lay-warn">{w}</div>)}</details>) })()}
             <details className="lay-helpbox"><summary><Ic n="help" /> Подсказки</summary>

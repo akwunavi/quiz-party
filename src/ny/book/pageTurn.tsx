@@ -10,7 +10,9 @@ import { BOOK } from './geometry'
 
 const DUR = 900
 /** прогрев растра невидимого листа перед стартом, мс (лист с клоном всей страницы рисуется не мгновенно) */
-const WARM = Number(new URLSearchParams(location.search).get('bkwarm') ?? 220)
+// Это отладка времени подготовки листа, отдельно от выбора оформления.
+const warmParam = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('bkwarm')
+const WARM = warmParam && /^\d+$/.test(warmParam) && Number.isSafeInteger(Number(warmParam)) ? Number(warmParam) : 220
 
 function cloneClean(src: HTMLElement): HTMLElement {
   const c = src.cloneNode(true) as HTMLElement

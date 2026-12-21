@@ -159,7 +159,7 @@ export function fallbackRects(imgs: string[], hasText: boolean, fold = true): Re
 }
 
 // rebus (28.11.2026): ребус «3+3» идёт тем же экраном «картинки + текст», у ответа — две картинки вопроса с подписями слов
-const QUESTION_SCREEN_MECHANICS = new Set(['standard', 'test_stop', 'rebus', 'stakes_unique', 'stakes_free', 'thematic_x2', 'crossword'])
+export const QUESTION_SCREEN_MECHANICS = new Set(['standard', 'test_stop', 'rebus', 'stakes_unique', 'stakes_free', 'thematic_x2', 'crossword'])
 /** Механики, у которых ручная раскладка ВОПРОСА включается ещё и «3 попытками» (RevealBoard: картинки + блок текста; буквенные ячейки остаются в своей зоне). */
 const QUESTION_LAYOUT_EXTRA = new Set(['four_pics'])
 /** Можно ли настраивать компоновку вопроса: причина отказа текстом или null. Только «Книга»; только обычный экран «текст + картинки» (без вариантов/пар/ребуса/скрытого медиа). */
@@ -238,7 +238,7 @@ export function answerAllowsLayout(theme: string | undefined, mechanic: string, 
 // ── мягкие предупреждения (v:2): рамка поверх занятого места — НЕ запрет, а подсказка редактору ──
 const inter = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
 /** Предупреждения о перекрытии рамок с таймером/плашкой/гирляндой, кнопками ведущего, сгибом и декором. Пустой список — всё чисто. Порог: пересечение > 4% площади рамки. */
-export function layoutWarnings(rects: Rects, theme: string | undefined): string[] {
+export function layoutWarnings(rects: Rects, theme: string | undefined, autoRecall?: Rect): string[] {
   const items: { name: string; r: Rect }[] = []
   if (rects.text) items.push({ name: 'Текст', r: rects.text })
   if (rects.note) items.push({ name: 'Пояснение', r: rects.note })
@@ -253,6 +253,12 @@ export function layoutWarnings(rects: Rects, theme: string | undefined): string[
     if (rects.timer && area > 0 && inter(it.r, rects.timer) / area > 0.04) hit.add('таймер')
     if (hit.size) out.push(`${it.name} лежит поверх: ${[...hit].join(', ')}`)
   }
+  const question = rects.recall ?? autoRecall
+  if (question) rects.tiles?.forEach((tile, i) => {
+    if (inter(question, tile) > 0) out.push(rects.recall
+      ? `Вопрос перекрывает вариант ${i + 1}. Раздвиньте рамки.`
+      : `Текст вопроса перекрывает вариант ${i + 1}. Добавьте рамку «Вопрос» или сдвиньте вариант.`)
+  })
   // сам таймер: поверх кнопок ведущего — предупреждение; на своём штатном месте (шапка) — нет
   if (rects.timer) { const bz = busyZones(theme).find(z => z.id === 'buttons'); if (bz && inter(rects.timer, bz) / (rects.timer.w * rects.timer.h) > 0.04) out.push('Таймер лежит поверх: кнопки ведущего и сугроб') }
   return out

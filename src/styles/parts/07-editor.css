@@ -74,6 +74,8 @@
 /* предпросмотр во весь экран */
 .pv-backdrop { position: fixed; inset: 0; z-index: 120; background: #000; }
 .pv-close { position: fixed; top: 16px; right: 16px; z-index: 130; }
+/* В правом углу Леса находится номер вопроса. */
+.pv-forest-question .pv-close { right: 50%; transform: translateX(50%); }
 
 /* Переключатель стадий предпросмотра (шаг 8, объединение с боевым экраном).
    ВНЕ .host-screen/.grid-bg намеренно — иначе попал бы под общий сброс

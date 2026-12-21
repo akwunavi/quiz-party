@@ -368,3 +368,11 @@ describe('ребус «3+3» в ручной раскладке (28.11.2026)', (
     expect(validateRects({ v: 2, imgs: ['a.jpg', 'b.jpg'], images: [r, r] }, ['b.jpg', 'a.jpg'], 'ny_book')).toBeNull()
   })
 })
+
+it('учитывает измеренную строку вопроса над ручными плитками, явная рамка главнее', () => {
+  const tile = { x: .1, y: .32, w: .4, h: .1 }
+  const r: Rects = { v: 2, imgs: [], images: [], tiles: [tile] }
+  expect(layoutWarnings(r, 'classic', tile).join()).toContain('перекрывает вариант 1')
+  expect(layoutWarnings({ ...r, recall: { ...tile, y: .15 } }, 'classic', tile).join()).not.toContain('перекрывает')
+  expect(layoutWarnings(r, 'classic').join()).not.toContain('перекрывает')
+})

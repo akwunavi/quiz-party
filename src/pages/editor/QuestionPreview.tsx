@@ -10,6 +10,7 @@
 // вместо переиспользования (см. preview-no-copy.test.ts).
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { useState } from 'react'
+import { QUESTION_SCREEN_MECHANICS } from '../../lib/layoutRects'
 import { isForestTheme } from '../../forest/config'
 import { ThemeLayer } from '../../components/ThemeLayer'
 import { Timer } from '../../components/Timer'
@@ -63,9 +64,12 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
   const roundIdx = Math.max(0, pack.rounds.findIndex(r => r.id === round.id))
   const gameState = previewGameState(pack, round, roundIdx, duelTrack, stageKey)
   const q = lay.qView
+  // У кроссворда отдельная сцена на проекторе. Прочие доски сохраняют
+  // собственный режим preview без фоновых действий ведущего.
+  const forestQuestion = isForestTheme(pack.theme) && QUESTION_SCREEN_MECHANICS.has(round.mechanic) && round.mechanic !== 'crossword'
 
   return (
-    <div className="pv-backdrop">
+    <div className={forestQuestion ? 'pv-backdrop pv-forest-question' : 'pv-backdrop'}>
       <button className="pv-close ico" data-tip="Закрыть" onClick={onClose}>✕</button>
       {lay.button && <div className="pv-stages pv-lay">{lay.button}</div>}
       {lay.overlay}
@@ -81,7 +85,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
       {/* phase="question": без него фон Magic-сцены в ГП отличался бы от
           боевого — [data-phase] управляет плотностью декора (34-magic-
           environment.css), предпросмотр раньше звал ThemeLayer без phase. */}
-      <ThemeLayer noChrome theme={pack.theme} isProjector={!isForestTheme(pack.theme)} phase="question">
+      <ThemeLayer noChrome theme={pack.theme} isProjector={!isForestTheme(pack.theme) || forestQuestion} phase="question">
         {(() => {
           switch (round.mechanic) {
             case 'sprint':
