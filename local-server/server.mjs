@@ -580,6 +580,11 @@ function createApiHandler(store, pin) {
           const patch = await readJsonBody(req)
           const found = st.answers.find(a => a.id === id)
           if (!found) { sendError(res, 404, 'ответ не найден'); return }
+          // Проверяем после чтения тела и без await до записи, иначе можно затереть оценку ведущего.
+          if (url.searchParams.get('onlyUngraded') === '1' && found.is_correct != null) {
+            sendJson(res, 200, found)
+            return
+          }
           // accepted_at ставит только сервер (зеркало триггера 0015); смена
           // текста через PATCH двигает его так же, как upsert.
           const { accepted_at: _ignored, ...cleanPatch } = patch ?? {}

@@ -157,10 +157,11 @@ export const supabaseTransport: RoomTransport = {
     })
   },
 
-  async patchAnswer(id, patch: AnswerPatch) {
+  async patchAnswer(id, patch: AnswerPatch, options) {
     await withNetResilience(async signal => {
-      const { error } = await supabase.from('answers').update(patch as never)
-        .eq('id', id).abortSignal(signal)
+      const update = supabase.from('answers').update(patch as never).eq('id', id)
+      if (options?.onlyUngraded) update.is('is_correct', null)
+      const { error } = await update.abortSignal(signal)
       if (error) throw error
     })
   },

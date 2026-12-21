@@ -103,7 +103,8 @@ export interface RoomTransport {
   /** teamId — только строки одной команды (телефон игрока: не качать ответы всех, 10.85) */
   listAnswers(gameId: string, roundNumber?: number, teamId?: string): Promise<Answer[]>
   upsertAnswers(rows: AnswerUpsert[]): Promise<void>
-  patchAnswer(id: string, patch: AnswerPatch): Promise<void>
+  /** Только автопроверка разбора использует условную запись. Ручная оценка всегда имеет приоритет. */
+  patchAnswer(id: string, patch: AnswerPatch, options?: { onlyUngraded: boolean }): Promise<void>
   /** Возвращает число строк, реально оставшихся ПОСЛЕ удаления (не то,
    *  сколько удалено) — resetGameHard сверяет этим числом, что RLS не
    *  съел удаление молча (см. HANDOFF §5, «Проверка должна быть

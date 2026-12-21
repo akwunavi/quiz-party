@@ -59,6 +59,7 @@ function makeFakeSupabase() {
         if (op === 'update') selectAfterWrite = true
         return api
       },
+      is(col: string, val: null) { filters.push(r => r[col] === val); return api },
       eq(col: string, val: unknown) { filters.push(r => r[col] === val); return api },
       in(col: string, vals: unknown[]) { filters.push(r => vals.includes(r[col])); return api },
       not(col: string, _op: string, val: string) {
@@ -165,6 +166,18 @@ describe('supabaseTransport: контракт', () => {
     fake.db.blitz_state = []
     fake.db.question_shown = []
     fake.db.packs = [{ id: 'pack1', status: 'ready' }]
+  })
+
+  it('разбор заполняет только пустую оценку и не мешает ведущему её изменить', async () => {
+    fake.db.answers = [{ id: 'a', is_correct: null }]
+    const auto = (ok: boolean) => supabaseTransport.patchAnswer('a', { is_correct: ok }, { onlyUngraded: true })
+    await auto(true)
+    expect(fake.db.answers[0].is_correct).toBe(true)
+    await auto(false)
+    expect(fake.db.answers[0].is_correct).toBe(true)
+    await supabaseTransport.patchAnswer('a', { is_correct: false })
+    await auto(true)
+    expect(fake.db.answers[0].is_correct).toBe(false)
   })
 
   it('сценарий: команда → 3 ответа → патч вердикта → патч сессии → чтение', async () => {

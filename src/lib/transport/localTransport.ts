@@ -174,8 +174,9 @@ export const localTransport: RoomTransport = {
     await requestJson('/api/answers', { method: 'POST', body: JSON.stringify(rows) })
   },
 
-  async patchAnswer(id, patch: AnswerPatch) {
-    await requestJson(`/api/answers/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  async patchAnswer(id, patch: AnswerPatch, options) {
+    const condition = options?.onlyUngraded ? '?onlyUngraded=1' : ''
+    await requestJson(`/api/answers/${encodeURIComponent(id)}${condition}`, { method: 'PATCH', body: JSON.stringify(patch) })
   },
 
   async deleteAnswers(by: DeleteAnswersBy) {
