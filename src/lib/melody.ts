@@ -81,7 +81,7 @@ export function melodyIdle(m: MelodyState): boolean {
 export function melodySpin(m: MelodyState, key: string, freeCount: number,
   spinSec: number, trackSec: number, now = serverNow()): MelodyState {
   const startSec = melodyRandomStart(melodyPreviewCeiling(trackSec))
-  const base = { ...m, key, order: undefined, lot: undefined, turn: 0, chooser: undefined, startSec, judge: undefined }
+  const base = { ...m, key, bidOpensAt: undefined, order: undefined, lot: undefined, turn: 0, chooser: undefined, startSec, judge: undefined }
   if (freeCount <= 1) return { ...base, stage: 'listen', deadline: melodyDeadline(MELODY_LISTEN_SEC, now) }
   const sec = Math.min(spinSec, 8)
   return { ...base, stage: 'spinning', spinMs: sec * 1000, deadline: melodyDeadline(sec, now) }
@@ -95,7 +95,7 @@ export function melodyPick(m: MelodyState, key: string, trackSec: number,
   now = serverNow()): MelodyState {
   const startSec = melodyRandomStart(melodyPreviewCeiling(trackSec))
   return {
-    ...m, key, startSec, stage: 'listen', deadline: melodyDeadline(MELODY_LISTEN_SEC, now),
+    ...m, key, startSec, bidOpensAt: undefined, stage: 'listen', deadline: melodyDeadline(MELODY_LISTEN_SEC, now),
     order: undefined, lot: undefined, turn: 0, chooser: undefined, judge: undefined,
   }
 }

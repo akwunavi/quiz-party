@@ -202,4 +202,6 @@ export async function flush() {
 // периодический добив очереди
 if (typeof window !== 'undefined') {
   setInterval(() => { void flush() }, 3000)
+  // После восстановления сети не расходуем на ожидание тика весь запас фазы.
+  window.addEventListener('online', () => { void flush() })
 }

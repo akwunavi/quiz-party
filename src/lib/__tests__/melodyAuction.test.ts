@@ -343,6 +343,12 @@ describe('applyAuction: закрытие приёма и пересборка', 
   })
   const bidding: MelodyState = { key: '0-0', stage: 'bidding', deadline: at(10_000), top: { round: 1, game: 'g', n: 2, spent: { A: ['0-9'] } } }
 
+  it('граница из сессии сохраняется при изменении настройки времени', () => {
+    const cur = { ...bidding, bidOpensAt: OPEN }
+    const out = applyAuction(cur, ctx([bid('A', 2)], { bidSec: 20 }), 'close')!
+    expect(out.lot?.openAt).toBe(OPEN)
+  })
+
   it('закрытие: стадия bids, очередь, лот с openAt = deadline − bidSec, топ потрачен', () => {
     const out = applyAuction(bidding, ctx([bid('A', 2, 1000), bid('B', 6, 1500), bid('C', 6, 2000)]), 'close')!
     expect(out.stage).toBe('bids')

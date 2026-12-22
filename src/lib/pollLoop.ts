@@ -24,8 +24,7 @@ export interface PollLoopOptions {
 export interface PollLoop {
   /** Один тик вручную — им же пользуется внутренний таймер. Не запускает
    *  второй параллельный `fetcher()`, если предыдущий вызов ещё не
-   *  вернулся: наложившийся вызов просто перепланирует следующий тик и
-   *  выходит. Полезно и в тестах — можно вызвать дважды подряд без ожидания
+   *  вернулся. Следующий тик планирует активный запрос. Полезно и в тестах — можно вызвать дважды подряд без ожидания
    *  и проверить, что `fetcher` дёрнулся один раз. */
   poll(): Promise<void>
   /** Останавливает цикл: ни текущий таймер, ни уже летящий `fetcher()`
@@ -55,7 +54,10 @@ export function createPollLoop<T>(
 
   async function poll(): Promise<void> {
     if (stopped) return
-    if (inFlight) { schedule(); return }
+    // Возврат вкладки заменяет запланированный тик. Только finally
+    // активного запроса ставит следующий таймер.
+    if (inFlight) return
+    clearTimeout(timer)
     inFlight = true
     try {
       const data = await fetcher()

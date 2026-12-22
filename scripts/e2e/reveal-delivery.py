@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 import shutil
 import sys
-from time import monotonic
+from time import monotonic, time
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
@@ -24,6 +25,8 @@ def check(page, build, out):
         'player_pack_questions': [dict(id='q1', position=0, round_id='r', question_text='Столица?',
                                       answer=dict(mode='free_text'), media={}, service={})],
     }
+    data['pack_rounds'].append(dict(id='music', title_lines=['Музыка'], position=1,
+                                    mechanic='melody', settings={}, rules=[], timer_seconds=30))
     held, errors = [], []
     headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*',
                'Access-Control-Allow-Methods': 'GET, POST, DELETE, PATCH, OPTIONS',
@@ -62,6 +65,10 @@ def check(page, build, out):
         if out:
             page.screenshot(path=out / (name + '.png'))
 
+    page.add_init_script('''window.pulses = []
+        Object.defineProperty(navigator, "vibrate", {configurable: true, value: pattern => {
+          window.pulses.push(pattern); return true
+        }})''')
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', route)
     page.add_init_script(f'localStorage.setItem("qp-team", JSON.stringify({json.dumps(team)}))')
@@ -71,7 +78,7 @@ def check(page, build, out):
     page.locator('.pl-send').tap()
     first = request()
     first.fulfill(status=201, headers=headers)
-    page.wait_for_function("localStorage.getItem('qp-answer-queue') === '[]'")
+    page.wait_for_function("localStorage.getItem('qp-answer-queue') === null")
     status = page.locator('.pl-sent')
     page.wait_for_timeout(500)
     expect(status).to_contain_text('не подтверждён', timeout=20000)
@@ -98,6 +105,67 @@ def check(page, build, out):
     session['melody']['rv']['phase'] = 'review'
     expect(status).to_have_text('Ваш ответ: Париж', timeout=20000)
     shot('review')
+    # Устаревший снимок фазы остаётся на телефоне даже после нуля.
+    def stamp(t):
+        return datetime.fromtimestamp(t, timezone.utc).isoformat()
+
+    data['answers'] = []
+    session['question_index'] = 1
+    data['player_pack_questions'].append(dict(data['player_pack_questions'][0], id='q2', position=1))
+    session['melody']['rv'] = dict(qid='q2', phase=2)
+    page.reload(wait_until='commit')
+    field.fill('Черновик', timeout=30000)
+    session['melody']['rv'].update(startedAt=stamp(time()), phaseSec=8)
+    expect(page.get_by_role('timer')).to_have_text('Осталось 5 с', timeout=9000)
+    page.wait_for_function('window.pulses.length === 1')
+    shot('warning')
+    page.get_by_role('button', name='Вибрация за пять секунд').tap()
+    expect(page.locator('.pl-send')).to_be_disabled(timeout=9000)
+    assert not held
+    session['melody']['rv'].update(phase=3, startedAt=stamp(time()), phaseSec=8)
+    expect(page.locator('.pl-send')).to_be_enabled()
+    expect(field).to_have_value('Черновик')
+    expect(page.get_by_role('timer')).to_have_text('Осталось 4 с', timeout=9000)
+    assert page.evaluate('window.pulses') == [[80, 80, 80]]
+    page.locator('.pl-send').tap()
+    late = request()
+    row = late.request.post_data_json[0]
+    assert row['stake'] == 3 and 'expiresAt' not in row
+    expect(page.locator('.pl-send')).to_have_text('Приём закрыт', timeout=9000)
+    data['answers'] = [dict(row, id='a2')]
+    late.fulfill(status=201, headers=headers)
+    expect(status).to_contain_text('Отправлено: Черновик', timeout=10000)
+    # Safari без Vibration API. Получение фазы раньше старта, закрытие без обновления.
+    page.evaluate('Object.defineProperty(navigator, "vibrate", {value: undefined})')
+    start = time() + 3
+    session.update(round_number=1, question_index=0, melody=dict(
+        key='0-0', stage='bidding', bidOpensAt=stamp(start), deadline=stamp(start + 6)))
+    expect(page.locator('.mel-wait')).to_contain_text('ПРИГОТОВЬТЕСЬ', timeout=6000)
+    keys = page.locator('.mel-keys button')
+    expect(keys).to_have_count(0)
+    expect(keys).to_have_count(5, timeout=6000)
+    assert time() >= start
+    expect(page.get_by_role('timer')).to_have_text('Осталось 5 с')
+    expect(page.get_by_role('button', name='Вибрация за пять секунд')).to_have_count(0)
+    shot('bidding')
+    assert page.evaluate('window.pulses.length') == 1
+    keys.first.tap()
+    post = request()
+    bid = post.request.post_data_json[0]
+    assert bid['question_ref'] == 'q-mel-0-0-bid' and 'expiresAt' not in bid
+    data['answers'] = [dict(bid, id='b1')]
+    post.fulfill(status=201, headers=headers)
+    expect(status).to_contain_text('Ставка принята')
+    expect(keys).to_have_count(0, timeout=9000)
+    expect(page.locator('.mel-wait')).to_contain_text('СТАВКИ ЗАКРЫТЫ')
+    marks = page.evaluate('''performance.getEntriesByType('mark')
+        .filter(m => m.name.startsWith('qp.')).map(m => [m.name, m.detail])''')
+    for key in ['qp.bid.phase', 'qp.bid.open', 'qp.bid.tap', 'qp.bid.readback', 'qp.bid.closed',
+                'qp.reveal.tap', 'qp.reveal.closed']:
+        assert any(m[0] == key for m in marks), (key, marks)
+    assert all(m[1]['sinceStartMs'] >= 0 for m in marks if m[0] == 'qp.bid.open')
+    assert 'Черновик' not in str(marks)
+    assert not errors and not held
     print('OK')
 
 

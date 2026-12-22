@@ -313,6 +313,7 @@ export function applyAuction(cur: MelodyState, ctx: AuctionCtx, mode: 'close' | 
     next = mode === 'close' ? { ...cur, stage: 'bids', order, turn: 0, deadline: undefined } : { ...cur, order, turn: 0 }
   } else {
     const openAt = mode === 'rebuild' && cur.lot?.key === key ? cur.lot.openAt
+      : cur.bidOpensAt && Number.isFinite(Date.parse(cur.bidOpensAt)) ? cur.bidOpensAt
       : cur.deadline && Number.isFinite(Date.parse(cur.deadline))
         ? new Date(Date.parse(cur.deadline) - ctx.bidSec * 1000).toISOString()
         : '1970-01-01T00:00:00.000Z'

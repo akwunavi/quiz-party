@@ -22,9 +22,11 @@ export function useGameState() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // Номера фрагментов вычисляются по общей шкале времени. Ускоряем только команды паузы и смену фаз.
+  // Ставки и ответы закрываются по общим часам. Ускоряем получение ближайшей фазы.
   const spy = gameState?.melody?.spy
   const fast = gameState?.phase === 'question' && (
+    gameState.melody?.stage === 'spinning' || gameState.melody?.stage === 'listen' ||
+    typeof gameState.melody?.rv?.phase === 'number' ||
     !!gameState.melody?.wagers?.[gameState.round_number] ||
     (spy?.game === gameState.game_id && spy.round === gameState.round_number && spy.phase !== 'done'))
   useEffect(() => {
@@ -35,7 +37,16 @@ export function useGameState() {
       { intervalMs: fast ? 650 : POLL_INTERVAL, backoffStepsMs: BACKOFF_STEPS },
     )
     void loop.poll()
-    return () => loop.stop()
+    const refresh = () => { if (!document.hidden) void loop.poll() }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      loop.stop()
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
   }, [roomId, fast])
 
   return { gameState, loading, roomId }

@@ -1,8 +1,12 @@
+import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
+import { ClosingNotice } from './ClosingNotice'
 import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useRef, useState } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { Hint, useHint } from '../../components/Hint'
 import { MelStar } from '../../components/MelStar'
+import { useLiveWindow } from '../../hooks/useLiveWindow'
+import { windowState } from '../../lib/liveWindow'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import { enqueueAnswer, dropPending, hasPending } from '../../lib/answerQueue'
@@ -54,6 +58,10 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   })
 
   const stage = m.stage ?? 'idle'
+  const start = stage === 'bidding' && m.bidOpensAt ? Date.parse(m.bidOpensAt) : 0
+  const end = stage === 'bidding' && m.deadline ? Date.parse(m.deadline) : 0
+  const bidWindow = useLiveWindow(start, end)
+  useLiveTiming('bid', end, bidWindow, serverRow?.accepted_at ?? serverRow?.updated_at, start)
   // «звёздная плитка» ×N (10.88); с 10.91 видна только после закрытия ставок
   const mult = starVisible(m, gameState.round_number, gameState.game_id, m.key) ? starMultFor(m, gameState.round_number, gameState.game_id, m.key) : 1
   const top = topFor(m, gameState.round_number, gameState.game_id)
@@ -93,9 +101,12 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
           {stage === 'spinning' && <Wait text="ВЫБИРАЕМ ТРЕК" sub="Смотрите на экран" />}
           {stage === 'listen' && <Wait text="СЛУШАЕМ 1 СЕКУНДУ" sub="Приготовьтесь к ставке" />}
 
-          {stage === 'bidding' && (
+          {stage === 'bidding' && bidWindow === 'waiting' && <Wait text="ПРИГОТОВЬТЕСЬ К СТАВКЕ" />}
+          {stage === 'bidding' && bidWindow === 'closed' && <Wait text="СТАВКИ ЗАКРЫТЫ" />}
+          {stage === 'bidding' && bidWindow === 'open' && (
             <div className="pl-card"><div className="pl-qlabel">ЗА СКОЛЬКО СЕКУНД УГАДАЕТЕ?</div>
               <div className="pl-card-body">
+                {!!end && <ClosingNotice end={end} answered={!!myBid} />}
                 <div className="mel-keys">
                   {MELODY_BIDS.map(v => {
                     const st = topButtonState(top, team.id, m.key, v)
@@ -108,8 +119,15 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                         onClick={() => {
                           // 10.100: кончившаяся топ-ставка недоступна (заблюрена, `pointer-events: none`, подпись «0 осталось»);
                           // страховка на случай клика мимо CSS — ставка не уходит. Сверх лимита всё равно засчитается как 6 (applyAuction)
-                          if (st === 'spent') return
-                          setBid(v); bidSetAt.current = serverNow(); send(bidRef, String(v))
+                          if (st === 'spent' || windowState(serverNow(), start, end) !== 'open') return
+                          markTiming('bid', 'tap', end, start)
+                          setBid(v)
+                          bidSetAt.current = serverNow()
+                          void enqueueAnswer({
+                            team_id: team.id, game_id: gameState.game_id, question_ref: bidRef,
+                            round_number: gameState.round_number, answer_text: String(v),
+                            ...(end ? { expiresAt: end } : {}),
+                          })
                         }}>
                         <span className="mk-v">{v}</span>
                         <small className="mk-top">{st === 'off' ? null : <><b>{left}</b>{' '}<span>осталось</span></>}</small>
@@ -121,7 +139,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                 <div className="mel-points-hint">2 и 4 сек → 2 балла · 6, 8, 10 сек → 1 балл</div>
                 {top && (lims.n2 > 0 || lims.n4 > 0) && <div className="mel-points-hint mel-top-left">Топ-ставки осталось: 2 с — {lims.n2 > 0 ? `${topLeft(top, team.id, m.key, 2)} из ${lims.n2}` : 'нельзя'} · 4 с — {lims.n4 > 0 ? `${topLeft(top, team.id, m.key, 4)} из ${lims.n4}` : 'нельзя'}{voidTies ? ' · совпавшие ставки гасятся' : ''}</div>}
                 {(!top || (lims.n2 <= 0 && lims.n4 <= 0)) && voidTies && <div className="mel-points-hint">Совпавшие ставки гасятся</div>}
-                {myBid && <AnswerStatus teamId={team.id} questionRef={bidRef} pending={`Ставка в очереди: ${myBid} сек`}>Ставка отправлена: {myBid} сек · можно изменить</AnswerStatus>}
+                {myBid && <AnswerStatus teamId={team.id} questionRef={bidRef} pending={`Ставка в очереди: ${myBid} сек`}>{serverBid === myBid ? 'Ставка принята' : 'Проверяем ставку'}: {myBid} сек · можно изменить</AnswerStatus>}
               </div>
             </div>
           )}
@@ -145,6 +163,8 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                   : `за верный ответ — ${starPoints(0.5, mult)} балла`}{mult > 1 && ` · ★ ×${mult}`}
               </div>
               <div className="pl-card-body">
+                {!locked && stage !== 'snippet' && m.deadline && Number.isFinite(Date.parse(m.deadline)) &&
+                  <ClosingNotice end={Date.parse(m.deadline)} answered={!!sentText} />}
                 <div className="pl-input-col">
                   <input value={locked ? (sentText ?? draft) : draft} onChange={e => setDraft(e.target.value)} placeholder="Ответ"
                     disabled={locked} readOnly={locked} />

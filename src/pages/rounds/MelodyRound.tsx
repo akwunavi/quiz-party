@@ -1,3 +1,4 @@
+import { bidSchedule } from '../../lib/liveWindow'
 import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { Board, Wave, useBoardPage } from '../../theatre/boards/Board'
@@ -151,7 +152,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   const mounted = useRef(false)
   useEffect(() => { mounted.current = true }, [])
   const dlSig = `${m.key}|${m.stage}|${m.deadline}`
-  if (!rawDeadline || maxSec == null) dlSeen.current = null
+  if (!rawDeadline || maxSec == null || (m.stage === 'bidding' && m.bidOpensAt)) dlSeen.current = null
   else if (dlSeen.current?.sig !== dlSig) {
     dlSeen.current = { sig: dlSig, adj: melodyRebaseDeadline(rawDeadline, serverNow(), maxSec, mounted.current) }
   }
@@ -171,7 +172,9 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
-  const left = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0
+  // До общего старта софит держит полное время, без прибавки за синхронизацию.
+  const bidStart = m.stage === 'bidding' && m.bidOpensAt ? Date.parse(m.bidOpensAt) : 0
+  const left = deadline ? Math.max(0, Math.ceil((deadline - Math.max(now, bidStart || 0)) / 1000)) : 0
   // максимум, который видели в этой фазе → доля остатка для песочных часов
   const phaseMax = useRef(0)
   useEffect(() => { phaseMax.current = 0 }, [m.stage, m.key])
@@ -377,7 +380,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
         cur => ({
           ...cur,
           ...(correctedStart != null ? { startSec: correctedStart } : {}),
-          stage: 'bidding', deadline: inSec(s.bidSec ?? 10),
+          ...bidSchedule(serverNow(), s.bidSec ?? 10, paper),
         }),
       ))
     }

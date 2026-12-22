@@ -103,6 +103,9 @@ def check(origin, pin, api, out):
         shot('draft')
         offline = True
         fill(first, 'Париж')
+        # Запись в очередь происходит до POST. Дожидаемся сетевой ошибки
+        # transport и повтора, чтобы reload не прервал перехват запроса.
+        expect(first.get_by_role('status')).to_contain_text('В очереди · повторим автоматическиПариж', timeout=12000)
         page.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').some(a=>a.answer_text==='Париж')")
         page.reload(wait_until='commit')
         expect(first.locator('.pl-input-col input')).to_have_value('Париж', timeout=90000)

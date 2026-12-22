@@ -1,3 +1,4 @@
+import { ClosingNotice } from './ClosingNotice'
 import { isLocalMode } from '../../lib/transport/mode'
 import { AnswerReceipt } from './AnswerReceipt'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -225,6 +226,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   return (
     <div className="pl-root">
       <PlayerHeader team={team} round={roundLabel} />
+      {!!deadline && <ClosingNotice end={deadline} answered={questions.every((q, i) => isComplete(q.answer, state.answers[i] ?? ''))} />}
       <ConnectionDot />
       {gameState.phase === 'answer_time' &&
         <div className="pl-notice acc">ОЖИДАЮ ОТВЕТЫ — ПРОВЕРЬТЕ И ДОЗАПОЛНИТЕ</div>}

@@ -282,3 +282,15 @@
 .pl-receipt span { color: #fff; font-weight: 600; font-size: 17px; }
 .pl-card > .pl-receipt { margin-top: 6px; }
 .pl-draft { font-size: 14px; color: var(--accent); }
+
+.pl-closing {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; flex-wrap: wrap; font: 600 15px/1.2 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+.pl-closing [role=timer] { padding: 6px 9px; border-radius: 8px; }
+.pl-closing .urgent { background: #ffcb66; color: #271b08; }
+.pl-closing button {
+  min-height: 44px; font: 500 13px/1 system-ui; color: inherit;
+  background: transparent; padding: 0 6px; border: 0; text-decoration: underline;
+}

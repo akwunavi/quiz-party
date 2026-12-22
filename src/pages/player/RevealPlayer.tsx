@@ -1,3 +1,5 @@
+import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
+import { ClosingNotice } from './ClosingNotice'
 import { AnswerStatus } from './AnswerStatus'
 import { useState, useSyncExternalStore } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
@@ -5,7 +7,10 @@ import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import { enqueueAnswer, hasPending, pendingAnswer, subscribeQueue } from '../../lib/answerQueue'
 import type { LoadedRound } from '../../lib/packLoader'
-import { revealForQuestion, revealFormState, revealSentPhase } from '../../lib/reveal'
+import { useLiveWindow } from '../../hooks/useLiveWindow'
+import { windowState } from '../../lib/liveWindow'
+import { serverNow } from '../../lib/serverClock'
+import { revealDeadline, revealSwitchAt, revealForQuestion, revealFormState, revealSentPhase } from '../../lib/reveal'
 import { revealPointsFor } from '../../lib/scoring'
 import type { Team } from '../../types/quiz'
 import { PlayerHeader } from './PlayerHeader'
@@ -21,6 +26,8 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
 }) {
   const q = round.questions[gameState.question_index]
   const rv = revealForQuestion(gameState.melody?.rv, q?.id)
+  const end = revealDeadline(rv)
+  const ended = useLiveWindow(0, end) === 'closed'
   const ref = `q-${q?.id}`
   const answers = useAnswers(gameState.game_id, gameState.round_number, 3000, team.id)
   const pending = useSyncExternalStore(subscribeQueue, () => hasPending(team.id, ref), () => false)
@@ -32,6 +39,21 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
   })
   const [draft, setDraft] = useState(attempt.text ?? '')
   const { text: sent, phase: sentPhase } = attempt
+
+  const mine = answers.find(a => a.team_id === team.id && a.question_ref === ref)
+  // Триггер 0019 может пропустить запись без HTTP-ошибки. Подтверждаем
+  // только прочитанный ответ. Если сервер сменил фазу, его номер важнее.
+  const saved = mine?.answer_text.trim() || null
+  const prevPhase = revealSentPhase(saved ? null : sentPhase, mine)
+  const unconfirmed = !!sent && sent !== saved
+  const checking = unconfirmed && answers === attempt.before
+  const shownAnswer = saved ?? sent
+  const warning = checking ? `Проверяем ответ: ${sent}`
+    : unconfirmed ? `Ответ не подтверждён: ${sent}${saved ? '. На сервере: ' + saved : ''}` : null
+  const form = revealFormState(rv.phase, prevPhase)
+
+  useLiveTiming('reveal', form === 'open' ? end : 0, ended ? 'closed' : 'open',
+    mine?.stake === rv.phase ? mine?.accepted_at ?? mine?.updated_at : undefined)
 
   if (!q) return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
 
@@ -48,22 +70,14 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
     </div>
   )
 
-  const mine = answers.find(a => a.team_id === team.id && a.question_ref === ref)
-  // Триггер 0019 может пропустить запись без HTTP-ошибки. Подтверждаем
-  // только прочитанный ответ. Если сервер сменил фазу, его номер важнее.
-  const saved = mine?.answer_text.trim() || null
-  const prevPhase = revealSentPhase(saved ? null : sentPhase, mine)
-  const unconfirmed = !!sent && sent !== saved
-  const checking = unconfirmed && answers === attempt.before
-  const shownAnswer = saved ?? sent
-  const warning = checking ? `Проверяем ответ: ${sent}`
-    : unconfirmed ? `Ответ не подтверждён: ${sent}${saved ? '. На сервере: ' + saved : ''}` : null
-  const form = revealFormState(rv.phase, prevPhase)
-
+  const points = revealPointsFor(typeof rv.phase === 'number' ? rv.phase : null)
   const sameAttempt = draft.trim() === sent
   const retry = unconfirmed && sameAttempt && !pending && !checking
   const send = () => {
+    if (windowState(serverNow(), 0, end) !== 'open') return
+    markTiming('reveal', 'tap', end)
     void enqueueAnswer({
+      ...(rv.phase === 3 && end ? { expiresAt: revealSwitchAt(rv) } : {}),
       team_id: team.id, game_id: gameState.game_id, question_ref: ref,
       round_number: gameState.round_number, answer_text: draft.trim(),
       stake: typeof rv.phase === 'number' ? rv.phase : null,
@@ -109,15 +123,16 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
       <div className="pl-list">
         <div className="pl-notice acc">3 ПОПЫТКИ · ФАЗА {rv.phase}</div>
         <div className="pl-card">
-          <div className="pl-qlabel">ЗА ВЕРНЫЙ ОТВЕТ — {revealPointsFor(typeof rv.phase === 'number' ? rv.phase : null)} БАЛЛА</div>
+          <div className="pl-qlabel">ЗА ВЕРНЫЙ ОТВЕТ — {String(points).replace('.', ',')} {points === 1 ? 'БАЛЛ' : 'БАЛЛА'}</div>
           <div className="pl-card-body">
+            {!!end && <ClosingNotice end={end} answered={!!saved || pending} />}
             <div className="pl-input-col">
               <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Слово" />
-              <button className="pl-send" disabled={!draft.trim() || (sameAttempt && !retry) || (!sent && draft.trim() === saved)}
-                onClick={send}>{retry ? 'Повторить отправку' : shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
+              <button className="pl-send" disabled={ended || !draft.trim() || (sameAttempt && !retry) || (!sent && draft.trim() === saved)}
+                onClick={send}>{ended ? 'Приём закрыт' : retry ? 'Повторить отправку' : shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
             </div>
             {shownAnswer && <AnswerStatus teamId={team.id} questionRef={ref}>{warning ?? `Отправлено: ${saved}`}</AnswerStatus>}
-            <div className="ed-hint">Ответ можно менять, пока идёт эта фаза; в следующей фазе он будет закрыт</div>
+            <div className="ed-hint">{ended ? (rv.phase === 3 ? 'Ждём разбор' : 'Ждём следующую попытку') : 'Ответ можно менять до конца этой фазы'}</div>
           </div>
         </div>
       </div>
