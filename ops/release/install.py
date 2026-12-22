@@ -77,7 +77,11 @@ def stage():
 def enable():
     # Separate explicit local step, after reviewing a successful rehearsal.
     inspect_bundle(APP)['load']()
-    if not any(p.read_text().splitlines() == ['plan','REHEARSED'] for p in DATA.glob('*/run.log')):
+    # PostgreSQL may emit NOTICE lines between the operation and its result.
+    def rehearsed(path):
+        lines = path.read_text().splitlines()
+        return lines and lines[0] == 'plan' and lines[-1] == 'REHEARSED'
+    if not any(rehearsed(p) for p in DATA.glob('*/run.log')):
         sys.exit('Run local plan first')
     if (APP/'gate').read_text() != GATE or (APP/'sudoers').read_text() != SUDO:
         sys.exit('Invalid gate or rule')
