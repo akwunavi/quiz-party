@@ -24,15 +24,26 @@ jobs:
           trap 'rm -f "$dir/id" "$dir/hosts"; rmdir "$dir"' EXIT
           # Browser consoles can wrap the OpenSSH text or copy CRLF.
           python3 - "$dir/id" <<'PY'
-          import os, sys, textwrap
+          import base64, binascii, os, re, sys, textwrap
           key = os.environ.get('SSH_KEY', '').strip()
           start = '-----BEGIN OPENSSH PRIVATE KEY-----'
           end = '-----END OPENSSH PRIVATE KEY-----'
           if not key:
               sys.exit('::error::Missing environment secret')
-          if not (key.startswith(start) and key.endswith(end)):
-              sys.exit('::error::Expected a complete OpenSSH private key')
-          body = ''.join(key[len(start):-len(end)].split())
+          # Accept one OpenSSH block or the whole file encoded as base64.
+          compact = ''.join(key.split())
+          try:
+              decoded = base64.b64decode(compact, validate=True)
+              if decoded.startswith(b'openssh-key-v1\0'):
+                  compact = ''.join(start.split()) + compact + ''.join(end.split())
+              else:
+                  compact = ''.join(decoded.decode('ascii').split())
+          except (ValueError, binascii.Error):
+              pass
+          blocks = re.findall(r'-+BEGINOPENSSHPRIVATEKEY-+([A-Za-z0-9+/]+=*)-+ENDOPENSSHPRIVATEKEY-+', compact)
+          if len(blocks) != 1 or compact.count("BEGINOPENSSHPRIVATEKEY") != 1:
+              sys.exit('::error::Expected one OpenSSH private key or base64 file')
+          body = blocks[0]
           with open(sys.argv[1], 'x') as out:
               print(start, *textwrap.wrap(body, 70), end, sep='\n', file=out)
           PY
