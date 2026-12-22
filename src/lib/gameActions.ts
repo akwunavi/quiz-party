@@ -4,7 +4,7 @@ import { room } from './transport'
 import { isLocalMode } from './transport/mode'
 import { supabase } from './supabase'
 import { uuid } from './uuid'
-import { patchSessionFrom, type NavFrom } from './navGuard'
+import { navFrom, StaleNavError, patchSessionFrom, type NavFrom } from './navGuard'
 import type { SessionPatch } from './transport/types'
 import { serverIso } from './serverClock'
 import { stakesBeforeNav, stakesPenaltyPossible } from './stakesPenaltyActions'
@@ -195,7 +195,14 @@ export async function startCounting(from?: NavFrom) {
  *  сценарий выбирается явно в melody.fin и не зависит от режима ввода. */
 export async function finishGame(packId: string | null, bar = false, from?: NavFrom) {
   // финал всегда начинается с нулевого шага, иначе подхватится индекс вопроса
-  await nav({ phase: 'finale', question_index: 0, reveal: bar }, from)
+  let origin = from
+  if (!origin?.game_id) {
+    const current = await room.readSession(getRoomId())
+    if (!current?.game_id) throw new StaleNavError()
+    origin = { ...navFrom(current), ...from, game_id: current.game_id }
+  }
+  const gameId = origin.game_id
+  await nav({ phase: 'finale', question_index: 0, reveal: bar }, { ...origin, pack_id: packId })
   if (packId) {
     await room.setPackStatus(packId, 'played')
     // last_game_id — для выгрузки статистики из редактора (issue #3): там
@@ -213,16 +220,12 @@ export async function finishGame(packId: string | null, bar = false, from?: NavF
     // должен ронять игру ведущему в руках.
     if (!isLocalMode()) {
       try {
-        const session = await room.readSession(getRoomId())
-        if (session?.game_id) {
-          await supabase.from('packs').update({ last_game_id: session.game_id }).eq('id', packId)
-          // полная история отыгрышей (миграция 0013) — last_game_id хранит
-          // только последний, этим редактор выбирает конкретный вечер
-          await supabase.from('pack_plays').upsert(
-            { pack_id: packId, game_id: session.game_id },
-            { onConflict: 'pack_id,game_id', ignoreDuplicates: true },
-          )
-        }
+        // После перехода комната уже может обслуживать следующую игру.
+        await supabase.from('packs').update({ last_game_id: gameId }).eq('id', packId)
+        await supabase.from('pack_plays').upsert(
+          { pack_id: packId, game_id: gameId },
+          { onConflict: 'pack_id,game_id', ignoreDuplicates: true },
+        )
       } catch (e) {
         console.error('finishGame: не удалось записать историю отыгрышей пакета', e)
       }

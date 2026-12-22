@@ -1,12 +1,12 @@
 import { isLocalMode } from '../../lib/transport/mode'
 import { AnswerStatus } from './AnswerStatus'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { lettersFromAnswers } from '../../components/CrosswordView'
 import { PlayerCrossword } from '../../components/PlayerCrossword'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
-import { enqueueAnswer, withStake, hasPending } from '../../lib/answerQueue'
+import { enqueueAnswer, withStake, hasPending, bindSprintDeadline, subscribeQueue, volatileQueue } from '../../lib/answerQueue'
 import { pickWordAt } from '../../lib/crosswordFit'
 import { spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
@@ -71,15 +71,35 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       return { answers: {}, stakes: {}, edits: {} }
     }
   })
+  // Черновик без сохранённой очереди после перезагрузки выглядел бы как доставленный.
+  const volatile = useSyncExternalStore(subscribeQueue, volatileQueue)
   useEffect(() => {
+    if (volatile || volatileQueue()) return
     try { localStorage.setItem(storageKey, JSON.stringify(state)) } catch { /* черновик остаётся в памяти вкладки */ }
-  }, [state, storageKey])
+  }, [state, storageKey, volatile])
 
   // вопрос доступен, только если зачитан. В «120 секунд» — все сразу,
   // но после окончания таймера форма блокируется.
   const isSprint = round.mechanic === 'sprint'
-  const sprintOver = isSprint && !!gameState.timer_started_at &&
-    serverNow() > new Date(gameState.timer_started_at).getTime() + round.timer_seconds * 1000
+  const deadline = isSprint && gameState.timer_started_at
+    ? Date.parse(gameState.timer_started_at) + round.timer_seconds * 1000 : undefined
+  const [, refresh] = useState(0)
+  useEffect(() => {
+    if (deadline == null || !Number.isFinite(deadline)) return
+    bindSprintDeadline(gameState.game_id, team.id, gameState.round_number, deadline)
+    let timer: ReturnType<typeof setTimeout>
+    const check = () => {
+      clearTimeout(timer)
+      refresh(n => n + 1)
+      const left = deadline - serverNow()
+      if (left > 0) timer = setTimeout(check, Math.min(1000, left))
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check) }
+  }, [deadline, gameState.game_id, gameState.round_number, team.id])
+  const closed = () => deadline != null && serverNow() >= deadline
+  const sprintOver = closed()
   const unlocked = (i: number) =>
     isSprint ? !sprintOver
     : gameState.phase === 'answer_time' ? true : i <= gameState.question_index
@@ -133,10 +153,11 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     void enqueueAnswer(withStake({
       team_id: team.id, game_id: gameState.game_id,
       question_ref: `q-${q.id}`, round_number: gameState.round_number,
-      answer_text: text,
+      answer_text: text, ...(deadline != null && { expiresAt: deadline }),
     }, st))
   }
   const setAnswer = (i: number, text: string) => {
+    if (closed()) return
     delete clearedAns.current[`${gameState.round_number}:${i}`]
     const spec = questions[i].answer
     setState(s => {
@@ -152,6 +173,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   }
   // Стереть ответ можно ВСЕГДА, независимо от лимита правок (как в старом проекте)
   const clearAnswer = (i: number) => {
+    if (closed()) return
     clearedAns.current[`${gameState.round_number}:${i}`] = serverNow()
     setState(s => {
       const answers = { ...s.answers }; delete answers[i]
@@ -251,7 +273,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                   {placement
                     ? <>№{placement.number} {placement.dir === 'across' ? 'ПО ГОРИЗОНТАЛИ' : 'ПО ВЕРТИКАЛИ'}</>
                     : <>ВОПРОС {i + 1}</>}
-                  {!isUnlocked && <span className="dim"> · ещё не зачитан</span>}
+                  {!isUnlocked && <span className="dim"> · {sprintOver ? 'время вышло' : 'ещё не зачитан'}</span>}
                   {isLocked && <span className="err"> · 🔒</span>}
                 </span>
                 {collapsible && (
@@ -262,6 +284,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                   </span>
                 )}
               </div>
+              {sprintOver && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`}>{null}</AnswerStatus>}
               {isOpen && isUnlocked && (
                 <div className="pl-card-body">
                   {q.question_text

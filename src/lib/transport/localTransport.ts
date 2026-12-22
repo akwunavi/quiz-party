@@ -72,6 +72,9 @@ async function errorMessage(res: Response): Promise<string> {
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T | undefined> {
   const res = await request(path, init)
   if (res.status === 204) return undefined
+  if (res.status === 410 && path === '/api/answers') {
+    throw Object.assign(new Error(await errorMessage(res)), { name: 'SprintClosed' })
+  }
   if (!res.ok) throw new Error(await errorMessage(res))
   const text = await res.text()
   return text ? JSON.parse(text) as T : undefined

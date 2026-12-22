@@ -7,7 +7,7 @@ import { RevealPlayer } from './player/RevealPlayer'
 import { PlayerHeader } from './player/PlayerHeader'
 import { JeopardyPlayer } from './player/JeopardyPlayer'
 import { BlitzPlayer } from './player/BlitzPlayer'
-import { useActivePack } from '../hooks/useActivePack'
+import { usePackLoad } from '../hooks/useActivePack'
 import { RoomPicker } from './RoomPicker'
 import { usePlayerTeam } from './player/usePlayerTeam'
 import { useState } from 'react'
@@ -34,13 +34,15 @@ import { MazePlayer } from './player/MazePlayer'
 
 export function PlayerPage() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
-  const pack = useActivePack(gameState, 'player')
+  const { pack, error, retryNow } = usePackLoad(gameState, 'player')
   const { team, remember } = usePlayerTeam(gameState?.game_id)
 
   if (!gsLoading && !roomId) return <RoomPicker route="/player" forPlayer />
   return (
     <ThemeLayer theme={pack?.theme ?? 'classic'}>
-      <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={remember} />
+      {team && gameState?.pack_id && !pack && error
+        ? <Waiting team={team} message={error} retry={retryNow} />
+        : <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={remember} />}
     </ThemeLayer>
   )
 }

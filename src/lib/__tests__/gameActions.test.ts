@@ -10,10 +10,12 @@
 //    выполняются вовсе — не пытаются достучаться до недоступного облака.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('../stakesPenaltyActions', () => ({ stakesPenaltyPossible: () => false, stakesBeforeNav: async () => {} }))
+
 const roomMock = {
   patchSession: vi.fn().mockResolvedValue(undefined),
   setPackStatus: vi.fn().mockResolvedValue(undefined),
-  readSession: vi.fn().mockResolvedValue({ game_id: 'g1' }),
+  readSession: vi.fn().mockResolvedValue({ game_id: 'g1', pack_id: 'pack1', phase: 'counting' }),
   markQuestionShown: vi.fn().mockResolvedValue(undefined),
 }
 
@@ -30,6 +32,7 @@ const { resetGame, finishGame, gotoQuestionShown } = await import('../gameAction
 function chainable() {
   const chain = {
     update: vi.fn(() => chain),
+    upsert: vi.fn().mockResolvedValue({ error: null }),
     eq: vi.fn(() => Promise.resolve({ error: null })),
   }
   return chain
@@ -85,3 +88,18 @@ describe('gotoQuestionShown («Скрэмбл»: назад к показанн�
   })
 })
 
+
+it.each([['other','pack1'], ['g1','other']])('совпадение шага чужого финала %s/%s не меняет историю', async (game_id, pack_id) => {
+  roomMock.readSession.mockResolvedValueOnce({ game_id, pack_id, phase: 'finale', question_index: 0, reveal: true })
+  await expect(finishGame('pack1', true, { game_id: 'g1', phase: 'counting' })).rejects.toThrow('экран')
+  expect(roomMock.setPackStatus).not.toHaveBeenCalled()
+  expect(fromMock).not.toHaveBeenCalled()
+})
+
+it('история относится к игре на момент перехода, комната повторно не читается', async () => {
+  const upsert = vi.fn()
+  fromMock.mockImplementation(() => ({ ...chainable(), upsert }))
+  await finishGame('pack1', false, { game_id: 'g1', phase: 'counting' })
+  expect(roomMock.readSession).toHaveBeenCalledTimes(1)
+  expect(upsert).toHaveBeenCalledWith({ pack_id: 'pack1', game_id: 'g1' }, expect.anything())
+})

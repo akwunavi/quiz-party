@@ -13,6 +13,9 @@
 //     получает 0 — отдельной обработки не требуется, суммы просто пустые.
 import type { Answer, Team } from '../types/quiz'
 
+// Та же погрешность, что при пошаговом раскрытии. Сами суммы не округляем.
+export const SCORE_EPS = 1e-9
+
 export type RankRow = {
   team: Team
   total: number
@@ -39,7 +42,7 @@ export function rankTeams(
 ): RankRow[] {
   const sorted = [...teams].sort((a, b) => {
     const d = (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0)
-    if (d !== 0) return d
+    if (Math.abs(d) > SCORE_EPS) return d
 
     // ── Ничья по сумме ──
     // Сравниваем раунды С КОНЦА: у кого сильнее финиш, тот выше — решает
@@ -55,7 +58,7 @@ export function rankTeams(
     const n = Math.max(ra.length, rb.length)
     for (let i = n - 1; i >= 0; i--) {
       const diff = (rb[i] ?? 0) - (ra[i] ?? 0)
-      if (diff !== 0) return diff
+      if (Math.abs(diff) > SCORE_EPS) return diff
     }
 
     // раунды совпали до последнего — смотрим, кто раньше ошибся
@@ -72,7 +75,7 @@ export function rankTeams(
     const score = totals.get(t.id) ?? 0
     // плотная нумерация: место растёт на 1 только при смене суммы очков,
     // поэтому после двух первых мест идёт второе, а не третье
-    if (prevScore === null || score !== prevScore) place += 1
+    if (prevScore === null || Math.abs(score - prevScore) > SCORE_EPS) place += 1
     prevScore = score
     rows.push({ team: t, total: score, place, shared: false })
   }

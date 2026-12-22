@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { forgetQueue } from '../../lib/answerQueue'
 import { heartbeat } from '../../lib/gameActions'
 import { supabase } from '../../lib/supabase'
 import { room } from '../../lib/transport'
@@ -12,9 +13,9 @@ const TEAM_LS = 'qp-team'
  *  ответов и черновики по каждому раунду (`qp-answers-<игра>-<раунд>`).
  *  Без них на новой игре всплывали старые ответы. */
 function forgetPlayerData() {
+  forgetQueue()
   try {
     localStorage.removeItem(TEAM_LS)
-    localStorage.removeItem('qp-answer-queue')
     for (const k of Object.keys(localStorage)) {
       if (k.startsWith('qp-answers-')) localStorage.removeItem(k)
     }

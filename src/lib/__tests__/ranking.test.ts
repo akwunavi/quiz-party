@@ -94,3 +94,10 @@ describe('ничья: сравнение по раундам', () => {
     expect(first).toEqual(second)
   })
 })
+
+it('0,1 + 0,2 и 0,3 делят место, внутри ничьей решает последний раунд', () => {
+  const result = rankTeams([team('a','A'), team('b','B'), team('c','C')],
+    new Map([['a', .1 + .2], ['b', .3], ['c', .29]]), [],
+    new Map([['a', [.1,.2]], ['b', [0,.3]], ['c', [0,.29]]]))
+  expect(result.map(r => [r.team.id, r.place, r.shared])).toEqual([['b',1,true], ['a',1,true], ['c',2,false]])
+})

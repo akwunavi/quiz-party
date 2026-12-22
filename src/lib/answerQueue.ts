@@ -1,7 +1,7 @@
 // ═══ Очередь ответов с retry (перенос из старого проекта, TS) ═══
 // Ответ сохраняется в localStorage до подтверждения сервером.
 // Индикатор связи строится на pending-счётчике + флаге последней ошибки.
-import { serverIso } from './serverClock'
+import { serverIso, serverNow } from './serverClock'
 import { room } from './transport'
 
 export interface PendingAnswer {
@@ -11,6 +11,7 @@ export interface PendingAnswer {
   round_number: number
   answer_text: string
   stake?: number | null
+  expiresAt?: number
 }
 
 /** Собрать запись ответа: ключ `stake` добавляется ТОЛЬКО когда ставка известна.
@@ -26,24 +27,86 @@ let flushing = false
 let failed = false
 const listeners = new Set<(state: QueueState) => void>()
 
-export interface QueueState { pending: number; lastError: boolean }
+export interface QueueState { pending: number; lastError: boolean; volatile?: boolean }
+
+// При отказе записи снимок вкладки новее хранилища. Даже пустой снимок
+// важен, иначе уже подтверждённая запись воскреснет при следующем опросе.
+let memory: PendingAnswer[] | undefined
+const expired = new Set<string>()
+const key = (a: PendingAnswer) => JSON.stringify([a.team_id, a.question_ref])
+
+export function volatileQueue() { return !!memory?.length }
+
+export function deliveryState(team: string, ref: string) {
+  if (hasPending(team, ref)) return 'pending'
+  return expired.has(JSON.stringify([team, ref])) ? 'expired' : 'idle'
+}
+
+export function forgetQueue() {
+  expired.clear()
+  write([])
+  notify(false)
+}
+
+function stored(store: Storage): PendingAnswer[] | undefined {
+  const raw = store.getItem(LS)
+  if (raw === null) return undefined
+  const rows = JSON.parse(raw)
+  return Array.isArray(rows) ? rows : undefined
+}
 
 function read(): PendingAnswer[] {
-  try { return JSON.parse(localStorage.getItem(LS) ?? '[]') } catch { return [] }
+  if (memory) return [...memory]
+  try {
+    const backup = stored(sessionStorage)
+    if (backup) {
+      memory = backup
+      return [...backup]
+    }
+  } catch { /* вкладка без sessionStorage */ }
+  try { return stored(localStorage) ?? [] } catch { return [] }
 }
+
 function write(q: PendingAnswer[]) {
-  localStorage.setItem(LS, JSON.stringify(q))
+  const raw = JSON.stringify(q)
+  try {
+    if (q.length) localStorage.setItem(LS, raw)
+    else localStorage.removeItem(LS)
+    if (localStorage.getItem(LS) !== (q.length ? raw : null)) throw new Error('queue unavailable')
+    memory = undefined
+    try { sessionStorage.removeItem(LS) } catch { /* резерв недоступен */ }
+  } catch {
+    memory = q
+    // Не оставляем на диске старый вариант уже исправленного ответа.
+    try {
+      sessionStorage.setItem(LS, raw)
+      if (sessionStorage.getItem(LS) === raw) localStorage.removeItem(LS)
+    } catch { /* предупреждение в ConnectionDot, отправка из памяти */ }
+  }
 }
+
+/** Во время чтения спринта таймера ещё нет, но ответы уже возможны. */
+export function bindSprintDeadline(game: string, team: string, round: number, deadline: number) {
+  const rows = read()
+  let changed = false
+  for (const row of rows) {
+    if (row.game_id !== game || row.team_id !== team || row.round_number !== round || row.expiresAt != null) continue
+    row.expiresAt = deadline
+    changed = true
+  }
+  if (changed) { write(rows); notify() }
+}
+
 function notify(lastError = failed) {
   const pending = read().length
   failed = pending > 0 && lastError
-  const s: QueueState = { pending, lastError: failed }
+  const s: QueueState = { pending, lastError: failed, ...(volatileQueue() && { volatile: true }) }
   listeners.forEach(fn => fn(s))
 }
 
 export function subscribeQueue(fn: (s: QueueState) => void): () => void {
   listeners.add(fn)
-  fn({ pending: read().length, lastError: failed })
+  fn({ pending: read().length, lastError: failed, ...(volatileQueue() && { volatile: true }) })
   return () => { listeners.delete(fn) }
 }
 
@@ -56,6 +119,7 @@ export async function enqueueAnswer(a: PendingAnswer) {
     const prev = all.find(x => x.question_ref === a.question_ref && x.team_id === a.team_id)
     if (prev && 'stake' in prev) a = { ...a, stake: prev.stake }
   }
+  expired.delete(key(a))
   q.push(a)
   write(q)
   notify()
@@ -85,16 +149,20 @@ export async function flush() {
     // Ошибка одной записи не должна перекрывать отправку остальных.
     // Повтор для этой пары — только в следующем проходе, без горячего цикла.
     const rejected = new Set<string>()
-    const key = (a: PendingAnswer) => JSON.stringify([a.team_id, a.question_ref])
     while (true) {
       const a = read().find(row => !rejected.has(key(row)))
       if (!a) return
       try {
-        await room.upsertAnswers([{ ...a, updated_at: serverIso() }])
-      } catch {
-        rejected.add(key(a))
-        notify(true)
-        continue
+        const { expiresAt, ...row } = a
+        if (expiresAt != null && serverNow() >= expiresAt) expired.add(key(a))
+        else await room.upsertAnswers([{ ...row, updated_at: serverIso() }])
+      } catch (error) {
+        if (error instanceof Error && error.name === 'SprintClosed') expired.add(key(a))
+        else {
+          rejected.add(key(a))
+          notify(true)
+          continue
+        }
       }
       // Раньше здесь было `q = q.slice(1); write(q)` — снимало первый элемент
       // из СНИМКА `q`, прочитанного ДО отправки. Пока запрос летел по сети,
@@ -108,6 +176,7 @@ export async function flush() {
       const fresh = read()
       const same = (x: PendingAnswer) =>
         x.team_id === a.team_id && x.question_ref === a.question_ref
+        && x.game_id === a.game_id
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
       const idx = fresh.findIndex(same)
       if (idx !== -1) fresh.splice(idx, 1)

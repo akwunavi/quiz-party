@@ -153,6 +153,7 @@ export const supabaseTransport: RoomTransport = {
     await withNetResilience(async signal => {
       const { error } = await supabase.from('answers')
         .upsert(rows as never, { onConflict: 'team_id,question_ref' }).abortSignal(signal)
+      if (error?.code === 'QS001') throw Object.assign(new Error(error.message), { name: 'SprintClosed' })
       if (error) throw error
     })
   },

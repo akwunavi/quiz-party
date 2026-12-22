@@ -1,3 +1,4 @@
+import { SCORE_EPS as EPS } from './ranking'
 // ═══ ФИНАЛ С РАСКРЫТИЕМ ЗАКРЫТЫХ РАУНДОВ — ЧИСТЫЙ ПЛАН (без сети, без DOM, без оформления) ═══
 // 10.84, HANDOFF §3gm. Отдельно от «кожи»: тема рисует кадры (src/ny/book/BookFinale.tsx), а ЧТО и В КАКОМ ПОРЯДКЕ показывать решает этот файл.
 // Чтобы подключить другую тему, нужна только новая «кожа» над теми же кадрами — логику, шаги и тайминги здесь менять не надо.
@@ -120,7 +121,6 @@ export interface FinalePlan {
   table: { cols: { idx: number; num: string; title: string }[]; rows: TableRow[] }
 }
 
-const EPS = 1e-9
 const fmt = (n: number): string => {
   const r = Math.round(n * 100) / 100
   return String(Object.is(r, -0) ? 0 : r)

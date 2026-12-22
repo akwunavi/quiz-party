@@ -534,6 +534,10 @@ function createApiHandler(store, pin) {
         if (method === 'POST') {
           const rows = await readJsonBody(req)
           if (!Array.isArray(rows)) { sendError(res, 400, 'ожидается массив ответов'); return }
+          if (!isHost && rows.some(row => sprintClosed(st, row))) {
+            sendError(res, 410, 'Время на ответ истекло')
+            return
+          }
           store.mutate('answers.upsert', rows, () => {
             for (const row of rows) {
               // onConflict как в supabaseTransport: team_id+question_ref, БЕЗ
@@ -668,6 +672,24 @@ function createApiHandler(store, pin) {
 }
 
 // ═══ Сервер целиком ═══
+
+// Та же заморозка действующего таймера, что в remoteTiming.effective.
+// После нуля вопрос ещё несколько секунд виден до автоматического разбора.
+function sprintClosed(state, row) {
+  const s = state.session
+  const round = state.packs[s.pack_id]?.rounds?.[row.round_number]
+  if (round?.mechanic !== 'sprint' || !row.question_ref?.startsWith('q-')) return false
+  if (row.game_id !== s.game_id || row.round_number !== s.round_number || s.phase !== 'question') return true
+  if (!s.timer_started_at) return false
+  const remote = s.melody?.remoteTiming
+  const timing = remote?.game === s.game_id ? remote : null
+  const hold = timing?.hold
+  const raw = hold && hold.id === round.id && hold.started === s.timer_started_at
+    ? hold.values : timing?.rounds?.[round.id]
+  const n = raw?.timer_seconds
+  const seconds = Number.isInteger(n) && n >= 5 && n <= 600 ? n : round.timer_seconds
+  return Date.now() >= Date.parse(s.timer_started_at) + seconds * 1000
+}
 
 export function createServer({ dataDir, appDir, pin, recover = false }) {
   const store = createStore(dataDir, { recover })

@@ -27,7 +27,10 @@ export function RacePlayer({ team, gameState, round, roundLabel }: {
   const all = answers.filter(a => a.question_ref === ref)
   const mine = all.find(a => a.team_id === team.id)
   const lsKey = `qp-race-${gameState.game_id}-${ref}-${team.id}`
-  const [local, setLocal] = useState<number | null>(() => { const n = Number(localStorage.getItem(lsKey)); return n >= 1 && n <= 5 ? n : null })
+  const [local, setLocal] = useState<number | null>(() => {
+    try { const n = Number(localStorage.getItem(lsKey)); return n >= 1 && n <= 5 ? n : null }
+    catch { return null }
+  })
   const serverBet = mine ? Number(mine.answer_text) || null : null
   const bet = effectiveBet(stage, local, serverBet)
   const counts = countsByDog(all)
@@ -36,7 +39,8 @@ export function RacePlayer({ team, gameState, round, roundLabel }: {
   }, [stage, betting, team.id, ref, lsKey])
   const pick = (n: number) => {
     if (!betting) return
-    setLocal(n); localStorage.setItem(lsKey, String(n))
+    setLocal(n)
+    try { localStorage.setItem(lsKey, String(n)) } catch { /* выбор остаётся в памяти */ }
     void enqueueAnswer({
       team_id: team.id, game_id: gameState.game_id, question_ref: ref,
       round_number: gameState.round_number, answer_text: String(n),

@@ -29,6 +29,7 @@ export interface NavFrom {
   /** 10.80: вкладка от ПРОШЛОЙ игры (раунд/вопрос могут совпасть по номерам)
    *  не должна проходить проверку. */
   game_id?: string | null
+  pack_id?: string | null
   phase: string
   round_number?: number
   question_index?: number
@@ -37,12 +38,13 @@ export interface NavFrom {
   clearMelody?: Pick<NonNullable<GameState['melody']>, 'key' | 'stage' | 'turn'>
 }
 
-export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'timer_started_at' | 'melody'>>,
+export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'timer_started_at' | 'melody' | 'pack_id'>>,
   from: NavFrom): boolean {
   const m = from.clearMelody
   return s.phase === from.phase
     && (from.timer_started_at === undefined || s.timer_started_at === from.timer_started_at)
     && (!m || (s.melody?.stage === m.stage && s.melody?.key === m.key && s.melody?.turn === m.turn))
+    && (from.pack_id === undefined || s.pack_id === from.pack_id)
     && (from.game_id == null || s.game_id === from.game_id)
     && (from.round_number == null || s.round_number === from.round_number)
     && (from.question_index == null || s.question_index === from.question_index)
@@ -86,7 +88,9 @@ export async function patchSessionFrom(
     // или второй тап той же кнопки. Это успех, а не «экран ушёл дальше»:
     // иначе ведущий, поверив надписи, нажал бы ещё раз и перескочил
     // вопрос (ревью 9.78, находка 1).
-    if (cur && targetReached(cur, patch)) return
+    if (cur && (from.game_id == null || cur.game_id === from.game_id)
+        && (from.pack_id === undefined || cur.pack_id === from.pack_id)
+        && targetReached(cur, patch)) return
     if (!cur || !navMatches(cur, from)) {
       await undo?.().catch(() => {})     // побочный эффект `before` относился к переходу, который не состоялся
       throw new StaleNavError()

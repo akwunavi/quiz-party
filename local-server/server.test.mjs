@@ -554,3 +554,19 @@ describe('пакеты одной локальной сессии', () => {
     expect((await api('pack/demo?role=host')).body).toEqual(pack)
   })
 })
+
+it('спринт закрывается по серверным часам с учётом времени пульта и текущего запуска', async () => {
+  const post = body => ({ method: 'POST', body: JSON.stringify(body) })
+  await api('arm', post({}))
+  await api('pack/p', post({ id: 'p', rounds: [{ id: 'r', mechanic: 'sprint', timer_seconds: 120 }] }))
+  const timer_started_at = new Date(Date.now() - 15000).toISOString()
+  const timing = { game: 'g', rounds: { r: { timer_seconds: 10 } } }
+  const session = { game_id: 'g', pack_id: 'p', phase: 'question', round_number: 0, timer_started_at }
+  const patch = remoteTiming => api('session', { ...post({ ...session, melody: { remoteTiming } }), method: 'PATCH' })
+  const send = answer_text => guest('answers', post([{ team_id: 'a', round_number: 0, game_id: 'g', question_ref: 'q-one', answer_text }]))
+  await patch({ ...timing, hold: { id: 'r', started: timer_started_at, values: { timer_seconds: 120 } } })
+  expect((await send('Рим')).status).toBe(200)
+  await patch(timing)
+  expect((await send('Париж')).status).toBe(410)
+  expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['Рим'])
+})

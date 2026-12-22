@@ -109,3 +109,65 @@ it('при общем отказе каждый вопрос пробуется 
   expect(upsertAnswers).toHaveBeenCalledTimes(2)
   expect(JSON.parse(localStorage.getItem('qp-answer-queue')!)).toEqual(rows)
 })
+
+it('переполненная память не теряет ответ и ставку до подтверждения сервера', async () => {
+  const { enqueueAnswer, deliveryState, volatileQueue, flush } = await import('../answerQueue')
+  const row = { team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим' }
+  const save = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota') })
+  upsertAnswers.mockRejectedValue(new Error('offline'))
+  await enqueueAnswer({ ...row, stake: 3 })
+  await enqueueAnswer({ ...row, answer_text: 'Париж' })
+  expect(deliveryState('a', 'q-1')).toBe('pending')
+  expect(volatileQueue()).toBe(true)
+  save.mockRestore()
+  upsertAnswers.mockResolvedValue(undefined)
+  await flush()
+  expect(upsertAnswers).toHaveBeenLastCalledWith([expect.objectContaining({ answer_text: 'Париж', stake: 3 })])
+  expect(deliveryState('a', 'q-1')).toBe('idle')
+  expect(volatileQueue()).toBe(false)
+})
+
+it('просроченный спринт не уходит повторно и не блокирует следующий вопрос', async () => {
+  const { enqueueAnswer, deliveryState, flush } = await import('../answerQueue')
+  const row = { team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим' }
+  await enqueueAnswer({ ...row, expiresAt: 1 })
+  expect(upsertAnswers).not.toHaveBeenCalled()
+  expect(deliveryState('a', 'q-1')).toBe('expired')
+  upsertAnswers.mockRejectedValueOnce(Object.assign(new Error(), { name: 'SprintClosed' }))
+  await enqueueAnswer({ ...row, question_ref: 'q-2', expiresAt: Date.now() + 60000 })
+  await flush()
+  expect(upsertAnswers).toHaveBeenCalledTimes(1)
+  expect(upsertAnswers.mock.calls[0][0][0]).not.toHaveProperty('expiresAt')
+  expect(deliveryState('a', 'q-2')).toBe('expired')
+})
+
+it('перезагрузка после частичной отправки не возвращает предыдущую версию ответа', async () => {
+  vi.stubGlobal('sessionStorage', localStorageStub())
+  const { enqueueAnswer } = await import('../answerQueue')
+  const rows = ['q-1', 'q-2'].map(question_ref => ({
+    team_id: 'a', game_id: 'g', question_ref, round_number: 0, answer_text: 'старое',
+  }))
+  localStorage.setItem('qp-answer-queue', JSON.stringify(rows))
+  const save = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota') })
+  upsertAnswers.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+  await enqueueAnswer({ ...rows[1], answer_text: 'новое' })
+  await vi.waitFor(() => expect(upsertAnswers).toHaveBeenCalledTimes(2))
+  save.mockRestore()
+  vi.resetModules()
+  const restored = await import('../answerQueue')
+  expect(restored.hasPending('a','q-2')).toBe(false)
+  expect(restored.hasPending('a','q-1')).toBe(true)
+  await restored.flush()
+  expect(upsertAnswers.mock.calls.flat(2).map(row => row.answer_text)).toEqual(['старое','новое','старое'])
+  expect(sessionStorage.getItem('qp-answer-queue')).toBeNull()
+})
+
+it('старт спринта назначает срок уже ожидающему ответу этой команды', async () => {
+  const { enqueueAnswer, bindSprintDeadline, flush, deliveryState } = await import('../answerQueue')
+  upsertAnswers.mockRejectedValueOnce(new Error('offline'))
+  await enqueueAnswer({ team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим' })
+  bindSprintDeadline('g', 'a', 0, 1)
+  await flush()
+  expect(deliveryState('a','q-1')).toBe('expired')
+  expect(upsertAnswers).toHaveBeenCalledTimes(1)
+})

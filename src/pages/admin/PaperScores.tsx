@@ -88,12 +88,13 @@ export function PaperScores({ pack, gameState, teams }: {
   for (const a of answers) {
     if (a.question_ref === `q-paper-${ri}`) stored.set(a.team_id, Number(a.stake ?? 0))
   }
-  useEffect(() => { setVals({}); setSaved({}) }, [ri])
+  useEffect(() => { setVals({}); setSaved({}) }, [ri, gameState.game_id])
 
   const save = async (teamId: string) => {
-    const raw = vals[teamId]
-    const pts = Number(raw === undefined || raw === '' ? stored.get(teamId) ?? 0 : raw)
-    if (Number.isNaN(pts)) return hint.show('Балл должен быть числом. Дробные пиши через точку.')
+    const raw = vals[teamId]?.trim()
+    if (!raw) return
+    const pts = Number(raw.replace(',', '.'))
+    if (!Number.isFinite(pts)) return hint.show('Балл должен быть числом. Дробные пиши через точку.')
     // onConflict ОБЯЗАН совпадать с уникальным индексом в базе, а он —
     // `unique (team_id, question_ref)` (миграция 0001). Здесь стояло
     // «team_id,game_id,question_ref», такого индекса нет, и Postgres отвечал
@@ -119,7 +120,12 @@ export function PaperScores({ pack, gameState, teams }: {
   const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel' || pack.rounds[ri]?.mechanic === 'maze'
   const duelAuto = isDuel ? computeRoundScores(pack, teams, answers) : new Map<string, number[]>()
   const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
-  const sum = teams.reduce((acc, t) => acc + (Number(vals[t.id] ?? stored.get(t.id) ?? 0) || 0), 0)
+  const score = (id: string) => {
+    const raw = vals[id]?.trim()
+    const typed = raw ? Number(raw.replace(',', '.')) : NaN
+    return Number.isFinite(typed) ? typed : stored.get(id) ?? duelAuto.get(id)?.[ri]
+  }
+  const sum = teams.reduce((acc, t) => acc + (score(t.id) ?? 0), 0)
 
   return (
     <div className="adm-box">
@@ -152,20 +158,20 @@ export function PaperScores({ pack, gameState, teams }: {
         return (
           <div key={t.id} className="paper-row">
             <span style={{ color: t.color, flex: 1 }}><TeamName team={t} markClass="pl-team-icon" /></span>
-            <input inputMode="numeric" className={has ? 'has' : ''}
+            <input inputMode="decimal" className={has ? 'has' : ''}
               style={{ width: 80, textAlign: 'center' }}
               value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
               placeholder={auto != null ? String(auto) : '—'}
               onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
             <button className={`adm-btn ok${saved[t.id] ? ' flash' : ''}`}
               style={{ flex: '0 0 auto', padding: '8px 14px' }}
-              onClick={() => void save(t.id)}>{saved[t.id] ? '✔' : '✓'}</button>
+              disabled={!vals[t.id]?.trim()} onClick={() => void save(t.id)}>{saved[t.id] ? '✔' : '✓'}</button>
           </div>
         )
       })}
       <Hint text={hint.text} />
       <div className="adm-dim">введено за раунд: {sum} · без оценки: {
-        teams.filter(t => !stored.has(t.id) && !vals[t.id]).length}</div>
+        teams.filter(t => score(t.id) == null).length}</div>
     </div>
   )
 }
