@@ -160,6 +160,10 @@ function baseRoundScore(
   // своя игра: балл = цена плитки, см. scoreJeopardyRound
   if (round.mechanic === 'jeopardy') return scoreJeopardyRound(round, ri, teamId, answers)
   if (round.mechanic === 'blitz') return scoreBlitzRound(ri, teamId, answers)
+  if (round.mechanic === 'wager') {
+    const row=answers.find(a=>a.team_id===teamId && a.round_number===ri && a.question_ref==='q-paper-wager-'+ri)
+    return Number(row?.stake ?? 0)
+  }
   if (round.mechanic === 'spy') return round.questions.reduce((total,q) => {
     const saved = answers.find(a => a.team_id === teamId && a.round_number === ri && a.question_ref === spyResult(q.id))
     return total + Number(saved?.stake ?? 0)

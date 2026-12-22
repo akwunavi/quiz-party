@@ -62,7 +62,7 @@ export function TheatreBoard({ pack, rows, scores, revealed, round }: Scored & {
             className="th-fin-line" data-hidden={offset + i < firstHidden} aria-hidden={offset + i < firstHidden}>
             <td className="th-fin-place">{place}{shared && '='}</td>
             <td className="th-fin-name">{team.name}</td>
-            {columns.map(idx => <td key={idx}>{points(scores.get(team.id)?.[idx] ?? 0)}</td>)}
+            {columns.map(idx => <td key={idx}>{pack.rounds[idx].mechanic==='wager'&&round!==undefined?'—':(pack.rounds[idx].mechanic==='wager'&&(scores.get(team.id)?.[idx]??0)>0?'+':'')+points(scores.get(team.id)?.[idx] ?? 0)}</td>)}
             <td className="th-fin-total">{points(total)}</td>
           </tr>)}
         </tbody>

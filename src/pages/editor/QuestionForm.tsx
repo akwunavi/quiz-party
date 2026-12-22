@@ -99,6 +99,8 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
         <div>
           {/* Что показывать — зависит от механики. Поля, которые в ней
               не работают, скрыты: они путают и создают иллюзию настройки. */}
+          {mech === 'wager' && <div className="ed-field"><label>Название темы на табличке</label>
+            <input maxLength={42} value={q.service?.topic ?? ''} onChange={e=>save({service:{...q.service,topic:e.target.value}})}/></div>}
           <div className="ed-field"><label>{mech === 'anagram' ? 'Подсказка к фразе (необязательно)' : 'Текст вопроса'}</label>
           <textarea value={q.question_text} rows={5} style={{ width: '100%', padding: 8 }}
             onChange={e => save({ question_text: e.target.value })} /></div>

@@ -52,7 +52,7 @@ export interface FinaleInput {
   /** итоговый рейтинг из rankTeams: порядок, сумма, место */
   ranked: { id: string; total: number; place: number }[]
   /** по индексу раунда пакета: зачётный ли и есть ли после него табло; num/title — подпись */
-  rounds: { scored: boolean; board: boolean; num: string; title: string }[]
+  rounds: { scored: boolean; secret?: boolean; board: boolean; num: string; title: string }[]
   /** очки по раундам (computeRoundScores), индекс — раунд пакета */
   roundScores: Map<string, number[]>
 }
@@ -160,8 +160,8 @@ export function buildFinalePlan(inp: FinaleInput): FinalePlan {
   const scoredIdx = inp.rounds.map((r, i) => (r.scored ? i : -1)).filter(i => i >= 0)
   let lastBoard = -1
   inp.rounds.forEach((r, i) => { if (r.board) lastBoard = i })
-  const openRounds = lastBoard < 0 ? scoredIdx : scoredIdx.filter(i => i <= lastBoard)
-  const closedRounds = lastBoard < 0 ? [] : scoredIdx.filter(i => i > lastBoard)
+  const openRounds = scoredIdx.filter(i => !inp.rounds[i].secret && (lastBoard < 0 || i <= lastBoard))
+  const closedRounds = scoredIdx.filter(i => !openRounds.includes(i))
 
   const rs = (id: string, i: number) => inp.roundScores.get(id)?.[i] ?? 0
   const openParts = new Map<string, number[]>(), closedParts = new Map<string, number[]>()
@@ -471,6 +471,7 @@ export function finaleSnapshot(pack: LoadedPack, teams: Team[], answers: Answer[
     ranked: rows.map(r => ({ id: r.team.id, total: r.total, place: r.place })),
     rounds: pack.rounds.map((r, i) => ({
       scored: !r.off_scoreboard,
+      secret: r.mechanic==='wager',
       board: !!(r.settings as { show_scoreboard_after?: boolean } | undefined)?.show_scoreboard_after,
       num: displayRoundNumber(pack, i),
       title: r.title_lines.join(' ').replace(/\s+/g, ' ').trim(),

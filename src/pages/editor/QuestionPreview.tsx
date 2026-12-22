@@ -1,3 +1,6 @@
+import {Stage as TopicStage} from '../../theatre/Stage'
+import {Prompt as TopicPrompt} from '../../theatre/Question'
+import {WagerBoard} from '../wager/Wager'
 import {SpyPreview} from '../spy/SpyBoard'
 // ═══ Полноэкранный предпросмотр вопроса: ровно как увидят на проекторе ═══
 //
@@ -114,6 +117,9 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
               )
               return <DuelBoard key={`${stageKey}-${qIndex}`} pack={pack} round={{ ...round, questions: live }} gameState={gameState} preview={preview} />
             }
+            case 'wager':
+              if(stageKey==='topics'||!q)return <WagerBoard preview round={round} gs={gameState} teams={teams}/>
+              return <TopicStage title={q.service.topic??''} label="Вопрос 1 из 1" seconds={stageKey==='answer'?null:60} total={60}><TopicPrompt q={q} shown={stageKey==='answer'}/></TopicStage>
             case 'spy': return <SpyPreview round={round} gameState={gameState} index={qIndex} stage={stageKey} teams={teams}/>
             case 'maze': {
               // ТОТ ЖЕ экран, что на проекторе (preview — без звука, записи и опроса базы). Треки раунда — только не скрытые, как в игре

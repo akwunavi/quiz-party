@@ -1,3 +1,5 @@
+import {WagerBoard} from './wager/Wager'
+import {reviewRound} from '../lib/wager'
 import {SpyBoard} from './spy/SpyBoard'
 import { Finale } from './host/Finale'
 import { ShowAnswers } from './host/ShowAnswers'
@@ -274,7 +276,7 @@ function HostInner({ gameState, pack }: {
                 const p = packs.find(x => x.id === selectedId)
                 if (p && p.status === 'draft' &&
                     !confirm('Пакет — черновик (валидатор не пройден). Играть как есть?')) return
-                void selectPackAndStart(selectedId)
+                void selectPackAndStart(selectedId).catch(e=>alert(e.message))
               }}>
               Начать игру
             </button>
@@ -330,7 +332,8 @@ function HostInner({ gameState, pack }: {
     }} />
   }
 
-  const round = pack.rounds[gameState.round_number]
+  const sourceRound=pack.rounds[gameState.round_number]
+  const round = sourceRound && reviewRound(gameState,sourceRound)
   if (!round) return <div className="host-screen grid-bg">Раунд не найден — проверь пакет</div>
   const q = round.questions[gameState.question_index]
 
@@ -490,6 +493,7 @@ function HostInner({ gameState, pack }: {
   }
 
   // ── «Лабиринт» (10.136): отдельная сцена Театра, для остальных тем классика ──
+  if(gameState.phase==='question'&&round.mechanic==='wager')return <WagerBoard round={round} gs={gameState} teams={teams}/>
   if (gameState.phase === 'question' && round.mechanic === 'spy') {
     return <SpyBoard key={gameState.game_id + round.id} round={round} gameState={gameState}/>
   }

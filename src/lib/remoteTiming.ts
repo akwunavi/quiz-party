@@ -12,6 +12,7 @@ const standard: Field[] = [
   ['answerTimeSeconds','Сбор ответов',60,5,600],
 ]
 const special: Partial<Record<MechanicKey, Field[]>> = {
+  wager: [],
   spy: [['discussionSec','Обсуждение блока',60,1,600]],
   melody: [
     ['spinSec','Рулетка',5,2,8], ['bidSec','Приём ставок',10,3,60],

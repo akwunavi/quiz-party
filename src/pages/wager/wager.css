@@ -1,0 +1,173 @@
+.wg-panel {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.wg-panel button,
+.wg-panel input {
+  min-height: 46px;
+  font-size: 16px;
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+}
+.wg-panel button:disabled {
+  opacity: 0.42;
+}
+.wg-phone {
+  max-width: 520px;
+  margin: auto;
+  padding: max(24px, env(safe-area-inset-top)) 20px 50px;
+  background: #141528;
+  color: #fff;
+  min-height: 100dvh;
+  align-content: center;
+  font: 18px/1.35 system-ui;
+}
+.wg-phone input {
+  background: #242842;
+  color: white;
+  border: 1px solid #9896ac;
+  margin-top: 8px;
+}
+.wg-phone button {
+  background: #ffcf80;
+  color: #200d1d;
+  font-weight: bold;
+}
+.wg-phone strong {
+  color: #96edc3;
+}
+.wg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.wg-grid .adm-btn {
+  white-space: normal;
+  height: auto;
+}
+.wg-count {
+  height: 100%;
+  font-size: 7cqh;
+}
+.wg-board .th-content {
+  height: 100%;
+  width: 100%;
+  top: 50%;
+}
+.wg-title,
+.wg-next,
+.wg-turn {
+  position: absolute;
+  width: 60%;
+  left: 20%;
+  top: 10%;
+  height: 7%;
+  font-size: 5.2cqh;
+  color: #ffdf91;
+}
+.wg-next {
+  top: 17%;
+  font-size: 2.7cqh;
+  height: 4%;
+  color: #fff1d1;
+}
+.wg-turn {
+  top: 93%;
+  font-size: 3cqh;
+  text-shadow: 0 2px 6px black;
+}
+.wg-rack {
+  position: absolute;
+  inset: 23% 10% 12%;
+}
+.wg-rack:before {
+  content: '';
+  position: absolute;
+  inset: -1% 0 7%;
+  background: linear-gradient(
+    90deg,
+    transparent 11%,
+    #ca915d 11% 11.18%,
+    transparent 11.18% 47%,
+    #ca915d 47% 47.18%,
+    transparent 47.18% 53%,
+    #ca915d 53% 53.18%,
+    transparent 53.18% 89%,
+    #ca915d 89% 89.18%,
+    transparent 89.18%
+  );
+  transition: opacity 0.4s;
+}
+.wg-rack.single:before {
+  opacity: 0;
+}
+.wg-sign {
+  position: absolute;
+  width: 40%;
+  height: 17%;
+  display: grid;
+  grid-template-columns: 14% 86%;
+  align-items: center;
+  padding: 0 6% 0 3%;
+  background: url('/theatre/team-sign.webp') center/100% 100%;
+  color: #36132a;
+  font-size: 3.55cqh;
+  transition:
+    left 0.85s 0.65s,
+    top 0.85s 0.65s,
+    transform 0.85s 0.65s;
+}
+.wg-sign b {
+  font: 700 2.8cqh Scene;
+  color: #923727;
+}
+.wg-sign .th-fit {
+  height: 75%;
+  min-width: 0;
+}
+.wg-sign.gone {
+  opacity: 0;
+  animation: wg-drop 0.84s ease-in both;
+  z-index: 2;
+}
+.wg-sign.gone:after {
+  content: '';
+  position: absolute;
+  inset: 25% 10%;
+  background: #a52527;
+  clip-path: polygon(0 90%, 99% 0, 100% 14%, 40% 62%, 98% 56%, 98% 72%, 0 100%);
+}
+.wg-sign.winner {
+  left: 30% !important;
+  top: 36% !important;
+  transform: scale(1.6);
+  filter: drop-shadow(0 0 3cqh #ffa64780);
+}
+@keyframes wg-drop {
+  0%,
+  32% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(60%) rotate(9deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(90cqh) rotate(23deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wg-sign,
+  .wg-sign.gone {
+    animation: none;
+    transition: none;
+  }
+}

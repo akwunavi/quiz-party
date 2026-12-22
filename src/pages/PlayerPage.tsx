@@ -1,3 +1,6 @@
+import {registerWager} from '../lib/wagerActions'
+import {WagerPhone} from './wager/Wager'
+import {reviewRound} from '../lib/wager'
 import {SpyPlayer} from './spy/SpyPlayer'
 import { AnswerForm } from './player/AnswerForm'
 import { MelodyPlayer } from './player/MelodyPlayer'
@@ -41,8 +44,8 @@ export function PlayerPage() {
   if (!gsLoading && !roomId) return <RoomPicker route="/player" forPlayer />
   return (
     <ThemeLayer theme={pack?.theme ?? 'classic'}>
-      {team && gameState?.pack_id && !pack && error
-        ? <Waiting team={team} message={error} retry={retryNow} />
+      {gameState?.pack_id && !pack && error
+        ? <Waiting team={team??undefined} message={error} retry={retryNow} />
         : <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={remember} />}
     </ThemeLayer>
   )
@@ -53,7 +56,8 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
   pack: LoadedPack | null; team: Team | null; setTeam: (t: Team) => void
 }) {
   if (!gameState) return <Waiting message="ЗАГРУЗКА…" />
-  if (!team) return <Register onDone={setTeam} gameId={gameState.game_id} />
+  if(!team&&gameState.pack_id&&!pack)return <Waiting message="ЗАГРУЗКА…"/>
+  if (!team) return <Register wager={pack?.rounds.some(r=>r.mechanic==='wager')} onDone={setTeam} gameId={gameState.game_id} />
 
   const round = pack?.rounds[gameState.round_number]
   const phase = gameState.phase
@@ -67,7 +71,7 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
   if (phase === 'break') return <Waiting team={team} message="ПЕРЕРЫВ" sub="Разомнись, налей выпить :)" />
   if (phase === 'finale') return <Waiting team={team} message="ИГРА ЗАВЕРШЕНА" sub="Спасибо за игру! Смотри на проектор 🎉" />
   if (phase === 'show_answers' && round)
-    return <PlayerReview team={team} round={round} roundNumber={gameState.round_number}
+    return <PlayerReview team={team} round={reviewRound(gameState,round)} roundNumber={gameState.round_number}
       label={displayRoundNumber(pack, gameState.round_number)} gameState={gameState} />
   if (phase === 'question' && round?.mechanic === 'race')
     return <RacePlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round}
@@ -80,6 +84,7 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
   if (phase === 'question' && round?.mechanic === 'melody_duel')
     return <DuelPlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
   // «Лабиринт» (10.138, HANDOFF §3he): свой экран игрока; общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
+  if(phase==='question'&&round?.mechanic==='wager')return <WagerPhone key={gameState.game_id+round.id+team.id+gameState.melody?.wagers?.[gameState.round_number]?.phase} gs={gameState} round={round} team={team}/>
   if (phase === 'question' && round?.mechanic === 'spy')
     return <SpyPlayer key={gameState.game_id + round.id + team.id} round={round} team={team} gameState={gameState}/>
   if (phase === 'question' && round?.mechanic === 'maze')
@@ -182,7 +187,7 @@ function PlayerReview({ team, round, roundNumber, label, gameState }: {
 // палитра общая для всего проекта, см. lib/teamColors.ts
 const COLORS = TEAM_PALETTE
 
-function Register({ onDone, gameId }: { onDone: (t: Team) => void; gameId: string }) {
+function Register({ onDone, gameId,wager }: {wager?:boolean; onDone: (t: Team) => void; gameId: string }) {
   const [name, setName] = useState('')
   const [color, setColor] = useState(COLORS[0])
   const [icon, setIcon] = useState('')
@@ -216,7 +221,7 @@ function Register({ onDone, gameId }: { onDone: (t: Team) => void; gameId: strin
       <button disabled={!name.trim() || busy} onClick={async () => {
         setBusy(true)
         try {
-          const t = await registerTeam(name.trim(), color, gameId, icon || null, teamId)
+          const t = await (wager?registerWager:registerTeam)(name.trim(), color, gameId, icon || null, teamId)
           hint.clear()
           onDone(t as Team)
         } catch (err) {

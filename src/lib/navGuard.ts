@@ -100,6 +100,10 @@ export async function patchSessionFrom(
     const update = from.clearMelody ? { ...patch, melody: {
       remoteTiming: cur.melody?.remoteTiming, projectorMute: cur.melody?.projectorMute,
     } } : patch
+    if(update.melody && (!update.game_id || update.game_id===cur.game_id)){
+      if(cur.melody?.wagers)update.melody.wagers=cur.melody.wagers
+      if(cur.melody?.lastBoard)update.melody.lastBoard=cur.melody.lastBoard
+    }
     if (typeof cur.state_rev !== 'number') {        // миграция 0014 не прогнана
       await room.patchSession(roomId, update)
       return

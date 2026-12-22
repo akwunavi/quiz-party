@@ -25,9 +25,22 @@ async function nav(patch: SessionPatch, from?: NavFrom): Promise<void> {
 }
 
 export async function selectPackAndStart(packId: string) {
+  // Проверка до смены игры. В старой базе нельзя открывать лобби с тайными ставками.
+  const {loadPack}=await import('./packLoader')
+  const pack=await loadPack(packId,true)
+  const topics=pack.rounds.filter(r=>r.mechanic==='wager')
+  if(topics.length){
+    const {wagerProblem}=await import('./wager')
+    const reason=wagerProblem(topics[0],pack.settings?.play_mode==='paper')
+    if(reason||topics.length>1)throw Error(reason||'Оставьте одну «Последнюю тему» в пакете')
+    if(!isLocalMode()){
+      const {error}=await supabase.rpc('topic_action',{p:{op:'check'}})
+      if(error)throw Error('Не удалось проверить тайные ставки. Проверьте подключение и миграцию 0024.')
+    }
+  }
   const game_id = uuid()
   await room.patchSession(getRoomId(), {
-    game_id, pack_id: packId, phase: 'lobby',
+    game_id, melody:{}, pack_id: packId, phase: 'lobby',
     round_number: 0, question_index: 0,
     timer_started_at: null, reveal: false, completed_rounds: [],
     // разбивка команд показывается ОДИН раз: на следующей игре она не нужна

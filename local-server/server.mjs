@@ -24,6 +24,7 @@
 // Хранилище: `local-server/data/state.json` (атомарная запись — во
 // временный файл + rename) + журнал `local-server/data/game-<gameId>.jsonl`
 // (дописывание на каждую мутацию — на случай, если state.json побился).
+import { topicAction, publishTopics } from './topic.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -66,7 +67,7 @@ export function sanitizePack(pack) {
         ...(Array.isArray(t.tiles) && { tiles: t.tiles.map(publicTile) }),
       })) }
     }
-    return { ...r, settings, questions: (r.questions ?? []).map(sanitizeQuestion) }
+    return { ...r, settings, questions: (r.questions ?? []).map(q=>sanitizeQuestion(r.mechanic==='wager'?{...q,question_text:'',media:{}}:q)) }
   }) }
 }
 function pinOk(req, pin) {
@@ -410,6 +411,12 @@ function createApiHandler(store, pin) {
     }
 
     try {
+      if(seg[0]==='topic' && method==='POST'){
+        const data=await readJsonBody(req)
+        try { sendJson(res,200,topicAction(store,data,isHost)) }
+        catch(e){ sendError(res,409,e.message) }
+        return
+      }
       // ── серверное время: поправка часов устройств (src/lib/serverClock.ts) ──
       if (seg[0] === 'server-now' && method === 'GET') {
         sendJson(res, 200, { now: Date.now() })
@@ -456,6 +463,15 @@ function createApiHandler(store, pin) {
           }
 
           const strip = s => { const { updated_at, state_rev, ...rest } = s; return JSON.stringify(rest) }
+          const next={...st.session,...patch}
+          const w=next.melody?.wagers?.[next.round_number]
+          if(next.phase==='question'&&w?.phase==='read'&&w.order.some(id=>st.vault?.[next.game_id+':'+next.round_number]?.[id]?.bid==null)){
+            sendError(res,409,'Нужны ставки всех команд');return
+          }
+          const publish=next.phase==='finale'&&st.session.phase!=='finale'
+          if(publish&&Object.values(next.melody?.wagers??{}).some(v=>v.game===next.game_id&&!['choose','closed'].includes(v.phase))){
+            sendError(res,409,'Завершите проверку ответов');return
+          }
           const before = strip(st.session)
           store.mutate('session.patch', patch, () => {
             for (const [k, v] of Object.entries(patch ?? {})) {
@@ -472,6 +488,7 @@ function createApiHandler(store, pin) {
               st.session[k] = v
             }
             st.session.updated_at = new Date().toISOString()
+            if(publish)publishTopics(st)
             const after = strip(st.session)
             if (after !== before) st.session.state_rev = (st.session.state_rev ?? 0) + 1
           })
@@ -548,6 +565,7 @@ function createApiHandler(store, pin) {
               // всегда (иначе Object.assign затёр бы его клиентским).
               const { accepted_at: _ignored, ...clean } = row
               if (!isHost) {
+                if (Object.values(st.vault??{}).some(v=>v[row.team_id]&&row.question_ref==='q-'+v[row.team_id].qid)) continue
                 if (SERVICE_REF.test(String(row.question_ref ?? ''))) continue                    // служебные очки пишет только ведущий (зеркало 0018)
                 if (clean.stake != null && !(Number(clean.stake) >= 0 && Number(clean.stake) <= MAX_PLAYER_STAKE)) delete clean.stake
                 if (isRaceRef(row.question_ref)) { delete clean.stake; delete clean.is_correct }  // очки гонки — только проектор (зеркало 0017)

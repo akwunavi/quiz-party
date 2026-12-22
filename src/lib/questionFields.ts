@@ -39,6 +39,7 @@ export function questionFields(mech: MechanicKey, mode?: AnswerSpec['mode']): Qu
     mediaLabel: 'Трек (mp3)', mediaMax: 1, mediaAccept: 'audio/*',
   }
   // «Лабиринт»: трек = вопрос без темы (звук, ответ, «принимаем также»), озвучки нет — отрывок играет сама игра
+  if (mech === 'wager') return { fixedMode:true, questionMedia:false, voice:false, mediaLabel:'', mediaMax:0 }
   if (mech === 'spy') return { fixedMode: true, questionMedia: true, voice: false, mediaLabel: 'Портрет', mediaMax: 1, mediaAccept: 'image/*' }
   if (mech === 'maze') return {
     fixedMode: true, questionMedia: true, voice: false,
@@ -86,7 +87,7 @@ export const hasQuestionAudio = (media: string[] | undefined): boolean =>
  *  (QuestionAudio). «Угадай мелодию» исключена по решению ведущего (там ставки секундами), у «Своей игры», блица,
  *  скачек, «120 секунд» и «3 попыток» звук вопроса играет другой код. */
 export function reverseAllowed(mech: MechanicKey, media: string[] | undefined): boolean {
-  const own: MechanicKey[] = ['spy', 'melody', 'melody_duel', 'maze', 'jeopardy', 'blitz', 'race', 'sprint', 'four_pics']
+  const own: MechanicKey[] = ['wager', 'spy', 'melody', 'melody_duel', 'maze', 'jeopardy', 'blitz', 'race', 'sprint', 'four_pics']
   return !own.includes(mech) && hasQuestionAudio(media)
 }
 

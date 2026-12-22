@@ -178,3 +178,13 @@ it('таймер не заменяет старт другого проекто�
     .rejects.toBeInstanceOf(StaleNavError)
   expect(session.timer_started_at).toBe('first')
 })
+
+it('«Мелодия» после тайной ставки сохраняет снимок табло и состояние до финала', async()=>{
+ const board={game:'g',places:{a:1}}
+ const wager={game:'g',round:1,phase:'closed' as const,order:['a'],removed:[],topics:[],deadline:0,rev:10}
+ session=base({melody:{wagers:{1:wager},lastBoard:board,key:'1-0'}})
+ await gotoRound(3,undefined,{...navFrom(session),clearMelody:{key:'1-0'}})
+ expect(session.melody?.wagers?.[1]).toEqual(wager)
+ expect(session.melody?.lastBoard).toEqual(board)
+ expect(session.melody?.key).toBeUndefined()
+})

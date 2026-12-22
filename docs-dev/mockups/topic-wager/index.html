@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Последняя тема · Quiz Party</title>
+<link rel="stylesheet" href="../../../src/theatre/stage.css">
+<style>
+@font-face{font-family:Lora;src:url(../../../public/theatre/lora-cyrillic-700-normal.woff2);unicode-range:U+0400-052F}
+@font-face{font-family:Lora;src:url(../../../public/theatre/lora-latin-700-normal.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:#0e1018;color:#faf6ef;font:16px system-ui;color-scheme:dark}
+main{max-width:1860px;margin:auto;padding:2vw;display:grid;grid-template-columns:1fr 345px;gap:22px}
+header,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{grid-column:1/-1}
+h1{font-size:22px;margin:0 auto 0 0}
+small,p{color:#b4b8cc;font-size:14px;line-height:1.5}
+section{min-width:0}
+aside{background:#191d2b;padding:15px;border-radius:20px}
+button,input,select{border:none;border-radius:11px;min-height:45px;padding:10px 12px;color:inherit;background:#2c3247;font:600 15px system-ui;cursor:pointer}
+button:hover:enabled{filter:brightness(1.2)}
+button:disabled{opacity:.42;cursor:default}
+.primary,.on{background:#ffcf80;color:#24152b}
+.wide,input{width:100%;margin-top:10px}
+.row>*{flex:1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid button{font-size:14px;padding:7px;min-height:54px}
+footer{margin-top:12px}
+h2{font-size:20px}
+input{font-size:19px;background:#0e1018}
+#stage{aspect-ratio:16/9;container-type:size;background:#100b22 url(../../../public/theatre/night.webp) center/100% 100% no-repeat;position:relative;overflow:hidden;text-align:center;font:normal 20px Lora,serif;color:#fff3ce;text-shadow:0 .2cqw .38cqw #200514}
+#stage:fullscreen{width:min(100vw,177.7778vh);height:min(100vh,56.25vw);margin:auto}
+#stage:after{content:'';position:absolute;z-index:2;inset:-12% -3% 0;background:url(../../../public/theatre/drape.webp) center/100% 100%;pointer-events:none}
+#stage *:not(#lamps *){position:absolute}
+#lamps{inset:0;z-index:3;pointer-events:none;background:transparent}
+#lamps svg{position:absolute;inset:0}
+#lamps .th-read{display:flex;align-items:baseline;justify-content:center;gap:.45cqh;font-size:5.7cqh}
+#lamps small{color:inherit;line-height:1}
+#ready{font-size:4cqw}
+#title,#next,#body{z-index:4}
+#stage:has(#lamps:not([hidden])) #beam{display:none}
+#title,#next,#foot,#sub,#body{width:100%;left:0}
+#title{top:9%;font-size:3.05cqw;line-height:1.1;color:#ffdc91}
+#next{top:16.5%;font-size:1.45cqw}
+#foot{bottom:3.1%;font-size:1.65cqw;color:#ffedc5;text-shadow:0 .15cqw .3cqw #2b0d1d,0 0 .45cqw #160222;background:radial-gradient(ellipse,#43112baa,transparent 58%)}
+.rope:nth-child(2),.rope:nth-child(3){mask-image:linear-gradient(transparent 23%,black 31%)}
+.rope{top:0;width:.16cqw;height:85%;background:repeating-linear-gradient(40deg,#713329,#efb464 3px,#844638 5px);box-shadow:0 0 .25cqw #180413}
+.sign{width:33%;height:11.5%;display:flex;align-items:center;justify-content:center;padding-left:4cqw;color:#37142a;background:url(../../../public/theatre/team-sign.webp) center/100% 100%;font-size:2cqw;text-shadow:0 .08cqw #fff3bc;transform-origin:50% 30%}
+.sign b{left:6.5%;width:11%;font:normal 1.65cqw Lora;color:#9e342c;border-right:.11cqw solid #b16141;padding-right:.7cqw}
+.sign svg{inset:0;width:100%;height:100%;overflow:visible}
+#beam{width:38%;height:115%;top:-12%;left:31%;transform-origin:50% 0;filter:blur(.65cqw);pointer-events:none}
+#beam:before{content:'';display:block;width:100%;height:100%;clip-path:polygon(47% 0,53% 0,100% 100%,0 100%);background:linear-gradient(#ffdaa9aa,#ffae5326)}
+#pool{width:45%;height:13%;bottom:0;left:27.5%;background:radial-gradient(ellipse,#fff9bd99,transparent 66%)}
+#body{top:26%;height:55%;padding:0 16%;display:flex;justify-content:center;align-items:center;flex-direction:column;gap:2.1cqw;font-size:3.35cqw;line-height:1.25;text-wrap:balance}
+#body *{position:static}
+#body strong{font:normal 5.2cqw Lora;color:#ffda8c}
+#body div{font-size:2.15cqw;display:flex;width:80%;justify-content:space-between;border-bottom:1px solid #ffc76f66;padding-bottom:.5cqw}
+#body em{font-style:normal;color:#a6f1c8}
+#body .bad{color:#ffac91}
+#body i{font-size:1.8cqw;font-style:normal}
+#body.tight{gap:1cqw}
+body.film main{display:block;padding:0;max-width:none}
+.film header,.film aside,.film footer{display:none}
+@media(max-width:950px){main{grid-template-columns:100%;gap:12px}aside{width:min(100%,520px);margin:auto}h1{font-size:16px}h1 small{display:none}header button{padding:7px}button,select{font-size:14px}section{display:contents}footer{order:4;margin:0}aside{padding:11px}h2{font-size:17px;margin:9px 0}p{margin:6px 0}.grid button{min-height:47px}footer select{max-width:100%}}
+</style>
+<main>
+<header><h1>Последняя тема <small> / Театр</small></h1>
+<button id="play" class="primary">▶ Автопоказ</button><button onclick="reset()">Сначала</button></header>
+<section>
+<div id="stage">
+<div id="ropes"></div><div id="beam"></div><div id="pool"></div>
+<div id="lamps" class="th-stage playing" data-pair data-lighting="0" hidden>
+<div class="th-spill"></div><div class="th-fillLight"></div>
+<div class="th-stageLeft" aria-hidden="true"></div>
+<div class="th-watch" role="timer"><div class="th-read"><span id="clock"></span><small>сек</small></div></div>
+</div>
+<div id="title"></div><div id="next"></div><div id="body"></div><div id="foot"></div>
+</div>
+<footer>
+<select id="jump" aria-label="Сцена"></select>
+<button onclick="el('stage').requestFullscreen?.()">На весь экран</button>
+</footer></section>
+<aside><div class="row"><button id="host" onclick="role(0)">Пульт</button><button id="team" onclick="role(1)">Команда</button></div><div id="panel"></div></aside>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+for(const lamp of document.querySelectorAll('.th-stageLeft,.th-watch')){
+ lamp.insertAdjacentHTML('afterbegin','<svg viewBox="0 1005 1024 518" aria-hidden="true"><image href="../../../public/theatre/timer.webp" width="1024" height="1536"/></svg>')
+}
+const topics=[
+ ['Кино','Как зовут режиссёра фильма «Начало»?','Кристофер Нолан'],
+ ['Путешествия','В какой стране находится город Порту?','Португалия'],
+ ['Космос','Какая планета ближе всех к Солнцу?','Меркурий'],
+ ['Кулинария','Из какой крупы традиционно готовят ризотто?','Рис'],
+ ['Рок-хиты','Какая группа записала песню «Bohemian Rhapsody»?','Queen'],
+ ['Изобретения','Кто запатентовал динамит?','Альфред Нобель'],
+ ['За кулисами','Как называется место в театре, откуда актёрам подсказывают текст?','Суфлёрская будка'],
+ ['Города','В каком городе находится музей Прадо?','Мадрид'],
+ ['Литература','Кто написал роман «Мастер и Маргарита»?','Михаил Булгаков'],
+ ['Мир животных','Какое животное изображено на логотипе Всемирного фонда дикой природы?','Панда']
+]
+const teams=['Три сосны','Сумерки разума','Чёрный квадрат','Кот Шрёдингера']
+const turns=[2,7,0,5,9,3,8,1,4], scores=[1255,1740,1950,2200]
+const phases=['Выбор тем','Одна тема','Ставки','Чтение вопроса','Ответы','Проверка','Разбор','Финал']
+const stage=el('stage'),panel=el('panel'), signs=[], limit=Math.floor(scores[0]/10)
+const num=n=>(n/10).toLocaleString('ru-RU'), current=()=>topics.findIndex((_,i)=>!out.includes(i))
+let out,phase,phone,bids,answers,ok,deadline,auto,lock,started,consent
+el('jump').innerHTML=phases.map(x=>'<option>'+x+'</option>').join('')
+el('ropes').style.inset='0'
+for(const x of [18.4,46.6,53.4,81.6])el('ropes').innerHTML+='<div class="rope" style="left:'+x+'%"></div>'
+topics.forEach(([name],i)=>{
+ const s=document.createElement('div')
+ s.className='sign'
+ s.style.left=(i%2?51:16)+'%'
+ s.style.top=(22+Math.floor(i/2)*13.2)+'%'
+ s.innerHTML='<b>'+String(i+1).padStart(2,'0')+'</b>'+name+'<svg viewBox="0 0 500 100"><path pathLength="1" d="M56 77 Q190 52 447 26 L102 63 Q273 50 444 59" stroke="#b42527" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="1" /></svg>'
+ stage.append(s);signs.push(s)
+})
+const motion=(node,frames,duration,delay=0)=>node.animate(frames,{duration,delay,fill:'backwards',easing:'cubic-bezier(.22,.74,.28,1)'})
+const btn=(label,fn,disabled=false,cls='wide')=>'<button class="'+cls+'" '+(disabled?'disabled':'')+' onclick="'+fn+'">'+label+'</button>'
+const primary=(label,fn,disabled)=>btn(label,fn,disabled,'primary wide')
+function role(value){phone=value;controls()}
+function cut(i){
+ if(phase||out.includes(i)||Date.now()<lock)return
+ out.push(i);phase=+(out.length===9)
+ lock=Date.now()+(phase?1760:810)
+ render(i)
+}
+function undo(){out.pop();phase=0;render()}
+function scene(p){
+ phase=p;consent=false;deadline=Date.now()+60000;started=Date.now()
+ render()
+}
+function reset(p=0){
+ stop();lock=0;phone=0;out=p?turns.slice():[];bids=p>2?[42,60,35,110]:[null,null,null,null]
+ answers=p>=5?[topics[6][2],'Ложа',topics[6][2],'Сцена']:Array(4).fill('')
+ ok=[true,false,true,false];scene(p)
+}
+function render(hit=-1){
+ stage.getAnimations({subtree:true}).forEach(a=>{if(!a.animationName)a.cancel()})
+ const n=out.length, last=current(), [name,q,a]=topics[last]
+ el('jump').selectedIndex=phase
+ el('title').textContent=['Ход команды «'+teams[n%4]+'»','Осталась одна тема',name,name,name,name,name,'Последняя тема'][phase]
+ el('next').textContent=[n===8?'Последний ход':'Дальше — «'+teams[(n+1)%4]+'»','','Тайные ставки','','','Ответы приняты','Правильный ответ','Финал · вклад раунда'][phase]
+ el('foot').textContent=phase===0?'Ход '+(n+1)+' из 9':''
+ el('lamps').hidden=phase!==2&&phase!==4
+ el('ropes').style.opacity=phase?0:1
+ el('beam').style.opacity=phase===1?1:.32
+ el('pool').style.opacity=phase===1?1:.4
+ signs.forEach((s,i)=>{
+  const gone=out.includes(i),win=phase===1&&i===last
+   s.style.zIndex=i===hit?1:0
+  const path=s.querySelector('path')
+  path.style.visibility=gone?"visible":"hidden"
+  path.style.strokeDashoffset=gone?0:1
+  s.style.opacity=phase>1||gone?0:1
+  s.style.transform=win?'translate('+(i%2?-53:53)+'%,'+((45-parseFloat(s.style.top))/11.5*100)+'%) scale(1.6)':'none'
+  if(i===hit){
+   motion(path,[{strokeDashoffset:1},{strokeDashoffset:0}],320,80)
+   motion(s,[{opacity:1,transform:'scale(1)'},{opacity:1,transform:'scale(1.06)',offset:.28},{opacity:1,transform:'rotate(-4deg)',offset:.52},{opacity:1,transform:'rotate(8deg) translateY(36%)',offset:.72},{opacity:s.style.opacity,transform:'translateY(90cqh) rotate(23deg)'}],850)
+  }else if(hit>=0&&phase){
+   if(win)motion(s,[{transform:'none'},{transform:s.style.transform+' rotate(-4deg)',offset:.75},{transform:s.style.transform}],940,750)
+  }
+ })
+ if(hit>=0){
+  motion(el('beam'),[{transform:'rotate(0)',opacity:.32},{transform:'rotate('+(hit%2?-22:22)+'deg)',opacity:1,offset:.34},{transform:'rotate(0)',opacity:phase?1:.32}],1200)
+  motion(el('ropes'),[{opacity:1},{opacity:phase?0:1}],850)
+ }
+ const body=el('body')
+ body.className=phase>=6?'tight':''
+ body.innerHTML=phase===2?'<span id="ready"></span>':
+ phase>=3&&phase<=5?q:
+ phase>=6?(phase===6?'<span>'+a+'</span>':'')+teams.map((t,i)=>{
+  const change=bids[i]*(ok[i]?1:-1)
+  return '<div>'+t+'<em class="'+(ok[i]?'':'bad')+'">'+(phase===6?(ok[i]?'Верно':'Неверно'):(change>0?'+':'')+num(change))+'</em>'+(phase===7?'<span>'+((scores[i]+change*10)/100).toLocaleString('ru-RU')+'</span>':'')+'</div>'
+ }).join(''):''
+ for(const id of phase===4||phase===5?[]:['title','next','foot','body'])motion(el(id),[{opacity:0,transform:'translateY(-1cqw)'},{opacity:1,transform:'none'}],420,hit>=0?410:0)
+ controls();clock()
+}
+function controls(){
+ el('host').className=phone?'':'on';el('team').className=phone?'on':''
+ let html='<h2>'+(phone?teams[0]:phases[phase])+'</h2>'
+ if(auto){panel.innerHTML=html+'Идёт показ. Чтобы выбирать темы самостоятельно, остановите показ.';return}
+ if(phase<=1){
+  html+='<p>'+(phase?topics[current()][0]:('Ход '+(out.length+1)+' из 9 · '+teams[out.length%4]))+'</p>'
+  if(!phase)html+=(phone?'<p>Назовите тему вслух, когда подойдёт ваша очередь.</p>':'<p>Нажмите на тему, которую назвала команда.</p>')+
+   '<div class="grid">'+topics.map(([name],i)=>btn(out.includes(i)?'<s>'+name+'</s>':name,'cut('+i+')',phone||out.includes(i),'')).join('')+'</div>'
+  if(!phone)html+=(phase?primary('Открыть ставки','scene(2)'):'')+btn('Вернуть последний ход','undo()',!out.length)
+  else if(phase)html+='Ждём открытия ставок'
+ }else if(phase===2){
+  if(phone)html+='<p>Ваша ставка · от 0 до '+num(limit)+' с шагом 0,1</p><div class="row">'+btn('−','adjust(-1)',false,'')+'<input aria-label="Ставка" id="amount" inputmode="decimal" value="'+num(bids[0]??0)+'">'+btn('+','adjust(1)',false,'')+'</div>'+btn('Весь доступный лимит','adjust(0)')+primary('Подтвердить ставку','sendBid()')+'<p id="status">'+(bids[0]!=null?'Принято · '+num(bids[0])+'. Можно изменить до закрытия.':'Ставку видите только вы.')+'</p>'
+  else html+=teams.map((t,i)=>'<p>'+t+' · '+(bids[i]==null?'ждём':'готово')+'</p>').join('')+
+   (bids[0]==null?btn('Перейти к ставке команды','role(1)')+btn(consent?'Команда согласна · принять 0':'Выбывшая команда · ставка 0','zero()'):'')+
+   primary('Закрыть ставки и читать','scene(3)',bids.includes(null))+'<p>В стенде три команды отвечают сами. После минуты ждём все ставки.</p>'
+ }else if(phase===3)html+=phone?'Слушайте вопрос':primary('Начать 60 секунд','scene(4)')
+ else if(phase===4)html+=phone?'<input placeholder="Ваш ответ" id="answer">'+primary('Отправить','sendAnswer()')+'<p id="status"></p>':btn('Ответить за «Три сосны»','role(1)')+btn('Пропустить ожидание в макете','finish()')
+ else if(phase===5)html+=phone?'Идёт проверка':'<p>'+topics[current()][2]+'</p>'+teams.map((t,i)=>'<small>'+t+'</small>'+btn(ok[i]?'✓ Зачёт':'× Незачёт','toggle('+i+')')+'<p id="a'+i+'"></p>').join('')+primary('Открыть ответ','scene(6)')
+ else if(phase===6)html+=phone?'Суммы скрыты до финала':primary('К финалу игры','scene(7)')
+ else html+=btn('Пройти заново','reset()')
+ panel.innerHTML=html
+ if(phase===5&&!phone)answers.forEach((v,i)=>el('a'+i).textContent=v||'Нет ответа')
+}
+function toggle(i){ok[i]=!ok[i];controls()}
+function zero(){if(consent&&bids[0]==null)bids[0]=0;consent=true;controls();clock()}
+function amount(){
+ const s=el('amount').value.trim().replace(',','.')
+ return /^\d+(\.\d)?$/.test(s)?Math.round(Number(s)*10):NaN
+}
+function adjust(step){el('amount').value=num(step?Math.max(0,Math.min(limit,(amount()||0)+step)):limit)}
+function sendBid(){
+ const value=amount()
+ if(!(value>=0&&value<=limit)){el('status').textContent='От 0 до '+num(limit)+' с шагом 0,1';return}
+ bids[0]=value;controls();clock()
+}
+function sendAnswer(){
+ if(Date.now()>=deadline)return finish()
+ answers[0]=el('answer').value.trim()
+ el('status').textContent=answers[0]?'Ответ принят':'Введите ответ'
+}
+function finish(){
+ const a=topics[current()][2]
+ answers=[answers[0],'Пас',a,'Не знаю']
+ ok=[answers[0].toLowerCase()===a.toLowerCase(),false,true,false];scene(5)
+}
+function clock(){
+ if(el('lamps').hidden)return
+ const left=Math.max(0,Math.ceil((deadline-Date.now())/1000))
+ el('clock').textContent=left
+ el('lamps').dataset.cue=!left?'end':left<=5?'last':left<=30?'half':'open'
+ el('lamps').style.setProperty('--remaining',left/60)
+ if(phase===2){
+  for(let i=1;i<4;i++)if(Date.now()-started>i*1300&&bids[i]==null){bids[i]=[0,60,35,110][i];if(!phone)controls()}
+  el('ready').textContent='Готовы '+bids.filter(x=>x!=null).length+' из 4'
+ }else if(!left)finish()
+}
+function stop(){clearTimeout(auto);auto=null;el('play').textContent='▶ Автопоказ'}
+function run(){
+ if(!phase){cut(turns[out.length]);auto=setTimeout(run,phase?3400:1750)}
+ else if(phase===1){scene(2);auto=setTimeout(run,5300)}
+ else{stop();controls()}
+}
+el('play').onclick=()=>{
+ if(auto){stop();controls();return}
+ reset();auto=setTimeout(run,1400);el('play').textContent='Остановить';controls()
+}
+el('jump').onchange=e=>reset(e.target.selectedIndex)
+reset();setInterval(clock,200)
+</script></html>

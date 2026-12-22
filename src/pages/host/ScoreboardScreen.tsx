@@ -1,3 +1,4 @@
+import {updateMelodyBag} from '../../lib/sessionBag'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AfterRoundActions, AfterRoundNav } from '../../components/AfterRoundNav'
 import { AwardMedal } from '../../components/AwardMedal'
@@ -23,6 +24,14 @@ export function ScoreboardScreen({ pack, gameState }: {
   const answers = useAnswers(gameState.game_id)
   const board = useMemo(() => standings(pack, teams, answers), [pack, teams, answers])
   const { totals, roundScores: perRound, scored, rows } = board
+  useEffect(()=>{
+    if(!rows.length||!pack.rounds.some(r=>r.mechanic==='wager'))return
+    const game=gameState.game_id, places=Object.fromEntries(rows.map(r=>[r.team.id,r.place]))
+    const same=(prev:typeof gameState.melody)=>prev?.lastBoard?.game===game && Object.keys(prev.lastBoard.places).length===rows.length && rows.every(r=>prev.lastBoard!.places[r.team.id]===r.place)
+    if(same(gameState.melody))return
+    void updateMelodyBag(gameState,bag=>same(bag)?null:{...bag,lastBoard:{game,places}},3,
+      snap=>snap.game_id===game&&snap.phase==='scoreboard'&&snap.round_number===gameState.round_number).catch(console.error)
+  },[gameState,pack,rows])
   const [revealed, setRevealed] = useState(0)
   useEffect(() => {
     setRevealed(0)

@@ -114,7 +114,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
     round.off_scoreboard ? 'разогрев' : null,
     isDuel ? `ответ ${duelSettingsView(round.settings).answerSec} с · кругов ${duelSettingsView(round.settings).circles}` : null,
     isMaze ? `путь ${mazeSettingsView(round.settings).pathLen} · ответ ${mazeSettingsView(round.settings).answerSec} с` : null,
-    round.timer_seconds && !noQuestions && !isBlitz && !isFourPics && !ownTracks ? `таймер ${round.timer_seconds} с` : null,
+    round.timer_seconds && !noQuestions && !isBlitz && !isFourPics && !ownTracks && round.mechanic!=='wager' ? `таймер ${round.timer_seconds} с` : null,
     round.rules.some(r => r.trim()) ? `правил: ${round.rules.filter(r => r.trim()).length}` : null,
   ].filter(Boolean).join(' · ')
 
@@ -187,7 +187,8 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               onChange={e => void patch({ off_scoreboard: e.target.checked })} /><span>Разогрев: баллы не идут в общий зачёт</span></label>} />
         </Group>
 
-        {!noQuestions && !isBlitz && !isFourPics && !ownTracks &&
+        {round.mechanic==='wager'&&<p>10 тем, по одному вопросу со свободным ответом. По 60 секунд на ставки и ответ. Для игры нужны телефоны.</p>}
+        {!noQuestions && !isBlitz && !isFourPics && !ownTracks && round.mechanic!=='wager' &&
           <Group title="Время и ответы">
             <Field label="Таймер" help="Секунды, можно ввести с клавиатуры (5–600).">
               <NumField value={round.timer_seconds} min={5} max={600} disabled={locked}
@@ -222,7 +223,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
 
         {/* Музыка блицу как раз нужна (в отличие от таймера/автопролистывания — у него свой таймер на КОМАНДУ):
             раньше поле было скрыто вместе со всем остальным блоком, и раунд играл в тишине. */}
-        {!noQuestions && !ownTracks &&
+        {!noQuestions && !ownTracks && round.mechanic!=='wager' &&
           <Group title="Звук" className="ed-music">
             <Field label={isFourPics ? 'Фон раунда' : isBlitz ? 'Фон блица' : 'Фон вопросов'} wide
               help={isFourPics
@@ -345,7 +346,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               onClick={() => setOpenQIdx(i)}>
               <span className="ed-no">{i + 1}</span>
               <span className="ed-rowm">
-                <span className="ed-tx">{q.question_text || <i className="mut">(текст не задан — только медиа)</i>}</span>
+                {round.mechanic==='wager'&&<b>{q.service?.topic || 'Без темы'} · </b>}<span className="ed-tx">{q.question_text || <i className="mut">(текст не задан — только медиа)</i>}</span>
                 <span className="ed-mt ed-qmt">
                   {answerSnippet(q)
                     ? <span className="ed-achip"><EdIcon name="check" size={14} /><span>{answerSnippet(q)}</span></span>

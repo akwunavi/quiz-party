@@ -100,6 +100,7 @@ export type MechanicKey =
   | 'four_pics'     // «3 попытки»: 2–4 картинки → слово, 2/1/0.5 балла по фазе
   | 'anagram'       // «Скрэмбл»: буквы фразы перемешаны, собрать обратно; режим standard/race
   | 'melody_duel'   // «Дуэль мелодий»: пары/тройка торгуются секундами, одна попытка (lib/duel*.ts, HANDOFF §3hd)
+  | 'wager'
   | 'spy'
   | 'maze'          // «Лабиринт»: у каждой команды свой лабиринт, дорога = мелодия (lib/maze*.ts, HANDOFF §3he)
 
@@ -449,7 +450,7 @@ export interface Question {
   media: QuestionMedia
   answer: AnswerSpec
   answer_note: string | null
-  service: { word1?: string; word2?: string; note?: string
+  service: { topic?: string; word1?: string; word2?: string; note?: string
     /** «3 попытки»: индексы открытых с фазы 1 букв в ПЛОСКОМ списке букв
      *  ответа (пробелы между словами не индексируются, но сами сохраняются
      *  в слове — см. lib/reveal.ts:revealGroups). */
@@ -567,6 +568,8 @@ export interface MelodyState {
   duel?: DuelState
   /** «Лабиринт» (10.133): читать только через `mazeOf` (lib/maze.ts). */
   maze?: MazeState
+  wagers?: Record<string, import('../lib/wager').Wager>
+  lastBoard?: {game:string; places:Record<string,number>}
   spy?: import("../lib/spy").SpyState
 }
 

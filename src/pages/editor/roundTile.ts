@@ -37,6 +37,7 @@ export function roundCounts(r: LoadedRound): { n: number | null; themes: number 
     const th = (s.themes as { tiles?: unknown[] }[] | undefined) ?? []
     return { n: th.reduce((a, t) => a + (t.tiles?.length ?? 0), 0), themes: th.length, unit: ['плитка', 'плитки', 'плиток'] }
   }
+  if (r.mechanic === 'wager') return { n:r.questions.filter(q=>!q.hidden).length, themes:null, unit:['тема','темы','тем'] }
   if (r.mechanic === 'spy') return { n: r.questions.filter(q => !q.hidden).length, themes: null, unit: ['исполнитель', 'исполнителя', 'исполнителей'] }
   if (r.mechanic === 'melody_duel' || r.mechanic === 'maze') return { n: r.questions.filter(q => !q.hidden).length, themes: null, unit: ['трек', 'трека', 'треков'] }
   if (r.mechanic === 'race') return { n: null, themes: null, unit: ['вопрос', 'вопроса', 'вопросов'] }
@@ -59,7 +60,7 @@ export function roundTileInfo(pack: LoadedPack, r: LoadedRound, mechName: string
   if (r.off_scoreboard) chips.push({ text: 'разогрев', tone: 'warm' })
   if (problemsN > 0) chips.push({ text: `⚠ проблем: ${problemsN}`, tone: 'warn' })
   // таймер на вопрос — только у механик, где он есть, и только не по умолчанию
-  const hasTimer = !['spy', 'blitz', 'four_pics', 'melody', 'melody_duel', 'maze', 'race', 'crossword', 'anagram'].includes(r.mechanic)
+  const hasTimer = !['wager', 'spy', 'blitz', 'four_pics', 'melody', 'melody_duel', 'maze', 'race', 'crossword', 'anagram'].includes(r.mechanic)
   if (hasTimer && r.timer_seconds && r.timer_seconds !== defaultTimer(r)) chips.push({ text: `таймер ${r.timer_seconds} с` })
   // показ ответов: сравниваем с настройкой пакета (а у «Скрэмбла» «обычно» — сразу после вопроса)
   const packReveal = (pack.settings?.answers_reveal ?? 'after_round')

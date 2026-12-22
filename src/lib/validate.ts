@@ -1,3 +1,4 @@
+import {wagerProblem} from './wager'
 import {spyIssues} from './spy'
 // ═══ Валидатор готовности пакета (ТЗ п.8) ═══
 import { isPackPicture } from './packMediaKind'
@@ -45,6 +46,11 @@ export function validatePack(pack: LoadedPack): Problem[] {
       problems.push({ roundIdx: ri, text: 'Нет вопросов' })
     if (round.mechanic === 'melody') validateMelody(round, ri, problems, pack.settings?.play_mode === 'paper')
     if (round.mechanic === 'melody_duel') validateDuel(round, ri, pack.settings?.play_mode === 'paper', problems)
+    if (round.mechanic === 'wager') {
+      if(pack.rounds.slice(0,ri).some(r=>r.mechanic==='wager'))problems.push({roundIdx:ri,text:'Оставьте одну «Последнюю тему» в пакете'})
+      const why = wagerProblem(round,pack.settings?.play_mode === 'paper')
+      if (why) problems.push({roundIdx:ri,text:why})
+    }
     if (round.mechanic === 'spy') {
       if (pack.settings?.play_mode === 'paper') problems.push({roundIdx:ri,text:'Шпион требует телефонов команд'})
       if (!round.questions.some(q=>!q.hidden)) problems.push({roundIdx:ri,text:'Добавьте исполнителя'})

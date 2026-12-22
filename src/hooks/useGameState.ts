@@ -24,7 +24,9 @@ export function useGameState() {
 
   // Номера фрагментов вычисляются по общей шкале времени. Ускоряем только команды паузы и смену фаз.
   const spy = gameState?.melody?.spy
-  const fast = gameState?.phase === 'question' && spy?.game === gameState.game_id && spy.round === gameState.round_number && spy.phase !== 'done'
+  const fast = gameState?.phase === 'question' && (
+    !!gameState.melody?.wagers?.[gameState.round_number] ||
+    (spy?.game === gameState.game_id && spy.round === gameState.round_number && spy.phase !== 'done'))
   useEffect(() => {
     if (!roomId) { setGameState(null); setLoading(false); return }
     const loop = createPollLoop(
