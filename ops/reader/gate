@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 2 ] && [ "$1" = -c ] || exit 64
+case "$2" in
+  content|history) scope=$2 ;;
+  *) exit 64 ;;
+esac
+selector=${SSH_ORIGINAL_COMMAND:-}
+case "$selector" in
+  catalog) ;;
+  *[!a-f0-9]*) exit 64 ;;
+  *) [ "${#selector}" = 64 ] || exit 64 ;;
+esac
+printf '%s\n' "$selector" | /usr/bin/sudo -n /opt/quiz-reader/read.py "$scope"
