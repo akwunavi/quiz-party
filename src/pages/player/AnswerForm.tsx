@@ -1,5 +1,5 @@
 import { isLocalMode } from '../../lib/transport/mode'
-import { AnswerStatus } from './AnswerStatus'
+import { AnswerReceipt } from './AnswerReceipt'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { lettersFromAnswers } from '../../components/CrosswordView'
@@ -8,7 +8,7 @@ import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import { enqueueAnswer, withStake, hasPending, bindSprintDeadline, subscribeQueue, volatileQueue } from '../../lib/answerQueue'
 import { pickWordAt } from '../../lib/crosswordFit'
-import { spendsEdit } from '../../lib/edits'
+import { isComplete, spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
 import { serverNow } from '../../lib/serverClock'
 import { stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../../lib/stakesPenalty'
@@ -108,9 +108,9 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
 
   // Ставки команды ПО ДАННЫМ СЕРВЕРА (10.85): ответ можно внести с другого
   // телефона той же команды, и локальное состояние этого телефона о ставке
-  // ничего не знает. Опрос — только для раундов со ставками.
+  // ничего не знает. В остальных раундах сверяем запись после первого ввода.
   // только строки СВОЕЙ команды и не чаще раза в 4 с: опрос всех ответов раунда у каждого телефона нагружал сервер
-  const serverRows = useAnswers(isStakes ? gameState.game_id : null, gameState.round_number, 4000, team.id)
+  const serverRows = useAnswers(isStakes || Object.keys(state.answers).length ? gameState.game_id : null, gameState.round_number, 4000, team.id)
   const serverStakes = useMemo(() => {
     const m: Record<number, number> = {}
     questions.forEach((q, i) => {
@@ -259,12 +259,15 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
           const isUnlocked = unlocked(i)
           const isLocked = locked(i)
           const isOpen = !collapsible || openIdx === i
+          const receipt = <AnswerReceipt teamId={team.id} questionRef={`q-${q.id}`}
+            complete={isComplete(q.answer, state.answers[i] ?? '')}
+            text={state.answers[i]} saved={serverText(i)} locked={isLocked || sprintOver} />
           const placement = grid?.words.find(w => q.answer.mode === 'crossword_word' &&
             w.word === q.answer.word.toUpperCase().replace(/Ё/g, 'Е').replace(/[^А-ЯA-Z0-9]/g, ''))
           return (
             <div key={q.id} className={`pl-card${isCrossword && openIdx === i ? ' pl-card-open' : ''}`}
               style={{
-                borderLeftColor: state.answers[i] ? 'var(--ok)' : isUnlocked ? 'var(--dim)' : 'transparent',
+                borderLeftColor: isUnlocked ? 'var(--dim)' : 'transparent',
                 opacity: isUnlocked ? 1 : .45,
               }}>
               <div className="pl-card-head"
@@ -278,13 +281,12 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                 </span>
                 {collapsible && (
                   <span className="pl-preview">
-                    {state.answers[i] && <b>{state.answers[i]}</b>}
                     {stakeOf(i) != null && <span className="acc"> · ст.{stakeOf(i)}</span>}
                     <span className="chev">{isOpen ? '▲' : '▼'}</span>
                   </span>
                 )}
               </div>
-              {sprintOver && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`}>{null}</AnswerStatus>}
+              {(!isOpen || !isUnlocked) && receipt}
               {isOpen && isUnlocked && (
                 <div className="pl-card-body">
                   {q.question_text
@@ -318,10 +320,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                     </label>
                   ))}
                   <div className="pl-row-bottom">
-                    <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`}
-                      pending={state.answers[i] ? `В очереди: ${state.answers[i]}` : 'Изменения в очереди'}>
-                      {state.answers[i] && `Отправлено: ${state.answers[i]}`}
-                    </AnswerStatus>
+                    {receipt}
                     {state.answers[i] && (
                       <button className="pl-erase" onClick={() => clearAnswer(i)}>Стереть</button>
                     )}

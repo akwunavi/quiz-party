@@ -71,6 +71,17 @@ def check(page, build, out):
     comment = page.locator('textarea')
     send = page.locator('.pl-fb-comment button')
     toggle.wait_for(timeout=90000)
+    # Успешная запись HTTP без строки не подтверждает доставку.
+    page.get_by_placeholder('Ответ', exact=True).fill('Рим')
+    page.locator('.pl-send').tap()
+    receipt = page.locator('.pl-receipt')
+    expect(receipt).to_contain_text('Ждём подтверждения', timeout=15000)
+    expect(receipt).to_contain_text('Сообщите ведущему', timeout=20000)
+    shot('unconfirmed')
+    data['answers'] = [dict(team_id='team', question_ref='q-q1', answer_text='Париж')]
+    expect(receipt).to_contain_text('Последний ответ на сервереПариж', timeout=15000)
+    data['answers'][0]['answer_text'] = 'Рим'
+    expect(receipt).to_contain_text('Ответ доставленРим', timeout=15000)
     toggle.tap()
     marks.nth(7).tap()
     rating = request()

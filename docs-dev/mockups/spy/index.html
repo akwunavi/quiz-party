@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Шпион · Репетиция Quiz Party</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #101118;
+      color: #f6f5fb;
+      font: 16px/1.4 system-ui;
+    }
+    main {
+      max-width: 1450px;
+      margin: auto;
+      padding: 20px;
+    }
+    header,
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 23px;
+    }
+    h2 {
+      font-size: 19px;
+    }
+    small,
+    label {
+      color: #c4c6d6;
+      font-size: 14px;
+    }
+    button,
+    input,
+    select {
+      min-height: 44px;
+      border: 0;
+      border-radius: 12px;
+      background: #323446;
+      color: inherit;
+      padding: 9px 14px;
+      font: inherit;
+      font-weight: 600;
+      max-width: 100%;
+    }
+    input,
+    select {
+      background: #12131c;
+      width: 100%;
+      display: block;
+      margin: 4px 0;
+      color: #fff;
+    }
+    input[type='range'] {
+      accent-color: #bca2ff;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    button:enabled:hover {
+      filter: brightness(1.13);
+    }
+    .primary,
+    .on {
+      background: #c9b3ff;
+      color: #1b1234;
+    }
+    .primary {
+      min-height: 52px;
+      width: 100%;
+    }
+    .warn {
+      color: #ffb19b;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 345px;
+      gap: 18px;
+      margin-top: 18px;
+    }
+    .panel,
+    dialog {
+      padding: 18px;
+      border-radius: 20px;
+      background: #1e202d;
+      color: inherit;
+      border: 0;
+    }
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .stack > * {
+      min-width: 0;
+    }
+    #stage {
+      container-type: size;
+      aspect-ratio: 16/9;
+      background:
+        linear-gradient(90deg, #09031a33, #09031acc 50%, #09031a44),
+        url(../../../public/theatre/night.webp) center/cover,
+        #180f2c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      color: #fff2cd;
+      font-family: Georgia, serif;
+      text-align: center;
+      gap: 3%;
+      padding: 4%;
+      border-radius: 16px;
+    }
+    #stage:fullscreen {
+      width: 100vw;
+      height: 100dvh;
+      border-radius: 0;
+    }
+    .portrait {
+      flex: none;
+      width: min(28cqw, 52cqh);
+      aspect-ratio: 4/5;
+      border-radius: 50% 50% 7% 7% / 40% 40% 5% 5%;
+      border: 0.35cqw solid #f1b266;
+      background: radial-gradient(#9d414b, #330d23);
+      box-shadow: 0 0 6cqw #ffa86040;
+      display: grid;
+      grid-template-rows: 100%;
+      place-items: center;
+      font-size: min(12cqw, 20cqh);
+      overflow: hidden;
+    }
+    .portrait img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      min-height: 0;
+      min-width: 0;
+    }
+    .copy {
+      width: 50cqw;
+      overflow-wrap: anywhere;
+      line-height: 1.12;
+    }
+    .caption {
+      font: 600 min(1.7cqw, 3cqh) system-ui;
+      letter-spacing: 0.1em;
+      color: #ffca81;
+      text-transform: uppercase;
+    }
+    .name {
+      font-size: min(4cqw, 7cqh);
+      margin: 2cqh 0;
+    }
+    .lead {
+      font-size: min(3cqw, 5.1cqh);
+    }
+    .number {
+      font-size: min(9cqw, 16cqh);
+      line-height: 1;
+      color: #ffce80;
+    }
+    .ticks {
+      display: flex;
+      gap: 0.65cqw;
+      justify-content: center;
+      margin-top: 3cqh;
+    }
+    .ticks b {
+      font: 600 min(2cqw, 3.8cqh) system-ui;
+      width: 3.7cqw;
+      border-bottom: 0.22cqw solid #966262;
+      padding-bottom: 0.6cqh;
+    }
+    .ticks .live {
+      background: #ffcf80;
+      color: #340f26;
+      border-radius: 14%;
+    }
+    .ticks .off {
+      text-decoration: line-through;
+      opacity: 0.5;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 42px 1fr 1fr 31px;
+      gap: 6px;
+      align-items: center;
+      padding: 4px 6px;
+      border-radius: 13px;
+    }
+    .row b,
+    .row span {
+      text-align: center;
+    }
+    .row span {
+      color: #82e7c2;
+    }
+    .row.live {
+      background: #493858;
+      outline: 2px solid #e8bc78;
+    }
+    .live b {
+      color: #ffda93;
+      font-size: 20px;
+    }
+    .row button {
+      padding: 7px;
+    }
+    .phonehead {
+      position: sticky;
+      top: 0;
+      background: #1e202d;
+      padding-bottom: 10px;
+      z-index: 1;
+    }
+    .phonehead strong {
+      color: #ffdb97;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .panel .bar button {
+      flex: 1;
+    }
+    dialog {
+      width: min(650px, 96%);
+      max-height: 92dvh;
+      margin: auto;
+    }
+    dialog::backdrop {
+      background: #030411bb;
+    }
+    details {
+      border-top: 1px solid #414354;
+      padding-top: 10px;
+    }
+    summary {
+      cursor: pointer;
+      padding: 9px 0;
+    }
+    #editor {
+      display: grid;
+      gap: 12px;
+    }
+    #editor img {
+      max-height: 115px;
+      max-width: 100%;
+    }
+    .track {
+      padding: 10px 0;
+      border-top: 1px solid #414354;
+    }
+    .track .pair > * {
+      min-width: 0;
+    }
+    .track input {
+      font-size: 16px;
+    }
+    #host strong {
+      color: #e2d5ff;
+    }
+    #stage .answers {
+      font: 500 min(2cqw, 3.5cqh) system-ui;
+      margin-top: 1cqh;
+    }
+    @media (max-width: 850px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 10px;
+      }
+      .panel {
+        padding: 12px;
+      }
+      .grid {
+        gap: 12px;
+      }
+      header small {
+        display: none;
+      }
+      .stack {
+        gap: 10px;
+      }
+      #stage {
+        gap: 3vw;
+      }
+      .panel .bar {
+        gap: 6px;
+      }
+      .pair {
+        gap: 6px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Шпион <small> / Репетиция музыкального раунда</small></h1>
+      <button id="setup">Настройки раунда</button>
+    </header>
+    <div class="grid">
+      <div class="stack">
+        <div class="bar"><small>Проектор</small><button id="full">На весь экран</button></div>
+        <section id="stage"></section>
+        <section class="panel stack" id="host"></section>
+        <small
+          >Один браузер · две команды, вторая отвечает автоматически. Демо использует короткие синтезированные
+          звуки. Свои фото и аудио остаются в этой вкладке до перезагрузки.</small
+        >
+      </div>
+      <section class="panel" id="phone"></section>
+    </div>
+  </main>
+  <dialog id="settings"><form id="editor"></form></dialog>
+  <script>
+    const $ = (id) => document.getElementById(id)
+    const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
+    const list = () => Array.from({ length: 10 }, (_, i) => i)
+    const labels = [
+      'Полночь',
+      'Мосты',
+      'Север',
+      'Невесомость',
+      'Искры',
+      'Февраль',
+      'Знаки',
+      'На рассвете',
+      'Вверх',
+      'Река',
+    ]
+    function block(name) {
+      return {
+        name,
+        photo: '',
+        tracks: list().map((i) => ({
+          title: labels[i],
+          artist: i % 3 === 1 ? 'Группа «Линии»' : name,
+          key: i % 3 !== 1,
+          manual: false,
+        })),
+      }
+    }
+    let blocks = [block('Мира Соколова'), block('Вера Орлова')],
+      idx = 0,
+      phase = 'ready',
+      current = 0,
+      seconds = 60,
+      points = 1,
+      remaining = 60,
+      volume = 30,
+      deadline = 0,
+      pausedAt = 0
+    let answers = [],
+      bot = [],
+      removed = new Set(),
+      total = [0, 0],
+      ctx,
+      gain,
+      buffers = [],
+      editIndex = 0,
+      work
+    const active = () => blocks[idx]
+    const count = (a) => list().filter((i) => !removed.has(i) && a[i] != null).length
+    const canEdit = () => ['play', 'pause', 'talk'].includes(phase)
+    const yes = (v) => (v == null ? '—' : v ? 'Да' : 'Нет')
+    const score = (a, n) =>
+      list().filter((i) => i <= n && !removed.has(i) && a[i] === active().tracks[i].key).length * points
+    const left = () => Math.max(0, Math.ceil(deadline - performance.now()) / 1000)
+    function view() {
+      const focused = document.activeElement
+      const refocus =
+        focused?.dataset.index !== undefined ? [focused.dataset.index, focused.textContent] : null
+      const b = active(),
+        t = b.tracks[current],
+        live = phase === 'play',
+        review = phase === 'review',
+        end = phase === 'end'
+      const time = Math.ceil(left()),
+        status = {
+          ready: 'Слушаем голос',
+          play: 'Сейчас играет',
+          pause: 'Пауза',
+          talk: 'Обсудите ответы',
+          closed: 'Ответы закрыты',
+          review: 'Разбор',
+          end: 'Итоги раунда',
+          loading: 'Подготовка звука',
+        }[phase]
+      const number = live || phase === 'pause' || review ? 'Трек ' + (current + 1) + ' из 10' : status
+      const progress = 'Исполнитель ' + (idx + 1) + ' из ' + blocks.length
+      const verdict = removed.has(current) ? 'Вне зачёта' : yes(t.key)
+      $('stage').innerHTML =
+        `<div class="portrait">${b.photo ? '<img alt="" src="' + b.photo + '">' : esc(b.name.slice(0, 1))}</div>
+ <div class="copy"><div class="caption">Шпион · ${end ? 'Финал' : progress}</div>
+ <h2 class="name">${end ? 'Итоги раунда' : esc(b.name)}</h2>
+ ${
+   review
+     ? `<div class="lead">${esc(t.artist)} · «${esc(t.title)}»</div><div class="lead">№ ${current + 1} · ${verdict}</div><div class="answers">Искра · ${yes(answers[current])}　 Волна · ${yes(bot[current])}</div>`
+     : end
+       ? `<div class="lead">Искра · ${total[0]}<br>Волна · ${total[1]}</div>`
+       : `<div class="lead">${phase === 'ready' ? 'Слышите этот голос?' : status}</div><b class="number">${phase === 'talk' ? time + ' сек' : live || phase === 'pause' ? current + 1 + ' / 10' : ''}</b>`
+ }
+ ${
+   end
+     ? ''
+     : '<div class="ticks">' +
+       list()
+         .map(
+           (i) =>
+             `<b class="${removed.has(i) ? 'off' : (live || review) && i === current ? 'live' : ''}">${i + 1}</b>`,
+         )
+         .join('') +
+       '</div>'
+ }</div>`
+      const name = {
+        ready: 'Начать десятку',
+        loading: 'Загружаем…',
+        play: 'Пауза',
+        pause: 'Продолжить',
+        talk: 'Закрыть досрочно',
+        closed: 'Открыть трек 1',
+        review:
+          current < 9
+            ? 'Открыть трек ' + (current + 2)
+            : idx + 1 < blocks.length
+              ? 'Следующий исполнитель'
+              : 'Показать итоги',
+        end: 'Повторить репетицию',
+      }[phase]
+      const max = 10 - removed.size
+      $('host').innerHTML =
+        `<div class="bar"><h2>Пульт ведущего</h2><strong>${status} · ${phase === 'talk' ? time + ' сек' : progress}</strong></div>
+ <div class="bar"><span>Искра　${count(answers)}/${max}</span><span>Волна　${count(bot)}/${max}</span><small>${points} б. за ответ</small></div>
+ <button class="primary" id="next" ${phase === 'loading' || (phase === 'talk' && (count(answers) < max || count(bot) < max)) ? 'disabled' : ''}>${name}</button>
+ ${live || phase === 'pause' ? '<button class="warn" id="skip">Сбой звука · снять трек ' + (current + 1) + '</button>' : ''}
+ ${canEdit() ? `<div class="bar"><button id="less">−10 сек</button><span>Обсуждение · ${phase === 'talk' ? time : remaining} сек</span><button id="more">+10 сек</button></div>` : ''}
+ <label>Громкость · <output id="vol">${volume}%</output><input type="range" value="${volume}" id="volume"></label>`
+      $('setup').disabled = phase !== 'ready'
+      const copy = document.querySelector('.copy')
+      const stage = $('stage')
+      for (let n = 0; n < 12 && copy.offsetHeight > stage.clientHeight * 0.92; n++) {
+        for (const node of copy.querySelectorAll('.name,.lead'))
+          node.style.fontSize = parseFloat(getComputedStyle(node).fontSize) * 0.93 + 'px'
+      }
+      $('next').onclick = next
+      $('volume').oninput = (e) => {
+        volume = +e.target.value
+        $('vol').textContent = volume + '%'
+        if (gain) gain.gain.value = volume / 100
+      }
+      if ($('skip')) $('skip').onclick = skip
+      if (canEdit())
+        for (const [id, d] of [
+          ['less', -10],
+          ['more', 10],
+        ])
+          $(id).onclick = () => {
+            if (phase === 'talk') {
+              if (!left()) return
+              deadline = performance.now() + Math.max(1, Math.min(600, left() + d)) * 1000
+            } else remaining = Math.max(1, Math.min(600, remaining + d))
+            view()
+          }
+      $('phone').innerHTML =
+        `<div class="phonehead stack"><small>Телефон · Искра　/　${progress}</small><h2>${esc(b.name)}</h2><div class="bar"><strong>${phase === 'talk' ? time + ' сек' : live ? 'Играет № ' + (current + 1) : number}</strong><small>Сохранено ${count(answers)} из ${max}</small></div></div>` +
+        list()
+          .map(
+            (i) =>
+              `<div class="row ${live && i === current ? 'live' : ''}"><b>${i + 1}</b>${removed.has(i) ? '<small style="grid-column:span 3">Вне зачёта</small>' : [true, false].map((v) => `<button data-index="${i}" aria-pressed="${answers[i] === v}" class="${answers[i] === v ? 'on' : ''}" ${canEdit() ? '' : 'disabled'}>${yes(v)}</button>`).join('') + '<span>' + (answers[i] != null ? '✓' : '') + '</span>'}</div>`,
+          )
+          .join('')
+      if (refocus)
+        Array.from($('phone').querySelectorAll('button'))
+          .find((el) => el.dataset.index === refocus[0] && el.textContent === refocus[1])
+          ?.focus({ preventScroll: true })
+      $('phone')
+        .querySelectorAll('button')
+        .forEach(
+          (el) =>
+            (el.onclick = () => {
+              if (!canEdit() || (phase === 'talk' && !left())) return
+              answers[el.dataset.index] = el.textContent === 'Да'
+              view()
+            }),
+        )
+    }
+  </script>
+  <script>
+    let sources = [],
+      starts = [],
+      lastTime = -1
+    function stopAudio() {
+      for (const s of sources) s.stop()
+      sources = []
+    }
+    function schedule() {
+      stopAudio()
+      let at = ctx.currentTime + 0.08
+      starts = []
+      for (let i = current; i < 10; i++) {
+        const s = ctx.createBufferSource()
+        s.buffer = buffers[i]
+        s.connect(gain)
+        s.start(at)
+        sources.push(s)
+        starts[i] = at
+        at += buffers[i].duration
+      }
+      starts[10] = at
+      phase = 'play'
+      view()
+    }
+    async function start() {
+      phase = 'loading'
+      view()
+      try {
+        ctx ??= new AudioContext()
+        await ctx.resume()
+        if (!gain) {
+          gain = ctx.createGain()
+          gain.connect(ctx.destination)
+        }
+        gain.gain.value = volume / 100
+        buffers = []
+        for (const [i, t] of active().tracks.entries()) {
+          if (t.file) {
+            buffers.push(await ctx.decodeAudioData(await t.file.arrayBuffer()))
+            continue
+          }
+          const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate),
+            data = buf.getChannelData(0)
+          for (let j = 0; j < data.length; j++) {
+            const t = j / ctx.sampleRate,
+              k = Math.floor(t * 4),
+              f = 220 * 2 ** (([0, 4, 7, 9, 7, 4, 2, 0][k] + i) / 12)
+            data[j] =
+              0.4 * Math.sin(2 * Math.PI * f * t) * Math.exp(-10 * (t % 0.25)) * Math.min(1, 300 * (t % 0.25))
+          }
+          buffers.push(buf)
+        }
+        schedule()
+      } catch {
+        phase = 'ready'
+        alert('Не удалось подготовить звук. Проверьте доступ к аудио и файл № ' + (buffers.length + 1))
+        view()
+      }
+    }
+    function talk() {
+      stopAudio()
+      phase = 'talk'
+      deadline = performance.now() + remaining * 1000
+      view()
+    }
+    function resetBlock() {
+      phase = 'ready'
+      current = 0
+      remaining = seconds
+      answers = []
+      bot = []
+      removed = new Set()
+      buffers = []
+    }
+    async function skip() {
+      const playing = phase === 'play'
+      if (playing) {
+        phase = 'pause'
+        await ctx.suspend()
+      }
+      if (confirm('Снять трек ' + (current + 1) + ' для всех команд? Максимум за блок уменьшится.')) {
+        removed.add(current)
+        if (current === 9) {
+          talk()
+          await ctx.resume()
+          return
+        }
+        current++
+        schedule()
+        if (!playing) phase = 'pause'
+      }
+      if (playing) {
+        await ctx.resume()
+        phase = 'play'
+      }
+      view()
+    }
+    async function next() {
+      $('next').disabled = true
+      switch (phase) {
+        case 'ready':
+          return start()
+        case 'play':
+          phase = 'pause'
+          await ctx.suspend()
+          break
+        case 'pause':
+          await ctx.resume()
+          phase = 'play'
+          break
+        case 'talk':
+          if (confirm('Закрыть ответы для всех команд сейчас?')) phase = 'closed'
+          break
+        case 'closed':
+          current = 0
+          phase = 'review'
+          break
+        case 'review':
+          if (current < 9) current++
+          else {
+            total = [total[0] + score(answers, 9), total[1] + score(bot, 9)]
+            if (idx + 1 < blocks.length) {
+              idx++
+              resetBlock()
+            } else phase = 'end'
+          }
+          break
+        case 'end':
+          idx = 0
+          total = [0, 0]
+          resetBlock()
+      }
+      view()
+    }
+    setInterval(() => {
+      if (phase === 'play') {
+        const now = ctx.currentTime,
+          old = current
+        while (current < 10 && now >= starts[current + 1]) {
+          bot[current] = current % 2 === 0
+          current++
+        }
+        if (current === 10) {
+          current = 9
+          talk()
+        } else if (old !== current) view()
+      }
+      if (phase === 'talk') {
+        const time = Math.ceil(left())
+        if (!time) {
+          phase = 'closed'
+          view()
+        } else if (lastTime !== time) {
+          lastTime = time
+          document.querySelector('#stage .number').textContent = time + ' сек'
+          document.querySelector('.phonehead strong').textContent = time + ' сек'
+          document.querySelector('#host strong').textContent = 'Обсудите ответы · ' + time + ' сек'
+          $('less').nextElementSibling.textContent = 'Обсуждение · ' + time + ' сек'
+        }
+      }
+    }, 40)
+    $('full').onclick = () => $('stage').requestFullscreen?.()
+    let newTime, newPoints
+    $('setup').onclick = () => {
+      work = structuredClone(blocks)
+      editIndex = idx
+      newTime = seconds
+      newPoints = points
+      editor()
+      $('settings').showModal()
+    }
+    function suggest(b, t) {
+      if (!t.manual)
+        t.key = t.artist.split(/[,;&]/).some((n) => n.trim().toLowerCase() === b.name.trim().toLowerCase())
+    }
+    function releaseAudio() {
+      document.querySelectorAll('audio').forEach((el) => {
+        el.pause()
+        URL.revokeObjectURL(el.src)
+      })
+    }
+    $('settings').onclose = releaseAudio
+    function editor() {
+      releaseAudio()
+      const b = work[editIndex]
+      $('editor').innerHTML =
+        `<div class="bar"><h2>Настройки раунда</h2><button type="button" id="cancel">Отмена</button></div>
+ <div class="pair"><label>Обсуждение, сек<input required type="number" id="time" min="1" max="600" value="${newTime}"></label>
+ <label>Баллы за ответ<input required type="number" id="points" min="1" max="100" value="${newPoints}" ${idx ? 'disabled' : ''}></label></div>
+ <small>Для оставшихся блоков. Баллы фиксируются после старта первого блока.</small>
+ <label>Блок<select id="choose">${work.map((a, i) => `<option value="${i}" ${i === editIndex ? 'selected' : ''} ${i < idx ? 'disabled' : ''}>${i + 1} · ${esc(a.name)}</option>`).join('')}</select></label>
+ <div class="pair"><button type="button" id="add">+ Исполнитель</button><button type="button" id="remove" ${work.length - idx === 1 ? 'disabled' : ''}>Удалить блок</button></div>
+ <label>Кого слушаем<input required id="artist" value="${esc(b.name)}" maxlength="44"></label>
+ <label>Портрет на проекторе<input id="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+ <div id="preview" class="bar"></div>
+ <details><summary>10 треков · аудио и ключи</summary><small>Без файла звучит демонстрационный сигнал. Для дуэта разделите имена запятой. Проверьте ключ по голосу в отрывке.</small>
+ ${b.tracks
+   .map(
+     (
+       t,
+       i,
+     ) => `<div class="track"><b>№ ${i + 1}</b><div class="pair"><label>Название<input value="${esc(t.title)}" maxlength="48"></label><label>Исполнитель<input value="${esc(t.artist)}" maxlength="48"></label></div>
+ <label>Фрагмент · ${esc(t.file?.name || 'Демо')}<input type="file" accept="audio/*"></label>
+ <div class="sample"></div><label>Слышен голос?<select><option value="auto">Авто · ${yes(t.key)}</option><option value="yes" ${t.manual && t.key ? 'selected' : ''}>Да</option><option value="no" ${t.manual && !t.key ? 'selected' : ''}>Нет</option></select></label></div>`,
+   )
+   .join('')}</details>
+ <button class="primary" id="save">Сохранить настройки</button>`
+      $('time').oninput = (e) => (newTime = e.target.value)
+      $('points').oninput = (e) => (newPoints = e.target.value)
+      $('cancel').onclick = () => $('settings').close()
+      $('choose').onchange = (e) => {
+        editIndex = +e.target.value
+        editor()
+      }
+      $('add').onclick = () => {
+        editIndex = work.push(block('Исполнитель ' + (work.length + 1))) - 1
+        editor()
+      }
+      $('remove').onclick = () => {
+        if (confirm('Удалить этот блок вместе с треками?')) {
+          work.splice(editIndex, 1)
+          editIndex = idx
+          editor()
+        }
+      }
+      const preview = () => {
+        $('preview').innerHTML = b.photo
+          ? '<img alt="Портрет" src="' + b.photo + '"><button type="button" id="clear">Удалить фото</button>'
+          : '<small>Без фотографии покажем первую букву имени</small>'
+        if (b.photo)
+          $('clear').onclick = () => {
+            b.photo = ''
+            $('photo').value = ''
+            preview()
+          }
+      }
+      preview()
+      $('photo').onchange = async (e) => {
+        const f = e.target.files[0]
+        if (!f) return
+        const url = URL.createObjectURL(f),
+          img = new Image()
+        img.src = url
+        const save = $('save')
+        save.disabled = true
+        try {
+          await img.decode()
+          b.photo = url
+          if (save === $('save')) preview()
+        } catch {
+          URL.revokeObjectURL(url)
+          alert('Фото не открылось. Выберите JPEG, PNG или WebP.')
+        } finally {
+          save.disabled = false
+        }
+      }
+      const rows = [...document.querySelectorAll('.track')]
+      function update(t, i) {
+        suggest(b, t)
+        const select = rows[i].querySelector('select')
+        const auto = { ...t, manual: false }
+        suggest(b, auto)
+        select.options[0].textContent = 'Авто · ' + yes(auto.key)
+      }
+      $('artist').oninput = (e) => {
+        b.name = e.target.value
+        b.tracks.forEach(update)
+        $('choose').options[editIndex].textContent = editIndex + 1 + ' · ' + b.name
+      }
+      rows.forEach((row, i) => {
+        const [title, artist, file] = row.querySelectorAll('input'),
+          t = b.tracks[i]
+        title.oninput = () => (t.title = title.value)
+        artist.oninput = () => {
+          t.artist = artist.value
+          update(t, i)
+        }
+        const sample = row.querySelector('.sample')
+        function showSample() {
+          const old = sample.querySelector('audio')
+          if (old) {
+            old.pause()
+            URL.revokeObjectURL(old.src)
+          }
+          sample.replaceChildren()
+          file.parentNode.firstChild.textContent = 'Фрагмент · ' + (t.file?.name || 'Демо')
+          if (!t.file) return
+          const audio = new Audio()
+          audio.controls = true
+          audio.preload = 'none'
+          audio.style.maxWidth = '100%'
+          audio.src = URL.createObjectURL(t.file)
+          audio.onplay = () =>
+            document.querySelectorAll('audio').forEach((el) => {
+              if (el !== audio) el.pause()
+            })
+          const clear = document.createElement('button')
+          clear.type = 'button'
+          clear.textContent = 'Убрать аудио'
+          clear.onclick = () => {
+            audio.pause()
+            delete t.file
+            file.value = ''
+            showSample()
+          }
+          sample.append(audio, clear)
+        }
+        showSample()
+        file.onchange = () => {
+          if (file.files[0]) {
+            t.file = file.files[0]
+            showSample()
+          }
+        }
+        row.querySelector('select').onchange = (e) => {
+          t.manual = e.target.value !== 'auto'
+          t.key = e.target.value === 'yes'
+          update(t, i)
+        }
+        update(t, i)
+      })
+      $('editor').onsubmit = (e) => {
+        e.preventDefault()
+        const invalid = work.findIndex(
+          (a) => !a.name.trim() || a.tracks.some((t) => !t.artist.trim() || !t.title.trim()),
+        )
+        if (invalid >= 0) {
+          alert('Заполните имя и треки блока ' + (invalid + 1))
+          return
+        }
+        blocks = work
+        seconds = +newTime
+        points = +newPoints
+        remaining = seconds
+        $('settings').close()
+        view()
+      }
+    }
+    view()
+  </script>
+</html>

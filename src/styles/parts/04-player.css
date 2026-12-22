@@ -271,3 +271,14 @@
 /* GAME-01: карточка кроссворда, открытая ЭТОЙ командой, и пометка «читает ведущий» */
 .pl-card.pl-card-open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 12px var(--glow); transition: box-shadow .2s, border-color .2s; }
 .pl-live { color: var(--accent2, var(--accent)); font-weight: 600; font-size: .85em; }
+
+.pl-receipt {
+  flex: 1 0 100%; min-width: 0; box-sizing: border-box;
+  display: grid; gap: 3px; padding: 10px 13px; border-radius: 12px;
+  background: #422f15; color: #ffda92; font-size: 15px; line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.pl-receipt[data-confirmed=true] { background: #103c32; color: #93f6cd; }
+.pl-receipt span { color: #fff; font-weight: 600; font-size: 17px; }
+.pl-card > .pl-receipt { margin-top: 6px; }
+.pl-draft { font-size: 14px; color: var(--accent); }

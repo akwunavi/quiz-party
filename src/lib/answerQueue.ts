@@ -32,6 +32,7 @@ export interface QueueState { pending: number; lastError: boolean; volatile?: bo
 // При отказе записи снимок вкладки новее хранилища. Даже пустой снимок
 // важен, иначе уже подтверждённая запись воскреснет при следующем опросе.
 let memory: PendingAnswer[] | undefined
+const retries = new Set<string>()
 const expired = new Set<string>()
 const key = (a: PendingAnswer) => JSON.stringify([a.team_id, a.question_ref])
 
@@ -42,7 +43,13 @@ export function deliveryState(team: string, ref: string) {
   return expired.has(JSON.stringify([team, ref])) ? 'expired' : 'idle'
 }
 
+export function receiptState(team: string, ref: string) {
+  const state = deliveryState(team, ref)
+  return state === 'pending' && retries.has(JSON.stringify([team, ref])) ? 'retry' : state
+}
+
 export function forgetQueue() {
+  retries.clear()
   expired.clear()
   write([])
   notify(false)
@@ -119,6 +126,7 @@ export async function enqueueAnswer(a: PendingAnswer) {
     const prev = all.find(x => x.question_ref === a.question_ref && x.team_id === a.team_id)
     if (prev && 'stake' in prev) a = { ...a, stake: prev.stake }
   }
+  retries.delete(key(a))
   expired.delete(key(a))
   q.push(a)
   write(q)
@@ -139,6 +147,7 @@ export function hasPending(team_id: string, question_ref: string): boolean {
  *  телефона он снова полетел бы на сервер. Сервер такую запись всё равно не примет (миграция 0017), это — чтобы не слать зря. */
 export function dropPending(team_id: string, question_ref: string) {
   const q = read(); const rest = q.filter(x => !(x.team_id === team_id && x.question_ref === question_ref))
+  retries.delete(JSON.stringify([team_id, question_ref]))
   if (rest.length !== q.length) { write(rest); notify() }
 }
 
@@ -159,6 +168,7 @@ export async function flush() {
       } catch (error) {
         if (error instanceof Error && error.name === 'SprintClosed') expired.add(key(a))
         else {
+          retries.add(key(a))
           rejected.add(key(a))
           notify(true)
           continue
@@ -179,6 +189,7 @@ export async function flush() {
         && x.game_id === a.game_id
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
       const idx = fresh.findIndex(same)
+      retries.delete(key(a))
       if (idx !== -1) fresh.splice(idx, 1)
       write(fresh)
       notify(fresh.some(row => rejected.has(key(row))))

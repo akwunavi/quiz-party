@@ -15,7 +15,7 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
       <div className="pl-opts" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
         {spec.choices.map(c => (
           <ChoiceOption key={c.key} badge={c.key} text={c.text} selected={value === c.key}
-            disabled={locked} onClick={() => onChange(c.key)} />
+            disabled={locked} onClick={() => value !== c.key && onChange(c.key)} />
         ))}
       </div>
     )
@@ -26,7 +26,7 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
         {spec.choices.map(c => (
           <button key={c.key} disabled={locked}
             className={value === c.key ? 'sel' : ''}
-            onClick={() => onChange(c.key)}>{c.key}</button>
+            onClick={() => value !== c.key && onChange(c.key)}>{c.key}</button>
         ))}
       </div>
     )
@@ -69,10 +69,11 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
     <div className="pl-input-col">
       <input value={draft} disabled={locked} onChange={e => setDraft(e.target.value)}
         placeholder="Ответ" />
-      <button className="pl-send" disabled={locked || !draft.trim()}
+      <button className="pl-send" disabled={locked || !draft.trim() || draft.trim() === value}
         onClick={() => onChange(draft.trim())}>
-        {value ? 'Изменить ответ' : 'Отправить'}
+        {locked ? 'Нет правок' : value && value === draft.trim() ? 'Без изменений' : value ? 'Изменить ответ' : 'Отправить'}
       </button>
+      {draft.trim() !== value && !locked && <small className="pl-draft">Черновик · не отправлен</small>}
     </div>
   )
 }

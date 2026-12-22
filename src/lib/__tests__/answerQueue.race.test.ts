@@ -171,3 +171,16 @@ it('старт спринта назначает срок уже ожидающ�
   expect(deliveryState('a','q-1')).toBe('expired')
   expect(upsertAnswers).toHaveBeenCalledTimes(1)
 })
+
+it('автоповтор виден только у недоставленного вопроса и исчезает после успеха', async () => {
+  const { enqueueAnswer, receiptState, flush } = await import('../answerQueue')
+  const row = { team_id: 't', game_id: 'g', question_ref: 'q', round_number: 1, answer_text: 'Рим' }
+  upsertAnswers.mockRejectedValueOnce(new Error('offline'))
+  void enqueueAnswer(row)
+  expect(receiptState('t', 'q')).toBe('pending')
+  await vi.waitFor(() => expect(receiptState('t', 'q')).toBe('retry'))
+  expect(receiptState('t', 'q2')).toBe('idle')
+  expect(receiptState('t2', 'q')).toBe('idle')
+  await flush()
+  expect(receiptState('t', 'q')).toBe('idle')
+})
