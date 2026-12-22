@@ -35,3 +35,20 @@ jobs:
           name: synthetic-catalog
           path: catalog.cms
           retention-days: 1
+      - name: Test forced accounts on disposable runner
+        run: |
+          set -euo pipefail
+          command -v setfacl || sudo apt-get install -y acl
+          if sudo test -f /etc/sudoers.d/runner; then sudo chmod 0440 /etc/sudoers.d/runner; fi
+          sudo mkdir /backups
+          sudo /usr/bin/python3 -I ops/reader/install.py stage
+          for scope in content history; do
+            sudo /usr/bin/python3 -I ops/reader/install.py "$scope"
+            user=quiz-$scope
+            sudo -u "$user" env SSH_ORIGINAL_COMMAND=catalog /opt/quiz-reader/gate -c "$scope" > "$scope.cms"
+            openssl cms -cmsout -inform DER -in "$scope.cms" -noout
+            if sudo -u "$user" env SSH_ORIGINAL_COMMAND=apply-0024 /opt/quiz-reader/gate -c "$scope"; then exit 1; else test "$?" = 64; fi
+            if sudo -u "$user" sudo -n /opt/quiz-reader/read.py "$scope" extra; then exit 1; fi
+          done
+          if echo catalog | sudo -u quiz-content sudo -n /opt/quiz-reader/read.py history; then exit 1; fi
+          if echo catalog | sudo -u quiz-history sudo -n /opt/quiz-reader/read.py content; then exit 1; fi
