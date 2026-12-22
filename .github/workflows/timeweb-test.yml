@@ -18,3 +18,37 @@ jobs:
             ops/release
             supabase/migrations
       - run: python3 ops/release/test_batch.py
+  installation:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ops/release
+            supabase/migrations
+      - name: Smoke test in a disposable runner without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v setfacl || sudo apt-get install -y acl
+          sudo mkdir /backups
+          docker run -d --network=none --name supabase-db -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+          docker exec supabase-db sh -ec 'until [ "$(cat /proc/1/comm)" = postgres ] && pg_isready -U postgres; do sleep 1; done'
+          cat ops/release/fixture.sql supabase/migrations/0021_hide_answer_accept.sql |
+            docker exec -i supabase-db psql -X -U postgres -v ON_ERROR_STOP=1
+          sudo /usr/bin/python3 -I ops/release/install.py stage
+          runner=/opt/quiz-release-0024/runner.py
+          sudo "$runner" plan | grep -Fx REHEARSED
+          sudo /usr/bin/python3 -I ops/release/install.py enable
+          gate() {
+            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0024/gate -c quiz-0024
+          }
+          if gate whoami; then exit 1; else test "$?" = 64; fi
+          if sudo -u quiz-release sudo -n "$runner" apply other; then exit 1; fi
+          gate plan-0024 | grep -Fx REHEARSED
+          gate apply-0024 | grep -Fx APPLIED
+          gate apply-0024 | grep -Fx VERIFIED
+          sudo find /var/lib/quiz-release -name SHA256SUMS -execdir sha256sum -c SHA256SUMS \;
