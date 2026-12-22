@@ -1,0 +1,20 @@
+name: Timeweb isolated database tests
+on:
+  push:
+    branches: [ops/timeweb-apply]
+  pull_request:
+    paths: ['ops/release/**', '.github/workflows/timeweb-*.yml']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ops/release
+            supabase/migrations
+      - run: python3 ops/release/test_batch.py
