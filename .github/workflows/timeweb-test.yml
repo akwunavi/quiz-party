@@ -34,6 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           command -v setfacl || sudo apt-get install -y acl
+          # Hosted Ubuntu ships this file as 0644. Match visudo requirements in this disposable VM.
+          if [ -f /etc/sudoers.d/runner ]; then sudo chmod 0440 /etc/sudoers.d/runner; fi
           sudo mkdir /backups
           docker run -d --network=none --name supabase-db -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
           docker exec supabase-db sh -ec 'until [ "$(cat /proc/1/comm)" = postgres ] && pg_isready -U postgres; do sleep 1; done'

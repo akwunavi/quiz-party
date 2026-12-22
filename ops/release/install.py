@@ -94,6 +94,7 @@ def enable():
     else:
         sys.exit('Existing account')
     command('/usr/sbin/visudo','-cf',APP/'sudoers')
+    command('/usr/sbin/visudo','-c')
     command('/usr/sbin/useradd','--system','--no-create-home','-d',HOME,'-s','/usr/sbin/nologin',USER)
     command('/usr/bin/setfacl','-m','u:quiz-release:---','/backups')
     command('/usr/bin/ssh-keygen','-q','-t','ed25519','-N','','-C','quiz-release-0024','-f',KEY)
