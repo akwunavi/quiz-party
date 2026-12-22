@@ -1,0 +1,1 @@
+quiz-migrate ALL=(root) NOPASSWD: NOSETENV: /usr/local/sbin/quiz-check ""

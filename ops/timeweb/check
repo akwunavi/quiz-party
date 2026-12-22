@@ -1,0 +1,51 @@
+#!/bin/sh
+# Единственная операция первой версии — чтение метаданных. Нет входного SQL.
+set -eu
+[ "$#" -eq 0 ] || exit 64
+cd /
+exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/root /usr/bin/docker exec -i supabase-db \
+  psql -X -q -v ON_ERROR_STOP=1 -P pager=off -U postgres -d postgres <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '8s';
+SET LOCAL lock_timeout = '2s';
+SET LOCAL search_path = pg_catalog;
+SELECT current_database() AS db, current_setting('server_version') AS version,
+       current_setting('transaction_read_only') AS read_only;
+WITH f AS (
+  SELECT coalesce((SELECT prosrc FROM pg_proc WHERE oid =
+    to_regprocedure('public.player_pack_questions(uuid)')), '') AS questions,
+    coalesce((SELECT prosrc FROM pg_proc WHERE oid =
+    to_regprocedure('public.answers_service_guard()')), '') AS guard
+), t AS (
+  SELECT tgname, tgrelid, tgfoid FROM pg_trigger
+  WHERE NOT tgisinternal AND tgenabled IN ('O','A')
+)
+SELECT
+ EXISTS (SELECT FROM t WHERE tgname='game_sessions_state_rev'
+   AND tgrelid='public.game_sessions'::regclass) AS rev,
+ EXISTS (SELECT FROM t WHERE tgname='answers_service_guard'
+   AND tgrelid='public.answers'::regclass
+   AND tgfoid=to_regprocedure('public.answers_service_guard()'))
+   AND guard LIKE '%q-blitz%' AS service,
+ to_regclass('public.teams_game_id_idx') IS NOT NULL AND NOT EXISTS (
+   SELECT FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid
+   WHERE c.conrelid='public.teams'::regclass AND c.contype='u'
+   AND a.attname='name' AND c.conkey=ARRAY[a.attnum]) AS team20,
+ questions LIKE '%- ''accept''%' AND questions LIKE '%- ''correct''%' AS pack21,
+ guard LIKE '%q-maze-res-%' AS maze22,
+ EXISTS (SELECT FROM t WHERE tgname='answers_sprint_guard'
+   AND tgrelid='public.answers'::regclass
+   AND tgfoid=to_regprocedure('public.answers_sprint_guard()')) AS sprint23,
+ to_regprocedure('public.topic_action(jsonb)') IS NOT NULL AS rpc24,
+ (SELECT count(*) FROM t WHERE (tgname='topic_transition'
+   AND tgrelid='public.game_sessions'::regclass) OR (tgname='topic_protect_reply'
+   AND tgrelid='public.answers'::regclass)) AS triggers24
+FROM f;
+SELECT coalesce(string_agg(tbl||'.'||col, ', '), 'OK') AS missing_columns
+FROM (VALUES ('teams','icon'),('game_sessions','timer_started_at'),
+ ('game_sessions','melody'),('pack_rounds','position'),('pack_rounds','timer_seconds'),
+ ('pack_rounds','mechanic'),('pack_questions','media'),('answers','stake')) AS req(tbl,col)
+WHERE NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.'||tbl)
+ AND attname=col AND NOT attisdropped);
+ROLLBACK;
+SQL
