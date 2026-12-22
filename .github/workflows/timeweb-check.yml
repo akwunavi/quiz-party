@@ -22,7 +22,20 @@ jobs:
           umask 077
           dir=$(mktemp -d)
           trap 'rm -f "$dir/id" "$dir/hosts"; rmdir "$dir"' EXIT
-          printf '%s\n' "$SSH_KEY" > "$dir/id"
+          # Browser consoles can wrap the OpenSSH text or copy CRLF.
+          python3 - "$dir/id" <<'PY'
+          import os, sys, textwrap
+          key = os.environ.get('SSH_KEY', '').strip()
+          start = '-----BEGIN OPENSSH PRIVATE KEY-----'
+          end = '-----END OPENSSH PRIVATE KEY-----'
+          if not key:
+              sys.exit('::error::Missing environment secret')
+          if not (key.startswith(start) and key.endswith(end)):
+              sys.exit('::error::Expected a complete OpenSSH private key')
+          body = ''.join(key[len(start):-len(end)].split())
+          with open(sys.argv[1], 'x') as out:
+              print(start, *textwrap.wrap(body, 70), end, sep='\n', file=out)
+          PY
           unset SSH_KEY
           printf 'quiz-timeweb %s\n' "$HOST_KEY" > "$dir/hosts"
           if ! ssh-keygen -y -P '' -f "$dir/id" >/dev/null 2>&1; then
