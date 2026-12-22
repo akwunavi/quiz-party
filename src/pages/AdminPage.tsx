@@ -1,3 +1,4 @@
+import {SpyControls} from './spy/SpyControls'
 import { infoNavigation } from '../lib/infoNavigation'
 import { FinalePanel } from './admin/FinalePanel'
 import { PaperScores } from './admin/PaperScores'
@@ -115,7 +116,7 @@ export function AdminPage() {
   const rn=gameState.round_number
   const idx=gameState.question_index
   const phaseName: Record<string,string>={lobby:'Лобби',round_intro:'Правила',question:'Вопрос',answer_time:'Сбор ответов',show_answers:'Разбор',finale:'Финал',counting:'Подсчёт',info:'Объявление',recap:'Повтор',scoreboard:'Табло',break:'Перерыв',intro:'Заставка'}
-  const visible=(phase==='question'||phase==='show_answers') && round?.questions[idx] && !['blitz','sprint','jeopardy','melody','maze','melody_duel','race'].includes(round.mechanic)
+  const visible=(phase==='question'||phase==='show_answers') && round?.questions[idx] && !['blitz','sprint','jeopardy','melody','maze','spy','melody_duel','race'].includes(round.mechanic)
   const focus=pack?.rounds[preview.r]
   const item=(phase==='show_answers' && preview.r===rn?focus?.questions.filter(q=>!q.hidden):focus?.questions)?.[preview.q]
   const previewAt=(r:number,q:number)=>{setPreview({r,q});setPanel('Ход игры')}
@@ -389,7 +390,7 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
   // игра на бумаге (бар): вопрос читает ведущий вслух, поэтому таймер,
   // музыку и звук вопроса он запускает сам — кнопкой ниже
   const paperMode = pack.settings?.play_mode === 'paper'
-  const isInteractive = isJeopardy || isBlitz || isMelody || isFourPics || round.mechanic === 'race' || round.mechanic === 'melody_duel' || round.mechanic === 'maze'
+  const isInteractive = round.mechanic === 'spy' || isJeopardy || isBlitz || isMelody || isFourPics || round.mechanic === 'race' || round.mechanic === 'melody_duel' || round.mechanic === 'maze'
   // «120 секунд»: все вопросы раунда на одном слайде (см. HostScreen.tsx),
   // а не по одному — обычный «Дальше» листал их по одному 5 раз подряд,
   // хотя на экране они и так все сразу. У раунда свой пульт: назад — на
@@ -594,6 +595,9 @@ export function RoundView({ pack, round, gameState, teams, answers, offline }: {
           <DuelControls pack={pack} round={round} gameState={gameState} />
         )}
 
+        {round.mechanic === 'spy' && phase === 'question' &&
+          <SpyControls key={gameState.game_id+round.id} round={round} gameState={gameState} teams={teams} answers={answers}
+            paper={paperMode} onFinish={endRound} back={()=>void runAction('назад к раунду',()=>setPhase('round_intro'))}/>}
         {round.mechanic === 'maze' && phase === 'question' && (
           <MazeControls pack={pack} round={round} gameState={gameState} />
         )}

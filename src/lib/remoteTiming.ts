@@ -12,6 +12,7 @@ const standard: Field[] = [
   ['answerTimeSeconds','Сбор ответов',60,5,600],
 ]
 const special: Partial<Record<MechanicKey, Field[]>> = {
+  spy: [['discussionSec','Обсуждение блока',60,1,600]],
   melody: [
     ['spinSec','Рулетка',5,2,8], ['bidSec','Приём ставок',10,3,60],
     ['answerSec','Первая команда',30,5,120], ['passAnswerSec','Вторая команда',10,5,60],
@@ -88,6 +89,9 @@ export function timingPatch(gs: GameState, round: LoadedRound, index: number, dr
   }
   const next: MelodyState = { ...bag, remoteTiming: { game: gs.game_id, hold,
     rounds: { ...old?.rounds, [round.id]: values } } }
+  const spy = bag.spy
+  if (spy && spy.game === gs.game_id && spy.id === round.id && spy.round === index && spy.phase !== 'talk')
+    next.spy = {...spy,seconds:values.discussionSec,rev:spy.rev+1}
   if (duel) next.duel = duelSetOver(duel, { answerSec: values.answerSec }) ?? duel
   if (maze) next.maze = mazeSetOver(maze,values,round.settings) ?? maze
   return next

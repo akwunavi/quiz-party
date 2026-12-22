@@ -100,6 +100,7 @@ export type MechanicKey =
   | 'four_pics'     // «3 попытки»: 2–4 картинки → слово, 2/1/0.5 балла по фазе
   | 'anagram'       // «Скрэмбл»: буквы фразы перемешаны, собрать обратно; режим standard/race
   | 'melody_duel'   // «Дуэль мелодий»: пары/тройка торгуются секундами, одна попытка (lib/duel*.ts, HANDOFF §3hd)
+  | 'spy'
   | 'maze'          // «Лабиринт»: у каждой команды свой лабиринт, дорога = мелодия (lib/maze*.ts, HANDOFF §3he)
 
 export type AnswersReveal = 'after_question' | 'after_round' | 'never'
@@ -355,6 +356,7 @@ export type MechanicSettings =
   | StandardSettings | TestStopSettings | StakesSettings
   | JeopardySettings | CrosswordSettings | SprintSettings | MelodySettings | RaceSettings
   | RevealSettings | AnagramSettings | DuelSettings | MazeSettings
+  | { discussionSec: number; spyPoints: number }
   | Record<string, never>
 
 // ── Кроссворд ──────────────────────────────────────────
@@ -565,6 +567,7 @@ export interface MelodyState {
   duel?: DuelState
   /** «Лабиринт» (10.133): читать только через `mazeOf` (lib/maze.ts). */
   maze?: MazeState
+  spy?: import("../lib/spy").SpyState
 }
 
 /** «3 попытки»: фаза 1 (2 картинки) → 2 (3) → 3 (4) → 'review' (разбор).

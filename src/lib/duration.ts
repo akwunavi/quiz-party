@@ -1,3 +1,4 @@
+import {spyConfig} from './spy'
 // ═══ ОЦЕНКА ДЛИТЕЛЬНОСТИ РАУНДА И ПАКЕТА ═══
 // Отдельный модуль без зависимостей: его можно тестировать, не поднимая
 // клиент Supabase.
@@ -30,6 +31,10 @@ export function estimateRoundMinutes(round: DurationRound, teamCount?: number): 
   const intro = 40 // заставка и правила
   const mechanic = round.mechanic ?? 'standard'
 
+  if (mechanic === 'spy') {
+    const n = round.questions.filter(q => !q.hidden).length
+    return n ? Math.round((intro + n * (10 * (15 + 8) + spyConfig(round.settings).seconds)) / 60) : 0
+  }
   if (mechanic === 'race') {
     // Race V3: выбор + переход/отсчёт (≈6 с) + забег (≈1,5 × время дистанции) + финиш/пьедестал (≈12 с)
     const s = (round.settings ?? {}) as { betSec?: number; courseSec?: number }

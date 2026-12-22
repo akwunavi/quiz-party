@@ -66,3 +66,9 @@ export function installAudioKeepAlive(): () => void {
     window.removeEventListener('keydown', onGesture)
   }
 }
+
+/** Уже разблокированный жестом ведущего контекст. Владелец раунда отключает только свои узлы. */
+export function projectorContext() {
+  startAudioKeepAlive()
+  return ctx
+}

@@ -1,3 +1,4 @@
+import {SpyEditor} from './SpyEditor'
 import { canEditPack, whyReadOnly } from '../../lib/packRights'
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
@@ -82,7 +83,8 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   const isDuel = round.mechanic === 'melody_duel'
   // «Лабиринт» (10.139): то же, что у дуэли, — треки строками прямо в раунде (MazeEditor), общие блоки времени/ответов/звука не нужны
   const isMaze = round.mechanic === 'maze'
-  const ownTracks = isDuel || isMaze
+  const isSpy = round.mechanic === 'spy'
+  const ownTracks = isDuel || isMaze || isSpy
 
   const patch = async (p: Parameters<typeof updateRound>[1]) => {
     await updateRound(round.id, p); onChanged()
@@ -148,10 +150,10 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         {canPreview && <button className="ico ed-ib ed-hd-eye" aria-label="Просмотр" data-tip="Просмотр" onClick={() => setPreviewIdx(0)}><EdIcon name="eye" /></button>}
       </header>
       <EdToolbar label="Действия раунда" compactMobile items={[
-        { key: 'add', icon: 'plus', label: ownTracks ? 'Добавить трек' : 'Добавить вопрос', short: ownTracks ? 'Трек' : 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
+        { key: 'add', icon: 'plus', label: isSpy ? 'Добавить исполнителя' : ownTracks ? 'Добавить трек' : 'Добавить вопрос', short: isSpy ? 'Блок' : ownTracks ? 'Трек' : 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
         { key: 'addtheme', icon: 'plus', label: 'Добавить тему', short: 'Тема', hidden: !(isJeopardy || round.mechanic === 'melody') || locked,
           onClick: () => { setView('questions'); addThemeRef.current?.() } },
-        { key: 'questions', icon: 'list', label: 'Вопросы', active: view === 'questions', onClick: () => setView('questions') },
+        { key: 'questions', icon: 'list', label: isSpy ? 'Исполнители' : 'Вопросы', active: view === 'questions', onClick: () => setView('questions') },
         { key: 'rules', icon: 'scroll', label: 'Правила', active: view === 'rules', onClick: () => setView('rules') },
         { key: 'set', icon: 'sliders', label: 'Настройки', active: setOpen, onClick: () => setSetOpen(o => !o) },
         { key: 'prev', icon: 'eye', label: 'Просмотр', hidden: !canPreview, onClick: () => setPreviewIdx(0) },
@@ -320,6 +322,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
 
       {isDuel &&
         <DuelEditor pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} onPreview={setPreviewIdx} />}
+      {isSpy && <SpyEditor key={round.id} round={round} locked={locked} onChanged={onChanged} onPreview={setPreviewIdx} />}
       {isMaze &&
         <MazeEditor pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} onPreview={setPreviewIdx} />}
 

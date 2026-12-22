@@ -1,3 +1,4 @@
+import {spyConfig} from './spy'
 // ═══ «Сгенерировать правила» редактора (10.99) ═══
 // Строки правил раунда собираются из логики и настроек раунда. Тексты правил мелодии берутся из `melodyAuction.ts`
 // (`MELODY_POINTS_LINE`, `melodyTopRuleText`, `MELODY_VOID_RULE`) — один источник с экраном приёма ставок.
@@ -103,6 +104,13 @@ export function generateRoundRules(round: RoundLike): RuleLine[] {
       out.push({ topic: 'points', text: 'Первая верно — 2 балла, вторая — 1. Неверный ответ ничего не отнимает; сколько секунд поставили — на очки не влияет.' })
       if (d.autoJudge) out.push({ topic: 'judge', text: MELODY_JUDGE_RULE })
       if (d.circles > 1) out.push({ topic: 'misc', text: `Кругов — ${d.circles}: после каждого круга пары собираются заново по очкам раунда.` })
+      break
+    }
+    case 'spy': {
+      const cfg = spyConfig(s)
+      out.push({topic:'misc',text:'Ищем голос исполнителя на экране. Если он слышен в отрывке, даже в дуэте, нажмите «Да». Если нет — «Нет».'})
+      out.push({topic:'time',text:'Десять треков подряд, затем '+sec(cfg.seconds)+' на обсуждение. До закрытия можно менять все ответы.'})
+      out.push({topic:'points',text:'Верный ответ — '+pts(cfg.points)+'. Ошибка или пропуск — 0. После разбора переходим к следующему исполнителю, если он есть.'})
       break
     }
     case 'maze': {

@@ -1,3 +1,4 @@
+import {SpyBoard} from './spy/SpyBoard'
 import { Finale } from './host/Finale'
 import { ShowAnswers } from './host/ShowAnswers'
 import { BlitzScreen } from './rounds/BlitzScreen'
@@ -489,6 +490,9 @@ function HostInner({ gameState, pack }: {
   }
 
   // ── «Лабиринт» (10.136): отдельная сцена Театра, для остальных тем классика ──
+  if (gameState.phase === 'question' && round.mechanic === 'spy') {
+    return <SpyBoard key={gameState.game_id + round.id} round={round} gameState={gameState}/>
+  }
   if (gameState.phase === 'question' && round.mechanic === 'maze') {
     return <Suspense fallback={<div className="host-screen grid-bg" />}>
       <MazeBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />

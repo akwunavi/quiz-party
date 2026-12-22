@@ -82,6 +82,7 @@ export function previewStages(mech: MechanicKey, settings?: unknown): { key: str
     }
     case 'melody_duel':
       return DUEL_PREVIEW_STAGES.map(x => ({ key: x.key, label: x.label }))
+    case 'spy': return [{key:'ready',label:'Исполнитель'},{key:'play',label:'Трек'},{key:'talk',label:'Обсуждение'},{key:'review',label:'Разбор'}]
     case 'maze':
       return MAZE_PREVIEW_STAGES.map(x => ({ key: x.key, label: x.label }))
     case 'anagram':

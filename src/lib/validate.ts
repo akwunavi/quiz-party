@@ -1,3 +1,4 @@
+import {spyIssues} from './spy'
 // ═══ Валидатор готовности пакета (ТЗ п.8) ═══
 import { isPackPicture } from './packMediaKind'
 import type { Question } from '../types/quiz'
@@ -24,6 +25,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
   const seen = new Map<string, string>()
   pack.rounds.forEach((r, ri) => r.questions.filter(q => !q.hidden).forEach((q, qi) => {
     if (r.mechanic === 'melody_duel') return   // у дуэли свой разбор тем (validateDuel): повтор темы между раундами — не ошибка
+    if (r.mechanic === 'spy') return
     if (r.mechanic === 'maze') return          // у лабиринта темы нет вовсе (validateMaze)
     const key = q.question_text.trim().toLowerCase()
     if (!key) return
@@ -43,6 +45,14 @@ export function validatePack(pack: LoadedPack): Problem[] {
       problems.push({ roundIdx: ri, text: 'Нет вопросов' })
     if (round.mechanic === 'melody') validateMelody(round, ri, problems, pack.settings?.play_mode === 'paper')
     if (round.mechanic === 'melody_duel') validateDuel(round, ri, pack.settings?.play_mode === 'paper', problems)
+    if (round.mechanic === 'spy') {
+      if (pack.settings?.play_mode === 'paper') problems.push({roundIdx:ri,text:'Шпион требует телефонов команд'})
+      if (!round.questions.some(q=>!q.hidden)) problems.push({roundIdx:ri,text:'Добавьте исполнителя'})
+      round.questions.forEach((q,qi)=>{
+        const why = !q.hidden && spyIssues(q)
+        if(why) problems.push({roundIdx:ri,questionIdx:qi,text:'Шпион · блок '+(qi+1)+' · '+why})
+      })
+    }
     if (round.mechanic === 'maze') validateMaze(round, ri, pack.theme, pack.settings?.play_mode === 'paper', problems)
     if (round.title_lines.length === 0 || !round.title_lines.join('').trim())
       problems.push({ roundIdx: ri, text: 'Нет заголовка раунда' })
@@ -72,7 +82,7 @@ export function validatePack(pack: LoadedPack): Problem[] {
       const bad = stakesSetProblem(stakeValuesOf(round), visibleQuestions(round).length)
       if (bad) problems.push({ roundIdx: ri, text: `Штраф за ставки: ${bad} — штраф за непоставленные ставки не начислится` })
     }
-    if (round.mechanic !== 'melody_duel' && round.mechanic !== 'maze') round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))
+    if (round.mechanic !== 'spy' && round.mechanic !== 'melody_duel' && round.mechanic !== 'maze') round.questions.forEach((q, qi) => validateQuestion(round, q, ri, qi, problems))
   })
   return problems
 }

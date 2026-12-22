@@ -1,3 +1,4 @@
+import {SpyPreview} from '../spy/SpyBoard'
 // ═══ Полноэкранный предпросмотр вопроса: ровно как увидят на проекторе ═══
 //
 // Тонкая оболочка: маршрутизирует по round.mechanic на ТЕ ЖЕ компоненты,
@@ -113,6 +114,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
               )
               return <DuelBoard key={`${stageKey}-${qIndex}`} pack={pack} round={{ ...round, questions: live }} gameState={gameState} preview={preview} />
             }
+            case 'spy': return <SpyPreview round={round} gameState={gameState} index={qIndex} stage={stageKey} teams={teams}/>
             case 'maze': {
               // ТОТ ЖЕ экран, что на проекторе (preview — без звука, записи и опроса базы). Треки раунда — только не скрытые, как в игре
               const live = round.questions.filter(x => !x.hidden)

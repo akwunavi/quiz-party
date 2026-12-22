@@ -23,6 +23,8 @@ function correctAnswerText(q: LoadedPack['rounds'][number]['questions'][number])
 
 function describeSpecialRef(ref: string, text?: string | null): string {
   if (ref === 'q-blitz') return 'Блиц — итог раунда'
+  if (ref.startsWith('q-paper-spy-')) return 'Шпион — итог блока'
+  if (ref.startsWith('q-spy-')) return 'Шпион — выбор команды, трек ' + (Number(ref.split('-').slice(-3)[0])+1)
   if (ref.startsWith('q-paper-')) return 'Бумажные баллы'
   // штраф за ставки (10.85): маркер закрытия раунда и отмена штрафа — не коррекция очков
   if (ref.startsWith('q-adjust-stkoff-')) return 'Штраф за ставки — решение ведущего (waive = не штрафовать, keep = вернуть)'

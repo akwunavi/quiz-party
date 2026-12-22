@@ -34,6 +34,7 @@ export function scoredRounds(pack: LoadedPack): LoadedRound[] {
 /** Автогенерация metaLine: «10 ВОПРОСОВ · 30 СЕК · 1 БАЛЛ» */
 export function metaLine(round: LoadedRound): string {
   if (round.meta_line_override) return round.meta_line_override
+  if (round.mechanic === 'spy') return `ШПИОН · ${round.questions.filter(q=>!q.hidden).length * 10} ТРЕКОВ · ДА / НЕТ`
   if (round.mechanic === 'melody') {
     const themes = (round.settings as { themes?: { tracks: unknown[] }[] }).themes ?? []
     const tracks = themes.reduce((s, t) => s + t.tracks.length, 0)

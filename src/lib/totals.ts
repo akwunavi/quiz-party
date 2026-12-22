@@ -1,3 +1,4 @@
+import {spyResult} from './spy'
 // ═══ Подсчёт итогов по пакету (общий для админки и финала) ═══
 import { jeopardyTile } from './jeopardyRef'
 import type { Answer, Team, JeopardyTheme } from '../types/quiz'
@@ -159,6 +160,10 @@ function baseRoundScore(
   // своя игра: балл = цена плитки, см. scoreJeopardyRound
   if (round.mechanic === 'jeopardy') return scoreJeopardyRound(round, ri, teamId, answers)
   if (round.mechanic === 'blitz') return scoreBlitzRound(ri, teamId, answers)
+  if (round.mechanic === 'spy') return round.questions.reduce((total,q) => {
+    const saved = answers.find(a => a.team_id === teamId && a.round_number === ri && a.question_ref === spyResult(q.id))
+    return total + Number(saved?.stake ?? 0)
+  },0)
   if (round.mechanic === 'melody_duel') return scoreDuelRound(ri, teamId, answers)
   if (round.mechanic === 'maze') return scoreMazeRound(ri, teamId, answers)
   if (round.mechanic === 'race') {

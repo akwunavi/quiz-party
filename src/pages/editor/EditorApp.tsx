@@ -225,13 +225,14 @@ export const MECHANIC_NAMES: Record<MechanicKey, string> = {
   four_pics: '3 попытки (картинки → слово)',
   anagram: 'Скрэмбл (анаграммы)',
   melody_duel: 'Дуэль мелодий (торг секундами)',
+  spy: 'Шпион (узнай голос)',
   maze: 'Лабиринт (мелодии на развилках)',
 }
 
 /** Короткие названия механик — для чипов и подписей строк (макет); полные — `MECHANIC_NAMES` (выбор при создании). */
 export const MECH_SHORT: Record<MechanicKey, string> = {
   standard: 'Обычный', test_stop: 'Тест со стопом', rebus: 'Ребусы', jeopardy: 'Своя игра', stakes_unique: 'Ставки 0–5', stakes_free: 'Ставки 0|2',
-  thematic_x2: 'Тематический ×2', crossword: 'Кроссворд', sprint: '120 секунд', melody: 'Угадай мелодию', blitz: 'Блиц', race: 'Скачки', four_pics: '3 попытки', anagram: 'Скрэмбл', melody_duel: 'Дуэль мелодий', maze: 'Лабиринт',
+  thematic_x2: 'Тематический ×2', crossword: 'Кроссворд', sprint: '120 секунд', melody: 'Угадай мелодию', blitz: 'Блиц', race: 'Скачки', four_pics: '3 попытки', anagram: 'Скрэмбл', melody_duel: 'Дуэль мелодий', maze: 'Лабиринт', spy: 'Шпион',
 }
 
 export function EditorApp() {

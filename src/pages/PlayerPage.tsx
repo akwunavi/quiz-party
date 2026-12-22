@@ -1,3 +1,4 @@
+import {SpyPlayer} from './spy/SpyPlayer'
 import { AnswerForm } from './player/AnswerForm'
 import { MelodyPlayer } from './player/MelodyPlayer'
 import { RacePlayer } from './player/RacePlayer'
@@ -79,6 +80,8 @@ function PlayerInner({ gameState, pack, team, setTeam }: {
   if (phase === 'question' && round?.mechanic === 'melody_duel')
     return <DuelPlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
   // «Лабиринт» (10.138, HANDOFF §3he): свой экран игрока; общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
+  if (phase === 'question' && round?.mechanic === 'spy')
+    return <SpyPlayer key={gameState.game_id + round.id + team.id} round={round} team={team} gameState={gameState}/>
   if (phase === 'question' && round?.mechanic === 'maze')
     return <MazePlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round}
       paper={pack?.settings?.play_mode === 'paper'} />

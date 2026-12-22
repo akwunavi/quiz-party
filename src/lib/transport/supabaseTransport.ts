@@ -146,7 +146,23 @@ export const supabaseTransport: RoomTransport = {
       return q.abortSignal(signal)
     })
     if (error) throw error
-    return (data as Answer[]) ?? []
+    const rows = (data as Answer[]) ?? []
+    if (rows.length < 1000) return rows
+    // При множестве правок в «Шпионе» в игре бывает больше лимита PostgREST.
+    // Перечитываем с устойчивым порядком, чтобы не потерять итоговые строки.
+    const all: Answer[] = []
+    for (;;) {
+      const page = await withNetResilience(signal => {
+        let q = supabase.from('answers').select('*').eq('game_id', gameId)
+        if (roundNumber !== undefined) q = q.eq('round_number', roundNumber)
+        if (teamId) q = q.eq('team_id', teamId)
+        return q.order('created_at').order('id').range(all.length, all.length + 999).abortSignal(signal)
+      })
+      if (page.error) throw page.error
+      const part = (page.data as Answer[]) ?? []
+      all.push(...part)
+      if (part.length < 1000) return all
+    }
   },
 
   async upsertAnswers(rows: AnswerUpsert[]) {

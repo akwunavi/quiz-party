@@ -142,6 +142,7 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
       ? { mode: 'standard', pointsPerQuestion: 1, hintIntervalSec: 10, maxEdits: 2 }
     : mechanic === 'melody_duel'
       ? { ...DUEL_ROUND_DEFAULTS }   // 10.130: автопроверка в шаблоне НОВОГО раунда включена (рекомендация, решение ведущего не принято)
+    : mechanic === 'spy' ? { discussionSec: 60, spyPoints: 1 }
     : mechanic === 'maze'
       ? { ...MAZE_ROUND_DEFAULTS, placePoints: [...MAZE_ROUND_DEFAULTS.placePoints] }   // 10.139: то же про автопроверку, что у дуэли
     : {}
