@@ -86,7 +86,7 @@ if __name__ == '__main__':
     os.environ.update(PATH='/usr/sbin:/usr/bin:/bin', HOME='/root')
     for path in (Path('/opt'), DATA, Path('/var/lib'), Path('/etc/sudoers.d')):
         if path.is_symlink() or path.stat().st_uid or path.stat().st_mode & 0o022:
-            sys.exit('Untrusted path')
+            sys.exit('Untrusted path ' + str(path))
     if sys.argv[1:] == ['disable']:
         with (DATA / 'lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
