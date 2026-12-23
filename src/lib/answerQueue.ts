@@ -189,10 +189,18 @@ export async function flush() {
         // После закрытия повторяем только чтение, никогда не продлеваем приём.
         if (!confirmed) {
           checking = true
-          const saved = await room.listAnswers(row.game_id, row.round_number, row.team_id)
+          const { rows: saved } = await room.playerSheet(row.game_id, row.round_number, row.team_id, false)
           confirmed = saved.some(answer => matchesReceipt(request, answer))
         }
-      } catch {
+      } catch (error) {
+        if (typeof error === 'object' && error && 'code' in error && error.code === 'QT403') {
+          // Ключ отозван. Не переносим старую очередь на новый телефон.
+          if (read().some(same)) {
+            unconfirmed.add(key(a))
+            dropPending(a.team_id, a.question_ref)
+          }
+          continue
+        }
         // Даже после перезагрузки не повторять запись при сбое сверки.
         const fresh = read()
         const current = fresh.find(same)

@@ -20,6 +20,7 @@
 // подключить статус-бар точечно для новых write-путей в будущем.
 import { supabase } from '../supabase'
 import { withNetResilience } from './net'
+import { device } from './teamDevice'
 import { matchesReceipt } from './answerReceipt'
 import type { Answer, GameState, Team } from '../../types/quiz'
 import type { BlitzState } from '../blitzState'
@@ -166,17 +167,24 @@ export const supabaseTransport: RoomTransport = {
     }
   },
 
+  async playerSheet(game, round, team, race) {
+    const { data, error } = await withNetResilience(signal =>
+      supabase.rpc('team_sheet', { ...device(game, team), r: round, race }).abortSignal(signal))
+    if (error) throw error
+    if (!Array.isArray(data?.rows) || (race && !Array.isArray(data.counts))) throw Error('Нет данных команды')
+    return { rows: data.rows as Answer[], counts: data.counts ?? [] }
+  },
+
   async submitAnswer(row) {
     return withNetResilience(async signal => {
-      // Триггеры могут пропустить запись без ошибки. Возвращаем именно
-      // результат этого upsert, без второго запроса в обычном случае.
-      const { data, error } = await supabase.from('answers')
-        .upsert([row] as never, { onConflict: 'team_id,question_ref' })
-        .select('game_id,team_id,round_number,question_ref,answer_text,stake')
-        .abortSignal(signal)
+      const { data, error } = await supabase.rpc('team_submit', {
+        ...device(row.game_id, row.team_id), r: row.round_number,
+        ref: row.question_ref, reply: row.answer_text,
+        points: row.stake ?? null, set_points: row.stake !== undefined,
+      }).abortSignal(signal)
       if (error?.code === 'QS001') throw Object.assign(new Error(error.message), { name: 'SprintClosed' })
       if (error) throw error
-      return data?.length === 1 && matchesReceipt(row, data[0] as AnswerUpsert)
+      return !!data && matchesReceipt(row, data as AnswerUpsert)
     })
   },
 

@@ -18,6 +18,7 @@
 //    маленький локальный кеш «последнее известное значение»: если сервер
 //    ответил 204 (rev не изменился), отдаём то, что уже знаем — экономим
 //    трафик на LAN, хотя выигрыш здесь и так небольшой.
+import { countsByDog, raceRef } from '../bulldog/bets'
 import type { LoadedPack } from '../roundMeta'
 import type { Answer, GameState, Pack, Team } from '../../types/quiz'
 import { localPinHeaders } from './localPin'
@@ -171,6 +172,14 @@ export const localTransport: RoomTransport = {
     const rev = Number(res.headers.get('X-Rev') ?? cached.rev)
     answersCache.set(key, { rev, data })
     return only(data)
+  },
+
+  async playerSheet(game, round, team, race) {
+    const all = await localTransport.listAnswers(game, round, race ? undefined : team)
+    return {
+      rows: all.filter(a => a.team_id === team),
+      counts: race ? countsByDog(all.filter(a => a.question_ref === raceRef(round))) : [],
+    }
   },
 
   async submitAnswer(row) {

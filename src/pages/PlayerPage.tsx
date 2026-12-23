@@ -1,3 +1,4 @@
+import { claimTransfer } from '../lib/transport/teamDevice'
 import { isLocalMode } from '../lib/transport/mode'
 import {registerWager} from '../lib/wagerActions'
 import {WagerPhone} from './wager/Wager'
@@ -40,25 +41,26 @@ import { MazePlayer } from './player/MazePlayer'
 export function PlayerPage() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const { pack, error, retryNow } = usePackLoad(gameState, 'player')
-  const { team, remember } = usePlayerTeam(gameState?.game_id)
+  const { team, remember, reconnect } = usePlayerTeam(gameState?.game_id)
 
   if (!gsLoading && !roomId) return <RoomPicker route="/player" forPlayer />
   return (
     <ThemeLayer theme={pack?.theme ?? 'classic'}>
       {gameState?.pack_id && !pack && error
         ? <Waiting team={team??undefined} message={error} retry={retryNow} />
-        : <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={remember} />}
+        : <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={remember} reconnect={reconnect} />}
     </ThemeLayer>
   )
 }
 
-function PlayerInner({ gameState, pack, team, setTeam }: {
+function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
+  reconnect: boolean
   gameState: ReturnType<typeof useGameState>['gameState']
   pack: LoadedPack | null; team: Team | null; setTeam: (t: Team) => void
 }) {
   if (!gameState) return <Waiting message="ЗАГРУЗКА…" />
   if(!team&&gameState.pack_id&&!pack)return <Waiting message="ЗАГРУЗКА…"/>
-  if (!team) return <Register wager={pack?.rounds.some(r=>r.mechanic==='wager')} onDone={setTeam} gameId={gameState.game_id} />
+  if (!team) return <Register reconnect={reconnect} key={gameState.game_id} wager={pack?.rounds.some(r=>r.mechanic==='wager')} onDone={setTeam} gameId={gameState.game_id} />
 
   const round = pack?.rounds[gameState.round_number]
   const phase = gameState.phase
@@ -188,7 +190,9 @@ function PlayerReview({ team, round, roundNumber, label, gameState }: {
 // палитра общая для всего проекта, см. lib/teamColors.ts
 const COLORS = TEAM_PALETTE
 
-function Register({ onDone, gameId,wager }: {wager?:boolean; onDone: (t: Team) => void; gameId: string }) {
+function Register({ onDone, gameId, wager, reconnect }: {reconnect: boolean; wager?:boolean; onDone: (t: Team) => void; gameId: string }) {
+  const [recover, setRecover] = useState(reconnect)
+  const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [color, setColor] = useState(COLORS[0])
   const [icon, setIcon] = useState('')
@@ -205,6 +209,21 @@ function Register({ onDone, gameId,wager }: {wager?:boolean; onDone: (t: Team) =
   // сети обновляет ту же команду, а не плодит вторую; одинаковое имя у двух
   // телефонов — две разные команды
   const [teamId] = useState(() => uuid())
+  if (recover) return <div className="pl-register">
+    <h1>Смена телефона</h1>
+    {reconnect && <p role="status">Этот телефон отключён. Чтобы вернуться в команду, попросите у ведущего новый код.</p>}
+    <input aria-label="Код от ведущего" autoCapitalize="none" autoComplete="off" disabled={busy}
+      placeholder="Код от ведущего" value={code}
+      onChange={e => setCode(e.target.value.toLowerCase().replace(/\s/g, ''))} />
+    <button disabled={busy || !/^[0-9a-f]{12}$/.test(code)} onClick={async () => {
+      setBusy(true)
+      try { onDone(await claimTransfer(gameId, code)) }
+      catch (e) { hint.show(e instanceof Error ? e.message : 'Не удалось подключиться') }
+      finally { setBusy(false) }
+    }}>Подключиться</button>
+    <button disabled={busy} onClick={() => { setRecover(false); hint.clear() }}>Назад</button>
+    <Hint text={hint.text} />
+  </div>
   return (
     <div className="pl-register">
       <h1>Регистрация команды</h1>
@@ -230,6 +249,7 @@ function Register({ onDone, gameId,wager }: {wager?:boolean; onDone: (t: Team) =
             err instanceof Error ? err.message : String(err)}. Проверь связь и нажми ещё раз.`)
         } finally { setBusy(false) }
       }}>Играть!</button>
+      {!isLocalMode() && <button disabled={busy} onClick={() => { setRecover(true); hint.clear() }}>Сменить телефон</button>}
       <Hint text={hint.text} />
 
       {sheet === 'color' && (

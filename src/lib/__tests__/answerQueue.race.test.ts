@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const submitAnswer = vi.fn()
 const listAnswers = vi.fn()
-vi.mock('../transport', () => ({ room: { listAnswers, submitAnswer: (...a: unknown[]) => submitAnswer(...a) } }))
+vi.mock('../transport', () => ({ room: { playerSheet: async (g: string, r: number, t: string) => ({ rows: await listAnswers(g, r, t) }), submitAnswer: (...a: unknown[]) => submitAnswer(...a) } }))
 
 function localStorageStub() {
   let store: Record<string, string> = {}
@@ -222,4 +222,13 @@ it('при обрыве сверки после пропущенной запи�
   expect(restored.receiptState('a', 'q-1')).toBe('idle')
   expect(submitAnswer).toHaveBeenCalledTimes(1)
   expect(listAnswers).toHaveBeenCalledTimes(2)
+})
+
+it('отозванное устройство не повторяет запись после передачи команды', async () => {
+  const { enqueueAnswer, receiptState, flush } = await import('../answerQueue')
+  submitAnswer.mockRejectedValueOnce({ code: 'QT403' })
+  await enqueueAnswer(sample)
+  await vi.waitFor(() => expect(receiptState('a','q-1')).toBe('unconfirmed'))
+  await flush()
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
 })

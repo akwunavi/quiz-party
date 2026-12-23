@@ -1,3 +1,5 @@
+import { TransferPhone } from './TransferPhone'
+import { isLocalMode } from '../../lib/transport/mode'
 import { useEffect, useRef, useState } from 'react'
 import type { useGameState } from '../../hooks/useGameState'
 import { useAnswers } from '../../hooks/useAnswers'
@@ -89,6 +91,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
 
       {open === 'roster' && (
         <AdmOverlay title="Список команд" onClose={() => setOpen(null)}>
+          {!paperMode && !isLocalMode() && <TransferPhone key={gameId} game={gameId} teams={teams} />}
           <TeamsPanel gameId={gameId} teams={teams} />
         </AdmOverlay>
       )}

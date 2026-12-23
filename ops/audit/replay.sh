@@ -13,6 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
+  [[ $f == */0026_* || $f == */0027_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -60,3 +61,12 @@ diff -u "$lab/data" "$lab/data-after"
 echo "RESTORED $(wc -l < "$lab/data") table fingerprints match"
 sql -d restored -f ops/audit/metrics.sql
 sql -d restored -f ops/audit/records.sql
+# Сохраняем эталон 0025 для уже выпущенного автоматического установщика.
+for db in postgres legacy restored; do
+  for f in supabase/migrations/002[67]_*.sql; do
+    sql -d "$db" -f "$f"
+  done
+  sql -d "$db" -f ops/audit/access.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/access-$db"
+  diff -u "$lab/access-postgres" "$lab/access-$db"
+done

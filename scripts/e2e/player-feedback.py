@@ -1,7 +1,6 @@
 """python -B scripts/e2e/player-feedback.py <сборка Vite> [каталог снимков].
 Весь HTTP перехватывается Playwright. Проверяется облачный UI, без реальной БД.
 """
-import json
 from pathlib import Path
 import shutil
 import sys
@@ -24,7 +23,8 @@ def check(page, build, out):
         'player_pack_questions': [dict(id='q1', position=0, round_id='r', question_text='Столица?',
                                       answer=dict(mode='free_text'), media={}, service={})],
     }
-    held, errors = [], []
+    held, errors, claims = [], [], []
+    revoked = False
     headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*',
                'Access-Control-Allow-Methods': 'GET, POST, DELETE, PATCH, OPTIONS',
                'Access-Control-Expose-Headers': 'Content-Range'}
@@ -41,8 +41,28 @@ def check(page, build, out):
         if r.request.method == 'OPTIONS':
             return r.fulfill(status=204, headers=headers)
         table = url.path.split('/')[-1]
+        if table == 'claim_transfer':
+            args = r.request.post_data_json
+            assert args['g'] == 'test' and args['code'] == '123456abcdef'
+            claims.append(args['k'])
+            if len(claims) == 1:
+                return r.fulfill(status=503, json={'message': 'retry'}, headers=headers)
+            assert claims[0] == claims[1]
+            return r.fulfill(json=team, headers=headers)
+        if table == 'answers':
+            raise AssertionError('Прямой доступ к ответам с телефона')
+        if table in ('team_submit','team_sheet','team_presence'):
+            payload = r.request.post_data_json
+            assert (payload['g'], payload['t'], payload['k']) == ('test','team',claims[0])
+            if table == 'team_sheet':
+                return r.fulfill(json={'rows': data.get('answers', []), 'counts': None}, headers=headers)
+            if table == 'team_presence':
+                if revoked:
+                    return r.fulfill(status=403, json={'code':'QT403','message':'revoked'}, headers=headers)
+                return r.fulfill(status=204, headers=headers)
+            return r.fulfill(body='null', headers=headers)
         if table == 'team_feedback':
-            assert r.request.post_data_json['p_ticket'] == 'fixture'
+            assert r.request.post_data_json['p_ticket'] == claims[0]
             held.append(r)
             return
         return r.fulfill(json=data.get(table, []), headers=headers)
@@ -54,7 +74,7 @@ def check(page, build, out):
         assert len(held) == 1, (held, errors, page.locator('body').inner_text()[:250])
         r = held.pop()
         assert r.request.method == method
-        print(method, r.request.post_data_json, flush=True)
+        print(method, 'feedback', flush=True)
         return r
 
     def shot(name):
@@ -65,9 +85,13 @@ def check(page, build, out):
 
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', route)
-    page.add_init_script(f'localStorage.setItem("qp-team", JSON.stringify({json.dumps(team)}))')
-    page.add_init_script("localStorage.setItem('qp-ticket-test-team', 'fixture')")
     page.goto('https://game.invalid/quiz-party/#/player?room=room', wait_until='commit')
+    page.get_by_role('button', name='Сменить телефон').tap(timeout=60000)
+    page.get_by_label('Код от ведущего').fill('1234 56AB CDEF')
+    connect = page.get_by_role('button', name='Подключиться')
+    connect.tap()
+    expect(connect).to_be_enabled()
+    connect.tap()
     toggle = page.locator('.pl-fb-toggle')
     marks = page.locator('.pl-fb-dot')
     comment = page.locator('textarea')
@@ -133,6 +157,10 @@ def check(page, build, out):
     request().fulfill(json=True, headers=headers)
     expect(send).to_have_text('Удалено')
     assert not held and not errors, (held, errors)
+    revoked = True
+    expect(page.get_by_text('Этот телефон отключён',exact=False)).to_be_visible(timeout=16000)
+    assert page.evaluate("localStorage.getItem('qp-team')") is None
+    shot('disconnected')
     print('OK')
 
 

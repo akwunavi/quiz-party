@@ -7,7 +7,7 @@ import shutil
 import sys
 from time import monotonic, time
 from datetime import datetime, timezone
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -44,14 +44,24 @@ def check(page, build, out):
         if r.request.method == 'OPTIONS':
             return r.fulfill(status=204, headers=headers)
         table = url.path.split('/')[-1]
-        if table == 'answers' and r.request.method == 'POST':
-            assert 'return=representation' in r.request.headers.get('prefer', '')
-            assert set(parse_qs(url.query)['select'][0].split(',')) == {
-                'team_id', 'game_id', 'round_number', 'question_ref', 'answer_text', 'stake'
-            }
+        if table == 'answers':
+            raise AssertionError('Прямой доступ к ответам с телефона')
+        if table in ('team_submit','team_sheet','team_presence'):
+            payload = r.request.post_data_json
+            assert (payload['g'], payload['t'], payload['k']) == ('test','team','fixture')
+            if table == 'team_sheet':
+                return r.fulfill(json={'rows': data.get('answers', []), 'counts': None}, headers=headers)
+            if table == 'team_presence':
+                return r.fulfill(status=204, headers=headers)
             held.append(r)
             return
         return r.fulfill(json=data.get(table, []), headers=headers)
+
+    def submission(route):
+        row = route.request.post_data_json
+        assert 'expiresAt' not in row
+        return dict(game_id=row['g'],team_id=row['t'],round_number=row['r'],
+                    question_ref=row['ref'],answer_text=row['reply'],stake=row['points'],updated_at=datetime.now(timezone.utc).isoformat())
 
     def request(method='POST'):
         end = monotonic() + 15
@@ -60,7 +70,7 @@ def check(page, build, out):
         assert len(held) == 1, (held, errors, page.locator('body').inner_text()[:250])
         r = held.pop()
         assert r.request.method == method
-        print(method, r.request.post_data_json, flush=True)
+        print(method, submission(r)['question_ref'], flush=True)
         return r
 
     def shot(name):
@@ -76,32 +86,33 @@ def check(page, build, out):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', route)
     page.add_init_script(f'localStorage.setItem("qp-team", JSON.stringify({json.dumps(team)}))')
+    page.add_init_script("localStorage.setItem('qp-ticket-test-team', 'fixture')")
     page.goto('https://game.invalid/quiz-party/#/player?room=room', wait_until='commit')
     field = page.get_by_placeholder('Слово')
     field.fill('Рим', timeout=60000)
     page.locator('.pl-send').tap()
     first = request()
-    first.fulfill(status=201, json=[], headers=headers)
+    first.fulfill(body='null', headers=headers)
     page.wait_for_function("localStorage.getItem('qp-answer-queue') === null")
     status = page.locator('.pl-sent')
     page.wait_for_timeout(500)
     expect(status).to_contain_text('не подтверждён', timeout=20000)
     expect(page.locator('.pl-send')).to_have_text('Повторить отправку')
-    print('201 without row', status.inner_text())
+    print('RPC without row', status.inner_text())
     assert 'не подтвержд' in status.inner_text().lower()
     shot('unconfirmed')
     page.locator('.pl-send').tap()
     again = request()
-    assert again.request.post_data_json[0]['answer_text'] == 'Рим'
-    again.fulfill(status=201, headers=headers)
+    assert submission(again)['answer_text'] == 'Рим'
+    again.fulfill(body='null', headers=headers)
     expect(status).to_contain_text('не подтверждён', timeout=20000)
     field.fill('Париж')
     page.locator('.pl-send').tap()
     retry = request()
-    row = retry.request.post_data_json[0]
+    row = submission(retry)
     data['answers'] = [dict(row, id='a', stake=2)]
     session['melody']['rv']['phase'] = 2
-    retry.fulfill(status=201, headers=headers)
+    retry.fulfill(json=data['answers'][0], headers=headers)
     expect(status).to_have_text('Отправлено: Париж', timeout=20000)
     session['melody']['rv']['phase'] = 3
     expect(status).to_contain_text('Ответ принят в фазе 2: Париж', timeout=20000)
@@ -133,11 +144,11 @@ def check(page, build, out):
     assert page.evaluate('window.pulses') == [[80, 80, 80]]
     page.locator('.pl-send').tap()
     late = request()
-    row = late.request.post_data_json[0]
+    row = submission(late)
     assert row['stake'] == 3 and 'expiresAt' not in row
     expect(page.locator('.pl-send')).to_have_text('Приём закрыт', timeout=9000)
     data['answers'] = [dict(row, id='a2')]
-    late.fulfill(status=201, json=data['answers'], headers=headers)
+    late.fulfill(json=data['answers'][0], headers=headers)
     expect(status).to_contain_text('Отправлено: Черновик', timeout=10000)
     # Safari без Vibration API. Получение фазы раньше старта, закрытие без обновления.
     page.evaluate('Object.defineProperty(navigator, "vibrate", {value: undefined})')
@@ -155,10 +166,10 @@ def check(page, build, out):
     assert page.evaluate('window.pulses.length') == 1
     keys.first.tap()
     post = request()
-    bid = post.request.post_data_json[0]
+    bid = submission(post)
     assert bid['question_ref'] == 'q-mel-0-0-bid' and 'expiresAt' not in bid
     data['answers'] = [dict(bid, id='b1')]
-    post.fulfill(status=201, headers=headers)
+    post.fulfill(json=data['answers'][0], headers=headers)
     expect(status).to_contain_text('Ставка принята')
     expect(keys).to_have_count(0, timeout=9000)
     expect(page.locator('.mel-wait')).to_contain_text('СТАВКИ ЗАКРЫТЫ')
