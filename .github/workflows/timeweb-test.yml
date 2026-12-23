@@ -2,9 +2,9 @@ name: Timeweb isolated database tests
 on:
   workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197]
+    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/test-198]
   pull_request:
-    paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
+    paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/packages/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
@@ -19,15 +19,18 @@ jobs:
             ops/release
             ops/release25
             ops/release27
+            ops/release28
+            ops/packages
             ops/audit
             supabase/migrations
       - run: python3 ops/release/test_batch.py
+      - run: python3 -B ops/packages/test_verify.py
       - name: Replay migrations in a private PostgreSQL 17 cluster
         run: |
           set -euo pipefail
           docker build -t quiz-postgres-test - <<'DOCKER'
           FROM postgres:17-bookworm
-          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 openssh-client
           USER postgres
           DOCKER
           docker run --rm --network=none --entrypoint bash -v "$PWD:/repo:ro" -w /repo quiz-postgres-test -ec '
@@ -35,6 +38,8 @@ jobs:
             python3 -B ops/release25/build.py | cmp - ops/release25/install-0025.py
             python3 -B ops/release27/test_install.py
             python3 -B ops/release27/build.py | cmp - ops/release27/install-0027.py
+            python3 -B ops/release28/test_install.py
+            python3 -B ops/release28/build.py | cmp - ops/release28/install-0028.py
             bash ops/audit/replay.sh
           '
   installation:
@@ -49,6 +54,7 @@ jobs:
             ops/release
             ops/release25
             ops/release27
+            ops/release28
             ops/audit
             supabase/migrations
       - name: Smoke test in a disposable runner without production credentials
@@ -102,10 +108,26 @@ jobs:
           gate27 plan-0026 | grep -Fx REHEARSED
           gate27 apply-0026 | grep -Fx APPLIED
           gate27 check-0026 | grep -Fx VERIFIED
+          python3 -B ops/release28/build.py > "$RUNNER_TEMP/install28.py"
+          sudo python3 -I "$RUNNER_TEMP/install28.py" stage
+          if sudo python3 -I "$RUNNER_TEMP/install28.py" enable; then exit 1; fi
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0027/gate
           gate27 plan-0027 | grep -Fx REHEARSED
           gate27 apply-0027 | grep -Fx APPLIED
           gate27 apply-0027 | grep -Fx VERIFIED
           gate27 check-0026 | grep -Fx VERIFIED
+          sudo python3 -I "$RUNNER_TEMP/install28.py" enable
+          gate28() {
+            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0028/gate -c quiz-0024
+          }
+          if gate28 'apply-0028 extra'; then exit 1; else test "$?" = 64; fi
+          if gate28 check-0028; then exit 1; fi
+          gate28 plan-0028 | grep -Fx REHEARSED
+          gate28 apply-0028 | grep -Fx APPLIED
+          gate28 check-0028 | grep -Fx VERIFIED
+          gate28 apply-0028 | grep -Fx VERIFIED
+          sudo python3 -I "$RUNNER_TEMP/install28.py" disable
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0027/gate
           sudo python3 -I "$RUNNER_TEMP/install27.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0025/gate
           sudo python3 -I "$RUNNER_TEMP/install25.py" disable
