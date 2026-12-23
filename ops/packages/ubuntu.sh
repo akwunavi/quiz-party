@@ -6,7 +6,7 @@ dir="$RUNNER_TEMP/package-lab"
 app=/opt/quiz-packages
 data=/var/lib/quiz-release
 install_lab() {
-  sudo /usr/bin/python3 -I "$dir/setup" "${1:-install-lab}" "$dir/delivery.pub" "$dir/operator.pub" "$dir/sign.pub"
+  sudo /usr/bin/python3 -I "$dir/setup" "${1:-install-lab}" "$dir/delivery.pub" "$dir/operator.pub" "$dir/publish.pub" "$dir/sign.pub"
 }
 if [[ $1 == before ]]; then
   sudo stat -c '%U %G %a %n' /opt /var/lib "$data" /etc/sudoers.d
@@ -14,7 +14,7 @@ if [[ $1 == before ]]; then
   sudo chown root:root /opt
   sudo chmod 755 /opt
   mkdir -m700 "$dir"
-  for key in sign delivery operator host; do
+  for key in sign delivery operator publish host; do
     ssh-keygen -q -t ed25519 -N '' -f "$dir/$key"
   done
   python3 -B ops/packages/test_publish.py
@@ -26,10 +26,10 @@ if [[ $1 == before ]]; then
   exit 0
 fi
 [[ $1 == after ]]
-if sudo /usr/bin/python3 -I "$dir/setup" install-lab "$dir/delivery.pub" "$dir/operator.pub" "$dir/operator.pub"; then exit 1; fi
+if sudo /usr/bin/python3 -I "$dir/setup" install-lab "$dir/delivery.pub" "$dir/operator.pub" "$dir/publish.pub" "$dir/operator.pub"; then exit 1; fi
 install_lab prepare-lab | grep -Fx PREPARED
 sudo test ! -e "$app/enabled"
-if sudo /usr/bin/python3 -I "$dir/setup" resume-lab "$dir/operator.pub" "$dir/delivery.pub" "$dir/sign.pub"; then exit 1; fi
+if sudo /usr/bin/python3 -I "$dir/setup" resume-lab "$dir/operator.pub" "$dir/delivery.pub" "$dir/publish.pub" "$dir/sign.pub"; then exit 1; fi
 sudo "$app/worker.py" bootstrap | grep -Fx INITIALIZED
 sudo test ! -e "$app/enabled"
 sums=$(sudo find "$data" -path '*/bootstrap-*/SHA256SUMS' -type f)
@@ -41,7 +41,7 @@ install_lab resume-lab | grep -Fx ENABLED
 test "$(sudo find "$data" -name 'bootstrap-*' -type d | wc -l)" = 1
 if install_lab resume-lab; then exit 1; fi
 if install_lab; then exit 1; fi
-for role in delivery operator; do
+for role in delivery operator publish; do
   for path in /backups "$data" "$app/signers" "$app/worker.py"; do
     if sudo -u "quiz-$role" test -r "$path"; then exit 1; fi
   done
@@ -59,7 +59,7 @@ ListenAddress 127.0.0.1
 Port 41298
 HostKey $dir/host
 PidFile $dir/pid
-AllowUsers quiz-delivery quiz-operator
+AllowUsers quiz-delivery quiz-operator quiz-publish quiz-release
 StrictModes yes
 AuthenticationMethods publickey
 UsePAM yes
@@ -90,11 +90,19 @@ python3 -B ops/packages/pack.py 29 "$dir/before" "$dir/after" "$dir/change" "$di
 id=$(cat "$dir/id")
 [[ $id =~ ^[0-9a-f]{64}$ ]]
 publish_check() {
-  python3 -B ops/packages/check_publish.py "$id" 127.0.0.1 41298 "$dir/delivery" "$dir/hosts"
+  DB_TARGET="$id" HOST_KEY="$(cat "$dir/host.pub")" SSH_KEY="$(cat "$dir/publish")" TARGET=127.0.0.1 \
+    python3 -I ops/packages/check_publish.py --environment 41298
 }
+# Same client as the deployment job, using the disposable 0028 key.
+DB_TARGET=0028 HOST_KEY="$(cat "$dir/host.pub")" SSH_KEY="$(sudo cat /root/quiz-release-0024)" TARGET=127.0.0.1 \
+  python3 -I ops/packages/check_publish.py --environment 41298 | grep -Fx VERIFIED
+if remote publish "stage $id" < "$dir/wire"; then exit 1; else test "$?" = 64; fi
 remote delivery "stage $id" < "$dir/wire" | grep -Fx REHEARSED
 remote operator "plan $id" </dev/null | grep -Fx REHEARSED
 if publish_check; then exit 1; else test "$?" = 1; fi
+for op in plan apply; do
+  if remote publish "$op $id" </dev/null; then exit 1; else test "$?" = 64; fi
+done
 if remote delivery "apply $id" </dev/null; then exit 1; else test "$?" = 64; fi
 if remote operator whoami </dev/null; then exit 1; else test "$?" = 64; fi
 sql < ops/audit/compare.sql | cmp - "$dir/before"
@@ -115,11 +123,11 @@ sudo cat "$data/$backup/postgres.dump" | docker exec -i supabase-db pg_restore -
 sql -d restored < ops/audit/compare.sql | cmp - "$dir/before"
 # Local maintenance on the disposable VM. No management commands through SSH.
 admin() { sudo /usr/bin/python3 -I "$app/maintenance.py" "$@"; }
-for role in delivery operator sign; do
+for role in delivery operator publish sign; do
   ssh-keygen -q -t ed25519 -N '' -f "$dir/new-$role"
 done
 if admin rotate delivery "$dir/delivery.pub" "$dir/operator.pub"; then exit 1; fi
-for role in delivery operator; do
+for role in delivery operator publish; do
   socket="$dir/control-$role"
   ssh -F none -M -S "$socket" -fNT -p 41298 -o UserKnownHostsFile="$dir/hosts" \
     -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i "$dir/$role" "quiz-$role@127.0.0.1"

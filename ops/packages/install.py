@@ -16,7 +16,7 @@ FILES = {}  # bundle
 APP = Path('/opt/quiz-packages')
 DATA = Path('/var/lib/quiz-release')
 RULE = Path('/etc/sudoers.d/quiz-packages')
-ROLES = ('delivery', 'operator')
+ROLES = ('delivery', 'operator', 'publish')
 
 
 def command(*args):
@@ -45,11 +45,11 @@ def setup(paths, mode):
         if not match:
             sys.exit('Expected Ed25519 public key')
         keys.append(match[1])
-    if len(set(keys)) != 3:
+    if len(set(keys)) != len(ROLES) + 1:
         sys.exit('Use separate keys')
     files = {name: (content, {'worker.py': 0o700, 'gate': 0o755}.get(name, 0o600))
              for name, content in FILES.items()}
-    files['signers'] = ('quiz-release-approver ' + keys[2] + '\n', 0o600)
+    files['signers'] = ('quiz-release-approver ' + keys[-1] + '\n', 0o600)
     sudo = ''
     for role, key in zip(ROLES, keys):
         name = 'quiz-' + role
@@ -144,7 +144,7 @@ if __name__ == '__main__':
                 for marker in ('pending', 'enabled'):
                     (APP / marker).unlink(missing_ok=True)
                 print('DISABLED')
-        elif len(sys.argv) == 5 and sys.argv[1] in ('prepare-lab', 'install-lab', 'resume-lab'):
+        elif len(sys.argv) == len(ROLES) + 3 and sys.argv[1] in ('prepare-lab', 'install-lab', 'resume-lab'):
             setup(sys.argv[2:], sys.argv[1])
         else:
             sys.exit(64)

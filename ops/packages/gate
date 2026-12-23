@@ -7,7 +7,7 @@ import signal
 import subprocess
 import sys
 
-role = {'quiz-delivery': 'delivery', 'quiz-operator': 'operator'}.get(pwd.getpwuid(os.getuid()).pw_name)
+role = {'quiz-delivery': 'delivery', 'quiz-operator': 'operator', 'quiz-publish': 'publish'}.get(pwd.getpwuid(os.getuid()).pw_name)
 command = os.environ.get('SSH_ORIGINAL_COMMAND', '')
 if not role or len(sys.argv) != 3 or sys.argv[1] != '-c' or not re.fullmatch(
         'quiz-package-[a-f0-9]{64}', sys.argv[2]) or not re.fullmatch(

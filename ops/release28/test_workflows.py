@@ -21,7 +21,14 @@ class Publish(unittest.TestCase):
         release = jobs('timeweb-release.yml')['release']
         deploy = jobs('1-deploy.yaml')
         self.assertEqual(deploy['deploy']['needs'], 'database')
-        self.assertEqual(deploy['database']['uses'], './.github/workflows/timeweb-release.yml')
+        database = deploy['database']
+        self.assertIn("needs.database.result == 'success'", deploy['deploy']['if'])
+        self.assertEqual(database['env']['DB_TARGET'], '0028')
+        self.assertEqual(database['environment'], 'timeweb-release')
+        self.assertEqual(database['permissions'], {'contents': 'read'})
+        self.assertIn("github.ref == 'refs/heads/main'", database['if'])
+        self.assertEqual(database['steps'][-1]['run'], 'python3 -I ops/packages/check_publish.py --environment')
+        self.assertNotIn('continue-on-error', database['steps'][-1])
         self.assertEqual(release['steps'][-1]['env']['OP'], "${{ inputs.operation || 'check-0028' }}")
         self.assertEqual(release['steps'][0]['if'], "inputs.operation == 'apply-0027'")
         jobs('timeweb-test.yml')
