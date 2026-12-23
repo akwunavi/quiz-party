@@ -730,9 +730,15 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
         {round.mechanic === 'race' && phase === 'question' && (
           <div className="adm-row-btns">
             <button className="adm-btn" onClick={() => { if (mayLeaveRace()) void runAction('назад к раунду', () => setPhase('round_intro', navFrom(gameState))).catch(quietStale) }}>← НАЗАД</button>
-            <button className={raceInProgress ? 'adm-btn danger' : 'adm-btn primary'} onClick={() => { if (mayLeaveRace()) endRound() }}>
-              {raceInProgress ? 'Прервать гонку' : 'ЗАВЕРШИТЬ РАУНД'} {`${(round.settings as { show_scoreboard_after?: boolean }).show_scoreboard_after ? '→ ТАБЛО' : '→'}`}
-            </button>
+            {raceStage === 'done' ? (
+              <MainButton className="adm-btn primary" onClick={endRound}>
+                ЗАВЕРШИТЬ РАУНД {(round.settings as { show_scoreboard_after?: boolean }).show_scoreboard_after ? '→ ТАБЛО' : '→'}
+              </MainButton>
+            ) : (
+              <button className="adm-btn danger" onClick={() => {
+                if (raceInProgress ? mayLeaveRace() : confirm('Пропустить забег? Команды не получат баллы за гонку.')) endRound()
+              }}>{raceInProgress ? 'Прервать гонку' : 'Пропустить забег'}</button>
+            )}
           </div>
         )}
         {/* Интерактивный раунд уже закончился и мы на табло/перерыве: пульта

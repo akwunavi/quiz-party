@@ -75,12 +75,12 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
   const phase = rv.phase ?? 1
   const left = rv.startedAt && rv.phaseSec
     ? Math.max(0, Math.ceil(rv.phaseSec - (now - new Date(rv.startedAt).getTime()) / 1000))
-    : (rv.phaseSec ?? 0)
+    : null
   const nextLabel = phase === 3 ? 'К РАЗБОРУ →' : 'СЛЕДУЮЩАЯ ФАЗА →'
 
   return (
     <div className="adm-blitz">
-      <div className="adm-dim">ФАЗА {phase} · осталось {left} сек · {revealPointsFor(phase)} балла</div>
+      <div className="adm-dim">ФАЗА {phase} · {left === null ? 'ожидание таймера' : `осталось ${left} сек`} · {revealPointsFor(phase)} балла</div>
       {rows.length === 0 && <div className="adm-dim">ответов пока нет</div>}
       {rows.map(a => {
         const team = teams.find(t => t.id === a.team_id)

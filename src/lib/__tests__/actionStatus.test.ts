@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getStatus, runAction, subscribeStatus } from '../actionStatus'
+import { actionNotice, STALE_CLICK, getStatus, runAction, subscribeStatus } from '../actionStatus'
 
 describe('actionStatus', () => {
   it('успешный вызов обновляет lastOkAt и корректно ведёт себя по фазам busy', async () => {
@@ -72,4 +72,13 @@ describe('actionStatus', () => {
     await slowCall
     expect(getStatus().busy).toBe(false)
   })
+})
+
+it.each([
+  [new Error(STALE_CLICK), 'Этап уже сменился'],
+  [new TypeError('Failed to fetch'), 'Нет связи — проверьте экран'],
+  [new TypeError('Invalid data'), 'Не удалось выполнить действие'],
+] as const)('показывает причину отказа %s', async (err, expected) => {
+  await expect(runAction('принимаем ответ', async () => { throw err })).rejects.toBe(err)
+  expect(actionNotice(getStatus().lastError!)).toBe(expected)
 })

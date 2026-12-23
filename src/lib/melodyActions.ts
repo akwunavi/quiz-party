@@ -15,7 +15,7 @@ import { bidSecFromAnswers, currentJudge, judgeMatches, judgeScopeOf, withHostJu
 import type { JudgeResult } from './melodyJudge'
 import type { Answer, GameState, MelodyState } from '../types/quiz'
 
-const STALE_CLICK = 'Экран уже перешёл дальше — кнопка устарела'
+import { STALE_CLICK } from './actionStatus'
 
 /** Тонкая обёртка над updateMelodyBag — для автопереходов (эффекты), где
  *  устаревшая попытка просто тихо пропускается (skipped/conflict не
