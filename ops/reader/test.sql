@@ -13,7 +13,7 @@ begin
  (gen_random_uuid(),r,2,true,'FORBIDDEN','{}','{}');
  insert into pack_plays values (p,g,now()),(p,active,now());
  insert into game_sessions(game_id,phase) values (active,'question');
- insert into teams(id,game_id,name) values (t,g,'FORBIDDEN');
+ insert into teams(id,game_id,name) values (t,g,'Изподвыподверта'),(gen_random_uuid(),active,'FORBIDDEN');
  insert into answers(team_id,game_id,round_number,question_ref,answer_text,is_correct,accepted_at)
  values(t,g,0,'q-'||q,'A',true,now()),(t,g,0,'q-maze-res-0','FORBIDDEN',false,null);
  insert into question_shown values(g,0,'q-'||q,now()),(g,0,'q-missing',now());

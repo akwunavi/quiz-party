@@ -62,10 +62,11 @@ QUERIES = {
           CASE WHEN q.id IS NOT NULL THEN 'question'
                WHEN e.ref ~ '^q-(adjust|paper|race|maze|duel|blitz|melody)(-[a-z0-9]+)*$'
                  THEN split_part(e.ref,'-',2) ELSE 'other' END AS kind,
-          m.team_no,(SELECT count(*) FROM members) AS team_count,
+          m.team_no,t.name AS team_name,(SELECT count(*) FROM members) AS team_count,
           e.shown_at,e.created_at,e.accepted_at,e.updated_at,e.is_correct,e.stake,
           CASE WHEN q.id IS NOT NULL THEN e.answer_text END AS answer_text
         FROM events e CROSS JOIN game g LEFT JOIN members m ON m.team_id=e.team_id
+        LEFT JOIN public.teams t ON t.id=m.team_id AND t.game_id=g.game_id
         LEFT JOIN public.pack_questions q ON e.ref='q-'||q.id::text
           AND EXISTS (SELECT FROM public.pack_rounds pr WHERE pr.id=q.round_id AND pr.pack_id=g.pack_id)
         LEFT JOIN public.pack_rounds r ON q.round_id=r.id

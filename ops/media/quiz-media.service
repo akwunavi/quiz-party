@@ -1,0 +1,17 @@
+[Unit]
+Description=Quiz Party daily Storage snapshot and restore rehearsal
+After=local-fs.target
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -I /opt/quiz-media/snapshot.py save --prune
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/backups/quiz-media
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+TimeoutStartSec=45min

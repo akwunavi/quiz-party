@@ -8,12 +8,12 @@ import subprocess
 import sys
 import tempfile
 
-REV = 'ebf820ca53c8502c58826f13ee3985ae0df918c8'
+REV = 'd7e874fe621561102038d5287385131d5e2cc9ac'
 BASE = 'https://raw.githubusercontent.com/akwunavi/quiz-party/' + REV + '/ops/reader/'
 APP = Path('/opt/quiz-reader')
 FILES = {
     'gate': '86929b226dec58fc1547699ccd3e019d54cd9c53c0cd168d24d37ff54fda13da',
-    'read.py': '062dbd1df4bd9128489eadcd1c1b74705416489985a7122135d5107ea88d127c',
+    'read.py': 'aea71df48947a8d000efb3879046af65fc603069d755c87c0cb17cd645691cc4',
     'recipient.pem': '8533f3a7326534bded9f74a66baf498686c01285ea57f261dccd55f88cc15d59',
 }
 
