@@ -69,6 +69,10 @@ PermitTTY no
 DisableForwarding yes
 PermitUserRC no
 EOF
+sed 's/^StrictModes yes$/StrictModes no/' "$dir/config" > "$dir/unsafe-config"
+if sudo /usr/bin/python3 -I ops/packages/preflight.py --lab-config "$dir/unsafe-config" > "$dir/report"; then exit 1; fi
+grep -Fx 'REVIEW sshd-local-publish' "$dir/report"
+sudo /usr/bin/python3 -I ops/packages/preflight.py --lab-config "$dir/config"
 sudo /usr/sbin/sshd -f "$dir/config" -E "$dir/ssh.log"
 trap 'sudo tail -15 "$dir/ssh.log"; sudo tail -12 /var/lib/quiz-release/packages.log || true; sudo kill "$(sudo cat "$dir/pid")" || true' EXIT
 echo "[127.0.0.1]:41298 $(cat "$dir/host.pub")" > "$dir/hosts"
