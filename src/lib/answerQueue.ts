@@ -1,7 +1,8 @@
 // ═══ Очередь ответов с retry (перенос из старого проекта, TS) ═══
 // Ответ сохраняется в localStorage до подтверждения сервером.
 // Индикатор связи строится на pending-счётчике + флаге последней ошибки.
-import { serverIso, serverNow } from './serverClock'
+import { serverIso } from './serverClock'
+import { playerNow } from './playerClock'
 import { matchesReceipt } from './transport/answerReceipt'
 import { room } from './transport'
 
@@ -173,7 +174,7 @@ export async function flush() {
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
       const { expiresAt, verifyOnly, ...row } = a
       const request = { ...row, updated_at: serverIso() }
-      let closed = expiresAt != null && serverNow() >= expiresAt
+      let closed = expiresAt != null && playerNow() >= expiresAt
       let confirmed = false
       let checking = !!verifyOnly
       try {

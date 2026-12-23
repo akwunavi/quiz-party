@@ -1,0 +1,11 @@
+.remote .remote-tools.with-pause {grid-template-columns:1fr 1.4fr 1fr 1.25fr 1fr;gap:4px}
+.remote .remote-tools.with-pause button {min-width:0}
+.remote .remote-tools .game-pause-button {background:#ffe0a6;color:#352206;flex-direction:column;gap:1px;font:700 11px/1.1 system-ui;min-height:44px}
+.game-pause-button svg {font:900 18px/1 system-ui}
+.game-pause-screen {position:fixed;inset:0;z-index:9999;background:#101624;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;font-family:system-ui,sans-serif}
+.game-pause-screen>div[aria-hidden] {color:#ffd386;font-size:clamp(44px,9vmin,128px);font-weight:900}
+.game-pause-screen h1 {font-size:clamp(42px,10vmin,150px);margin:0;line-height:1.15}
+.game-pause-screen p {font-size:clamp(18px,3vmin,54px);max-width:28em;margin:1em auto;color:#d4deed}
+.game-pause-screen button {display:flex;align-items:center;gap:12px;padding:18px 24px;border:0;border-radius:16px;background:#ffe0a6;color:#352206;font:700 18px system-ui}
+.game-pause-error {position:fixed;bottom:22%;left:5%;right:5%;background:#56212b;color:white;padding:10px;font:16px system-ui;text-align:center;border-radius:12px}
+.game-pause-note {position:sticky;top:0;z-index:10;padding:6px 12px;color:#352206;background:#ffe0a6;text-align:center;font:700 14px/1.3 system-ui;pointer-events:none}

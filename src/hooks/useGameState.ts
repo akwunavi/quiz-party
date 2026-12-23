@@ -1,3 +1,4 @@
+import { syncPlayerClock } from '../lib/playerClock'
 import { useEffect, useState } from 'react'
 import { room } from '../lib/transport'
 import { getRoomId } from '../lib/room'
@@ -10,7 +11,7 @@ const POLL_INTERVAL = 2000 // мс — проверенный интервал; 
 const BACKOFF_STEPS = [5000, 10000]
 
 /** Состояние ИГРЫ ТЕКУЩЕЙ КОМНАТЫ (?room= в адресе). Без комнаты — null. */
-export function useGameState() {
+export function useGameState(player = false) {
   const [gameState, setGameState] = useState<GameState | null>(null)
   const [loading, setLoading] = useState(true)
   // roomId живёт в адресе; клик «выбрать комнату» меняет адрес БЕЗ перезагрузки,
@@ -24,7 +25,7 @@ export function useGameState() {
 
   // Ставки и ответы закрываются по общим часам. Ускоряем получение ближайшей фазы.
   const spy = gameState?.melody?.spy
-  const fast = gameState?.phase === 'question' && (
+  const fast = !!gameState?.paused_at || gameState?.phase === 'question' && (
     gameState.melody?.stage === 'spinning' || gameState.melody?.stage === 'listen' ||
     typeof gameState.melody?.rv?.phase === 'number' ||
     !!gameState.melody?.wagers?.[gameState.round_number] ||
@@ -33,21 +34,28 @@ export function useGameState() {
     if (!roomId) { setGameState(null); setLoading(false); return }
     const loop = createPollLoop(
       () => room.readSession(roomId),
-      data => { setGameState(data); setLoading(false) },
+      data => {
+        if (player) syncPlayerClock(data?.paused_at)
+        setGameState(data)
+        setLoading(false)
+      },
       { intervalMs: fast ? 650 : POLL_INTERVAL, backoffStepsMs: BACKOFF_STEPS },
     )
     void loop.poll()
     const refresh = () => { if (!document.hidden) void loop.poll() }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('online', refresh)
+    window.addEventListener('qp-session-refresh', refresh)
     window.addEventListener('pageshow', refresh)
     return () => {
       loop.stop()
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('online', refresh)
+      window.removeEventListener('qp-session-refresh', refresh)
       window.removeEventListener('pageshow', refresh)
     }
-  }, [roomId, fast])
+  }, [roomId, fast, player])
+  useEffect(() => () => { if (player) syncPlayerClock() }, [player, roomId])
 
   return { gameState, loading, roomId }
 }

@@ -1,3 +1,4 @@
+import { serverNow } from '../../lib/serverClock'
 import { ClosingNotice } from './ClosingNotice'
 import { isLocalMode } from '../../lib/transport/mode'
 import { AnswerReceipt } from './AnswerReceipt'
@@ -11,7 +12,7 @@ import { enqueueAnswer, withStake, hasPending, bindSprintDeadline, subscribeQueu
 import { pickWordAt } from '../../lib/crosswordFit'
 import { isComplete, spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
-import { serverNow } from '../../lib/serverClock'
+import { playerClockPaused, playerNow } from '../../lib/playerClock'
 import { stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../../lib/stakesPenalty'
 import type { Team, CrosswordGrid } from '../../types/quiz'
 import { QuestionRating, RoundComment } from './AnswerFeedback'
@@ -92,14 +93,14 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     const check = () => {
       clearTimeout(timer)
       refresh(n => n + 1)
-      const left = deadline - serverNow()
-      if (left > 0) timer = setTimeout(check, Math.min(1000, left))
+      const left = deadline - playerNow()
+      if (!playerClockPaused() && left > 0) timer = setTimeout(check, Math.min(1000, left))
     }
     check()
     document.addEventListener('visibilitychange', check)
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check) }
   }, [deadline, gameState.game_id, gameState.round_number, team.id])
-  const closed = () => deadline != null && serverNow() >= deadline
+  const closed = () => deadline != null && playerNow() >= deadline
   const sprintOver = closed()
   const unlocked = (i: number) =>
     isSprint ? !sprintOver

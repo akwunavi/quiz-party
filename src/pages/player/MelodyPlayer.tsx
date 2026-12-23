@@ -14,7 +14,7 @@ import { melodyPoints } from '../../lib/melody'
 import { MELODY_BIDS, topFor, topLeft, topLimitsOf, topButtonState, normalizeBid, effSec } from '../../lib/melodyAuction'
 import { currentJudge, judgeScopeOf } from '../../lib/melodyJudgeFlow'
 import { starMultFor, starPoints, starVisible } from '../../lib/melodyStars'
-import { serverNow } from '../../lib/serverClock'
+import { playerNow } from '../../lib/playerClock'
 import { resolveStake } from '../../lib/stakesPenalty'
 import type { Team } from '../../types/quiz'
 import { PlayerHeader } from './PlayerHeader'
@@ -119,10 +119,10 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                         onClick={() => {
                           // 10.100: кончившаяся топ-ставка недоступна (заблюрена, `pointer-events: none`, подпись «0 осталось»);
                           // страховка на случай клика мимо CSS — ставка не уходит. Сверх лимита всё равно засчитается как 6 (applyAuction)
-                          if (st === 'spent' || windowState(serverNow(), start, end) !== 'open') return
+                          if (st === 'spent' || windowState(playerNow(), start, end) !== 'open') return
                           markTiming('bid', 'tap', end, start)
                           setBid(v)
-                          bidSetAt.current = serverNow()
+                          bidSetAt.current = playerNow()
                           void enqueueAnswer({
                             team_id: team.id, game_id: gameState.game_id, question_ref: bidRef,
                             round_number: gameState.round_number, answer_text: String(v),

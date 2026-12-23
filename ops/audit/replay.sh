@@ -13,7 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
-  [[ $f == */0026_* || $f == */0027_* ]] && continue
+  [[ $f == */0026_* || $f == */0027_* || $f == */0028_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -70,4 +70,11 @@ for db in postgres legacy restored; do
   sql -d "$db" -f ops/audit/access.sql
   sql -d "$db" -f ops/audit/compare.sql > "$lab/access-$db"
   diff -u "$lab/access-postgres" "$lab/access-$db"
+done
+for db in postgres legacy restored; do
+  sql -d "$db" -f supabase/migrations/0028_game_pause.sql
+  sql -d "$db" -f ops/audit/pause.sql
+  sql -d "$db" -f ops/audit/access.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/pause-$db"
+  diff -u "$lab/pause-postgres" "$lab/pause-$db"
 done
