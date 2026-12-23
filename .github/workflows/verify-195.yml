@@ -13,23 +13,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Check anonymous feedback RPC in API schema
+      - name: Confirm feedback RPC rejects an empty team before any write
         if: inputs.target == 'api'
         env:
           ANON: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           test -n "$ANON"
-          for attempt in 1 2 3 4; do
-            if curl -fsS --max-time 15 -H "apikey: $ANON" -H "Authorization: Bearer $ANON" \
-              -H 'Accept: application/openapi+json' https://ivan-quiz-party.ru/rest/v1/ |
-              jq -e '.paths["/rpc/team_feedback"].post != null' >/dev/null; then
-              echo 'Feedback RPC visible'
-              exit 0
-            fi
-            sleep 5
-          done
-          exit 1
+          # A null round always raises P0001 before the first write in 0025.
+          body=$(mktemp)
+          status=$(curl -sS --max-time 15 -o "$body" -w '%{http_code}' \
+            -H "apikey: $ANON" -H "Authorization: Bearer $ANON" \
+            -H 'Content-Type: application/json' https://ivan-quiz-party.ru/rest/v1/rpc/team_feedback \
+            --data '{"p_game":null,"p_team":null,"p_ticket":null,"p_round":null,"p_ref":null,"p_rating":null,"p_note":null}')
+          echo "HTTP $status"
+          test "$status" = 400
+          jq -e '.code == "P0001" and .message == "Нет подтверждения команды"' "$body" >/dev/null
+          echo 'Feedback RPC visible'
       - name: Check public Pages version and client assets
         if: inputs.target == 'site'
         run: |
