@@ -164,6 +164,12 @@ old_plan=$(admin preview | awk '/^PLAN /{print $2}')
 remote operator "apply $next" </dev/null | grep -Fx APPLIED
 id=$next
 publish_check | grep -Fx VERIFIED
+for privilege in 'SELECT (detail)' MAINTAIN; do
+  sql -c "GRANT $privilege ON public.package_fixture TO authenticated"
+  if publish_check; then exit 1; fi
+  sql -c "REVOKE $privilege ON public.package_fixture FROM authenticated"
+  publish_check | grep -Fx VERIFIED
+done
 sql -c 'GRANT TRUNCATE ON public.package_fixture TO anon'
 if publish_check; then exit 1; fi
 sql -c 'REVOKE TRUNCATE ON public.package_fixture FROM anon'
