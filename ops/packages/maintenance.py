@@ -12,12 +12,12 @@ import tempfile
 
 APP = Path('/opt/quiz-packages')
 sys.path.insert(0, str(APP))
-import runner
 from stage import LIMIT, receive, release
-from worker import DATA, INBOX
+DATA = Path("/var/lib/quiz-release")
+INBOX = DATA / "inbox"
 
 KEYS = {
-    role: (APP / ('quiz-' + role) / '.ssh/authorized_keys', 'restrict,command="quiz-package" ', 0o644)
+    role: (APP / ('quiz-' + role) / '.ssh/authorized_keys', None, 0o644)
     for role in ('delivery', 'operator')
 }
 KEYS['sign'] = (APP / 'signers', 'quiz-release-approver ', 0o600)
@@ -64,19 +64,25 @@ def public(raw):
     return key
 
 
+def entry(prefix, key):
+    if prefix is None:
+        prefix = 'restrict,command="quiz-package-' + sha256(key).hexdigest() + '" '
+    return prefix.encode() + key + b'\n'
+
+
 def rotate(role, old, new):
     require(role in KEYS)
     active = {}
     for name, (path, prefix, mode) in KEYS.items():
         raw = checked(path, mode, 512)
-        active[name] = public(raw.removeprefix(prefix.encode()))
-        require(raw == prefix.encode() + active[name] + b'\n')
+        active[name] = public(raw.split(b" ", 1)[1])
+        require(raw == entry(prefix, active[name]))
     require(len(set(active.values())) == len(KEYS))
     require(public(Path(old).read_bytes()) == active[role])
     key = public(Path(new).read_bytes())
     require(key not in active.values())
     path, prefix, mode = KEYS[role]
-    replace(path, prefix.encode() + key + b'\n', mode)
+    replace(path, entry(prefix, key), mode)
     print('ROTATED', role)
 
 
@@ -105,6 +111,7 @@ def cleanup_plan(rows, inbox):
 def maintain(args):
     if len(args) == 4 and args[0] == 'rotate':
         return rotate(*args[1:])
+    import runner
     engine = runner.engine(runner.OLD, APP)
     prior = engine.previous(engine.PREVIOUS)
     base = prior.legacy(prior.BASE)
@@ -131,6 +138,12 @@ def maintain(args):
     token, obsolete = cleanup_plan(rows, INBOX)
     current = rows[-1][1]
     require(verify(current, checked(INBOX / current, 0o600, LIMIT), True) == 'VERIFIED')
+    for (_, pid, payload), (version, _, _) in zip(rows, rows[1:]):
+        if pid in obsolete:
+            backup = base.query(f'SELECT backup FROM quiz_release.packages WHERE version={int(version)}')
+            require(re.fullmatch('[a-f0-9]{32}', backup))
+            archived = checked(DATA / backup / pid, 0o600, LIMIT)
+            require(sha256(archived).hexdigest() == payload)
     if args[0] == 'preview':
         for pid in obsolete:
             print('OBSOLETE', pid)

@@ -1,6 +1,7 @@
 """Bounded package transport and transactional rehearsal for the isolated lab."""
 from base64 import b64decode, b64encode
 import json
+import os
 import re
 import shutil
 
@@ -51,13 +52,37 @@ def observe(base, compare):
     return (base.query(normalized) + '\n').encode()
 
 
-def snapshot(base, folder):
+def sync(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def snapshot(base, folder, previous=None):
     # Conservative estimate. A full decode still has to succeed before COMMIT.
     size = int(base.query('SELECT pg_database_size(current_database())'))
     if shutil.disk_usage(folder.parent).free < size * 2 + 1024**3:
         raise OSError('insufficient backup space')
     folder.mkdir(exist_ok=True)
     base.snapshot(folder)
+    if previous:
+        pid, payload = previous
+        src = folder.parent / 'inbox' / pid
+        with src.open('rb') as stored:
+            wire = stored.read(LIMIT + 1)
+        if len(wire) > LIMIT or digest(wire) != payload:
+            raise ValueError('missing or changed previous package')
+        with (folder / pid).open('xb') as archive:
+            archive.write(wire)
+            archive.flush()
+            os.fsync(archive.fileno())
+        with (folder / 'SHA256SUMS').open('a') as sums:
+            sums.write(f'{payload}  {pid}\n')
+    sync(folder / 'SHA256SUMS')
+    sync(folder)
+    sync(folder.parent)
 
 
 def initialize(base, prior, batch, compare, reference, backup='baseline', token='initial'):
@@ -75,11 +100,29 @@ def initialize(base, prior, batch, compare, reference, backup='baseline', token=
         CREATE ROLE quiz_schema_writer NOLOGIN;
         GRANT CREATE ON SCHEMA public TO quiz_schema_writer;
         CREATE TABLE quiz_release.packages(version int primary key, package text unique not null,
-            expected text not null, backup text not null, payload text not null);
+            expected text not null, backup text not null, payload text not null,
+            owned text[] NOT NULL DEFAULT ARRAY[]::text[]);
         REVOKE ALL ON quiz_release.packages FROM PUBLIC, anon, authenticated, quiz_schema_writer;
-        INSERT INTO quiz_release.packages VALUES
+        INSERT INTO quiz_release.packages(version,package,expected,backup,payload) VALUES
             (28,'{batch.FILES[batch.CHANGES["0028"]]}','{digest(expected.encode())}','{backup}','{token}');
         COMMIT;""")
+
+
+OWNED = """ARRAY(SELECT relname::text FROM pg_class WHERE relnamespace='public'::regnamespace
+    AND relowner='quiz_schema_writer'::regrole AND relkind IN ('r','p') ORDER BY relname)::text[]"""
+TABLE_RIGHTS = """DO $$ BEGIN
+             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='quiz_schema_writer'
+               AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+               AND NOT rolbypassrls AND NOT rolreplication AND has_schema_privilege(oid,'public','CREATE')
+               AND NOT EXISTS(SELECT FROM pg_auth_members WHERE member=pg_roles.oid))
+             OR EXISTS (SELECT FROM pg_class c
+               WHERE c.relnamespace='public'::regnamespace
+               AND c.relowner='quiz_schema_writer'::regrole AND c.relkind IN ('r','p')
+               AND (NOT c.relrowsecurity OR
+                    has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
+                    has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))
+             THEN RAISE EXCEPTION 'unsafe table privileges'; END IF;
+             END $$;"""
 
 
 def release(base, prior, engine, compare, keys, stream, package_id, folder, confirm=None, *, check_only=False):
@@ -95,9 +138,10 @@ def release(base, prior, engine, compare, keys, stream, package_id, folder, conf
     ).split('|')
     if digest(before) != expected or not re.fullmatch('[a-f0-9]{64}', installed):
         raise ValueError('unexpected schema or history')
-    history = engine.ledger('0028') + engine.RIGHTS + f"""
+    history = engine.ledger('0028') + engine.RIGHTS + TABLE_RIGHTS + f"""
 DO $chain$ BEGIN
  IF (SELECT min(version) FROM quiz_release.packages) <> 28
+ OR (SELECT owned FROM quiz_release.packages WHERE version={int(current)}) IS DISTINCT FROM {OWNED}
  OR (SELECT max(version) FROM quiz_release.packages) <> {int(current)}
  OR (SELECT count(*) FROM quiz_release.packages) <> {int(current)-27}
  OR NOT EXISTS(SELECT FROM quiz_release.packages WHERE version=28
@@ -140,24 +184,15 @@ END $$;
     after = verified.expected_schema
     batch = (start + prior.fingerprint(compare, before.decode()) +
              'SET LOCAL ROLE quiz_schema_writer;\n' + statement + '\nRESET ROLE;\n' +
-             """DO $$ BEGIN
-             IF EXISTS (SELECT FROM pg_class c
-               WHERE c.relnamespace='public'::regnamespace
-               AND c.relowner='quiz_schema_writer'::regrole AND c.relkind IN ('r','p')
-               AND (NOT c.relrowsecurity OR
-                    has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
-                    has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))
-             THEN RAISE EXCEPTION 'unsafe table privileges'; END IF;
-             END $$;
-             """ + prior.fingerprint(compare, after.decode()))
+             TABLE_RIGHTS + prior.fingerprint(compare, after.decode()))
     if not re.fullmatch('[a-zA-Z0-9_-]+', folder.name):
         raise ValueError('invalid archive folder')
-    batch += f"""INSERT INTO quiz_release.packages(version,package,expected,backup,payload)
-        VALUES ({verified.version},'{package_id}','{digest(after)}','{folder.name}','{payload}');\n"""
+    batch += f"""INSERT INTO quiz_release.packages(version,package,expected,backup,payload,owned)
+        VALUES ({verified.version},'{package_id}','{digest(after)}','{folder.name}','{payload}',{OWNED});\n"""
     base.query(batch + 'ROLLBACK;')
     if confirm is None:
         return 'REHEARSED'
-    snapshot(base, folder)
+    snapshot(base, folder, (installed, stored) if int(current) > 28 else None)
     base.query(batch + 'COMMIT;')
     if observe(base, compare) != after or base.query(
             'SELECT package FROM quiz_release.packages ORDER BY version DESC LIMIT 1') != package_id:

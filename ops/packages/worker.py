@@ -28,6 +28,7 @@ def main(role):
     os.environ.update(PATH='/usr/bin:/bin', HOME='/root')
     if role in GRANTS:
         signal.alarm(20)
+        forced = sys.stdin.buffer.readline(80)
         command = sys.stdin.buffer.readline(73).decode('ascii')
         if not command.endswith('\n'):
             sys.exit(64)
@@ -69,6 +70,10 @@ def main(role):
             snapshot(base, folder)
             initialize(base, prior, engine, compare, APP / 'reference-0028.txt', folder.name, token)
             return 'INITIALIZED'
+        auth = (APP / ('quiz-' + role) / '.ssh/authorized_keys').read_bytes()
+        if (not re.fullmatch(rb'quiz-package-[a-f0-9]{64}\n', forced)
+                or not auth.startswith(b'restrict,command="' + forced[:-1] + b'" ')):
+            sys.exit(64)
         if not (APP / 'enabled').is_file():
             sys.exit(64)
 

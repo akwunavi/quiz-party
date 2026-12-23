@@ -58,7 +58,7 @@ def dispatch(inbox, grants, command, stream, run):
                 raise
             check_capacity(inbox, incoming)
             result = run(BytesIO(incoming), pid, None)
-            if result == 'REHEARSED':
+            if result in ('REHEARSED', 'VERIFIED'):
                 persist(path, incoming)
             return result
         with os.fdopen(src, 'rb') as stored:

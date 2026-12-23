@@ -25,10 +25,12 @@ def manifest(version, before, after, sql):
     for snapshot in (before, after):
         if len(snapshot) > 1024:
             raise ValueError('oversize schema')
-        lines = snapshot.decode('ascii').splitlines()
+        if not snapshot.endswith(b'\n'):
+            raise ValueError('missing schema terminator')
+        lines = snapshot[:-1].decode('ascii').split('\n')
         kinds = 'cols constraints defaults functions grants indexes policies tables triggers'.split()
         if len(lines) != len(kinds) or any(
-            not re.fullmatch(rf'{kind}\|[0-9]+\|[a-f0-9]{{24}}', line)
+            not re.fullmatch(rf'{kind}\|(?:0|[1-9][0-9]*)\|[a-f0-9]{{24}}', line)
             for kind, line in zip(kinds, lines)
         ):
             raise ValueError('invalid schema snapshot')

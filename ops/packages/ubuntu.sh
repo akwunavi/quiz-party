@@ -18,6 +18,7 @@ if [[ $1 == before ]]; then
     ssh-keygen -q -t ed25519 -N '' -f "$dir/$key"
   done
   python3 -B ops/packages/test_publish.py
+  python3 -B ops/packages/test_maintenance.py
   python3 -B ops/packages/build.py > "$dir/setup"
   if install_lab 2>"$dir/precheck"; then exit 1; fi
   grep -F 'check-0028' "$dir/precheck"
@@ -119,7 +120,14 @@ for role in delivery operator sign; do
 done
 if admin rotate delivery "$dir/delivery.pub" "$dir/operator.pub"; then exit 1; fi
 for role in delivery operator; do
+  socket="$dir/control-$role"
+  ssh -F none -M -S "$socket" -fNT -p 41298 -o UserKnownHostsFile="$dir/hosts" \
+    -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i "$dir/$role" "quiz-$role@127.0.0.1"
+  mux() { ssh -F none -S "$socket" -p 41298 -o BatchMode=yes "$@" "quiz-$role@127.0.0.1"; }
+  ssh -F none -S "$socket" -p 41298 "quiz-$role@127.0.0.1" "check $id" </dev/null | grep -Fx VERIFIED
   admin rotate "$role" "$dir/$role.pub" "$dir/new-$role.pub"
+  if ssh -F none -S "$socket" -p 41298 "quiz-$role@127.0.0.1" "check $id" </dev/null; then exit 1; else test "$?" = 64; fi
+  mux -O exit
   if remote "$role" "check $id" </dev/null; then exit 1; else test "$?" = 255; fi
   if admin rotate "$role" "$dir/$role.pub" "$dir/new-sign.pub"; then exit 1; fi
   mv "$dir/new-$role" "$dir/$role"
@@ -156,12 +164,24 @@ old_plan=$(admin preview | awk '/^PLAN /{print $2}')
 remote operator "apply $next" </dev/null | grep -Fx APPLIED
 id=$next
 publish_check | grep -Fx VERIFIED
+sql -c 'GRANT TRUNCATE ON public.package_fixture TO anon'
+if publish_check; then exit 1; fi
+sql -c 'REVOKE TRUNCATE ON public.package_fixture FROM anon'
+sql -c 'ALTER TABLE public.package_fixture OWNER TO postgres'
+if publish_check; then exit 1; fi
+sql -c 'ALTER TABLE public.package_fixture OWNER TO quiz_schema_writer'
+publish_check | grep -Fx VERIFIED
 pending=$(make_wire 31 pending new-sign)
 remote delivery "stage $pending" < "$dir/next-wire" | grep -Fx REHEARSED
 if admin prune "$old_plan"; then exit 1; fi
 admin preview > "$dir/list"
 grep -Fx "OBSOLETE $first" "$dir/list"
 plan=$(awk '/^PLAN /{print $2}' "$dir/list")
+second_backup=$(sql -c 'SELECT backup FROM quiz_release.packages WHERE version=30')
+sudo mv "$data/$second_backup/$first" "$data/$second_backup/saved"
+if admin prune "$plan"; then exit 1; fi
+sudo test -s "$data/inbox/$first"
+sudo mv "$data/$second_backup/saved" "$data/$second_backup/$first"
 admin prune "$plan" | grep -Fx 'REMOVED 1'
 sudo test ! -e "$data/inbox/$first"
 if admin prune "$plan"; then exit 1; fi

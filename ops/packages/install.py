@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Disposable Ubuntu VM installer. Do not install on Timeweb."""
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import pwd
@@ -52,7 +53,7 @@ def setup(paths, mode):
     sudo = ''
     for role, key in zip(ROLES, keys):
         name = 'quiz-' + role
-        files[name + '/.ssh/authorized_keys'] = ('restrict,command="quiz-package" ' + key + '\n', 0o644)
+        files[name + '/.ssh/authorized_keys'] = ('restrict,command="quiz-package-' + hashlib.sha256(key.encode()).hexdigest() + '" ' + key + '\n', 0o644)
         sudo += f'{name} ALL=(root) NOPASSWD: NOSETENV: {APP}/worker.py {role}\n'
     files['sudoers'] = (sudo, 0o440)
     command('/usr/sbin/visudo', '-c')

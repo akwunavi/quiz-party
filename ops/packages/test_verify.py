@@ -33,6 +33,12 @@ class PackageTests(unittest.TestCase):
         p.update(package_id=digest(msg), signature=keygen(
             '-Y', 'sign', '-n', namespace, '-f', key or self.key, data=msg))
 
+    def test_noncanonical_snapshot(self):
+        ref = self.params['after']
+        for bad in (ref[:-1], ref.replace(b'\n', b'\r\n'), ref.replace(b'cols|', b'cols|0')):
+            with self.assertRaises(ValueError):
+                manifest(29, ref, bad, self.params['sql'])
+
     def test_chain(self):
         first = verify(**self.params)
         self.assertEqual(first.version, 28)
