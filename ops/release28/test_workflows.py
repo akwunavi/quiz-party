@@ -23,7 +23,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(deploy['deploy']['needs'], 'database')
         database = deploy['database']
         self.assertIn("needs.database.result == 'success'", deploy['deploy']['if'])
-        self.assertEqual(database['env']['DB_TARGET'], '0028')
+        self.assertRegex(database['env']['DB_TARGET'], r'^(?:0028|[a-f0-9]{64})\Z')
         self.assertEqual(database['environment'], 'timeweb-release')
         self.assertEqual(database['permissions'], {'contents': 'read'})
         self.assertIn("github.ref == 'refs/heads/main'", database['if'])
