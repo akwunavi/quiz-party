@@ -13,6 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
+  [[ $f == */0026_* || $f == */0027_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -42,6 +43,7 @@ sql -f ops/audit/compare.sql | tee "$lab/initial"
 diff -u ops/audit/reference-0025.txt "$lab/initial"
 python3 -B ops/audit/upgrade.py | sql -d legacy
 python3 -B ops/release25/test_release.py
+python3 -B ops/release27/test_release.py
 sql -d legacy -f ops/audit/compare.sql > "$lab/upgrade"
 diff -u "$lab/initial" "$lab/upgrade"
 sql -d legacy -c "select 'upgrade',1/((count(*)=1 and bool_and(a.accepted_at=a.updated_at and a.answer_text='fixture'))::int) from answers a join pack_plays h using(game_id)"
@@ -60,3 +62,12 @@ diff -u "$lab/data" "$lab/data-after"
 echo "RESTORED $(wc -l < "$lab/data") table fingerprints match"
 sql -d restored -f ops/audit/metrics.sql
 sql -d restored -f ops/audit/records.sql
+# Сохраняем эталон 0025 для уже выпущенного автоматического установщика.
+for db in postgres legacy restored; do
+  for f in supabase/migrations/002[67]_*.sql; do
+    sql -d "$db" -f "$f"
+  done
+  sql -d "$db" -f ops/audit/access.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/access-$db"
+  diff -u "$lab/access-postgres" "$lab/access-$db"
+done
