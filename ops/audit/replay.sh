@@ -43,6 +43,7 @@ sql -f ops/audit/compare.sql | tee "$lab/initial"
 diff -u ops/audit/reference-0025.txt "$lab/initial"
 python3 -B ops/audit/upgrade.py | sql -d legacy
 python3 -B ops/release25/test_release.py
+python3 -B ops/release27/test_release.py
 sql -d legacy -f ops/audit/compare.sql > "$lab/upgrade"
 diff -u "$lab/initial" "$lab/upgrade"
 sql -d legacy -c "select 'upgrade',1/((count(*)=1 and bool_and(a.accepted_at=a.updated_at and a.answer_text='fixture'))::int) from answers a join pack_plays h using(game_id)"

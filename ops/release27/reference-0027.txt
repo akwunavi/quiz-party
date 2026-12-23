@@ -1,0 +1,9 @@
+cols|142|014b0b598238f0b74a657641
+constraints|48|3cefe4643d06c6918a56c5ec
+defaults|71|db40b088d439217d0b7dbc4e
+functions|28|a968a6831409c0f5d6451565
+grants|144|da016ecdf4c1a55efc231402
+indexes|34|c98212b38dbb53447abed8c9
+policies|45|89e13c4cf62a00c683b40509
+tables|18|7c1e4b7efef0470aa66fc7f3
+triggers|13|cc0545a293bba9adf8d0dfe9
