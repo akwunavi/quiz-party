@@ -24,13 +24,16 @@ jobs:
       - name: Replay migrations in a private PostgreSQL 17 cluster
         run: |
           set -euo pipefail
-          if [[ ! -x /usr/lib/postgresql/17/bin/initdb ]]; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-17
-          fi
-          export PATH=/usr/lib/postgresql/17/bin:$PATH
-          python3 -B ops/release25/test_install.py
-          bash ops/audit/replay.sh
+          docker build -t quiz-postgres-test - <<'DOCKER'
+          FROM postgres:17-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          USER postgres
+          DOCKER
+          docker run --rm --network=none --entrypoint bash -v "$PWD:/repo:ro" -w /repo quiz-postgres-test -ec '
+            python3 -B ops/release25/test_install.py
+            python3 -B ops/release25/build.py | cmp - ops/release25/install-0025.py
+            bash ops/audit/replay.sh
+          '
   installation:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
