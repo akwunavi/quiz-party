@@ -30,7 +30,8 @@ jobs:
           set -euo pipefail
           docker build -t quiz-postgres-test - <<'DOCKER'
           FROM postgres:17-bookworm
-          RUN apt-get update && apt-get install -y --no-install-recommends python3 openssh-client
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 openssh-client openssh-server
+          RUN install -d -m 755 /run/sshd && usermod -s /bin/sh postgres
           USER postgres
           DOCKER
           docker run --rm --network=none --entrypoint bash -v "$PWD:/repo:ro" -w /repo quiz-postgres-test -ec '
@@ -40,7 +41,7 @@ jobs:
             python3 -B ops/release27/build.py | cmp - ops/release27/install-0027.py
             python3 -B ops/release28/test_install.py
             python3 -B ops/release28/build.py | cmp - ops/release28/install-0028.py
-            bash ops/audit/replay.sh
+            QUIZ_SSH_LAB=1 bash ops/audit/replay.sh
           '
   installation:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')

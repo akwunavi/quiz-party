@@ -10,9 +10,11 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from lab_gate import lab_db
+from ssh_lab import Endpoint
 from stage import ddl, encode, initialize, LIMIT, observe, receive, release
 from test_verify import keygen
 from verify import IDENTITY, digest, manifest
+
 
 def test():
     lab, runner, prior, base, compare = lab_db('pause_release')
@@ -36,6 +38,7 @@ def test():
         return observe(base, compare)
 
     with tempfile.TemporaryDirectory(dir=lab) as temp:
+        ssh = Endpoint(Path(temp), lab) if os.getenv('QUIZ_SSH_LAB') == '1' else None
         key = Path(temp) / 'key'
         keygen('-t', 'ed25519', '-N', '', '-f', key)
         policy = lab / 'signers'
@@ -56,17 +59,36 @@ def test():
             wire = signed.stdout
 
             def gate(op, data=b'', expected=None, role='delivery', ident=pid):
-                proc = subprocess.run([sys.executable, '-B', 'ops/packages/lab_gate.py', role],
-                                      env=dict(os.environ, SSH_ORIGINAL_COMMAND=op + ' ' + ident),
-                                      input=data, capture_output=True, timeout=30)
+                command = op + ' ' + ident
+                if ssh:
+                    proc = ssh.request(role, command, data)
+                else:
+                    proc = subprocess.run([sys.executable, '-B', 'ops/packages/lab_gate.py', role],
+                                          env=dict(os.environ, SSH_ORIGINAL_COMMAND=command),
+                                          input=data, capture_output=True, timeout=30)
                 if expected is None:
-                    tc.assertNotEqual(proc.returncode, 0)
+                    tc.assertEqual(proc.returncode, 64, proc.stderr)
+                    tc.assertEqual(proc.stdout, b'')
                 else:
                     tc.assertEqual(proc.returncode, 0, proc.stderr)
                     tc.assertEqual(proc.stdout.decode().strip(), expected)
 
+            if ssh:
+                for role, hosts in [('unknown', 'known_hosts'), ('key', 'known_hosts'),
+                                    ('delivery', 'wrong_hosts')]:
+                    rejected = ssh.request(role, 'stage ' + pid, wire, hosts)
+                    tc.assertEqual(rejected.returncode, 255, rejected.stderr)
+                    tc.assertEqual(rejected.stdout, b'')
+                    error = b'Host key verification failed' if hosts == 'wrong_hosts' else b'Permission denied'
+                    tc.assertIn(error, rejected.stderr)
+                for cmd in ('', 'whoami', 'plan ' + pid + '; echo unexpected'):
+                    denied = ssh.request('delivery', cmd)
+                    tc.assertEqual(denied.returncode, 64, denied.stderr)
+                    tc.assertEqual(denied.stdout, b'')
+            gate('stage', wire, role='operator')
             gate('apply', role='operator')
             gate('stage', wire[:-1])
+            gate('stage', b'x' * (LIMIT + 1))
             gate('stage', wire, ident='../' + pid)
             gate('stage', encode(sql + b' ', after, receive(BytesIO(wire))['signature']))
             gate('stage', encode(sql, after, b'invalid signature'))
@@ -137,6 +159,8 @@ def test():
                 base.query('delete from quiz_release.packages where version=29')
                 gate('apply', role='operator')
             print('PACKAGE LAB', version, 'VERIFIED RESTORED')
+    if ssh:
+        print('OPENSSH LAB PASSED')
     for bad in [b'DROP TABLE public.answers;', b'COMMIT;', b'CREATE TABLE public.a (id bigint PRIMARY KEY); SELECT 1;']:
         with tc.assertRaises(ValueError):
             ddl(bad)

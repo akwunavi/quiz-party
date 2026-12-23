@@ -1,6 +1,7 @@
 """Process boundary for replay.sh only. No network listener or production adapter."""
 from pathlib import Path
 import os
+import signal
 import sys
 import uuid
 
@@ -37,11 +38,20 @@ def lab_db(database):
 
 
 if __name__ == '__main__':
-    lab, engine, prior, base, compare = lab_db('packaged')
+    signal.alarm(20)  # Bound stalled stdin in this disposable lab.
     grants = {'delivery': {'stage', 'plan'}, 'operator': {'plan', 'apply'}}[sys.argv[1]]
 
     def run(stream, pid, confirm):
+        signal.alarm(0)
+        lab, engine, prior, base, compare = lab_db('packaged')
         return release(base, prior, engine, compare, lab / 'signers', stream, pid,
                        lab / uuid.uuid4().hex, confirm)
 
-    print(dispatch(lab / 'inbox', grants, os.environ['SSH_ORIGINAL_COMMAND'], sys.stdin.buffer, run))
+    try:
+        # Keep server-side diagnostics off the transport.
+        with open(os.devnull, 'wb') as sink:
+            os.dup2(sink.fileno(), 2)
+        print(dispatch(Path(os.environ['PGHOST']) / 'inbox', grants,
+                       os.environ.get('SSH_ORIGINAL_COMMAND', ''), sys.stdin.buffer, run))
+    except Exception:
+        sys.exit(64)
