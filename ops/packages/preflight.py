@@ -1,5 +1,7 @@
 #!/usr/bin/python3 -I
 """Local diagnostic for the 0028 -> signed packages transition. No credentials in output."""
+import hashlib
+import re
 import os
 from pathlib import Path
 import pwd
@@ -58,6 +60,35 @@ def ssh(role, config, port):
             and name in settings.get('allowusers', [name]))
 
 
+def enabled():
+    marker = APP / 'enabled'
+    return (trusted(APP) and not os.path.lexists(APP / 'pending') and trusted(marker)
+            and marker.is_file() and bool(re.fullmatch('[a-f0-9]{32}', marker.read_text())))
+
+
+def keyset():
+    keys = set()
+    for role in ROLES:
+        auth = APP / ('quiz-' + role) / '.ssh/authorized_keys'
+        if not trusted(auth) or not auth.is_file():
+            return False
+        match = re.fullmatch(rb'restrict,command="quiz-package-([a-f0-9]{64})" (ssh-ed25519 [A-Za-z0-9+/]{68})\n',
+                             auth.read_bytes())
+        if not match or hashlib.sha256(match[2]).hexdigest().encode() != match[1]:
+            return False
+        keys.add(match[2])
+    signers = APP / 'signers'
+    if not trusted(signers) or not signers.is_file():
+        return False
+    signer = re.fullmatch(rb'quiz-release-approver (ssh-ed25519 [A-Za-z0-9+/]{68})\n', signers.read_bytes())
+    if not signer:
+        return False
+    keys.add(signer[1])
+    for key in keys:
+        run('/usr/bin/ssh-keygen', '-lf', '-', sql=key.decode() + '\n')
+    return len(keys) == len(ROLES) + 1
+
+
 def account(role):
     name = 'quiz-' + role
     user = pwd.getpwnam(name)
@@ -95,6 +126,9 @@ def main():
                                                        Path('/etc/sudoers.d'))),
         'postgres17-ledger0028-space': database,
     }
+    if os.path.lexists(APP):
+        checks['packages-enabled'] = enabled
+        checks['role-keys'] = keyset
     for role in ROLES:
         checks['sshd-local-' + role] = lambda r=role: ssh(r, config, port)
         if os.path.lexists(APP):

@@ -73,6 +73,12 @@ sed 's/^StrictModes yes$/StrictModes no/' "$dir/config" > "$dir/unsafe-config"
 if sudo /usr/bin/python3 -I ops/packages/preflight.py --lab-config "$dir/unsafe-config" > "$dir/report"; then exit 1; fi
 grep -Fx 'REVIEW sshd-local-publish' "$dir/report"
 sudo /usr/bin/python3 -I ops/packages/preflight.py --lab-config "$dir/config"
+auth="$app/quiz-publish/.ssh/authorized_keys"
+sudo mv "$auth" "$auth.saved"
+sudo install -m644 /dev/null "$auth"
+if sudo /usr/bin/python3 -I ops/packages/preflight.py --lab-config "$dir/config" > "$dir/report"; then exit 1; fi
+grep -Fx 'REVIEW role-keys' "$dir/report"
+sudo mv "$auth.saved" "$auth"
 sudo /usr/sbin/sshd -f "$dir/config" -E "$dir/ssh.log"
 trap 'sudo tail -15 "$dir/ssh.log"; sudo tail -12 /var/lib/quiz-release/packages.log || true; sudo kill "$(sudo cat "$dir/pid")" || true' EXIT
 echo "[127.0.0.1]:41298 $(cat "$dir/host.pub")" > "$dir/hosts"
@@ -209,6 +215,8 @@ sudo sh -c 'cd "$1" && sha256sum -c SHA256SUMS' sh "$data/$backup"
 sql -c 'SELECT count(*) FROM quiz_release.packages' | grep -Fx 3
 echo 'ROTATION CLEANUP OK'
 sudo /usr/bin/python3 -I "$dir/setup" disable
+if sudo /usr/bin/python3 -I ops/packages/preflight.py --lab-config "$dir/config" > "$dir/report"; then exit 1; fi
+grep -Fx 'REVIEW packages-enabled' "$dir/report"
 if remote operator "plan $id" </dev/null; then exit 1; else test "$?" = 64; fi
 if publish_check; then exit 1; else test "$?" = 1; fi
 sudo test -s "$data/$backup/postgres.dump"
