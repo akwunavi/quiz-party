@@ -1,4 +1,5 @@
-"""Run only from ops/audit/replay.sh after release27 tests."""
+"""Run only from ops/audit/replay.sh after release28 tests."""
+import fcntl
 from io import BytesIO
 import os
 from pathlib import Path
@@ -8,53 +9,39 @@ import tempfile
 from unittest import TestCase
 from unittest.mock import patch
 
-from stage import ddl, encode, release, receive, LIMIT
+from lab_gate import lab_db
+from ssh_lab import Endpoint
+from stage import ddl, encode, initialize, LIMIT, observe, receive, release
 from test_verify import keygen
-from verify import IDENTITY, NAMESPACE, digest, manifest
-
-sys.path.insert(0, str(Path('ops/release27').resolve()))
-import runner
+from verify import IDENTITY, digest, manifest
 
 
 def test():
-    lab = Path(os.environ['PGHOST'])
-    if not lab.is_absolute() or not (lab / 'db/postmaster.pid').is_file():
-        raise RuntimeError('use ops/audit/replay.sh')
-    prior = runner.previous(Path('ops/release25'))
-    base = prior.legacy(Path('ops/release'))
-    base.DOCKER = []
-    base.PSQL[-1] = 'rollout'
+    lab, runner, prior, base, compare = lab_db('pause_release')
     tc = TestCase()
-    tc.assertEqual(Path(base.query('show data_directory')), lab / 'db')
-    base.query('create database packaged template rollout')
+    base.query('create database packaged template pause_release')
     base.PSQL[-1] = 'packaged'
     db = base.db
-
-    def local(args, **kw):
-        if args[0] == 'pg_dump':
-            tc.assertEqual(args[-1], 'postgres')
-            args = args[:-1] + ['packaged']
-        return db(args, **kw)
-
-    base.db = local
-    base.query(Path('supabase/migrations/0028_game_pause.sql').read_text())
-    base.query("""CREATE ROLE quiz_schema_writer NOLOGIN;
-        GRANT CREATE ON SCHEMA public TO quiz_schema_writer;
-        CREATE TABLE quiz_release.packages(version int primary key, package text unique not null,
-            expected text not null, backup text not null, payload text not null);
-        REVOKE ALL ON quiz_release.packages FROM PUBLIC, anon, authenticated, quiz_schema_writer;
-        UPDATE teams SET last_seen_at=now()-interval '1 hour';""")
-    compare = Path('ops/audit/compare.sql').read_text()
+    reference = Path('ops/release28/reference-0028.txt')
+    with tc.assertRaises(subprocess.CalledProcessError):
+        initialize(base, prior, runner, compare, reference)
+    base.query('alter table game_sessions enable trigger game_pause_guard')
+    base.query("update quiz_release.access_history set backup='' where version='0028'")
+    with tc.assertRaises(subprocess.CalledProcessError):
+        initialize(base, prior, runner, compare, reference)
+    base.query("update quiz_release.access_history set backup='apply28' where version='0028'")
+    initialize(base, prior, runner, compare, reference)
+    inbox = lab / 'inbox'
+    inbox.mkdir(mode=0o700)
 
     def snapshot():
-        return (base.query(compare) + '\n').encode()
+        return observe(base, compare)
 
-    initial = snapshot()
-    base.query(f"INSERT INTO quiz_release.packages VALUES(28,repeat('0',64),'{digest(initial)}','fixture','initial')")
     with tempfile.TemporaryDirectory(dir=lab) as temp:
+        ssh = Endpoint(Path(temp), lab) if os.getenv('QUIZ_SSH_LAB') == '1' else None
         key = Path(temp) / 'key'
         keygen('-t', 'ed25519', '-N', '', '-f', key)
-        policy = key.with_name('signers')
+        policy = lab / 'signers'
         policy.write_text(IDENTITY + ' ' + key.with_suffix('.pub').read_text())
         for version, sql in [(29, b'CREATE TABLE public.lab_fixture (id bigint PRIMARY KEY);'),
                              (30, b'ALTER TABLE public.lab_fixture ADD COLUMN note text;')]:
@@ -63,7 +50,66 @@ def test():
                                 ddl(sql) + '\nRESET ROLE;\n' + compare[compare.index('WITH t AS'):]) + '\n').encode()
             msg = manifest(version, before, after, sql)
             pid = digest(msg)
-            wire = encode(sql, after, keygen('-Y', 'sign', '-n', NAMESPACE, '-f', key, data=msg))
+            inputs = [Path(temp) / name for name in ('before', 'after', 'sql')]
+            for path, data in zip(inputs, (before, after, sql)):
+                path.write_bytes(data)
+            signed = subprocess.run([sys.executable, '-B', 'ops/packages/pack.py', str(version),
+                                     *inputs, key], capture_output=True, check=True)
+            tc.assertEqual(signed.stderr.decode().strip(), pid)
+            wire = signed.stdout
+
+            def gate(op, data=b'', expected=None, role='delivery', ident=pid):
+                command = op + ' ' + ident
+                if ssh:
+                    proc = ssh.request(role, command, data)
+                else:
+                    proc = subprocess.run([sys.executable, '-B', 'ops/packages/lab_gate.py', role],
+                                          env=dict(os.environ, SSH_ORIGINAL_COMMAND=command),
+                                          input=data, capture_output=True, timeout=30)
+                if expected is None:
+                    tc.assertEqual(proc.returncode, 64, proc.stderr)
+                    tc.assertEqual(proc.stdout, b'')
+                else:
+                    tc.assertEqual(proc.returncode, 0, proc.stderr)
+                    tc.assertEqual(proc.stdout.decode().strip(), expected)
+
+            if ssh:
+                for role, hosts in [('unknown', 'known_hosts'), ('key', 'known_hosts'),
+                                    ('delivery', 'wrong_hosts')]:
+                    rejected = ssh.request(role, 'stage ' + pid, wire, hosts)
+                    tc.assertEqual(rejected.returncode, 255, rejected.stderr)
+                    tc.assertEqual(rejected.stdout, b'')
+                    error = b'Host key verification failed' if hosts == 'wrong_hosts' else b'Permission denied'
+                    tc.assertIn(error, rejected.stderr)
+                for cmd in ('', 'whoami', 'plan ' + pid + '; echo unexpected'):
+                    denied = ssh.request('delivery', cmd)
+                    tc.assertEqual(denied.returncode, 64, denied.stderr)
+                    tc.assertEqual(denied.stdout, b'')
+            gate('stage', wire, role='operator')
+            gate('apply', role='operator')
+            gate('stage', wire[:-1])
+            gate('stage', b'x' * (LIMIT + 1))
+            gate('stage', wire, ident='../' + pid)
+            gate('stage', encode(sql + b' ', after, receive(BytesIO(wire))['signature']))
+            gate('stage', encode(sql, after, b'invalid signature'))
+            tc.assertFalse((inbox / pid).exists())
+            gate('stage', wire, 'REHEARSED')
+            gate('stage', wire, 'REHEARSED')
+            stored = inbox / pid
+            tc.assertEqual(stored.read_bytes(), wire)
+            gate('apply')
+            gate('apply', wire, role='operator')
+            gate('plan', ident=pid + ' extra')
+            lock = os.open(inbox, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                gate('plan')
+            finally:
+                os.close(lock)
+            stored.write_bytes(wire[:-1])
+            gate('apply', role='operator')
+            stored.write_bytes(wire)
+            gate('plan', expected='REHEARSED')
 
             def call(confirm=None, payload=wire):
                 folder = Path(tempfile.mkdtemp(dir=lab))
@@ -83,7 +129,7 @@ def test():
                 call(pid)
             tc.assertEqual(snapshot(), before)
             if version == 29:
-                tc.assertEqual(call(pid), 'APPLIED')
+                gate('apply', expected='APPLIED', role='operator')
             else:
                 query = base.query
 
@@ -95,6 +141,7 @@ def test():
 
                 with patch.object(base, 'query', side_effect=interrupted), tc.assertRaises(ConnectionError):
                     call(pid)
+            gate('apply', expected='VERIFIED', role='operator')
             tc.assertEqual(call(pid), 'VERIFIED')
             with tc.assertRaises(ValueError):
                 call(pid, encode(sql + b' ', after, receive(BytesIO(wire))['signature']))
@@ -108,7 +155,12 @@ def test():
             tc.assertEqual(snapshot(), before)
             tc.assertEqual(base.query("select count(*) from answers where answer_text='fixture'"), '1')
             base.PSQL[-1] = 'packaged'
+            if version == 30:
+                base.query('delete from quiz_release.packages where version=29')
+                gate('apply', role='operator')
             print('PACKAGE LAB', version, 'VERIFIED RESTORED')
+    if ssh:
+        print('OPENSSH LAB PASSED')
     for bad in [b'DROP TABLE public.answers;', b'COMMIT;', b'CREATE TABLE public.a (id bigint PRIMARY KEY); SELECT 1;']:
         with tc.assertRaises(ValueError):
             ddl(bad)
