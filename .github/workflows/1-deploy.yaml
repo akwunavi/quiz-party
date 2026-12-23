@@ -18,6 +18,11 @@ permissions:
   contents: write           # нужно, чтобы закоммитить docs/ обратно в main
 
 jobs:
+  rehearsal:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game-rehearsal.yml
+
   database:
     name: Verify pinned schema
     if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
@@ -45,8 +50,8 @@ jobs:
           TARGET: ${{ vars.QUIZ_SSH_HOST }}
         run: python3 -I ops/packages/check_publish.py --environment
   deploy:
-    needs: database
-    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party' && needs.database.result == 'success'
+    needs: [database, rehearsal]
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party' && needs.database.result == 'success' && needs.rehearsal.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

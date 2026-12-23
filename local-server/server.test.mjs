@@ -570,3 +570,17 @@ it('спринт закрывается по серверным часам с у
   expect((await send('Париж')).status).toBe(410)
   expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['Рим'])
 })
+
+it('общая пауза оставляет ответы открытыми, блокирует смену вопроса и повтор старой команды', async () => {
+  await api('arm', { method: 'POST' })
+  const { body: game } = await api('session')
+  const change = (rev, patch) => api('session?ifStateRev=' + rev, { method: 'PATCH', body: JSON.stringify(patch) })
+  const paused = await change(game.state_rev, { paused_at: new Date().toISOString() })
+  expect(paused.status).toBe(200)
+  expect((await change(game.state_rev, { paused_at: null })).status).toBe(412)
+  expect((await api('session', { method:'PATCH', body:'{"phase":"finale"}' })).status).toBe(409)
+  const answer = () => api('answers', { method:'POST', body:'[]' })
+  expect((await answer()).status).toBe(200)
+  expect((await change(paused.body.state_rev, { paused_at:null })).status).toBe(200)
+  expect((await answer()).status).toBe(200)
+})

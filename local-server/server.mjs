@@ -115,7 +115,7 @@ function defaultState() {
     rev: 0,
     session: {
       id: 1, game_id: '', pack_id: null, phase: 'lobby', round_number: 0,
-      question_index: 0, timer_started_at: null, reveal: false,
+      question_index: 0, timer_started_at: null, paused_at: null, reveal: false,
       completed_rounds: [], melody: {}, updated_at: now, state_rev: 0,
     },
     teams: [],
@@ -137,6 +137,7 @@ function parseState(bytes) {
     throw new Error('неверная структура игры')
   }
   // Совместимость с сохранениями до миграций 0014 и 0015.
+  state.session.paused_at ??= null
   if (typeof state.session.state_rev !== 'number') state.session.state_rev = 0
   for (const a of state.answers) {
     if (a.accepted_at == null) a.accepted_at = a.updated_at ?? a.created_at ?? null
@@ -462,6 +463,14 @@ function createApiHandler(store, pin) {
             return
           }
 
+          const paused = st.session.paused_at
+          if (paused || Object.hasOwn(patch ?? {}, 'paused_at')) {
+            if (ifStateRev == null || (paused ? patch?.paused_at !== null :
+                !Number.isFinite(Date.parse(patch.paused_at)))) {
+              sendError(res, 409, 'Проверьте состояние паузы')
+              return
+            }
+          }
           const strip = s => { const { updated_at, state_rev, ...rest } = s; return JSON.stringify(rest) }
           const next={...st.session,...patch}
           const w=next.melody?.wagers?.[next.round_number]
@@ -474,6 +483,10 @@ function createApiHandler(store, pin) {
           }
           const before = strip(st.session)
           store.mutate('session.patch', patch, () => {
+            if (paused) {
+              const cur = st.blitz[String(st.session.round_number)]?.state?.current
+              if (cur && !cur.pausedAt) cur.shownAt += Math.max(0, Date.now() - Date.parse(paused))
+            }
             for (const [k, v] of Object.entries(patch ?? {})) {
               // `melody` — общий jsonb-мешок состояний механик (плитка «Своей
               // игры», скачки, мелодия). ПОЛНАЯ ЗАМЕНА объекта — как и в
@@ -633,6 +646,7 @@ function createApiHandler(store, pin) {
         }
         if (method === 'PUT') {
           const body = await readJsonBody(req)
+          if (st.session.paused_at) { sendError(res, 409, 'Игра на паузе'); return }
           store.mutate('blitz.write', { round, body }, () => {
             st.blitz[round] = { state: body, updated_at: new Date().toISOString() }
           })
@@ -706,7 +720,7 @@ function sprintClosed(state, row) {
     ? hold.values : timing?.rounds?.[round.id]
   const n = raw?.timer_seconds
   const seconds = Number.isInteger(n) && n >= 5 && n <= 600 ? n : round.timer_seconds
-  return Date.now() >= Date.parse(s.timer_started_at) + seconds * 1000
+  return (s.paused_at ? Date.parse(s.paused_at) : Date.now()) >= Date.parse(s.timer_started_at) + seconds * 1000
 }
 
 export function createServer({ dataDir, appDir, pin, recover = false }) {

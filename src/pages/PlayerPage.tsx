@@ -1,3 +1,4 @@
+import './gamePause.css'
 import { claimTransfer } from '../lib/transport/teamDevice'
 import { isLocalMode } from '../lib/transport/mode'
 import {registerWager} from '../lib/wagerActions'
@@ -39,13 +40,14 @@ import { MazePlayer } from './player/MazePlayer'
 // На фазе ответов — свой разбор с ✓/✗.
 
 export function PlayerPage() {
-  const { gameState, loading: gsLoading, roomId } = useGameState()
+  const { gameState, loading: gsLoading, roomId } = useGameState(true)
   const { pack, error, retryNow } = usePackLoad(gameState, 'player')
   const { team, remember, reconnect } = usePlayerTeam(gameState?.game_id)
 
   if (!gsLoading && !roomId) return <RoomPicker route="/player" forPlayer />
   return (
     <ThemeLayer theme={pack?.theme ?? 'classic'}>
+      {gameState?.paused_at && <div role="status" className="game-pause-note">Таймер на паузе</div>}
       {gameState?.pack_id && !pack && error
         ? <Waiting team={team??undefined} message={error} retry={retryNow} />
         : <PlayerInner gameState={gameState} pack={pack} team={team} setTeam={remember} reconnect={reconnect} />}

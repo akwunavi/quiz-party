@@ -1,0 +1,43 @@
+name: Репетиция с пятью командами
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [qa/rehearsal-198]
+permissions:
+  contents: read
+
+jobs:
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Тестовая сборка
+        env:
+          VITE_SUPABASE_URL: https://test.supabase.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+        run: npx vite build
+      - name: Chromium и PostgreSQL 17
+        run: docker build -t quiz-browser-test - < scripts/e2e/rehearsal.Dockerfile
+      - name: Проверка без доступа к сети
+        run: |
+          mkdir -m 777 "$RUNNER_TEMP/qp-report"
+          docker run --rm --network=none --shm-size=1g \
+            -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/qp-report:/report" quiz-browser-test
+      - if: always()
+        run: |
+          file="$RUNNER_TEMP/qp-report/summary.md"
+          if test -f "$file"; then cat "$file" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rehearsal
+          path: ${{ runner.temp }}/qp-report
+          retention-days: 7

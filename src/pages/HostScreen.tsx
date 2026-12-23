@@ -1,3 +1,4 @@
+import { GamePause } from "./GamePause"
 import {WagerBoard} from './wager/Wager'
 import {reviewRound} from '../lib/wager'
 import {SpyBoard} from './spy/SpyBoard'
@@ -87,12 +88,13 @@ import { LobbyTeams } from '../components/screens/LobbyTeams'
 export function HostScreen() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'host')
-  useRemoteAudio(gameState)
+  useRemoteAudio(gameState?.paused_at ? null : gameState)
   // 9.76: колонки/ТВ не засыпают в паузах — иначе съедается начало озвучки
   // и секундный отрывок мелодии (lib/audioKeepAlive.ts). Поток не
   // останавливаем при размонтировании: проектор живёт весь вечер.
   useEffect(() => installAudioKeepAlive(), [])
   if (!gsLoading && !roomId) return <RoomPicker route="/" />
+  if (gameState?.paused_at) return <GamePause />
   const theme = pack?.theme ?? 'classic'
   // Ключ вспышки перехода: финал и рекап листают свои слайды САМИ каждые
   // 3-5с (question_index меняется автоматически) — вспышка на каждом слайде

@@ -9,7 +9,7 @@ import { enqueueAnswer, deliveryState, pendingAnswer, subscribeQueue } from '../
 import type { LoadedRound } from '../../lib/packLoader'
 import { useLiveWindow } from '../../hooks/useLiveWindow'
 import { windowState } from '../../lib/liveWindow'
-import { serverNow } from '../../lib/serverClock'
+import { playerNow } from '../../lib/playerClock'
 import { revealDeadline, revealSwitchAt, revealForQuestion, revealFormState, revealSentPhase } from '../../lib/reveal'
 import { revealPointsFor } from '../../lib/scoring'
 import type { Team } from '../../types/quiz'
@@ -75,7 +75,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
   const sameAttempt = draft.trim() === sent
   const retry = unconfirmed && sameAttempt && !pending && !checking
   const send = () => {
-    if (windowState(serverNow(), 0, end) !== 'open') return
+    if (windowState(playerNow(), 0, end) !== 'open') return
     markTiming('reveal', 'tap', end)
     void enqueueAnswer({
       ...(rv.phase === 3 && end ? { expiresAt: revealSwitchAt(rv) } : {}),
