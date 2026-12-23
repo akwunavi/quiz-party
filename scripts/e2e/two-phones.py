@@ -1,4 +1,4 @@
-"""python3 -B scripts/e2e/two-phones.py BUILD_DIR [--through-28]
+"""python3 -B scripts/e2e/two-phones.py BUILD_DIR [--through-28] [--five]
 
 Run from the repo root with PostgreSQL 17 tools, Playwright and Chromium.
 No external HTTP or database. Synthetic pack and room polling, real SQL RPCs.
@@ -51,7 +51,7 @@ def run(build, lab):
             if stage == '0027':
                 sql(Path('supabase/migrations/0027_answers_editor_only.sql').read_text())
             check(build, sql)
-            print(stage, 'two answers, transfer, revocation and two bids OK', flush=True)
+            print(stage, 'answers, transfer, revocation and bids OK', flush=True)
     finally:
         cmd('pg_ctl', '-D', db, '-m', 'fast', '-w', 'stop')
 
@@ -128,23 +128,27 @@ def check(build, sql):
             page.goto('https://game.invalid/quiz-party/#/player?room=room', wait_until='commit')
             return page
 
-        a, b = phone(), phone(360)
-        for page, team, answer in [(a, 'Альфа', 'Рим'), (b, 'Бета', 'Париж')]:
+        teams = [('Альфа', 'Рим'), ('Бета', 'Париж'), ('Гамма', 'Прага'),
+                 ('Дельта', 'Осло'), ('Омега', 'Лима')][:5 if '--five' in sys.argv else 2]
+        pages = [phone(w) for w in [393, 360, 375, 412, 430][:len(teams)]]
+        a, b = pages[:2]
+        for page, (team, answer) in zip(pages, teams, strict=True):
             page.get_by_placeholder('Название команды').fill(team)
             page.get_by_text('Играть!', exact=True).tap()
             page.get_by_placeholder('Слово').fill(answer)
             page.locator('.pl-send').tap()
             expect(page.locator('.pl-sent')).to_contain_text(answer, timeout=10000)
-        for page, team, own, other in [(a, data['teams'][0], 'Рим', 'Париж'),
-                                        (b, data['teams'][1], 'Париж', 'Рим')]:
-            expect(page.locator('body')).not_to_contain_text(other)
+        for page, team, (_, own) in zip(pages, data['teams'], teams, strict=True):
+            for _, other in teams:
+                if own != other:
+                    expect(page.locator('body')).not_to_contain_text(other)
             ticket = page.evaluate('key => localStorage.getItem(key)',
                                    'qp-ticket-' + game + '-' + team['id'])
             sheet = sql("""set role anon; select team_sheet(:'g',:'t',:'k',0);""",
                         g=game, t=team['id'], k=ticket)
             rows = json.loads(sheet)['rows']
             assert [(r['team_id'], r['answer_text']) for r in rows] == [(team['id'], own)]
-        print('Two separate team sheets OK', flush=True)
+        print(len(teams), 'separate team sheets OK', flush=True)
         old_key = a.evaluate('(key) => localStorage.getItem(key)',
                              'qp-ticket-' + game + '-' + data['teams'][0]['id'])
         assert old_key
@@ -164,7 +168,9 @@ def check(build, sql):
             assert 'QT403' in e.stderr
         else:
             raise AssertionError('Previous phone was able to write')
-        for page in (new, b):
+        pages[0] = new
+        a.close()
+        for page in pages:
             page.evaluate('''() => {
                 const observer = new MutationObserver(() => {
                     if (document.querySelectorAll('.mel-keys button').length === 5) {
@@ -183,20 +189,20 @@ def check(build, sql):
                        bidOpensAt=stamp(start), deadline=stamp(start + 15)))
         sql("update game_sessions set round_number=1,melody=:'m' where game_id=:'g';",
             m=json.dumps(session['melody']), g=game)
-        for page in (new, b):
+        for page in pages:
             expect(page.locator('.mel-wait')).to_contain_text('ПРИГОТОВЬТЕСЬ', timeout=5000)
-        for page in (new, b):
+        for page in pages:
             expect(page.locator('.mel-keys button')).to_have_count(5, timeout=6000)
-        opened = [page.evaluate('window.opened') for page in (new, b)]
+        opened = [page.evaluate('window.opened') for page in pages]
         print('Bid buttons in DOM, ms relative to start:', [t - round(start * 1000) for t in opened],
-              'gap:', abs(opened[0] - opened[1]), flush=True)
+              'gap:', max(opened) - min(opened), flush=True)
         assert min(opened) >= int(start * 1000) - 5
-        for i, page in enumerate((new, b)):
+        for i, page in enumerate(pages):
             page.locator('.mel-keys button').nth(i).tap()
             expect(page.locator('.pl-sent')).to_contain_text('Ставка принята', timeout=7000)
         assert sql("""select count(*) from (select team_id from answers where game_id=:'g'
                    group by team_id having count(*)=2 and count(*) filter
-                   (where question_ref='q-mel-0-0-bid')=1) t;""", g=game) == '2'
+                   (where question_ref='q-mel-0-0-bid')=1) t;""", g=game) == str(len(teams))
         browser.close()
         assert not errors, errors
 

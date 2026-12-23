@@ -20,7 +20,16 @@ class Publish(unittest.TestCase):
     def test_dependency(self):
         release = jobs('timeweb-release.yml')['release']
         deploy = jobs('1-deploy.yaml')
-        self.assertEqual(deploy['deploy']['needs'], 'database')
+        self.assertEqual(deploy['deploy']['needs'], ['database', 'rehearsal'])
+        self.assertIn("needs.rehearsal.result == 'success'", deploy['deploy']['if'])
+        self.assertEqual(deploy['rehearsal'], {
+            'permissions': {'contents': 'read'}, 'uses': './.github/workflows/game-rehearsal.yml'})
+        browsers = jobs('game-rehearsal.yml')['browsers']
+        self.assertNotIn('continue-on-error', browsers)
+        self.assertNotIn('secrets.', str(browsers))
+        self.assertNotIn('environment', browsers)
+        self.assertFalse(any('continue-on-error' in s for s in browsers['steps']))
+        self.assertTrue(any('--network=none' in s.get('run', '') for s in browsers['steps']))
         database = deploy['database']
         self.assertIn("needs.database.result == 'success'", deploy['deploy']['if'])
         self.assertRegex(database['env']['DB_TARGET'], r'^(?:0028|[a-f0-9]{64})\Z')

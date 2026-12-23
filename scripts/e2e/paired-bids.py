@@ -1,10 +1,12 @@
-"""python3 -B scripts/e2e/paired-bids.py BUILD_DIR [--pause]
+"""python3 -B scripts/e2e/paired-bids.py BUILD_DIR [--pause] [--five]
 
-Two Chromium processes against an isolated local room. Delay only delivery of
-the room state to B. DOM mutation times are not physical screen paint times.
+Independent Chromium sessions against an isolated local room. Rotate delayed
+room state delivery between teams in five-team mode. DOM mutation times are not physical screen paint times.
 """
 from datetime import datetime, timezone
 import json
+import os
+from pathlib import Path
 import shutil
 import sys
 import time
@@ -35,13 +37,14 @@ def player(browser, origin, api, width, name, errors):
           if (state?.melody?.stage === 'bidding' && !state.paused_at) {
             const key = state.melody.key
             if (window.trial?.key === key) {
+              const trial = window.trial
               // Buffer first. This simulates late delivery to the UI, not a TCP
               // timeout or repeated abort of the original response body.
               const buffered = new Response(await response.arrayBuffer(), {
                 headers: response.headers, status: response.status
               })
-              await new Promise(resolve => setTimeout(resolve, window.trial.delay))
-              window.trial.received ??= Date.now()
+              await new Promise(resolve => setTimeout(resolve, trial.delay))
+              trial.received ??= Date.now()
               return buffered
             }
           }
@@ -66,65 +69,87 @@ def run(browsers, origin, _, api, pause):
     api('session', dict(game_id='test', pack_id='p', phase='question', round_number=0,
                         question_index=0, reveal=False, melody=dict(stage='listen', key='0-0')), 'PATCH')
     errors = []
-    a, aid = player(browsers[0], origin, api, 393, 'Альфа', errors)
-    b, bid = player(browsers[1], origin, api, 360, 'Бета', errors)
-    assert aid != bid
-    for i, delay in enumerate([0, 900, 3200] + ([0] if pause else [])):
+    five = '--five' in sys.argv
+    names = ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Омега'][:5 if five else 2]
+    widths = [393, 360, 375, 412, 430]
+    clients = [player(browsers[i], origin, api, widths[i], name, errors)
+               for i, name in enumerate(names)]
+    pages, ids = zip(*clients)
+    assert len(set(ids)) == len(names)
+    samples = []
+    delays = [0, 450, 900, 1800, 3200]
+    trials = ([delays[i:] + delays[:i] for i in range(5)] if five
+              else [[0, d] for d in (0, 900, 3200)])
+    for i, lags in enumerate(trials + ([[0] * len(pages)] if pause else [])):
         key = f'0-{i}'
         if i:
             api('session', dict(melody=dict(stage='listen', key=key)), 'PATCH')
-            for page in [a, b]:
+            for page in pages:
                 expect(page.locator('.mel-wait')).to_contain_text('СЛУШАЕМ', timeout=15000)
-        for page, lag in [(a, 0), (b, delay)]:
+        for page, lag in zip(pages, lags, strict=True):
             page.evaluate('t => {window.trial = t}', dict(key=key, delay=lag))
         start = round(time.time()*1000) + 2500
         end = start + 10000
         api('session', dict(melody=dict(stage='bidding', key=key, bidOpensAt=stamp(start),
                                          deadline=stamp(end))), 'PATCH')
-        for page in [a, b]:
+        for page in pages:
             try:
                 page.wait_for_function('window.trial.opened > 0', timeout=14000)
             except Exception:
                 print(page.evaluate('window.trial'), page.locator('body').inner_text(), errors)
                 raise
             expect(page.locator('.mel-keys button')).to_have_count(5)
-        stats = [page.evaluate('window.trial') for page in [a, b]]
+        stats = [page.evaluate('window.trial') for page in pages]
         opened = [t['opened'] - start for t in stats]
-        print('delay', delay, 'received', [t['received'] - start for t in stats],
-              'opened', opened, 'gap', abs(opened[0]-opened[1]), flush=True)
-        assert min(opened) >= -100, opened
-        if delay == 3200:
-            assert stats[1]['received'] >= start and opened[1] >= 0
-        if i < 3:
-            for page in [a, b]:
+        received = [t['received'] - start for t in stats]
+        print('delays', lags, 'received', received, 'opened', opened,
+              'gap', max(opened) - min(opened), flush=True)
+        if i < len(trials):
+            for page in pages:
                 page.wait_for_function('window.trial.closed > 0', timeout=15000)
-            closed = [page.evaluate('window.trial.closed') - end for page in [a, b]]
+            closed = [page.evaluate('window.trial.closed') - end for page in pages]
             print('closed', closed, flush=True)
+            for j, lag in enumerate(lags):
+                samples.append(dict(trial=i+1, team=names[j], width=widths[j], delay=lag,
+                                    received=received[j], opened=opened[j], closed=closed[j],
+                                    remaining=max(0, end - start - max(0, opened[j]))))
+            if five:
+                (Path(os.environ.get('QP_REPORT_DIR', '.')) / 'measurements.json').write_text(json.dumps(samples, ensure_ascii=False))
+            assert min(opened) >= -100, opened
             assert all(-100 <= dt < 1000 for dt in closed), closed
+            for j, lag in enumerate(lags):
+                if lag == 3200:
+                    assert received[j] >= 700 and opened[j] >= received[j]
+                assert opened[j] - max(0, received[j]) < 500, (names[j], lag, received, opened)
             continue
-        a.locator('.mel-keys button').nth(1).tap()
-        expect(a.locator('.pl-sent')).to_contain_text('Ставка принята')
-        api('session?ifStateRev=' + str(api('session')['state_rev']), dict(paused_at=stamp(round(time.time()*1000))), 'PATCH')
-        timers = [page.get_by_role('timer') for page in (a, b)]
-        for page in (a, b):
+        def submit(j):
+            pages[j].locator('.mel-keys button').nth(choices[j]).tap()
+            expect(pages[j].locator('.pl-sent')).to_contain_text('Ставка принята')
+        choices = list(range(5)) if five else [1, 2]
+        submit(0)
+        api('session?ifStateRev=' + str(api('session')['state_rev']),
+            dict(paused_at=stamp(round(time.time()*1000))), 'PATCH')
+        timers = [page.get_by_role('timer') for page in pages]
+        for page in pages:
             expect(page.get_by_text('Таймер на паузе')).to_be_visible(timeout=5000)
-        b.wait_for_timeout(400)
+        pages[0].wait_for_timeout(400)
         frozen = [timer.inner_text() for timer in timers]
-        b.wait_for_timeout(10500)
+        pages[0].wait_for_timeout(10500)
         assert time.time()*1000 > end
-        assert frozen[0] == frozen[1] and frozen == [timer.inner_text() for timer in timers], frozen
-        b.locator('.mel-keys button').nth(2).tap()
-        expect(b.locator('.pl-sent')).to_contain_text('Ставка принята')
+        assert len(set(frozen)) == 1 and frozen == [timer.inner_text() for timer in timers], frozen
+        for j in range(1, len(pages)):
+            submit(j)
         rows = api('answers')
-        assert len(rows) == 2
-        assert {r['team_id']: r['answer_text'] for r in rows} == {aid: '8', bid: '6'}
+        assert len(rows) == len(pages)
+        assert {r['team_id']: r['answer_text'] for r in rows} == {
+            team: str(10 - 2*choice) for team, choice in zip(ids, choices, strict=True)}
         print('pause', frozen, 'saved', [r['answer_text'] for r in rows], flush=True)
     assert not errors, errors
 
 
 if __name__ == '__main__':
     with local_game(sys.argv[1]) as game, sync_playwright() as pw:
-        browsers = [pw.chromium.launch(executable_path=shutil.which('chromium')) for _ in range(2)]
+        browsers = [pw.chromium.launch(executable_path=shutil.which('chromium')) for _ in range(5 if '--five' in sys.argv else 2)]
         try:
             run(browsers, *game, '--pause' in sys.argv)
         finally:
