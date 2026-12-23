@@ -7,7 +7,7 @@ import shutil
 import sys
 from time import monotonic, time
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -45,6 +45,10 @@ def check(page, build, out):
             return r.fulfill(status=204, headers=headers)
         table = url.path.split('/')[-1]
         if table == 'answers' and r.request.method == 'POST':
+            assert 'return=representation' in r.request.headers.get('prefer', '')
+            assert set(parse_qs(url.query)['select'][0].split(',')) == {
+                'team_id', 'game_id', 'round_number', 'question_ref', 'answer_text', 'stake'
+            }
             held.append(r)
             return
         return r.fulfill(json=data.get(table, []), headers=headers)
@@ -77,7 +81,7 @@ def check(page, build, out):
     field.fill('Рим', timeout=60000)
     page.locator('.pl-send').tap()
     first = request()
-    first.fulfill(status=201, headers=headers)
+    first.fulfill(status=201, json=[], headers=headers)
     page.wait_for_function("localStorage.getItem('qp-answer-queue') === null")
     status = page.locator('.pl-sent')
     page.wait_for_timeout(500)
@@ -133,7 +137,7 @@ def check(page, build, out):
     assert row['stake'] == 3 and 'expiresAt' not in row
     expect(page.locator('.pl-send')).to_have_text('Приём закрыт', timeout=9000)
     data['answers'] = [dict(row, id='a2')]
-    late.fulfill(status=201, headers=headers)
+    late.fulfill(status=201, json=data['answers'], headers=headers)
     expect(status).to_contain_text('Отправлено: Черновик', timeout=10000)
     # Safari без Vibration API. Получение фазы раньше старта, закрытие без обновления.
     page.evaluate('Object.defineProperty(navigator, "vibrate", {value: undefined})')

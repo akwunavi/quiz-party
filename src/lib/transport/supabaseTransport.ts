@@ -20,6 +20,7 @@
 // подключить статус-бар точечно для новых write-путей в будущем.
 import { supabase } from '../supabase'
 import { withNetResilience } from './net'
+import { matchesReceipt } from './answerReceipt'
 import type { Answer, GameState, Team } from '../../types/quiz'
 import type { BlitzState } from '../blitzState'
 import type {
@@ -163,6 +164,20 @@ export const supabaseTransport: RoomTransport = {
       all.push(...part)
       if (part.length < 1000) return all
     }
+  },
+
+  async submitAnswer(row) {
+    return withNetResilience(async signal => {
+      // Триггеры могут пропустить запись без ошибки. Возвращаем именно
+      // результат этого upsert, без второго запроса в обычном случае.
+      const { data, error } = await supabase.from('answers')
+        .upsert([row] as never, { onConflict: 'team_id,question_ref' })
+        .select('game_id,team_id,round_number,question_ref,answer_text,stake')
+        .abortSignal(signal)
+      if (error?.code === 'QS001') throw Object.assign(new Error(error.message), { name: 'SprintClosed' })
+      if (error) throw error
+      return data?.length === 1 && matchesReceipt(row, data[0] as AnswerUpsert)
+    })
   },
 
   async upsertAnswers(rows: AnswerUpsert[]) {

@@ -5,8 +5,8 @@ import { mkRound, mkAns } from '../../test/stakesFixtures'
 import type { LoadedPack } from '../packLoader'
 import type { Team } from '../../types/quiz'
 
-const upsertAnswers = vi.fn()
-vi.mock('../transport', () => ({ room: { upsertAnswers: (...a: unknown[]) => upsertAnswers(...a) } }))
+const submitAnswer = vi.fn()
+vi.mock('../transport', () => ({ room: { submitAnswer: (...a: unknown[]) => submitAnswer(...a) } }))
 function lsStub() {
   let store: Record<string, string> = {}
   return {
@@ -14,7 +14,7 @@ function lsStub() {
     removeItem: (k: string) => { delete store[k] }, clear: () => { store = {} },
   }
 }
-beforeEach(() => { vi.resetModules(); upsertAnswers.mockReset(); vi.stubGlobal('localStorage', lsStub()) })
+beforeEach(() => { vi.resetModules(); submitAnswer.mockReset(); vi.stubGlobal('localStorage', lsStub()) })
 
 const base = { team_id: 't1', game_id: 'g', question_ref: 'q-q1', round_number: 0 }
 
@@ -28,22 +28,22 @@ describe('телефон: ответ с другого телефона не з�
   })
   it('в сервер уходит запись БЕЗ ключа stake', async () => {
     const { enqueueAnswer, flush, withStake } = await import('../answerQueue')
-    upsertAnswers.mockResolvedValue(undefined)
+    submitAnswer.mockResolvedValue(true)
     await enqueueAnswer(withStake({ ...base, answer_text: 'исправил' }, null))
     await flush()
-    const sent = upsertAnswers.mock.calls[0][0][0]
+    const sent = submitAnswer.mock.calls[0][0]
     expect('stake' in sent).toBe(false)
     expect(sent.answer_text).toBe('исправил')
   })
   it('запись без ключа stake не теряет ещё не отправленную ставку из очереди', async () => {
     const { enqueueAnswer, flush, withStake } = await import('../answerQueue')
     // сеть лежит: обе записи остаются в очереди, потом уходит одна склеенная
-    upsertAnswers.mockRejectedValueOnce(new Error('offline'))
+    submitAnswer.mockRejectedValueOnce(new Error('offline'))
     await enqueueAnswer(withStake({ ...base, answer_text: '' }, 3))
     await enqueueAnswer(withStake({ ...base, answer_text: 'ответ' }, null))
-    upsertAnswers.mockResolvedValue(undefined)
+    submitAnswer.mockResolvedValue(true)
     await flush()
-    const last = upsertAnswers.mock.calls.at(-1)![0][0]
+    const last = submitAnswer.mock.calls.at(-1)![0]
     expect(last).toMatchObject({ answer_text: 'ответ', stake: 3 })
   })
 })

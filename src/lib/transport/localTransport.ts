@@ -173,6 +173,12 @@ export const localTransport: RoomTransport = {
     return only(data)
   },
 
+  async submitAnswer(row) {
+    // Старый локальный сервер возвращает количество входных строк, включая пропущенные.
+    await localTransport.upsertAnswers([row])
+    return false // Очередь выполнит сверку через listAnswers.
+  },
+
   async upsertAnswers(rows: AnswerUpsert[]) {
     await requestJson('/api/answers', { method: 'POST', body: JSON.stringify(rows) })
   },

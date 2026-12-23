@@ -41,7 +41,8 @@ def check(page, build, out):
         if r.request.method == 'OPTIONS':
             return r.fulfill(status=204, headers=headers)
         table = url.path.split('/')[-1]
-        if table == 'question_ratings':
+        if table == 'team_feedback':
+            assert r.request.post_data_json['p_ticket'] == 'fixture'
             held.append(r)
             return
         return r.fulfill(json=data.get(table, []), headers=headers)
@@ -65,6 +66,7 @@ def check(page, build, out):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', route)
     page.add_init_script(f'localStorage.setItem("qp-team", JSON.stringify({json.dumps(team)}))')
+    page.add_init_script("localStorage.setItem('qp-ticket-test-team', 'fixture')")
     page.goto('https://game.invalid/quiz-party/#/player?room=room', wait_until='commit')
     toggle = page.locator('.pl-fb-toggle')
     marks = page.locator('.pl-fb-dot')
@@ -75,7 +77,7 @@ def check(page, build, out):
     page.get_by_placeholder('Ответ', exact=True).fill('Рим')
     page.locator('.pl-send').tap()
     receipt = page.locator('.pl-receipt')
-    expect(receipt).to_contain_text('Ждём подтверждения', timeout=15000)
+    expect(receipt).to_contain_text('Ответ не подтверждён', timeout=15000)
     expect(receipt).to_contain_text('Сообщите ведущему', timeout=20000)
     shot('unconfirmed')
     data['answers'] = [dict(team_id='team', question_ref='q-q1', answer_text='Париж')]
@@ -100,34 +102,35 @@ def check(page, build, out):
     shot('failed')
     retry.tap()
     old = request()
-    assert old.request.post_data_json['rating'] == 8
+    assert old.request.post_data_json['p_rating'] == 8
     toggle.tap()
     marks.nth(4).tap()
-    old.fulfill(status=201, headers=headers)
+    old.fulfill(json=True, headers=headers)
     new = request()
-    assert new.request.post_data_json['rating'] == 5
+    assert new.request.post_data_json['p_rating'] == 5
     expect(toggle).to_contain_text('Сохраняем оценку 5')
-    new.fulfill(status=201, headers=headers)
+    new.fulfill(json=True, headers=headers)
     expect(toggle).to_contain_text('Ваша оценка: 5')
     send.tap()
     old = request()
     comment.fill('Второй')
-    old.fulfill(status=201, headers=headers)
+    old.fulfill(json=True, headers=headers)
     page.wait_for_timeout(500)
     expect(send).to_have_text('Отправить')
     comment.blur()
     updated = request()
-    assert updated.request.post_data_json['comment'] == 'Второй'
-    updated.fulfill(status=201, headers=headers)
+    assert updated.request.post_data_json['p_note'] == 'Второй'
+    updated.fulfill(json=True, headers=headers)
     expect(send).to_have_text('Сохранено')
     shot('saved')
     comment.fill('')
     comment.blur()
-    request('DELETE').fulfill(status=204, headers={**headers, 'Content-Range': '*/0'})
-    request('GET').fulfill(json=[dict(question_ref='r0-comment')], headers=headers)
+    deletion = request()
+    assert deletion.request.post_data_json['p_note'] == ''
+    deletion.fulfill(json=False, headers=headers)
     expect(send).to_have_text('Повторить')
     send.tap()
-    request('DELETE').fulfill(status=204, headers={**headers, 'Content-Range': '*/1'})
+    request().fulfill(json=True, headers=headers)
     expect(send).to_have_text('Удалено')
     assert not held and not errors, (held, errors)
     print('OK')
