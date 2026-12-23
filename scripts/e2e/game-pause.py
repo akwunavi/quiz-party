@@ -45,6 +45,9 @@ def check(browser, mode, origin, pin, api):
         assert admin.locator('.remote-tools button').evaluate_all(
             '(buttons) => buttons.every(b => b.scrollWidth <= b.clientWidth+1 && b.getBoundingClientRect().right <= innerWidth)')
     admin.screenshot(path=out / (mode + '-dock.png'))
+    # Wait until initial projector navigation has finished stopping old media.
+    if mode == 'paper':
+        expect(host.locator('body')).to_contain_text('Назовите город', timeout=20000)
     host.evaluate('''async () => {
         const canvas = document.createElement('canvas')
         const video = document.createElement('video')
@@ -83,13 +86,25 @@ def check(browser, mode, origin, pin, api):
             player.wait_for_timeout(100)
         else:
             raise AssertionError('answer not saved during pause')
+    admin.reload(wait_until='commit')
+    expect(admin.get_by_role('button', name='Продолжить игру')).to_be_visible(timeout=20000)
+    if mode == 'phones':
+        player.reload(wait_until='commit')
+        expect(player.get_by_text('Таймер на паузе')).to_be_visible(timeout=15000)
+        expect(answer).to_have_value('Париж', timeout=15000)
     host.reload(wait_until='commit')
     expect(host.locator('.game-pause-screen')).to_be_visible(timeout=10000)
     for width in [1280, 1920]:
         host.set_viewport_size(dict(width=width, height=width*9//16))
         host.screenshot(path=out / (mode + str(width) + '.png'))
     admin.screenshot(path=out / (mode + '-paused.png'))
-    admin.get_by_role('button', name='Продолжить игру').tap()
+    resume = admin.get_by_role('button', name='Продолжить игру')
+    admin.context.set_offline(True)
+    resume.tap()
+    expect(admin.locator('.game-pause-error')).to_be_visible(timeout=20000)
+    assert api('session')['paused_at'] is not None
+    admin.context.set_offline(False)
+    resume.tap()
     for page in pages:
         expect(page.locator('.game-pause-screen')).to_have_count(0, timeout=8000)
     if mode == 'phones':
