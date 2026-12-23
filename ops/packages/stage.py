@@ -2,6 +2,7 @@
 from base64 import b64decode, b64encode
 import json
 import re
+import shutil
 
 from verify import digest, verify
 
@@ -48,6 +49,15 @@ def observe(base, compare):
     normalized = compare.replace('pg_get_functiondef(p.oid)',
                                  'replace(pg_get_functiondef(p.oid),chr(13)||chr(10),chr(10))')
     return (base.query(normalized) + '\n').encode()
+
+
+def snapshot(base, folder):
+    # Conservative estimate. A full decode still has to succeed before COMMIT.
+    size = int(base.query('SELECT pg_database_size(current_database())'))
+    if shutil.disk_usage(folder.parent).free < size * 2 + 1024**3:
+        raise OSError('insufficient backup space')
+    folder.mkdir(exist_ok=True)
+    base.snapshot(folder)
 
 
 def initialize(base, prior, batch, compare, reference):
@@ -132,8 +142,7 @@ END $$;
     base.query(batch + 'ROLLBACK;')
     if confirm is None:
         return 'REHEARSED'
-    folder.mkdir(exist_ok=True)
-    base.snapshot(folder)
+    snapshot(base, folder)
     base.query(batch + 'COMMIT;')
     if observe(base, compare) != after or base.query(
             'SELECT package FROM quiz_release.packages ORDER BY version DESC LIMIT 1') != package_id:

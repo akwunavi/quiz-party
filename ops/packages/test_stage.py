@@ -9,6 +9,7 @@ import tempfile
 from unittest import TestCase
 from unittest.mock import patch
 
+from delivery import check_capacity
 from lab_gate import lab_db
 from ssh_lab import Endpoint
 from stage import ddl, encode, initialize, LIMIT, observe, receive, release
@@ -97,6 +98,10 @@ def test():
             gate('stage', wire, 'REHEARSED')
             stored = inbox / pid
             tc.assertEqual(stored.read_bytes(), wire)
+            with patch('delivery.INBOX_BYTES', len(wire)), tc.assertRaises(OSError):
+                check_capacity(inbox, wire)
+            with patch('delivery.INBOX_FILES', 1), tc.assertRaises(OSError):
+                check_capacity(inbox, wire)
             gate('apply')
             gate('apply', wire, role='operator')
             gate('plan', ident=pid + ' extra')
@@ -125,6 +130,11 @@ def test():
             with tc.assertRaises(subprocess.CalledProcessError):
                 call(pid)
             base.query("delete from game_sessions where name='livepkg'")
+            with patch('stage.shutil.disk_usage') as space, patch.object(base, 'snapshot') as dump:
+                space.return_value.free = 1024
+                with tc.assertRaisesRegex(OSError, 'insufficient backup space'):
+                    call(pid)
+                dump.assert_not_called()
             with patch.object(base, 'snapshot', side_effect=OSError('no disk')), tc.assertRaises(OSError):
                 call(pid)
             tc.assertEqual(snapshot(), before)

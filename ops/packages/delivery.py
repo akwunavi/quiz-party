@@ -9,6 +9,17 @@ import tempfile
 
 from stage import encode, receive
 
+INBOX_BYTES = 128 * 1024 * 1024
+INBOX_FILES = 1024
+
+
+def check_capacity(inbox, wire):
+    used = len(wire)
+    for count, item in enumerate(inbox.iterdir(), 1):
+        used += item.lstat().st_size
+        if count >= INBOX_FILES or used > INBOX_BYTES:
+            raise OSError('package quota exceeded')
+
 
 def persist(path, wire):
     with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
@@ -45,6 +56,7 @@ def dispatch(inbox, grants, command, stream, run):
         except FileNotFoundError:
             if incoming is None:
                 raise
+            check_capacity(inbox, incoming)
             result = run(BytesIO(incoming), pid, None)
             if result == 'REHEARSED':
                 persist(path, incoming)
