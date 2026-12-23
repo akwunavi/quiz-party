@@ -1,0 +1,40 @@
+name: Verify published Quiz Party 10.198
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  site:
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs/assets
+            docs/index.html
+            docs/sw.js
+            public/sw.js
+          sparse-checkout-cone-mode: false
+      - name: Compare live HTML, service worker and JavaScript with this commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://akwunavi.github.io/quiz-party
+          grep -Fq "const VERSION = '10.198'" docs/sw.js
+          cmp public/sw.js docs/sw.js
+          entry=$(grep -oE '/quiz-party/assets/index-[a-zA-Z0-9_-]+\.js' docs/index.html | head -1)
+          grep -Fq '10.198' "docs/${entry#/quiz-party/}"
+          matches() {
+            curl -fsS --max-time 15 "$base/$1?v=$GITHUB_SHA" -o "$RUNNER_TEMP/live" &&
+              cmp -s "$RUNNER_TEMP/live" "docs/${1:-index.html}"
+          }
+          for attempt in {1..16}; do
+            if matches sw.js && matches '' && matches "${entry#/quiz-party/}"; then
+              echo "Published 10.198 $entry"
+              exit 0
+            fi
+            sleep 8
+          done
+          exit 1

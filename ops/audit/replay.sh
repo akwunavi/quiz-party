@@ -44,6 +44,7 @@ diff -u ops/audit/reference-0025.txt "$lab/initial"
 python3 -B ops/audit/upgrade.py | sql -d legacy
 python3 -B ops/release25/test_release.py
 python3 -B ops/release27/test_release.py
+python3 -B ops/release28/test_release.py
 python3 -B ops/packages/test_stage.py
 sql -d legacy -f ops/audit/compare.sql > "$lab/upgrade"
 diff -u "$lab/initial" "$lab/upgrade"
@@ -77,5 +78,6 @@ for db in postgres legacy restored; do
   sql -d "$db" -f ops/audit/pause.sql
   sql -d "$db" -f ops/audit/access.sql
   sql -d "$db" -f ops/audit/compare.sql > "$lab/pause-$db"
+  diff -u ops/release28/reference-0028.txt "$lab/pause-$db"
   diff -u "$lab/pause-postgres" "$lab/pause-$db"
 done

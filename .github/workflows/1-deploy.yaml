@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   database:
+    name: Verify database 0028
     permissions: {}
     uses: ./.github/workflows/timeweb-release.yml
     secrets:
