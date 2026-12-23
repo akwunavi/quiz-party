@@ -40,27 +40,61 @@ def ddl(sql):
     raise ValueError('operation needs separate review')
 
 
-def release(base, prior, release27, compare, keys, stream, package_id, folder, confirm=None):
+def observe(base, compare):
+    # Same normalization as release25.fingerprint, only for function bodies.
+    normalized = compare.replace('pg_get_functiondef(p.oid)',
+                                 'replace(pg_get_functiondef(p.oid),chr(13)||chr(10),chr(10))')
+    return (base.query(normalized) + '\n').encode()
+
+
+def initialize(base, prior, batch, compare, reference):
+    expected = prior.checked(reference, batch.FILES['reference-0028.txt'])
+    base.query(base.START + base.GUARD + batch.QUIET + batch.ledger('0028') +
+               batch.RIGHTS + prior.fingerprint(compare, expected) + f"""
+        CREATE ROLE quiz_schema_writer NOLOGIN;
+        GRANT CREATE ON SCHEMA public TO quiz_schema_writer;
+        CREATE TABLE quiz_release.packages(version int primary key, package text unique not null,
+            expected text not null, backup text not null, payload text not null);
+        REVOKE ALL ON quiz_release.packages FROM PUBLIC, anon, authenticated, quiz_schema_writer;
+        INSERT INTO quiz_release.packages VALUES
+            (28,'{batch.FILES[batch.CHANGES["0028"]]}','{digest(expected.encode())}','baseline','initial');
+        COMMIT;""")
+
+
+def release(base, prior, engine, compare, keys, stream, package_id, folder, confirm=None):
     if not re.fullmatch('[a-f0-9]{64}', package_id):
         raise ValueError('invalid identifier')
     if confirm is not None and confirm != package_id:
         raise ValueError('wrong confirmation')
     data = receive(stream)
-    before = (base.query(compare) + '\n').encode()
+    before = observe(base, compare)
     payload = digest(encode(**data))
     current, installed, expected, stored = base.query(
         'SELECT version,package,expected,payload FROM quiz_release.packages ORDER BY version DESC LIMIT 1'
     ).split('|')
     if digest(before) != expected or not re.fullmatch('[a-f0-9]{64}', installed):
         raise ValueError('unexpected schema or history')
+    history = engine.ledger('0028') + engine.RIGHTS + f"""
+DO $chain$ BEGIN
+ IF (SELECT min(version) FROM quiz_release.packages) <> 28
+ OR (SELECT max(version) FROM quiz_release.packages) <> {int(current)}
+ OR (SELECT count(*) FROM quiz_release.packages) <> {int(current)-27}
+ OR NOT EXISTS(SELECT FROM quiz_release.packages WHERE version=28
+      AND package='{engine.FILES[engine.CHANGES["0028"]]}'
+      AND expected='{engine.FILES["reference-0028.txt"]}')
+ THEN RAISE EXCEPTION 'incomplete package history'; END IF;
+END $chain$;
+"""
     if package_id == installed:
         if payload != stored:
             raise ValueError('different replay payload')
+        base.query('BEGIN READ ONLY; SET LOCAL statement_timeout=\'10s\';' + history +
+                   prior.fingerprint(compare, before.decode()) + 'ROLLBACK;')
         return 'VERIFIED'
     verified = verify(current=int(current), observed=before, package_id=package_id,
                       allowed_signers=keys, **data)
     statement = ddl(verified.sql)
-    start = base.START + base.GUARD + release27.QUIET + release27.ledger('0027')
+    start = base.START + base.GUARD + engine.QUIET + history
     start += f"""
 LOCK TABLE quiz_release.packages IN SHARE ROW EXCLUSIVE MODE;
 DO $$ BEGIN
@@ -82,9 +116,10 @@ END $$;
     base.query(batch + 'ROLLBACK;')
     if confirm is None:
         return 'REHEARSED'
+    folder.mkdir(exist_ok=True)
     base.snapshot(folder)
     base.query(batch + 'COMMIT;')
-    if (base.query(compare) + '\n').encode() != after or base.query(
+    if observe(base, compare) != after or base.query(
             'SELECT package FROM quiz_release.packages ORDER BY version DESC LIMIT 1') != package_id:
         raise ValueError('post-commit verification failed')
     return 'APPLIED'
