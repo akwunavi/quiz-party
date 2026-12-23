@@ -119,8 +119,10 @@ TABLE_RIGHTS = """DO $$ BEGIN
                WHERE c.relnamespace='public'::regnamespace
                AND c.relowner='quiz_schema_writer'::regrole AND c.relkind IN ('r','p')
                AND (NOT c.relrowsecurity OR
-                    has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
-                    has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))
+                    has_any_column_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES') OR
+                    has_any_column_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES') OR
+                    has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') OR
+                    has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')))
              THEN RAISE EXCEPTION 'unsafe table privileges'; END IF;
              END $$;"""
 

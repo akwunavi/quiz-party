@@ -143,6 +143,12 @@ def test():
                 call(pid)
             tc.assertEqual(snapshot(), before)
             if version == 29:
+                for index in range(3):
+                    failure = [None] * index + [OSError('sync failed')]
+                    with patch('stage.sync', side_effect=failure), tc.assertRaisesRegex(OSError, 'sync failed'):
+                        call(pid)
+                    tc.assertEqual(snapshot(), before)
+                    tc.assertEqual(base.query('SELECT max(version) FROM quiz_release.packages'), '28')
                 gate('apply', expected='APPLIED', role='operator')
             else:
                 query = base.query
