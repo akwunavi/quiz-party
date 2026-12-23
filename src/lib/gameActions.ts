@@ -214,36 +214,23 @@ export async function finishGame(packId: string | null, bar = false, from?: NavF
     if (!current?.game_id) throw new StaleNavError()
     origin = { ...navFrom(current), ...from, game_id: current.game_id }
   }
+  const roomId = getRoomId()
   const gameId = origin.game_id
+  if (!gameId) throw new StaleNavError()
   await nav({ phase: 'finale', question_index: 0, reveal: bar }, { ...origin, pack_id: packId })
-  if (packId) {
-    await room.setPackStatus(packId, 'played')
-    // last_game_id — для выгрузки статистики из редактора (issue #3): там
-    // нет доступа к активной комнате, только к пакету, поэтому запоминаем
-    // сюда id игры, которая только что доиграла. game_id ещё не сброшен —
-    // resetGame() перезапишет его отдельным, более поздним действием.
-    // Вне 13 операций транспорта: это поле packs, не game_sessions, и
-    // отдельного метода под него сознательно нет (см. transport/types.ts) —
-    // прямой вызов Supabase остаётся здесь, как редакторская мелочь на
-    // стыке с игровым потоком. `packs`/`pack_plays` — облачные таблицы, у
-    // локального сервера бара их нет и быть не может (см. HANDOFF §3aq) —
-    // в локальном режиме этот шаг пропускаем целиком. Весь блок — в
-    // try/catch: запись истории отыгрышей — аналитика для редактора, а не
-    // то, без чего переход в финал обязан сорваться, провал здесь не
-    // должен ронять игру ведущему в руках.
-    if (!isLocalMode()) {
-      try {
-        // После перехода комната уже может обслуживать следующую игру.
-        await supabase.from('packs').update({ last_game_id: gameId }).eq('id', packId)
-        await supabase.from('pack_plays').upsert(
-          { pack_id: packId, game_id: gameId },
-          { onConflict: 'pack_id,game_id', ignoreDuplicates: true },
-        )
-      } catch (e) {
-        console.error('finishGame: не удалось записать историю отыгрышей пакета', e)
-      }
-    }
-  }
+  if (!packId) return
+  if (isLocalMode()) return room.setPackStatus(packId, 'played')
+  // Финал уже открыт. Пульт отдельно проверяет историю и предлагает повтор.
+  try { await recordFinal(roomId, gameId, packId) }
+  catch (error) { console.error('История игры не подтверждена', error) }
+}
+
+export async function recordFinal(roomId: string | null, gameId: string, packId: string) {
+  if (!roomId || isLocalMode()) throw Error('Нет облачной комнаты')
+  const { data, error } = await supabase.rpc('record_final', {
+    p_room: roomId, p_game: gameId, p_pack: packId,
+  })
+  if (error || data !== true) throw Error(error?.message || 'Нет подтверждения записи истории')
 }
 
 export async function registerTeam(
@@ -258,19 +245,18 @@ export async function heartbeat(teamId: string) {
 }
 
 /** Полный сброс игры: активный пакет возвращается в ready, состояние — в лобби без пакета. */
-export async function resetGame() {
-  // Единственное место, где статус пакета переводится НАЗАД в ready по
-  // условию «status = active», а не по конкретному id — оставлено прямым
-  // вызовом Supabase: setPackStatus в транспорте принимает id пакета, а тут
-  // мы его сознательно не знаем (могло смениться несколько активных за
-  // историю комнаты, чистим всё, что осталось активным). `packs` —
-  // облачная таблица, локальный сервер бара её не имеет (см. HANDOFF §3aq):
-  // в локальном режиме этот шаг пропускаем, а не даём ему упасть на
-  // недоступном облаке.
+export async function resetGame(expectedGame?: string) {
+  const roomId = getRoomId()
   if (!isLocalMode()) {
-    await supabase.from('packs').update({ status: 'ready' }).eq('status', 'active')
+    const current = await room.readSession(roomId)
+    if (!roomId || !current?.game_id || (expectedGame && expectedGame !== current.game_id) || current.state_rev == null) throw new StaleNavError()
+    const { data, error } = await supabase.rpc('new_room_game', {
+      p_room: roomId, p_game: current.game_id, p_rev: current.state_rev,
+    })
+    if (error || data !== true) throw Error(error?.message || 'Сброс не подтверждён')
+    return
   }
-  await room.patchSession(getRoomId(), {
+  await room.patchSession(roomId, {
     game_id: uuid(), pack_id: null, phase: 'lobby',
     round_number: 0, question_index: 0,
     timer_started_at: null, reveal: false, completed_rounds: [],
@@ -290,53 +276,11 @@ export async function renameTeam(teamId: string, name: string) {
   await room.patchTeam(teamId, { name })
 }
 
-/** Новая игра С ПОЛНОЙ ОЧИСТКОЙ.
- *  Обычный resetGame просто выдаёт новый game_id — старые ответы и команды
- *  остаются в базе навсегда и копятся от игры к игре. Здесь они удаляются.
- *  Действие необратимо: истории прошлых игр не останется. */
-export async function resetGameHard() {
+export async function clearLobby(gameId: string, teams: string[]) {
   const roomId = getRoomId()
-  const s = await room.readSession(roomId)
-  const gameId = s?.game_id
-  if (gameId) {
-    // ответы удаляем ПЕРВЫМИ: на них ссылаются оценки.
-    // deleteAnswers возвращает число ОСТАВШИХСЯ строк — ей и проверяем.
-    const aLeft = await room.deleteAnswers({ game_id: gameId })
-
-    // Команды по game_id массово транспорт не умеет (deleteTeam — по
-    // одному id, см. transport/types.ts) — оставлено прямым вызовом
-    // Supabase, как и было; проверка «реально ли удалилось» — той же
-    // формой count/head, что и раньше. При запрещающей политике RLS
-    // Postgres не отдаёт ошибку — он просто не видит строк, и удаление
-    // «проходит», ничего не удалив. Без этой проверки кнопка врала бы
-    // об успехе.
-    await supabase.from('teams').delete().eq('game_id', gameId)
-    const { count: tLeft } = await supabase.from('teams')
-      .select('id', { count: 'exact', head: true }).eq('game_id', gameId)
-
-    if (aLeft > 0 || (tLeft ?? 0) > 0) {
-      throw new Error(
-        `Очистка не сработала: осталось ответов ${aLeft}, команд ${tLeft ?? '?'}. `
-        + 'База запрещает удаление. Выполни миграцию supabase/migrations/0004_hard_reset.sql '
-        + 'в SQL-редакторе Supabase и повтори.')
-    }
-  }
-  // Чистим и ОСИРОТЕВШИЕ данные прошлых игр: обычный сброс лишь выдавал
-  // новый game_id, а строки со старыми id оставались в базе навсегда.
-  await purgeOldGames()
-  await resetGame()
-}
-
-/** Удалить ответы и команды игр, которых больше нет ни в одной комнате.
- *  Кросс-игровая чистка по НЕ-списку (`not in`) — вне формы 13 операций
- *  транспорта (deleteAnswers бьёт по одному game_id или списку team_id, не
- *  по отрицанию списка game_id) и вне отдельной комнаты вообще: работает
- *  сразу по всем комнатам. Оставлено прямым Supabase-вызовом. */
-export async function purgeOldGames() {
-  const { data: sessions } = await supabase.from('game_sessions').select('game_id')
-  const live = (sessions ?? []).map(r => r.game_id).filter(Boolean) as string[]
-  if (live.length === 0) return
-  const list = `(${live.map(id => `"${id}"`).join(',')})`
-  await supabase.from('answers').delete().not('game_id', 'in', list)
-  await supabase.from('teams').delete().not('game_id', 'in', list)
+  if (!roomId || !gameId || isLocalMode() || !teams.length) throw Error('Нет команд в облачном лобби')
+  const { data, error } = await supabase.rpc('clear_lobby', {
+    p_room: roomId, p_game: gameId, p_teams: teams,
+  })
+  if (error || data !== teams.length) throw Error(error?.message || 'Очистка не подтверждена')
 }

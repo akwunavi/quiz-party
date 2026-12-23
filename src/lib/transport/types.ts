@@ -22,7 +22,7 @@
 //   src/lib/aiReview.ts    — ИИ-ревью вопросов
 //   src/lib/auth.ts        — вход редакторов, роли
 //   src/lib/ratings.ts     — оценки вопросов командами (question_ratings)
-//   purgeOldGames (в gameActions.ts) — чистка осиротевших игр, служебное
+//   gameActions.ts — история пакета, облачный сброс и очистка лобби
 //   listPacks / чтение содержимого пакета (packLoader.ts) — список и состав
 //     пакетов сам по себе, не игровое состояние комнаты
 // Если после этого шага «пропала оценка» или «не грузится пак» — это НЕ
@@ -105,10 +105,7 @@ export interface RoomTransport {
   upsertAnswers(rows: AnswerUpsert[]): Promise<void>
   /** Только автопроверка разбора использует условную запись. Ручная оценка всегда имеет приоритет. */
   patchAnswer(id: string, patch: AnswerPatch, options?: { onlyUngraded: boolean }): Promise<void>
-  /** Возвращает число строк, реально оставшихся ПОСЛЕ удаления (не то,
-   *  сколько удалено) — resetGameHard сверяет этим числом, что RLS не
-   *  съел удаление молча (см. HANDOFF §5, «Проверка должна быть
-   *  независимой» и разбор resetGameHard). Ожидание — 0. */
+  /** Число оставшихся строк после удаления с учётом RLS. */
   deleteAnswers(by: DeleteAnswersBy): Promise<number>
 
   readBlitz(gameId: string, roundNumber: number): Promise<BlitzState | null>

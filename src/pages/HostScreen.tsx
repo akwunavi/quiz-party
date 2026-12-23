@@ -211,7 +211,7 @@ function HostInner({ gameState, pack }: {
   const lobbyActions = (
     <HostActions>
       <button className="ghost dark" onClick={() => {
-        if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame()
+        if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame(gameState.game_id).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.'))
       }}>⟲ Сменить пакет</button>
       <button onClick={() => void startGame({ intro: !!pack?.settings?.show_intro,
         slide: slideForRound(pack?.settings?.info_slides, 0) ?? undefined }, navFrom(gameState)).catch(quietStale)}>

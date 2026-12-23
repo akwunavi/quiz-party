@@ -21,52 +21,24 @@ export type RatingRow = {
 
 export const commentRef = (roundNumber: number) => `r${roundNumber}-comment`
 
-/** Поставить или изменить оценку вопроса. */
-export async function rateQuestion(args: {
-  teamId: string; gameId: string; roundNumber: number
-  questionRef: string; rating: number
-}) {
-  const { error } = await supabase.from('question_ratings').upsert({
-    team_id: args.teamId, game_id: args.gameId, round_number: args.roundNumber,
-    question_ref: args.questionRef,
-    rating: Math.max(1, Math.min(10, Math.round(args.rating))),
-    updated_at: new Date().toISOString(),
-  }, { onConflict: 'team_id,question_ref' })
-  if (error) throw error
+type Feedback = { teamId: string; gameId: string; roundNumber: number }
+
+async function submitFeedback(args: Feedback, ref: string, rating: number | null, note: string | null) {
+  const ticket = localStorage.getItem('qp-ticket-' + args.gameId + '-' + args.teamId)
+  if (!ticket) throw Error('Нет подтверждения устройства команды')
+  const { data, error } = await supabase.rpc('team_feedback', {
+    p_game: args.gameId, p_team: args.teamId, p_ticket: ticket,
+    p_round: args.roundNumber, p_ref: ref, p_rating: rating, p_note: note,
+  })
+  if (error || data !== true) throw Error(error?.message || 'Нет подтверждения отзыва')
 }
 
-/** Сохранить комментарий к раунду. Пустой текст удаляет строку: пустой
- *  комментарий и его отсутствие — одно и то же, а строка-пустышка нарушила
- *  бы условие «оценка или комментарий». */
-export async function saveRoundComment(args: {
-  teamId: string; gameId: string; roundNumber: number; comment: string
-}) {
-  const ref = commentRef(args.roundNumber)
-  const text = args.comment.trim()
-  if (!text) {
-    // Раньше результат не проверялся: RLS без delete-политики на
-    // question_ratings (до миграции 0012) тихо блокировал удаление —
-    // Postgres не отдаёт ошибку на запрещённый RLS delete, он просто не
-    // видит строк и «успешно» удаляет ноль. Комментарий оставался в базе,
-    // хотя команда его стёрла с телефона.
-    const { error, count } = await supabase.from('question_ratings').delete({ count: 'exact' })
-      .eq('team_id', args.teamId).eq('question_ref', ref)
-    if (error) throw error
-    // Ноль удалённых строк допустим, только если комментария уже нет.
-    if (!count) {
-      const check = await supabase.from('question_ratings').select('question_ref')
-        .eq('team_id', args.teamId).eq('question_ref', ref).maybeSingle()
-      if (check.error) throw check.error
-      if (check.data) throw new Error('Комментарий не удалён')
-    }
-    return
-  }
-  const { error } = await supabase.from('question_ratings').upsert({
-    team_id: args.teamId, game_id: args.gameId, round_number: args.roundNumber,
-    question_ref: ref, rating: null, comment: text,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: 'team_id,question_ref' })
-  if (error) throw error
+export function rateQuestion(args: Feedback & { questionRef: string; rating: number }) {
+  return submitFeedback(args, args.questionRef, Math.max(1, Math.min(10, Math.round(args.rating))), null)
+}
+
+export function saveRoundComment(args: Feedback & { comment: string }) {
+  return submitFeedback(args, commentRef(args.roundNumber), null, args.comment.trim())
 }
 
 /** Все оценки игры — для админки и выгрузки. */

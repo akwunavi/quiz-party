@@ -1,3 +1,4 @@
+import { isLocalMode } from '../lib/transport/mode'
 import {registerWager} from '../lib/wagerActions'
 import {WagerPhone} from './wager/Wager'
 import {reviewRound} from '../lib/wager'
@@ -221,7 +222,7 @@ function Register({ onDone, gameId,wager }: {wager?:boolean; onDone: (t: Team) =
       <button disabled={!name.trim() || busy} onClick={async () => {
         setBusy(true)
         try {
-          const t = await (wager?registerWager:registerTeam)(name.trim(), color, gameId, icon || null, teamId)
+          const t = await (wager || !isLocalMode() ? registerWager : registerTeam)(name.trim(), color, gameId, icon || null, teamId)
           hint.clear()
           onDone(t as Team)
         } catch (err) {

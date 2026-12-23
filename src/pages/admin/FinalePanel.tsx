@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Hint, useHint } from '../../components/Hint'
 import { TeamName } from '../../components/TeamName'
 import { useAnswers } from '../../hooks/useAnswers'
@@ -8,12 +8,41 @@ import { chooseFinale, finaleGoto, setFinaleAuto } from '../../lib/finaleActions
 import {
   clampStep, finaleFrom, finaleMode, finaleSettings, finaleSnapshot, nextStepLabel, raceRunning, type FinalePlan,
 } from '../../lib/finalePlan'
-import { resetGame } from '../../lib/gameActions'
+import { getRoomId } from '../../lib/room'
+import { isLocalMode } from '../../lib/transport/mode'
+import { supabase } from '../../lib/supabase'
+import { recordFinal, resetGame } from '../../lib/gameActions'
 import type { LoadedPack } from '../../lib/packLoader'
 import { teamAnswerCounts } from '../../lib/stakesPenalty'
 import type { Team } from '../../types/quiz'
 import { MainButton } from './Dock'
 import { ResultsPanel } from './ResultsPanel'
+
+function HistoryStatus({ game, pack }: { game: string; pack: string }) {
+  const [status, setStatus] = useState<'checking' | 'failed' | 'saving' | 'saved'>('checking')
+  const roomId = getRoomId()
+  useEffect(() => {
+    let alive = true
+    // Дать завершиться запросу ведущего. При просмотре на другом пульте только чтение.
+    const timer = setTimeout(async () => {
+      try {
+        const { data, error } = await supabase.from('pack_plays').select('game_id')
+          .eq('pack_id', pack).eq('game_id', game).maybeSingle()
+        if (alive) setStatus(!error && data?.game_id === game ? 'saved' : 'failed')
+      } catch { if (alive) setStatus('failed') }
+    }, 1500)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [game, pack])
+  if (status === 'saved' || status === 'checking') return null
+  return <div className="adm-box" role="status">
+    Запись игры в историю не подтверждена
+    <button className="adm-btn" disabled={status === 'saving'} onClick={async () => {
+      setStatus('saving')
+      try { await recordFinal(roomId, game, pack); setStatus('saved') }
+      catch { setStatus('failed') }
+    }}>{status === 'saving' ? 'Сохраняем…' : 'Повторить сохранение'}</button>
+  </div>
+}
 
 // ── Финал ──
 export function FinalePanel({ pack, gameId, teams, gameState }: {
@@ -31,6 +60,8 @@ export function FinalePanel({ pack, gameId, teams, gameState }: {
   return (
     <div className="adm-pad">
       <div className="adm-h1">ФИНАЛ</div>
+      {!isLocalMode() && gameState?.pack_id && <HistoryStatus key={gameId + gameState.pack_id}
+        game={gameId} pack={gameState.pack_id} />}
       <div className="adm-dim">Команд: {teams.length} · ответов: {answers.length}</div>
       {pack && <div className="adm-dim">Пакет: {pack.name}</div>}
 
@@ -91,7 +122,7 @@ export function FinalePanel({ pack, gameId, teams, gameState }: {
 
       <button className="adm-link danger" onClick={() => {
         if (confirm('Начать новую игру?\n\nКоманды и ответы сохранятся в базе. '
-          + 'Полная очистка — кнопкой в лобби.')) void runAction('новая игра', () => resetGame())
+          + 'История прошлых игр останется доступна.')) void runAction('новая игра', () => resetGame(gameId))
       }}>⟲ НОВАЯ ИГРА</button>
     </div>
   )

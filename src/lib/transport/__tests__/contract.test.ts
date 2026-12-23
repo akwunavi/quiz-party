@@ -316,7 +316,7 @@ describe('supabaseTransport: контракт', () => {
     expect(fake.db.question_shown).toHaveLength(1)
   })
 
-  it('deleteAnswers({game_id}) возвращает число ОСТАВШИХСЯ строк (resetGameHard так ловит RLS)', async () => {
+  it('deleteAnswers({game_id}) возвращает число ОСТАВШИХСЯ строк после применения RLS', async () => {
     await supabaseTransport.upsertAnswers([
       { team_id: 't1', game_id: 'g1', question_ref: 'q-1', round_number: 0, answer_text: 'a', updated_at: 't1' },
     ])

@@ -1,9 +1,10 @@
 name: Timeweb isolated database tests
 on:
+  workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply]
+    branches: [ops/timeweb-apply, ops/records-release-0025]
   pull_request:
-    paths: ['ops/release/**', '.github/workflows/timeweb-*.yml']
+    paths: ['ops/release/**', 'ops/release25/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
@@ -16,10 +17,25 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             ops/release
+            ops/release25
+            ops/audit
             supabase/migrations
       - run: python3 ops/release/test_batch.py
+      - name: Replay migrations in a private PostgreSQL 17 cluster
+        run: |
+          set -euo pipefail
+          docker build -t quiz-postgres-test - <<'DOCKER'
+          FROM postgres:17-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          USER postgres
+          DOCKER
+          docker run --rm --network=none --entrypoint bash -v "$PWD:/repo:ro" -w /repo quiz-postgres-test -ec '
+            python3 -B ops/release25/test_install.py
+            python3 -B ops/release25/build.py | cmp - ops/release25/install-0025.py
+            bash ops/audit/replay.sh
+          '
   installation:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -28,6 +44,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             ops/release
+            ops/release25
+            ops/audit
             supabase/migrations
       - name: Smoke test in a disposable runner without production credentials
         shell: bash
@@ -39,8 +57,11 @@ jobs:
           sudo mkdir /backups
           docker run -d --network=none --name supabase-db -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
           docker exec supabase-db sh -ec 'until [ "$(cat /proc/1/comm)" = postgres ] && pg_isready -U postgres; do sleep 1; done'
-          cat ops/release/fixture.sql supabase/migrations/0021_hide_answer_accept.sql |
-            docker exec -i supabase-db psql -X -U postgres -v ON_ERROR_STOP=1
+          export LC_ALL=C
+          for sql in ops/audit/bootstrap.sql supabase/migrations/00{0,1}*.sql supabase/migrations/002[01]*.sql; do
+            [[ "$sql" == *_verify.sql ]] && continue
+            docker exec -i supabase-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$sql"
+          done
           sudo /usr/bin/python3 -I ops/release/install.py stage
           runner=/opt/quiz-release-0024/runner.py
           sudo "$runner" plan | grep -Fx REHEARSED
@@ -54,3 +75,16 @@ jobs:
           gate apply-0024 | grep -Fx APPLIED
           gate apply-0024 | grep -Fx VERIFIED
           sudo find /var/lib/quiz-release -name SHA256SUMS -execdir sha256sum -c SHA256SUMS \;
+          python3 -B ops/release25/build.py > "$RUNNER_TEMP/install25.py"
+          sudo python3 -I "$RUNNER_TEMP/install25.py" stage
+          sudo python3 -I "$RUNNER_TEMP/install25.py" enable
+          gate25() {
+            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0025/gate -c quiz-0024
+          }
+          if gate25 'apply-0025 other'; then exit 1; else test "$?" = 64; fi
+          gate25 plan-0025 | grep -Fx REHEARSED
+          gate25 apply-0025 | grep -Fx APPLIED
+          gate25 apply-0025 | grep -Fx VERIFIED
+          gate25 plan-0024 | grep -Fx VERIFIED
+          sudo python3 -I "$RUNNER_TEMP/install25.py" disable
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0024/gate

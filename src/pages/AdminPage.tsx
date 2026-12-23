@@ -1,3 +1,4 @@
+import { isLocalMode } from '../lib/transport/mode'
 import {WagerControls} from './wager/Wager'
 import {reviewRound} from '../lib/wager'
 import {SpyControls} from './spy/SpyControls'
@@ -36,7 +37,7 @@ import {
   gotoRound, slideForRound, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
   gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart,
-  startTimer, resetGameHard,
+  startTimer, clearLobby,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { runAction } from '../lib/actionStatus'
@@ -158,7 +159,7 @@ export function AdminPage() {
             void runAction('старт игры', () => startGame({ intro: !!pack.settings?.show_intro,
               slide: slideForRound(pack.settings?.info_slides, 0) ?? undefined }, from))
           }}>Начать игру</MainButton>
-          <TeamRandomizer />
+          <TeamRandomizer lobby={{ game: gameState.game_id, teams }} />
           <button className="adm-btn" onClick={()=>setPanel('Команды')}>Команды · {teams.length}</button>
           <button className="adm-btn" onClick={()=>setPanel('Время')}>Время по раундам</button>
         </div>
@@ -272,7 +273,7 @@ function PackPicker() {
 // ── Рандомайзер команд (перенос as is) ──
 // палитра общая для всего проекта, см. lib/teamColors.ts
 
-function TeamRandomizer() {
+function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) {
   const [namesText, setNamesText] = useState('')
   const [teamCount, setTeamCount] = useState('4')
   const [preview, setPreview] = useState<string[][] | null>(null)
@@ -309,17 +310,16 @@ function TeamRandomizer() {
           <span className="adm-dim">КОМАНД:</span>
           <input inputMode="numeric" value={teamCount} placeholder="2-8" style={{ width: 64, textAlign: 'center' }}
             onChange={e => { setTeamCount(e.target.value.replace(/[^0-9]/g, '')); setPreview(null) }} />
-          <button className="adm-btn primary" onClick={shuffle}>🎲 ПЕРЕМЕШАТЬ</button>
-          {/* очистка нужна ИМЕННО здесь: перед игрой, а не после финала */}
-          <button className="adm-btn danger" onClick={() => {
-            if (!confirm('ПОЛНАЯ ОЧИСТКА.\n\nБудут удалены все команды и ответы '
-              + 'этой и прошлых игр. Восстановить нельзя. Продолжить?')) return
-            if (!confirm('Точно удалить? Второе подтверждение.')) return
-            void runAction('очистка команд и ответов', () => resetGameHard())
-              .then(() => alert('Готово: команды и ответы удалены.'))
-              .catch(e => alert(e instanceof Error ? e.message : 'не удалось очистить'))
-          }}>🗑 ОЧИСТИТЬ КОМАНДЫ И ОТВЕТЫ</button>
+          <button className="adm-btn primary" onClick={shuffle}>Перемешать</button>
         </div>
+        {lobby && !isLocalMode() && lobby.teams.length > 0 && <button className="adm-btn danger" style={{ width: '100%', marginTop: 12 }} onClick={() => {
+            const ids = lobby.teams.map(t => t.id)
+            if (!confirm(`Удалить команды из этого лобби? Всего команд — ${ids.length}. История прошлых игр сохранится.`)) return
+            if (!confirm('Командам придётся подключиться заново. Удалить?')) return
+            void runAction('очистка лобби', () => clearLobby(lobby.game, ids))
+              .then(() => alert('Команды удалены из лобби.'))
+              .catch(e => alert(e instanceof Error ? e.message : 'Очистка не подтверждена'))
+        }}>Очистить лобби · {lobby.teams.length}</button>}
         {preview && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {preview.map((group, i) => (
@@ -887,7 +887,7 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
           }}>⇄ СМЕНИТЬ ПАКЕТ</button>
           <button className="adm-link danger" onClick={() => {
             if (confirm('НОВАЯ ИГРА: сбросить состояние игры? Ответы останутся в БД.'))
-              void runAction('новая игра', () => resetGame())
+              void runAction('новая игра', () => resetGame(gameState.game_id))
           }}>⟲ НОВАЯ ИГРА (ПОЛНЫЙ СБРОС)</button>
           <ImportLocalGamePanel />
           <ResetServiceWorkerButton />

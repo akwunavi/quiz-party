@@ -1,0 +1,51 @@
+name: Quiz Party 10.195 checks
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [api, site]
+        required: true
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check anonymous feedback RPC in API schema
+        if: inputs.target == 'api'
+        env:
+          ANON: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$ANON"
+          for attempt in 1 2 3 4; do
+            if curl -fsS --max-time 15 -H "apikey: $ANON" -H "Authorization: Bearer $ANON" \
+              -H 'Accept: application/openapi+json' https://ivan-quiz-party.ru/rest/v1/ |
+              jq -e '.paths["/rpc/team_feedback"].post != null' >/dev/null; then
+              echo 'Feedback RPC visible'
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+      - name: Check public Pages version and client assets
+        if: inputs.target == 'site'
+        run: |
+          set -euo pipefail
+          base=https://akwunavi.github.io/quiz-party
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 10 "$base/sw.js?v=$GITHUB_SHA" -o sw.js &&
+               grep -Fq "const VERSION = '10.195'" sw.js &&
+               curl -fsS --max-time 10 "$base/?v=$GITHUB_SHA" -o index.html; then
+              entry=$(grep -oE '/quiz-party/assets/index-[a-zA-Z0-9_-]+\.js' index.html | head -1)
+              curl -fsS --max-time 15 "https://akwunavi.github.io$entry" -o client.js
+              if grep -Fq '10.195' client.js; then
+                echo "Published 10.195 $entry"
+                exit 0
+              fi
+            fi
+            sleep 8
+          done
+          exit 1
