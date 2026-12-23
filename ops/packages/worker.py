@@ -12,7 +12,7 @@ APP = Path('/opt/quiz-packages')
 sys.path.insert(0, str(APP))
 import runner
 from delivery import dispatch
-from stage import initialize, release
+from stage import initialize, release, snapshot
 
 DATA = Path('/var/lib/quiz-release')
 INBOX = DATA / 'inbox'
@@ -41,8 +41,7 @@ def main(role):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if role == 'bootstrap':
             folder = DATA / ('bootstrap-' + uuid.uuid4().hex)
-            folder.mkdir()
-            base.snapshot(folder)
+            snapshot(base, folder)
             initialize(base, prior, engine, compare, APP / 'reference-0028.txt')
             return 'INITIALIZED'
         if not (APP / 'enabled').is_file():

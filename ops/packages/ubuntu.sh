@@ -31,9 +31,13 @@ for role in delivery operator; do
   for path in /backups "$data" "$app/signers" "$app/worker.py"; do
     if sudo -u "quiz-$role" test -r "$path"; then exit 1; fi
   done
-  if sudo -u "quiz-$role" sudo -n "$app/worker.py" bootstrap; then exit 1; fi
+  sudo -u "quiz-$role" sudo -n -l "$app/worker.py" "$role"
+  for forbidden in bootstrap "other" "/bin/sh"; do
+    if sudo -u "quiz-$role" sudo -n -l "$app/worker.py" "$forbidden"; then exit 1; fi
+  done
 done
-if sudo -u quiz-delivery sudo -n "$app/worker.py" operator; then exit 1; fi
+if sudo -u quiz-delivery sudo -n -l "$app/worker.py" operator; then exit 1; fi
+if sudo -u quiz-operator sudo -n -l "$app/worker.py" delivery; then exit 1; fi
 command -v sshd || sudo apt-get install -y openssh-server
 sudo install -d -m755 /run/sshd
 cat > "$dir/config" <<EOF
