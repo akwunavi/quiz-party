@@ -18,7 +18,7 @@ INBOX = DATA / "inbox"
 
 KEYS = {
     role: (APP / ('quiz-' + role) / '.ssh/authorized_keys', None, 0o644)
-    for role in ('delivery', 'operator')
+    for role in ('delivery', 'operator', 'publish')
 }
 KEYS['sign'] = (APP / 'signers', 'quiz-release-approver ', 0o600)
 

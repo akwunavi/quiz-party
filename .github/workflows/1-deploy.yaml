@@ -19,12 +19,34 @@ permissions:
 
 jobs:
   database:
-    permissions: {}
-    uses: ./.github/workflows/timeweb-release.yml
-    secrets:
-      QUIZ_RELEASE_KEY: ${{ secrets.QUIZ_RELEASE_KEY }}
+    name: Verify pinned schema
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    environment: timeweb-release
+    concurrency:
+      group: timeweb-release
+      cancel-in-progress: false
+    env:
+      # For a signed release replace 0028 with the reviewed 64-character package ID.
+      DB_TARGET: '0028'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /ops/packages/check_publish.py
+      - name: Require exact VERIFIED response
+        env:
+          SSH_KEY: ${{ secrets[env.DB_TARGET == '0028' && 'QUIZ_RELEASE_KEY' || 'QUIZ_PUBLISH_KEY'] }}
+          HOST_KEY: ${{ vars.QUIZ_HOST_KEY }}
+          TARGET: ${{ vars.QUIZ_SSH_HOST }}
+        run: python3 -I ops/packages/check_publish.py --environment
   deploy:
     needs: database
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party' && needs.database.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -18,7 +18,7 @@ from stage import initialize, release, snapshot
 
 DATA = Path('/var/lib/quiz-release')
 INBOX = DATA / 'inbox'
-GRANTS = {'delivery': {'stage', 'plan', 'check'}, 'operator': {'plan', 'apply', 'check'}}
+GRANTS = {'publish': {'check'}, 'delivery': {'stage', 'plan', 'check'}, 'operator': {'plan', 'apply', 'check'}}
 
 
 def main(role):
