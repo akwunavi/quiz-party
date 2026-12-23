@@ -1,14 +1,15 @@
-name: Timeweb release 0025
+name: Timeweb release 0026–0027
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       operation:
         type: choice
-        options: [plan-0025, apply-0025]
-        default: plan-0025
+        options: [check-0026, plan-0026, apply-0026, plan-0027, apply-0027]
+        default: plan-0026
         required: true
       confirm:
-        description: 'For apply only, enter APPLY-0025 outside of a live game'
+        description: 'Между играми введите APPLY-0026 или PHONES-UPDATED-0027 после проверки телефонов'
         type: string
         required: false
 concurrency:
@@ -22,17 +23,30 @@ jobs:
     environment: timeweb-release
     timeout-minutes: 12
     steps:
+      - name: Verify published 10.197 before closing legacy access
+        if: inputs.operation == 'apply-0027'
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=ac344c7fea74fa84892ea0c754dc4f932ab0fb81a277acbc55c39989636f9b55
+          actual=$(curl -fsS --max-time 25 "https://akwunavi.github.io/quiz-party/sw.js?release=$GITHUB_RUN_ID" | sha256sum)
+          [[ "${actual%% *}" == "$expected" ]] || { echo "::error::Waiting for 10.197 on Pages"; exit 1; }
       - name: Run pinned batch
         shell: bash
         env:
           SSH_KEY: ${{ secrets.QUIZ_RELEASE_KEY }}
           HOST_KEY: ${{ vars.QUIZ_HOST_KEY }}
-          OP: ${{ inputs.operation }}
+          OP: ${{ inputs.operation || 'check-0026' }}
           CONFIRM: ${{ inputs.confirm }}
           TARGET: ${{ vars.QUIZ_SSH_HOST }}
         run: |
           set -euo pipefail
-          [[ "$OP" == plan-0025 || ( "$OP" == apply-0025 && "$CONFIRM" == APPLY-0025 ) ]]
+          case "$OP" in
+            check-0026|plan-0026|plan-0027) ;;
+            apply-0026) [[ "$CONFIRM" == APPLY-0026 ]] ;;
+            apply-0027) [[ "$CONFIRM" == PHONES-UPDATED-0027 ]] ;;
+            *) exit 64 ;;
+          esac
           [[ "$TARGET" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
           [[ "$HOST_KEY" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]]
           umask 077
@@ -78,6 +92,6 @@ jobs:
             exit 1
           fi
           case "$OP:$report" in
-            plan-0025:REHEARSED|apply-0025:APPLIED|*:VERIFIED) echo "$report" ;;
+            plan-002[67]:REHEARSED|apply-002[67]:APPLIED|*:VERIFIED) echo "$report" ;;
             *) echo "::error::Unexpected status. Check server journal"; exit 1 ;;
           esac
