@@ -9,7 +9,7 @@ import tempfile
 from unittest import TestCase
 from unittest.mock import patch
 
-from delivery import check_capacity
+from delivery import check_capacity, dispatch
 from lab_gate import lab_db
 from ssh_lab import Endpoint
 from stage import ddl, encode, initialize, LIMIT, observe, receive, release
@@ -172,6 +172,21 @@ def test():
             base.PSQL[-1] = dest
             tc.assertEqual(snapshot(), before)
             tc.assertEqual(base.query("select count(*) from answers where answer_text='fixture'"), '1')
+            if version == 30:
+                restored = lab / 'restored-inbox'
+                restored.mkdir(mode=0o700)
+                anchor = base.query('SELECT package FROM quiz_release.packages WHERE version=29')
+                saved = (lab / backup / anchor).read_bytes()
+
+                def replay(stream, package, confirm, check_only=False):
+                    return release(base, prior, runner, compare, policy, stream, package,
+                                   lab / 'unused', confirm, check_only=check_only)
+
+                for op, data in [('stage', saved), ('check', b'')]:
+                    tc.assertEqual(dispatch(restored, {'stage', 'check'}, op + ' ' + anchor,
+                                            BytesIO(data), replay), 'VERIFIED')
+                tc.assertFalse((lab / 'unused').exists())
+                print('ARCHIVED PACKAGE RESTORED')
             base.PSQL[-1] = 'packaged'
             if version == 30:
                 base.query('delete from quiz_release.packages where version=29')

@@ -9,7 +9,8 @@ import sys
 
 role = {'quiz-delivery': 'delivery', 'quiz-operator': 'operator'}.get(pwd.getpwuid(os.getuid()).pw_name)
 command = os.environ.get('SSH_ORIGINAL_COMMAND', '')
-if not role or sys.argv[1:] != ['-c', 'quiz-package'] or not re.fullmatch(
+if not role or len(sys.argv) != 3 or sys.argv[1] != '-c' or not re.fullmatch(
+        'quiz-package-[a-f0-9]{64}', sys.argv[2]) or not re.fullmatch(
         r'(stage|plan|apply|check) [a-f0-9]{64}', command):
     sys.exit(64)
 signal.alarm(20)
@@ -18,4 +19,4 @@ signal.alarm(0)
 if len(data) > 1500000 or (data and not command.startswith('stage ')):
     sys.exit(64)
 sys.exit(subprocess.run(['/usr/bin/sudo', '-n', '/opt/quiz-packages/worker.py', role],
-                        input=command.encode() + b'\n' + data).returncode)
+                        input=sys.argv[2].encode() + b'\n' + command.encode() + b'\n' + data).returncode)
