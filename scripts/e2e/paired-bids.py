@@ -6,6 +6,7 @@ room state delivery between teams in five-team mode. DOM mutation times are not 
 from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -77,6 +78,7 @@ def run(browsers, origin, _, api, pause):
     pages, ids = zip(*clients)
     assert len(set(ids)) == len(names)
     samples = []
+    lead = int(re.search(r"BID_LEAD_MS = (\d+)", (Path(__file__).resolve().parents[2] / "src/lib/liveWindow.ts").read_text())[1])
     delays = [0, 450, 900, 1800, 3200]
     trials = ([delays[i:] + delays[:i] for i in range(5)] if five
               else [[0, d] for d in (0, 900, 3200)])
@@ -88,7 +90,7 @@ def run(browsers, origin, _, api, pause):
                 expect(page.locator('.mel-wait')).to_contain_text('СЛУШАЕМ', timeout=15000)
         for page, lag in zip(pages, lags, strict=True):
             page.evaluate('t => {window.trial = t}', dict(key=key, delay=lag))
-        start = round(time.time()*1000) + 2500
+        start = round(time.time()*1000) + lead
         end = start + 10000
         api('session', dict(melody=dict(stage='bidding', key=key, bidOpensAt=stamp(start),
                                          deadline=stamp(end))), 'PATCH')
@@ -119,7 +121,8 @@ def run(browsers, origin, _, api, pause):
             assert all(-100 <= dt < 1000 for dt in closed), closed
             for j, lag in enumerate(lags):
                 if lag == 3200:
-                    assert received[j] >= 700 and opened[j] >= received[j]
+                    assert received[j] >= lag - lead and opened[j] >= received[j]
+                    assert opened[j] < 500, (names[j], received, opened)
                 assert opened[j] - max(0, received[j]) < 500, (names[j], lag, received, opened)
             continue
         def submit(j):

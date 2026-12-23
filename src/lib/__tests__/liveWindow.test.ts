@@ -11,7 +11,7 @@ describe('Общие границы приёма на телефонах', () =>
     const end = Date.parse(deadline)
     expect(start).toBe(10000 + BID_LEAD_MS)
     expect(end - start).toBe(13000)
-    for (const delay of [1, 1807, 2100]) {
+    for (const delay of [1, 1807, 2100, 3200, 4800]) {
       expect(windowState(10000 + delay, start, end)).toBe('waiting')
     }
     expect(windowState(start, start, end)).toBe('open')
