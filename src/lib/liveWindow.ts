@@ -1,6 +1,6 @@
-// Один обычный цикл опроса комнаты и запас на сетевой запрос.
+// Запас на опрос комнаты и задержку доставки до 3,2 с в репетиции с пятью командами.
 // Время на обсуждение считается только с общего старта.
-export const BID_LEAD_MS = 2500
+export const BID_LEAD_MS = 5000
 
 export function bidSchedule(now: number, seconds: number, paper: boolean) {
   const start = now + (paper ? 0 : BID_LEAD_MS)
