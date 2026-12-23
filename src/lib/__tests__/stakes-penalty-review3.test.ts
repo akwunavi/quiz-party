@@ -31,21 +31,21 @@ describe('ПРИДИРКА 3: localAt и serverAt — в одних часах (
 })
 
 describe('ПРИДИРКА 3: очередь пишет updated_at по часам базы, не телефона', () => {
-  const upsertAnswers = vi.fn()
+  const submitAnswer = vi.fn()
   beforeEach(() => {
-    vi.resetModules(); upsertAnswers.mockReset().mockResolvedValue(undefined)
+    vi.resetModules(); submitAnswer.mockReset().mockResolvedValue(true)
     let store: Record<string, string> = {}
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v },
       removeItem: (k: string) => { delete store[k] }, clear: () => { store = {} },
     })
-    vi.doMock('../transport', () => ({ room: { upsertAnswers: (...a: unknown[]) => upsertAnswers(...a) } }))
+    vi.doMock('../transport', () => ({ room: { submitAnswer: (...a: unknown[]) => submitAnswer(...a) } }))
     vi.doMock('../serverClock', () => ({ serverIso: () => '2031-01-01T00:00:00.000Z', serverNow: () => 0 }))
   })
   it('в строке, ушедшей на сервер, updated_at = serverIso() (телефон со сдвигом часов не врёт)', async () => {
     const { enqueueAnswer, flush } = await import('../answerQueue')
     await enqueueAnswer({ team_id: 't1', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'a', stake: 3 })
     await flush()
-    expect(upsertAnswers.mock.calls[0][0][0].updated_at).toBe('2031-01-01T00:00:00.000Z')
+    expect(submitAnswer.mock.calls[0][0].updated_at).toBe('2031-01-01T00:00:00.000Z')
   })
 })

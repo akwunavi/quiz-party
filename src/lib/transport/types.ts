@@ -100,8 +100,11 @@ export interface RoomTransport {
   patchTeam(id: string, patch: TeamPatch): Promise<void>
   deleteTeam(id: string): Promise<void>
 
+  playerSheet(game: string, round: number, team: string, race: boolean): Promise<{ rows: Answer[]; counts: number[] }>
   /** teamId — только строки одной команды (телефон игрока: не качать ответы всех, 10.85) */
   listAnswers(gameId: string, roundNumber?: number, teamId?: string): Promise<Answer[]>
+  /** Один ответ игрока. false означает, что подтверждающей строки нет. */
+  submitAnswer(row: AnswerUpsert): Promise<boolean>
   upsertAnswers(rows: AnswerUpsert[]): Promise<void>
   /** Только автопроверка разбора использует условную запись. Ручная оценка всегда имеет приоритет. */
   patchAnswer(id: string, patch: AnswerPatch, options?: { onlyUngraded: boolean }): Promise<void>

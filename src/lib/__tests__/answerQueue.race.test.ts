@@ -11,8 +11,9 @@
 // (перезаписана устаревшим снимком без нового ответа).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const upsertAnswers = vi.fn()
-vi.mock('../transport', () => ({ room: { upsertAnswers: (...a: unknown[]) => upsertAnswers(...a) } }))
+const submitAnswer = vi.fn()
+const listAnswers = vi.fn()
+vi.mock('../transport', () => ({ room: { playerSheet: async (g: string, r: number, t: string) => ({ rows: await listAnswers(g, r, t) }), submitAnswer: (...a: unknown[]) => submitAnswer(...a) } }))
 
 function localStorageStub() {
   let store: Record<string, string> = {}
@@ -26,7 +27,8 @@ function localStorageStub() {
 
 beforeEach(() => {
   vi.resetModules()
-  upsertAnswers.mockReset()
+  submitAnswer.mockReset().mockResolvedValue(true)
+  listAnswers.mockReset().mockResolvedValue([])
   vi.stubGlobal('localStorage', localStorageStub())
 })
 
@@ -35,9 +37,9 @@ describe('answerQueue.flush(): не теряет запись, дописанн�
     const { enqueueAnswer, flush } = await import('../answerQueue')
 
     let resolveFirst: () => void = () => {}
-    upsertAnswers
-      .mockImplementationOnce(() => new Promise<void>(res => { resolveFirst = res }))
-      .mockImplementationOnce(() => Promise.resolve())
+    submitAnswer
+      .mockImplementationOnce(() => new Promise<boolean>(res => { resolveFirst = () => res(true) }))
+      .mockImplementationOnce(() => Promise.resolve(true))
 
     const base = {
       team_id: 't1', game_id: 'g1', question_ref: 'q-race-0', round_number: 0,
@@ -45,7 +47,7 @@ describe('answerQueue.flush(): не теряет запись, дописанн�
     await enqueueAnswer({ ...base, answer_text: '2', stake: null })
 
     // flush() уже стартовала (enqueueAnswer вызывает `void flush()`) и висит
-    // на первом upsertAnswers — команда успевает поменять ставку ДО ответа сети
+    // на первом submitAnswer — команда успевает поменять ставку ДО ответа сети
     await enqueueAnswer({ ...base, answer_text: '4', stake: null })
 
     resolveFirst()
@@ -53,11 +55,11 @@ describe('answerQueue.flush(): не теряет запись, дописанн�
     await flush()
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
 
-    // Новая ставка (4) должна была уйти ВТОРЫМ вызовом upsertAnswers —
-    // без фикса она молча пропадает, и upsertAnswers вызывается только раз
-    expect(upsertAnswers).toHaveBeenCalledTimes(2)
-    expect(upsertAnswers.mock.calls[0][0][0].answer_text).toBe('2')
-    expect(upsertAnswers.mock.calls[1][0][0].answer_text).toBe('4')
+    // Новая ставка (4) должна была уйти ВТОРЫМ вызовом submitAnswer —
+    // без фикса она молча пропадает, и submitAnswer вызывается только раз
+    expect(submitAnswer).toHaveBeenCalledTimes(2)
+    expect(submitAnswer.mock.calls[0][0].answer_text).toBe('2')
+    expect(submitAnswer.mock.calls[1][0].answer_text).toBe('4')
 
     const left = JSON.parse(localStorage.getItem('qp-answer-queue') ?? '[]')
     expect(left).toHaveLength(0)
@@ -66,7 +68,7 @@ describe('answerQueue.flush(): не теряет запись, дописанн�
 
 it('ошибка видна при повторной подписке до успешного повтора, чужой вопрос не затронут', async () => {
   const { enqueueAnswer, flush, hasPending, subscribeQueue } = await import('../answerQueue')
-  upsertAnswers.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+  submitAnswer.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true)
   await enqueueAnswer({ team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим' })
   const listener = vi.fn()
   const stop = subscribeQueue(listener)
@@ -88,9 +90,9 @@ it('отказ для одного вопроса не блокирует сле
   localStorage.setItem('qp-answer-queue', JSON.stringify(rows))
   const listener = vi.fn()
   const stop = subscribeQueue(listener)
-  upsertAnswers.mockRejectedValueOnce(new Error('rejected')).mockResolvedValue(undefined)
+  submitAnswer.mockRejectedValueOnce(new Error('rejected')).mockResolvedValue(true)
   await flush()
-  expect(upsertAnswers).toHaveBeenCalledTimes(2)
+  expect(submitAnswer).toHaveBeenCalledTimes(2)
   expect(JSON.parse(localStorage.getItem('qp-answer-queue')!)).toEqual([rows[0]])
   expect(listener).toHaveBeenLastCalledWith({ pending: 1, lastError: true })
   await flush()
@@ -104,9 +106,9 @@ it('при общем отказе каждый вопрос пробуется 
     team_id, game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим',
   }))
   localStorage.setItem('qp-answer-queue', JSON.stringify(rows))
-  upsertAnswers.mockRejectedValue(new Error('offline'))
+  submitAnswer.mockRejectedValue(new Error('offline'))
   await flush()
-  expect(upsertAnswers).toHaveBeenCalledTimes(2)
+  expect(submitAnswer).toHaveBeenCalledTimes(2)
   expect(JSON.parse(localStorage.getItem('qp-answer-queue')!)).toEqual(rows)
 })
 
@@ -114,15 +116,15 @@ it('переполненная память не теряет ответ и ст
   const { enqueueAnswer, deliveryState, volatileQueue, flush } = await import('../answerQueue')
   const row = { team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим' }
   const save = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota') })
-  upsertAnswers.mockRejectedValue(new Error('offline'))
+  submitAnswer.mockRejectedValue(new Error('offline'))
   await enqueueAnswer({ ...row, stake: 3 })
   await enqueueAnswer({ ...row, answer_text: 'Париж' })
   expect(deliveryState('a', 'q-1')).toBe('pending')
   expect(volatileQueue()).toBe(true)
   save.mockRestore()
-  upsertAnswers.mockResolvedValue(undefined)
+  submitAnswer.mockResolvedValue(true)
   await flush()
-  expect(upsertAnswers).toHaveBeenLastCalledWith([expect.objectContaining({ answer_text: 'Париж', stake: 3 })])
+  expect(submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'Париж', stake: 3 }))
   expect(deliveryState('a', 'q-1')).toBe('idle')
   expect(volatileQueue()).toBe(false)
 })
@@ -131,14 +133,14 @@ it('просроченный спринт не уходит повторно и 
   const { enqueueAnswer, deliveryState, flush } = await import('../answerQueue')
   const row = { team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим' }
   await enqueueAnswer({ ...row, expiresAt: 1 })
-  expect(upsertAnswers).not.toHaveBeenCalled()
-  expect(deliveryState('a', 'q-1')).toBe('expired')
-  upsertAnswers.mockRejectedValueOnce(Object.assign(new Error(), { name: 'SprintClosed' }))
+  expect(submitAnswer).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(deliveryState('a', 'q-1')).toBe('expired'))
+  submitAnswer.mockRejectedValueOnce(Object.assign(new Error(), { name: 'SprintClosed' }))
   await enqueueAnswer({ ...row, question_ref: 'q-2', expiresAt: Date.now() + 60000 })
   await flush()
-  expect(upsertAnswers).toHaveBeenCalledTimes(1)
-  expect(upsertAnswers.mock.calls[0][0][0]).not.toHaveProperty('expiresAt')
-  expect(deliveryState('a', 'q-2')).toBe('expired')
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
+  expect(submitAnswer.mock.calls[0][0]).not.toHaveProperty('expiresAt')
+  await vi.waitFor(() => expect(deliveryState('a', 'q-2')).toBe('expired'))
 })
 
 it('перезагрузка после частичной отправки не возвращает предыдущую версию ответа', async () => {
@@ -149,33 +151,33 @@ it('перезагрузка после частичной отправки не
   }))
   localStorage.setItem('qp-answer-queue', JSON.stringify(rows))
   const save = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota') })
-  upsertAnswers.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+  submitAnswer.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true)
   await enqueueAnswer({ ...rows[1], answer_text: 'новое' })
-  await vi.waitFor(() => expect(upsertAnswers).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(submitAnswer).toHaveBeenCalledTimes(2))
   save.mockRestore()
   vi.resetModules()
   const restored = await import('../answerQueue')
   expect(restored.hasPending('a','q-2')).toBe(false)
   expect(restored.hasPending('a','q-1')).toBe(true)
   await restored.flush()
-  expect(upsertAnswers.mock.calls.flat(2).map(row => row.answer_text)).toEqual(['старое','новое','старое'])
+  expect(submitAnswer.mock.calls.flat(2).map(row => row.answer_text)).toEqual(['старое','новое','старое'])
   expect(sessionStorage.getItem('qp-answer-queue')).toBeNull()
 })
 
 it('старт спринта назначает срок уже ожидающему ответу этой команды', async () => {
   const { enqueueAnswer, bindSprintDeadline, flush, deliveryState } = await import('../answerQueue')
-  upsertAnswers.mockRejectedValueOnce(new Error('offline'))
+  submitAnswer.mockRejectedValueOnce(new Error('offline'))
   await enqueueAnswer({ team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим' })
   bindSprintDeadline('g', 'a', 0, 1)
   await flush()
   expect(deliveryState('a','q-1')).toBe('expired')
-  expect(upsertAnswers).toHaveBeenCalledTimes(1)
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
 })
 
 it('автоповтор виден только у недоставленного вопроса и исчезает после успеха', async () => {
   const { enqueueAnswer, receiptState, flush } = await import('../answerQueue')
   const row = { team_id: 't', game_id: 'g', question_ref: 'q', round_number: 1, answer_text: 'Рим' }
-  upsertAnswers.mockRejectedValueOnce(new Error('offline'))
+  submitAnswer.mockRejectedValueOnce(new Error('offline'))
   void enqueueAnswer(row)
   expect(receiptState('t', 'q')).toBe('pending')
   await vi.waitFor(() => expect(receiptState('t', 'q')).toBe('retry'))
@@ -183,4 +185,50 @@ it('автоповтор виден только у недоставленног
   expect(receiptState('t2', 'q')).toBe('idle')
   await flush()
   expect(receiptState('t', 'q')).toBe('idle')
+})
+
+const sample = { team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим', stake: 2 }
+
+it('нулевая запись после закрытия не подтверждает чужой или предыдущий ответ', async () => {
+  const { enqueueAnswer, receiptState } = await import('../answerQueue')
+  submitAnswer.mockResolvedValueOnce(false)
+  listAnswers.mockResolvedValueOnce([{ ...sample, team_id: 'other' }, { ...sample, stake: 1 }, { ...sample, answer_text: 'Минск' }])
+  await enqueueAnswer(sample)
+  await vi.waitFor(() => expect(receiptState('a', 'q-1')).toBe('unconfirmed'))
+  expect(listAnswers).toHaveBeenCalledWith('g', 0, 'a')
+  await enqueueAnswer({ ...sample, answer_text: 'Прага' })
+  await vi.waitFor(() => expect(receiptState('a', 'q-1')).toBe('idle'))
+})
+
+it('после потери подтверждения и истечения времени читает свой ответ без повторной записи', async () => {
+  const { enqueueAnswer, receiptState, flush } = await import('../answerQueue')
+  listAnswers.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([sample])
+  await enqueueAnswer({ ...sample, expiresAt: 1 })
+  await vi.waitFor(() => expect(receiptState('a', 'q-1')).toBe('retry'))
+  await flush()
+  expect(receiptState('a', 'q-1')).toBe('idle')
+  expect(submitAnswer).not.toHaveBeenCalled()
+})
+
+it('при обрыве сверки после пропущенной записи даже перезагрузка повторяет только чтение', async () => {
+  const { enqueueAnswer, receiptState } = await import('../answerQueue')
+  submitAnswer.mockResolvedValueOnce(false)
+  listAnswers.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([sample])
+  await enqueueAnswer(sample)
+  await vi.waitFor(() => expect(receiptState('a', 'q-1')).toBe('retry'))
+  vi.resetModules()
+  const restored = await import('../answerQueue')
+  await restored.flush()
+  expect(restored.receiptState('a', 'q-1')).toBe('idle')
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
+  expect(listAnswers).toHaveBeenCalledTimes(2)
+})
+
+it('отозванное устройство не повторяет запись после передачи команды', async () => {
+  const { enqueueAnswer, receiptState, flush } = await import('../answerQueue')
+  submitAnswer.mockRejectedValueOnce({ code: 'QT403' })
+  await enqueueAnswer(sample)
+  await vi.waitFor(() => expect(receiptState('a','q-1')).toBe('unconfirmed'))
+  await flush()
+  expect(submitAnswer).toHaveBeenCalledTimes(1)
 })

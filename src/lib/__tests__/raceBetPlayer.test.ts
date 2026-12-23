@@ -2,10 +2,10 @@
 // настоящее закрытие на сервере проверяет scripts/db-test/race-bets.sh на живом PostgreSQL.)
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { effectiveBet } from '../bulldog/bets'
-const upsertAnswers = vi.fn()
-vi.mock('../transport', () => ({ room: { upsertAnswers: (...a: unknown[]) => upsertAnswers(...a) } }))
+const submitAnswer = vi.fn()
+vi.mock('../transport', () => ({ room: { submitAnswer: (...a: unknown[]) => submitAnswer(...a) } }))
 beforeEach(() => {
-  vi.resetModules(); upsertAnswers.mockReset()
+  vi.resetModules(); submitAnswer.mockReset()
   let st: Record<string, string> = {}
   vi.stubGlobal('localStorage', { getItem: (k: string) => st[k] ?? null, setItem: (k: string, v: string) => { st[k] = v }, removeItem: (k: string) => { delete st[k] }, clear: () => { st = {} } })
 })
@@ -18,7 +18,7 @@ describe('какую ставку показывает телефон', () => {
 describe('очередь ответов: недоставленная ставка после закрытия выбора', () => {
   it('dropPending убирает её — после перезагрузки телефона она не полетит на сервер', async () => {
     const { enqueueAnswer, dropPending } = await import('../answerQueue')
-    upsertAnswers.mockImplementation(() => new Promise(() => {}))   // сеть «висит»: запись остаётся в очереди
+    submitAnswer.mockImplementation(() => new Promise(() => {}))   // сеть «висит»: запись остаётся в очереди
     await enqueueAnswer({ team_id: 't1', game_id: 'g', question_ref: 'q-race-2', round_number: 2, answer_text: '4' })
     await enqueueAnswer({ team_id: 't1', game_id: 'g', question_ref: 'q-abc', round_number: 2, answer_text: 'x' })
     dropPending('t1', 'q-race-2')

@@ -113,7 +113,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
   // Вердикт — из строки в базе (как в totals), не из локального «отправлено».
   // Опрос ответов включается ТОЛЬКО после показа ответа — в игре телефону
   // он не нужен (лишний трафик у гостей).
-  const liveAnswers = useAnswers(gameState.reveal ? gameState.game_id : null, gameState.round_number)
+  const liveAnswers = useAnswers(gameState.reveal ? gameState.game_id : null, gameState.round_number, 2000, team.id)
   const firstAnswers = useRef(liveAnswers)
   const answersLoaded = liveAnswers !== firstAnswers.current
   // показ ответа — старая подсказка («Заполни все клетки») больше не про то

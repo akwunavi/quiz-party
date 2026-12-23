@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""Only two pinned, separately requested upgrades. No SQL or paths from SSH."""
+import hashlib
+import importlib.util
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent
+PREVIOUS = Path('/opt/quiz-release-0025')
+HASH25 = 'dfa6a02e6b436397d280bb9a24f40491e01d9bf67c59fb147ee453f491c0c28b'
+CHANGES = {'0026': '0026_team_answers.sql', '0027': '0027_answers_editor_only.sql'}
+FILES = {
+    CHANGES['0026']: '301f9e3f2963a865082a227c542cb1138240301cefb75dc96e3453d97b383f7b',
+    CHANGES['0027']: '2d6f9a06049be32cb893d7cb02eec5c6d07283b780b66aadaaaf63e4cb3e014c',
+    'reference-0026.txt': '628b00d108254befedccd05f280d50c7f14ab7f1420b757fc4dd9362f1fccf31',
+    'reference-0027.txt': '7f0cb3bcfc1e6903d57739953451781641537529a70ff555bd102af09ab05c69',
+}
+QUIET = """
+LOCK TABLE public.game_sessions, public.teams, public.answers IN SHARE ROW EXCLUSIVE MODE;
+DO $quiet$ BEGIN
+ IF EXISTS (SELECT FROM public.teams JOIN public.game_sessions USING(game_id)
+            WHERE last_seen_at >= clock_timestamp()-interval '10 minutes')
+ THEN RAISE EXCEPTION 'recent team activity'; END IF;
+END $quiet$;
+"""
+RIGHTS = """
+DO $rights$ DECLARE role_name text; signature text;
+BEGIN
+ FOREACH role_name IN ARRAY ARRAY['anon','authenticated'] LOOP
+  IF has_table_privilege(role_name,'public.team_transfers','SELECT,INSERT,UPDATE,DELETE')
+     OR has_function_privilege(role_name,'public.require_device(uuid,uuid,uuid)','EXECUTE')
+     OR has_function_privilege(role_name,'public.issue_transfer(uuid,uuid)','EXECUTE')
+        IS DISTINCT FROM (role_name='authenticated')
+  THEN RAISE EXCEPTION 'unexpected transfer grants'; END IF;
+  FOREACH signature IN ARRAY ARRAY['team_submit(uuid,uuid,uuid,int,text,text,numeric,boolean)',
+        'team_sheet(uuid,uuid,uuid,int,boolean)','claim_transfer(uuid,text,uuid)',
+        'team_presence(uuid,uuid,uuid)'] LOOP
+   IF NOT has_function_privilege(role_name,'public.'||signature,'EXECUTE')
+   THEN RAISE EXCEPTION 'missing RPC grant'; END IF;
+  END LOOP;
+ END LOOP;
+END $rights$;
+"""
+
+
+def previous(folder):
+    path = folder / 'runner.py'
+    if hashlib.sha256(path.read_bytes()).hexdigest() != HASH25:
+        raise ValueError('unexpected 0025 runner')
+    spec = importlib.util.spec_from_file_location('release25', path)
+    previous = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(previous)
+    return previous
+
+
+def load(prior):
+    return {name: prior.checked(ROOT / name, digest) for name, digest in FILES.items()}
+
+
+def ledger(version):
+    expected = ','.join(f"('{v}','{FILES[name]}')" for v, name in CHANGES.items() if v <= version)
+    return f"""
+DO $ledger$ BEGIN
+ IF EXISTS(WITH actual AS (SELECT version,digest FROM quiz_release.access_history WHERE backup<>''),
+                  expected AS (VALUES {expected})
+           (TABLE actual EXCEPT TABLE expected) UNION ALL (TABLE expected EXCEPT TABLE actual))
+    OR EXISTS(SELECT FROM quiz_release.access_history WHERE backup='')
+ THEN RAISE EXCEPTION 'access ledger mismatch'; END IF;
+END $ledger$;
+"""
+
+
+def run(base, prior, version, mode, folder):
+    if version not in CHANGES or mode not in ('plan', 'apply', 'check') or not re.fullmatch('[a-zA-Z0-9_-]+', folder.name):
+        raise ValueError('invalid operation')
+    files = load(prior)
+    compare = prior.checked(prior.ROOT / 'compare.sql', prior.FILES['compare.sql'])
+    ref25 = prior.checked(prior.ROOT / 'reference-0025.txt', prior.FILES['reference-0025.txt'])
+    _, baseline = base.statements(base.load(), 'unused')
+    guard = base.GUARD + baseline + f"""
+DO $v25$ BEGIN
+ IF (SELECT count(*) FROM quiz_release.batches)<>1 OR NOT EXISTS(
+  SELECT FROM quiz_release.batches WHERE version='0025' AND digest='{prior.FILES[prior.CHANGE]}'
+    AND verification='{prior.FILES[prior.VERIFY]}' AND backup<>'')
+ THEN RAISE EXCEPTION '0025 ledger mismatch'; END IF;
+END $v25$;
+"""
+    read = base.START + 'SET TRANSACTION READ ONLY;\n' + guard
+    state = base.query(read + "SELECT to_regclass('quiz_release.access_history') IS NOT NULL; ROLLBACK;")
+    if state == 't':
+        current = base.query(read + 'SELECT max(version) FROM quiz_release.access_history; ROLLBACK;')
+        if current not in CHANGES:
+            raise ValueError('unknown ledger')
+    elif state == 'f':
+        current = '0025'
+    else:
+        raise ValueError('unknown state')
+
+    def check(v):
+        if v == '0025':
+            return prior.fingerprint(compare, ref25)
+        return prior.fingerprint(compare, files[f'reference-{v}.txt']) + ledger(v) + RIGHTS
+
+    if current >= version:
+        base.query(read + check(current) + 'ROLLBACK;')
+        return 'VERIFIED'
+    if mode == 'check':
+        raise ValueError('migration required before deploying clients')
+    if int(version) != int(current) + 1:
+        raise ValueError('0026 must be installed first')
+    name = CHANGES[version]
+    _, sql = files[name].split('\nbegin;\n')
+    if not sql.endswith('\ncommit;\n'):
+        raise ValueError('unexpected transaction')
+    batch = base.START + guard + QUIET + check(current) + sql.removesuffix('commit;\n')
+    if version == '0026':
+        batch += """
+CREATE TABLE quiz_release.access_history(
+ version text primary key, digest text not null, backup text not null,
+ installed_at timestamptz not null default transaction_timestamp());
+REVOKE ALL ON quiz_release.access_history FROM PUBLIC,anon,authenticated;
+"""
+    batch += f"INSERT INTO quiz_release.access_history(version,digest,backup) VALUES ('{version}','{FILES[name]}','{folder.name}');\n"
+    batch += check(version)
+    base.query(batch + 'ROLLBACK;')
+    if mode == 'plan':
+        return 'REHEARSED'
+    base.snapshot(folder)
+    base.query(batch + 'COMMIT;')
+    base.query(read + check(version) + 'ROLLBACK;')
+    return 'APPLIED'
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2 or not re.fullmatch('(?:check-0026|(?:plan|apply)-002[67])', sys.argv[1]):
+        sys.exit(64)
+    operation, target = sys.argv[1].split('-')
+    prior = previous(PREVIOUS)
+    base = prior.legacy(prior.BASE)
+    sys.argv[1] = 'plan' if operation == 'check' else operation
+    def dispatch(mode, folder):
+        (folder / 'step').write_text(operation + '-' + target + '\n')
+        return run(base, prior, target, operation, folder)
+
+    base.run = dispatch
+    base.main()

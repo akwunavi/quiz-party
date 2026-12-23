@@ -2,6 +2,7 @@
 // Ответ сохраняется в localStorage до подтверждения сервером.
 // Индикатор связи строится на pending-счётчике + флаге последней ошибки.
 import { serverIso, serverNow } from './serverClock'
+import { matchesReceipt } from './transport/answerReceipt'
 import { room } from './transport'
 
 export interface PendingAnswer {
@@ -12,6 +13,7 @@ export interface PendingAnswer {
   answer_text: string
   stake?: number | null
   expiresAt?: number
+  verifyOnly?: boolean
 }
 
 /** Собрать запись ответа: ключ `stake` добавляется ТОЛЬКО когда ставка известна.
@@ -33,6 +35,7 @@ export interface QueueState { pending: number; lastError: boolean; volatile?: bo
 // важен, иначе уже подтверждённая запись воскреснет при следующем опросе.
 let memory: PendingAnswer[] | undefined
 const retries = new Set<string>()
+const unconfirmed = new Set<string>()
 const expired = new Set<string>()
 const key = (a: PendingAnswer) => JSON.stringify([a.team_id, a.question_ref])
 
@@ -40,6 +43,7 @@ export function volatileQueue() { return !!memory?.length }
 
 export function deliveryState(team: string, ref: string) {
   if (hasPending(team, ref)) return 'pending'
+  if (unconfirmed.has(JSON.stringify([team, ref]))) return 'unconfirmed'
   return expired.has(JSON.stringify([team, ref])) ? 'expired' : 'idle'
 }
 
@@ -50,6 +54,7 @@ export function receiptState(team: string, ref: string) {
 
 export function forgetQueue() {
   retries.clear()
+  unconfirmed.clear()
   expired.clear()
   write([])
   notify(false)
@@ -127,6 +132,7 @@ export async function enqueueAnswer(a: PendingAnswer) {
     if (prev && 'stake' in prev) a = { ...a, stake: prev.stake }
   }
   retries.delete(key(a))
+  unconfirmed.delete(key(a))
   expired.delete(key(a))
   q.push(a)
   write(q)
@@ -161,18 +167,52 @@ export async function flush() {
     while (true) {
       const a = read().find(row => !rejected.has(key(row)))
       if (!a) return
+      const same = (x: PendingAnswer) =>
+        x.team_id === a.team_id && x.question_ref === a.question_ref
+        && x.game_id === a.game_id && x.round_number === a.round_number
+        && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
+      const { expiresAt, verifyOnly, ...row } = a
+      const request = { ...row, updated_at: serverIso() }
+      let closed = expiresAt != null && serverNow() >= expiresAt
+      let confirmed = false
+      let checking = !!verifyOnly
       try {
-        const { expiresAt, ...row } = a
-        if (expiresAt != null && serverNow() >= expiresAt) expired.add(key(a))
-        else await room.upsertAnswers([{ ...row, updated_at: serverIso() }])
+        if (!closed && !checking) {
+          try {
+            confirmed = await room.submitAnswer(request)
+          } catch (error) {
+            if (!(error instanceof Error && error.name === 'SprintClosed')) throw error
+            closed = true
+          }
+        }
+        // При потере первого подтверждения сервер уже мог сохранить ответ.
+        // После закрытия повторяем только чтение, никогда не продлеваем приём.
+        if (!confirmed) {
+          checking = true
+          const { rows: saved } = await room.playerSheet(row.game_id, row.round_number, row.team_id, false)
+          confirmed = saved.some(answer => matchesReceipt(request, answer))
+        }
       } catch (error) {
-        if (error instanceof Error && error.name === 'SprintClosed') expired.add(key(a))
-        else {
-          retries.add(key(a))
-          rejected.add(key(a))
-          notify(true)
+        if (typeof error === 'object' && error && 'code' in error && error.code === 'QT403') {
+          // Ключ отозван. Не переносим старую очередь на новый телефон.
+          if (read().some(same)) {
+            unconfirmed.add(key(a))
+            dropPending(a.team_id, a.question_ref)
+          }
           continue
         }
+        // Даже после перезагрузки не повторять запись при сбое сверки.
+        const fresh = read()
+        const current = fresh.find(same)
+        if (!current) continue
+        if (checking && !current.verifyOnly) {
+          current.verifyOnly = true
+          write(fresh)
+        }
+        retries.add(key(a))
+        rejected.add(key(a))
+        notify(true)
+        continue
       }
       // Раньше здесь было `q = q.slice(1); write(q)` — снимало первый элемент
       // из СНИМКА `q`, прочитанного ДО отправки. Пока запрос летел по сети,
@@ -184,13 +224,12 @@ export async function flush() {
       // содержимому (answer_text/stake) — если её успели переписать заново,
       // она останется в очереди и уйдёт следующим проходом.
       const fresh = read()
-      const same = (x: PendingAnswer) =>
-        x.team_id === a.team_id && x.question_ref === a.question_ref
-        && x.game_id === a.game_id
-        && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
       const idx = fresh.findIndex(same)
       retries.delete(key(a))
-      if (idx !== -1) fresh.splice(idx, 1)
+      if (idx !== -1) {
+        if (!confirmed) (closed ? expired : unconfirmed).add(key(a))
+        fresh.splice(idx, 1)
+      }
       write(fresh)
       notify(fresh.some(row => rejected.has(key(row))))
     }

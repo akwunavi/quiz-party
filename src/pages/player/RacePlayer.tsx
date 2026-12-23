@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { BulldogPicker } from '../../components/BulldogPicker'
 import { ConnectionDot } from '../../components/ConnectionDot'
-import { useAnswers } from '../../hooks/useAnswers'
+import { useAnswerSheet } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import { enqueueAnswer, dropPending } from '../../lib/answerQueue'
-import { countsByDog, effectiveBet, raceOf, raceRef } from '../../lib/bulldog/bets'
+import { effectiveBet, raceOf, raceRef } from '../../lib/bulldog/bets'
 import { dogNames } from '../../lib/bulldog/config'
 import type { LoadedRound } from '../../lib/packLoader'
 import type { Team, RaceSettings } from '../../types/quiz'
@@ -23,7 +23,7 @@ export function RacePlayer({ team, gameState, round, roundLabel }: {
   // который до сервера не дошёл (сервер принимает ставку только до «Старта», миграция 0017).
   const stage = race.stage
   const betting = stage === 'betting'
-  const answers = useAnswers(gameState.game_id, gameState.round_number, betting || !stage ? 2000 : 4000)
+  const { rows: answers, counts } = useAnswerSheet(gameState.game_id, gameState.round_number, betting || !stage ? 2000 : 4000, team.id, true)
   const all = answers.filter(a => a.question_ref === ref)
   const mine = all.find(a => a.team_id === team.id)
   const lsKey = `qp-race-${gameState.game_id}-${ref}-${team.id}`
@@ -33,7 +33,6 @@ export function RacePlayer({ team, gameState, round, roundLabel }: {
   })
   const serverBet = mine ? Number(mine.answer_text) || null : null
   const bet = effectiveBet(stage, local, serverBet)
-  const counts = countsByDog(all)
   useEffect(() => {
     if (stage && !betting) { dropPending(team.id, ref); try { localStorage.removeItem(lsKey) } catch { /* приватный режим */ } }
   }, [stage, betting, team.id, ref, lsKey])
@@ -63,7 +62,7 @@ export function RacePlayer({ team, gameState, round, roundLabel }: {
         {stage === 'preparing' && <div className="pl-wait" style={{ padding: 30 }}>
           ГОТОВИМ ГОНКУ — ВЫБОР ЗАКРЫТ 🏁<div style={{ marginTop: 10, fontSize: '.7em' }}>{bet ? <>Ваш бульдог: №{bet} {names[bet - 1]}</> : 'Смотрите на экран'}</div></div>}
         {stage === 'running' && <div className="pl-wait" style={{ padding: 30 }}>
-          БЕГУТ! СМОТРИТЕ НА ЭКРАН 🏁<div style={{ marginTop: 10, fontSize: '.7em' }}>{bet ? <>Ваш бульдог: №{bet} {names[bet - 1]}</> : all.length > 0 ? 'Ваш выбор не успел дойти до старта' : null}</div></div>}
+          БЕГУТ! СМОТРИТЕ НА ЭКРАН 🏁<div style={{ marginTop: 10, fontSize: '.7em' }}>{bet ? <>Ваш бульдог: №{bet} {names[bet - 1]}</> : counts.some(n => n > 0) ? 'Ваш выбор не успел дойти до старта' : null}</div></div>}
         {stage === 'done' && <div className="pl-wait" style={{ padding: 30 }}>
           ЗАБЕГ ОКОНЧЕН — БАЛЛЫ НАЧИСЛЕНЫ
           {mine && Number(mine.stake) > 0 && <div style={{ marginTop: 10, fontSize: '.7em' }}>Ваш бульдог №{mine.answer_text} {names[Number(mine.answer_text) - 1]}: +{mine.stake}</div>}</div>}

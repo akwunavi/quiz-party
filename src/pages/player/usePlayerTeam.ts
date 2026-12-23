@@ -1,3 +1,4 @@
+import { pingTeam } from '../../lib/transport/teamDevice'
 import { useEffect, useState } from 'react'
 import { forgetQueue } from '../../lib/answerQueue'
 import { heartbeat } from '../../lib/gameActions'
@@ -28,6 +29,7 @@ export function usePlayerTeam(gameId: string | undefined) {
   })
 
 
+  const [disconnected, setDisconnected] = useState<string | null>(null)
   const teamId = team?.id
   // Команда, сохранённая в телефоне, действительна только пока она ЕСТЬ в базе.
   // Раньше при новой игре телефон просто перепривязывал старую команду к новому
@@ -68,19 +70,29 @@ export function usePlayerTeam(gameId: string | undefined) {
   }, [teamId, gameId])
 
   useEffect(() => {
-    if (!teamId) return
-    // При обрыве связи следующий тик снова обновит last_seen_at.
-    const ping = () => { void heartbeat(teamId).catch(() => {}) }
+    if (!teamId || !gameId || team?.game_id !== gameId) return
+    let alive = true
+    const ping = () => {
+      const request = isLocalMode() ? heartbeat(teamId) : pingTeam(gameId, teamId)
+      void request.catch(error => {
+        if (!alive || error?.code !== 'QT403') return
+        // Только явный отзыв устройства. Сетевой сбой не сбрасывает игру.
+        forgetPlayerData()
+        setTeam(null)
+        setDisconnected(gameId)
+      })
+    }
     ping()
     const t = setInterval(ping, 5000)
-    return () => clearInterval(t)
-  }, [teamId])
+    return () => { alive = false; clearInterval(t) }
+  }, [teamId, gameId, team?.game_id])
 
   function remember(t: Team) {
     // Сервер уже зарегистрировал команду. При недоступном хранилище
     // оставляем её в текущей вкладке, не повторяем регистрацию.
     try { localStorage.setItem(TEAM_LS, JSON.stringify(t)) } catch { /* приватный режим */ }
+    setDisconnected(null)
     setTeam(t)
   }
-  return { team, remember }
+  return { team, remember, reconnect: disconnected === gameId }
 }
