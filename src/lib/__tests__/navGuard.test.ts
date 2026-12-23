@@ -41,6 +41,21 @@ const base = (over: Partial<GameState> = {}): GameState => ({
 describe('переходы «откуда жали» (9.78)', () => {
   beforeEach(() => { session = base(); beforeCas = null })
 
+  it('пульт с экрана ставок не прерывает гонку после старта с проектора', async () => {
+    session = base({ melody: { race: { stage: 'betting' } } })
+    const from = navFrom(session)
+    beforeCas = () => apply({ melody: { race: { stage: 'running', seed: 8 } } })
+    await expect(gotoRound(2, undefined, from)).rejects.toBeInstanceOf(StaleNavError)
+    expect(session.phase).toBe('question')
+    expect(session.melody?.race?.stage).toBe('running')
+  })
+
+  it('выход со старого забега не прерывает другой забег на том же этапе', async () => {
+    session = base({ melody: { race: { stage: 'running', seed: 9 } } })
+    const from = navFrom(base({ melody: { race: { stage: 'running', seed: 8 } } }))
+    await expect(gotoRound(2, undefined, from)).rejects.toBeInstanceOf(StaleNavError)
+  })
+
   it('телефон «замёрз» на 6-м вопросе, игра уже на 9-м — «Далее» НЕ откатывает раунд', async () => {
     const stalePhone = base({ question_index: 5 })        // снимок пульта до заморозки
     await expect(gotoQuestion(6, navFrom(stalePhone))).rejects.toBeInstanceOf(StaleNavError)

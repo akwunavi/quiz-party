@@ -106,7 +106,7 @@ def run(browser, origin, pin, api, out):
 
     a.route('**/api/**', ahead)
     accept.tap()
-    a.get_by_text('Этап уже сменился', exact=False).first.wait_for(timeout=15000)
+    a.get_by_text('Сверьте этап на экране', exact=False).first.wait_for(timeout=15000)
     assert 'НЕТ СВЯЗИ' not in a.locator('body').inner_text().upper()
     assert api('session')['melody']['stage'] == 'answering'
     shot('stale')

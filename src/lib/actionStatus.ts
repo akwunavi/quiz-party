@@ -16,7 +16,7 @@ export const STALE_CLICK = 'Экран уже перешёл дальше — к
 
 /** Короткий текст на телефоне. Подробности остаются в title. */
 export function actionNotice(message: string): string {
-  if (message.endsWith(STALE_CLICK)) return 'Этап уже сменился'
+  if (message.endsWith(STALE_CLICK)) return 'Сверьте этап на экране'
   if (message.endsWith(': нет связи')) return 'Нет связи — проверьте экран'
   return 'Не удалось выполнить действие'
 }
