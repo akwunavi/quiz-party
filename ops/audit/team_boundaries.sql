@@ -26,3 +26,23 @@ begin
 end $$;
 rollback;
 select 'TEAM PASS';
+begin;
+do $$
+declare
+ u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); room uuid; g uuid; t uuid;
+begin
+ insert into auth.users(id) values(u),(v);
+ insert into editor_roles(user_id,role) values(u,'editor'),(v,'editor');
+ insert into game_sessions(created_by) values(u) returning id,game_id into room,g;
+ insert into teams(game_id,name) values(g,'fixture') returning id into t;
+ set local role authenticated;
+ perform set_config('request.jwt.claim.sub',v::text,true);
+ begin
+  perform clear_lobby(room,g,array[t]);
+  raise exception using errcode='XX000',message='editor boundary';
+ exception when raise_exception then if sqlerrm <> 'Проверьте лобби и права ведущего' then raise; end if; end;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ if clear_lobby(room,g,array[t]) is distinct from 1 then raise exception 'creator'; end if;
+end $$;
+rollback;
+select 'HOST PASS';
