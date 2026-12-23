@@ -7,7 +7,7 @@ import type { useGameState } from '../../hooks/useGameState'
 import { useMelodyAutoJudge } from '../../hooks/useMelodyAutoJudge'
 import { useNow } from '../../hooks/useNow'
 import { useTeams } from '../../hooks/useTeams'
-import { runAction } from '../../lib/actionStatus'
+import { runAction as trackAction } from '../../lib/actionStatus'
 import { melodyIdle, melodyFree, melodyKeys, melodySpin, melodyPlaySnippetIfFresh, melodyRevealMiss, melodyToBoard, guardMelody, melodyBidSec, melodyEmergencyClose, melodyAcceptAnswer, melodyPick, melodyPoints } from '../../lib/melody'
 import { melodyClick, gradeMelody, passMelody, overrideMelodyMissClick } from '../../lib/melodyActions'
 import { withTopOnStart, setTopLimit, topFor, topLeft, topLimitAutoFor, currentTopLimits, resolveTopLimits, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE } from '../../lib/melodyAuction'
@@ -52,7 +52,7 @@ function JudgeLog({ m, teams, answers, gameState, keys, themes, skipTeam, openBy
         return (
           <div key={`${k}-${e.team}`} className="adm-tally">
             <span>{themes ? `${label(k)} · ` : ''}<b style={{ color: t?.color }}>{t?.name ?? '—'}</b> {JUDGE_VERDICT_MARK[e.verdict]} «{e.text}»{e.by === 'host' ? ' · решил ведущий' : ''}</span>
-            {can && row ? <button className="adm-btn" onClick={() => void runAction('засчитать задним числом', () => overrideMelodyMissClick(gameState, row, answers))}>✓ ЗАСЧИТАТЬ</button> : <span />}
+            {can && row ? <button className="adm-btn" onClick={() => runMelodyButton('засчитать задним числом', () => overrideMelodyMissClick(gameState, row, answers))}>✓ ЗАСЧИТАТЬ</button> : <span />}
           </div>
         )
       })}
@@ -152,7 +152,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
   const escape = (
     <button className="adm-btn" onClick={() => {
       if (!confirm('Закрыть трек и вернуться к доске?\n\nБаллы за него никто не получит.')) return
-      void runAction('закрыть трек мелодии', () => melodyClick(gameState, melodyEmergencyClose(keyNow)))
+      runMelodyButton('закрыть трек мелодии', () => melodyClick(gameState, melodyEmergencyClose(keyNow)))
     }}>ЗАКРЫТЬ</button>
   )
 
@@ -175,7 +175,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
               audioAsked.current = true
             }
             const initialTarget = free[Math.floor(Math.random() * free.length)]
-            void runAction('рулетка мелодии', () => melodyClick(gameState, cur => {
+            runMelodyButton('рулетка мелодии', () => melodyClick(gameState, cur => {
               if (!melodyIdle(cur)) return null
               const freeNow = melodyFree(themes, cur.played ?? [])
               const target = freeNow.includes(initialTarget)
@@ -194,7 +194,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
               const key = v === 2 ? 'n2' : 'n4'
               const nv = topLims[key]
               // новое значение считается от СВЕЖЕГО состояния внутри CAS, а не от снимка экрана
-              const set = (fn: (curN: number) => number) => void runAction(`топ-ставки ${v} с`, () => melodyClick(gameState,
+              const set = (fn: (curN: number) => number) => runMelodyButton(`топ-ставки ${v} с`, () => melodyClick(gameState,
                 cur => setTopLimit(cur, { round: rn, game: gid, [key]: fn(limsOf(cur)[key]), fallback2: startLims.n2, fallback4: startLims.n4 })))
               return (
                 <div key={v} className="adm-row-btns adm-top-row" data-testid={`adm-top-${v}`}>
@@ -218,16 +218,16 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
               {played.length === 0 ? (
                 <div className="adm-row-btns">
                   <button className="adm-btn" aria-label="меньше звёздных плиток" disabled={starsNowN <= 0}
-                    onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
+                    onClick={() => runMelodyButton('звёздные плитки', () => melodyClick(gameState,
                       cur => setStars(cur, { ...starOpts, count: starsNowOf(cur) - 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>−</button>
                   <span className="adm-stars-n">{starsNowN} из {total}</span>
                   <button className="adm-btn" aria-label="больше звёздных плиток" disabled={starsNowN >= total}
-                    onClick={() => void runAction('звёздные плитки', () => melodyClick(gameState,
+                    onClick={() => runMelodyButton('звёздные плитки', () => melodyClick(gameState,
                       cur => setStars(cur, { ...starOpts, count: starsNowOf(cur) + 1, mult: starsFor(cur, rn, gid)?.mult ?? s.starMult })))}>+</button>
                   {[2, 3].map(mu => (
                     <button key={mu} className={`adm-btn${(stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu ? ' primary' : ''}`}
                       disabled={starsNowN <= 0 || (stars?.mult ?? (Number(s.starMult) === 3 ? 3 : 2)) === mu}
-                      onClick={() => void runAction('множитель звёзд', () => melodyClick(gameState,
+                      onClick={() => runMelodyButton('множитель звёзд', () => melodyClick(gameState,
                         cur => setStars(cur, { ...starOpts, count: starsNowOf(cur), mult: mu })))}>×{mu}</button>
                   ))}
                 </div>
@@ -247,7 +247,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
                         {keys.map(k => (
                           <button key={k} className="adm-btn" onClick={() => {
                             setManualPick(false)
-                            void runAction('выбор трека мелодии', () => melodyClick(gameState, cur => (
+                            runMelodyButton('выбор трека мелодии', () => melodyClick(gameState, cur => (
                               melodyIdle(cur) && !(cur.played ?? []).includes(k) && !starsOn(cur, rn, gid, s.starCount)
                                 ? withTopOnStart(cur, melodyPick(cur, k, s.trackSec ?? 30), topStart) : null)))
                           }}>{Number(k.split('-')[1]) + 1}</button>
@@ -325,12 +325,12 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
               cur.order — иначе секунды посчитались бы по чужой/старой
               ставке. */}
           <MainButton className="adm-btn primary" disabled={!currentId}
-            onClick={() => void runAction('играем отрывок', () => melodyClick(gameState,
+            onClick={() => runMelodyButton('играем отрывок', () => melodyClick(gameState,
               guardMelody({ key: m.key, stage: 'bids' }, cur => melodyPlaySnippetIfFresh(cur, bids))))}>
             ИГРАЕМ {bidSec || 5} СЕК →
           </MainButton>
           <button className="adm-btn"
-            onClick={() => void runAction('пропустить трек', () => melodyClick(gameState,
+            onClick={() => runMelodyButton('пропустить трек', () => melodyClick(gameState,
               guardMelody({ key: m.key, stage: 'bids' }, cur => melodyRevealMiss(cur))))}>ПРОПУСТИТЬ ТРЕК</button>
         </div>
       </>)}
@@ -341,7 +341,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
         </div>
         {/* раньше кнопка была только на проекторе: если отрывок не пошёл, пульт ждал автоперехода */}
         <MainButton className="adm-btn primary"
-          onClick={() => void runAction('принимаем ответ', () => melodyClick(gameState, guardMelody(
+          onClick={() => runMelodyButton('принимаем ответ', () => melodyClick(gameState, guardMelody(
             { key: m.key, stage: 'snippet' }, cur => melodyAcceptAnswer(cur, s.answerSec ?? 30))))}>ПРИНИМАЕМ ОТВЕТ →</MainButton>
       </>)}
 
@@ -374,7 +374,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
         {jMiss && ans && (
           <div className="adm-row-btns">
             <button className="adm-btn primary" data-testid="adm-judge-override"
-              onClick={() => void runAction('засчитать после промаха', () => overrideMelodyMissClick(gameState, ans, answers))}>✓ ВСЁ-ТАКИ ВЕРНО</button>
+              onClick={() => runMelodyButton('засчитать после промаха', () => overrideMelodyMissClick(gameState, ans, answers))}>✓ ВСЁ-ТАКИ ВЕРНО</button>
           </div>
         )}
         {autoJudge && jNow?.verdict === 'maybe' && ans && ans.is_correct == null ? (
@@ -384,8 +384,8 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
               <SecretAnswer force revealed={false} resetKey={`jc-${m.key}-${m.turn ?? 0}`}><b>{trackCorrect || '—'}</b></SecretAnswer></div>
             <div className="adm-row-btns">
               <button className="adm-btn primary"
-                onClick={() => void runAction('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ЗАСЧИТАТЬ</button>
-              <button className="adm-btn" onClick={() => void runAction('передать ход', () => passMelody(gameState, ans))}>
+                onClick={() => runMelodyButton('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ЗАСЧИТАТЬ</button>
+              <button className="adm-btn" onClick={() => runMelodyButton('передать ход', () => passMelody(gameState, ans))}>
                 ✗ НЕТ
               </button>
             </div>
@@ -393,8 +393,8 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
         ) : (
           <div className="adm-row-btns">
             <button className="adm-btn primary" disabled={!ans}
-              onClick={() => ans && void runAction('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ВЕРНО</button>
-            <button className="adm-btn" onClick={() => void runAction('передать ход', () => passMelody(gameState, ans))}>
+              onClick={() => ans && runMelodyButton('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ВЕРНО</button>
+            <button className="adm-btn" onClick={() => runMelodyButton('передать ход', () => passMelody(gameState, ans))}>
               {first && hasSecond ? '✗ ПЕРЕДАТЬ ХОД' : '✗ ПОКАЗАТЬ ОТВЕТ'}
             </button>
           </div>
@@ -418,11 +418,17 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
           <JudgeLog m={m} teams={teams} answers={answers} gameState={gameState} keys={[m.key]} openByDefault />
         )}
         <MainButton className="adm-btn primary"
-          onClick={() => void runAction('к доске мелодии', () => melodyClick(gameState,
+          onClick={() => runMelodyButton('к доске мелодии', () => melodyClick(gameState,
             guardMelody({ key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur))))}>К ДОСКЕ →</MainButton>
       </>)}
 
       {m.stage !== 'reveal' && escape}
     </div>
   )
+}
+
+/** Кнопки не ожидают результата. LinkBadge показывает причину отказа,
+ *  в том числе когда проектор уже сменил этап. Повторять ход нельзя. */
+function runMelodyButton(label: string, action: () => Promise<unknown>) {
+  void trackAction(label, action).catch(() => { /* показано через actionStatus */ })
 }

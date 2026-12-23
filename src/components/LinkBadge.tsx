@@ -7,7 +7,7 @@
 // фразой, а не техническим текстом.
 import { useEffect, useState } from 'react'
 import { isLocalMode } from '../lib/transport/mode'
-import { subscribeStatus, type ActionStatus } from '../lib/actionStatus'
+import { actionNotice, subscribeStatus, type ActionStatus } from '../lib/actionStatus'
 
 /** Сколько ошибка ещё видна текстом, дальше остаётся только точка —
  *  не пугать старой ошибкой всю игру, если следующее действие прошло. */
@@ -50,7 +50,7 @@ export function LinkBadge({ corner }: { corner?: boolean } = {}) {
   return (
     <div className={`link-badge${corner ? ' link-badge-corner' : ''}${status.busy ? ' is-busy' : ''}${errorFresh ? ' is-error' : ''}`}
       role="status" title={errorFresh ? status.lastError ?? undefined : 'связь с базой'}>
-      {errorFresh ? 'НЕТ СВЯЗИ — действие не применилось' : status.busy ? transport + '…' : transport}
+      {errorFresh && status.lastError ? actionNotice(status.lastError) : status.busy ? transport + '…' : transport}
     </div>
   )
 }

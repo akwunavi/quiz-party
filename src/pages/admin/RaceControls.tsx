@@ -1,3 +1,4 @@
+import { MainButton } from './Dock'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import { useTeams } from '../../hooks/useTeams'
@@ -50,11 +51,12 @@ export function RaceControls({ gameState, round }: {
       <div className="adm-dim" style={{
         color: bets.length === teams.length && teams.length > 0 ? '#22c55e' : undefined,
       }}>СДЕЛАЛИ ВЫБОР: {bets.length} / {teams.length}</div>
+      <div className="adm-dim">После старта изменить выбор нельзя.</div>
       <div className="adm-dim">{counts.map((c, i) => `№${i + 1} ${names[i]}: ${c}`).join(' · ')}</div>
-      <button className="adm-btn primary" disabled={bets.length === 0}
+      <MainButton className="adm-btn primary" disabled={bets.length === 0}
         onClick={() => void runAction('начало забега', () => startRace(gameState, courseSeconds(round.settings as RaceSettings)))}>
-        🏁 ЗАКРЫТЬ ВЫБОР И НАЧАТЬ СКАЧКИ
-      </button>
+        Начать забег
+      </MainButton>
     </div>
   )
 }

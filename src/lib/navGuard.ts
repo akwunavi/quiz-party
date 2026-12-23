@@ -30,6 +30,7 @@ export interface NavFrom {
    *  не должна проходить проверку. */
   game_id?: string | null
   pack_id?: string | null
+  raceSnapshot?: { stage?: string; seed?: number }
   phase: string
   round_number?: number
   question_index?: number
@@ -41,7 +42,9 @@ export interface NavFrom {
 export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'timer_started_at' | 'melody' | 'pack_id'>>,
   from: NavFrom): boolean {
   const m = from.clearMelody
+  const race = from.raceSnapshot
   return s.phase === from.phase
+    && (!race || (race.stage === s.melody?.race?.stage && race.seed === s.melody?.race?.seed))
     && (from.timer_started_at === undefined || s.timer_started_at === from.timer_started_at)
     && (!m || (s.melody?.stage === m.stage && s.melody?.key === m.key && s.melody?.turn === m.turn))
     && (from.pack_id === undefined || s.pack_id === from.pack_id)
@@ -51,8 +54,14 @@ export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'questi
 }
 
 /** Снимок экрана → «откуда жмём». */
-export function navFrom(gs: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'>): NavFrom {
-  return { game_id: gs.game_id, phase: gs.phase, round_number: gs.round_number, question_index: gs.question_index }
+export function navFrom(gs: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'melody'>>): NavFrom {
+  const from: NavFrom = { game_id: gs.game_id, phase: gs.phase, round_number: gs.round_number, question_index: gs.question_index }
+  // Открытие ставок и старт забега не меняют номер вопроса.
+  if (gs.phase === 'question' && 'melody' in gs) {
+    const race = gs.melody?.race
+    from.raceSnapshot = { stage: race?.stage, seed: race?.seed }
+  }
+  return from
 }
 
 /** Свежее состояние уже совпадает с целью перехода. Время старта таймера

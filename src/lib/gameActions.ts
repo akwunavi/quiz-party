@@ -24,7 +24,7 @@ async function nav(patch: SessionPatch, from?: NavFrom): Promise<void> {
   return room.patchSession(getRoomId(), patch)
 }
 
-export async function selectPackAndStart(packId: string) {
+export async function selectPackAndStart(packId: string, from?: NavFrom) {
   // Проверка до смены игры. В старой базе нельзя открывать лобби с тайными ставками.
   const {loadPack}=await import('./packLoader')
   const pack=await loadPack(packId,true)
@@ -39,13 +39,15 @@ export async function selectPackAndStart(packId: string) {
     }
   }
   const game_id = uuid()
-  await room.patchSession(getRoomId(), {
+  const patch: SessionPatch = {
     game_id, melody:{}, pack_id: packId, phase: 'lobby',
     round_number: 0, question_index: 0,
     timer_started_at: null, reveal: false, completed_rounds: [],
     // разбивка команд показывается ОДИН раз: на следующей игре она не нужна
     random_groups: [], jeopardy_opened: [],
-  })
+  }
+  if (from) await patchSessionFrom(from, patch)
+  else await room.patchSession(getRoomId(), patch)
   await room.setPackStatus(packId, 'active')
   return game_id
 }
