@@ -112,9 +112,67 @@ sudo sh -c 'cd "$1" && sha256sum -c SHA256SUMS' sh "$data/$backup"
 sql -c 'CREATE DATABASE restored TEMPLATE template0'
 sudo cat "$data/$backup/postgres.dump" | docker exec -i supabase-db pg_restore -U postgres -d restored --exit-on-error --single-transaction
 sql -d restored < ops/audit/compare.sql | cmp - "$dir/before"
+# Local maintenance on the disposable VM. No management commands through SSH.
+admin() { sudo /usr/bin/python3 -I "$app/maintenance.py" "$@"; }
+for role in delivery operator sign; do
+  ssh-keygen -q -t ed25519 -N '' -f "$dir/new-$role"
+done
+if admin rotate delivery "$dir/delivery.pub" "$dir/operator.pub"; then exit 1; fi
+for role in delivery operator; do
+  admin rotate "$role" "$dir/$role.pub" "$dir/new-$role.pub"
+  if remote "$role" "check $id" </dev/null; then exit 1; else test "$?" = 255; fi
+  if admin rotate "$role" "$dir/$role.pub" "$dir/new-sign.pub"; then exit 1; fi
+  mv "$dir/new-$role" "$dir/$role"
+  mv "$dir/new-$role.pub" "$dir/$role.pub"
+  remote "$role" "check $id" </dev/null | grep -Fx VERIFIED
+done
+if remote operator "prune $id" </dev/null; then exit 1; else test "$?" = 64; fi
+
+make_wire() {
+  local version=$1 field=$2 signer=$3
+  sql < ops/audit/compare.sql > "$dir/current"
+  echo "ALTER TABLE public.package_fixture ADD COLUMN $field text;" > "$dir/column"
+  {
+    echo 'BEGIN; SET LOCAL ROLE quiz_schema_writer;'
+    cat "$dir/column"
+    echo 'RESET ROLE; SET LOCAL search_path=pg_catalog,public;'
+    sed -n '/^WITH t AS/,$p' ops/audit/compare.sql
+  } | sql > "$dir/next"
+  python3 -B ops/packages/pack.py "$version" "$dir/current" "$dir/next" "$dir/column" "$dir/$signer" > "$dir/next-wire" 2> "$dir/next-id"
+  cat "$dir/next-id"
+}
+first=$id
+next=$(make_wire 30 detail sign)
+remote delivery "stage $next" < "$dir/next-wire" | grep -Fx REHEARSED
+admin rotate sign "$dir/sign.pub" "$dir/new-sign.pub"
+publish_check | grep -Fx VERIFIED
+if remote operator "apply $next" </dev/null; then exit 1; else test "$?" = 64; fi
+if admin resign "$next" < "$dir/next-wire"; then exit 1; fi
+make_wire 30 changed new-sign > /dev/null
+if admin resign "$next" < "$dir/next-wire"; then exit 1; fi
+test "$(make_wire 30 detail new-sign)" = "$next"
+admin resign "$next" < "$dir/next-wire" | grep -Fx REHEARSED
+old_plan=$(admin preview | awk '/^PLAN /{print $2}')
+remote operator "apply $next" </dev/null | grep -Fx APPLIED
+id=$next
+publish_check | grep -Fx VERIFIED
+pending=$(make_wire 31 pending new-sign)
+remote delivery "stage $pending" < "$dir/next-wire" | grep -Fx REHEARSED
+if admin prune "$old_plan"; then exit 1; fi
+admin preview > "$dir/list"
+grep -Fx "OBSOLETE $first" "$dir/list"
+plan=$(awk '/^PLAN /{print $2}' "$dir/list")
+admin prune "$plan" | grep -Fx 'REMOVED 1'
+sudo test ! -e "$data/inbox/$first"
+if admin prune "$plan"; then exit 1; fi
+publish_check | grep -Fx VERIFIED
+remote operator "plan $pending" </dev/null | grep -Fx REHEARSED
+sudo sh -c 'cd "$1" && sha256sum -c SHA256SUMS' sh "$data/$backup"
+sql -c 'SELECT count(*) FROM quiz_release.packages' | grep -Fx 3
+echo 'ROTATION CLEANUP OK'
 sudo /usr/bin/python3 -I "$dir/setup" disable
 if remote operator "plan $id" </dev/null; then exit 1; else test "$?" = 64; fi
 if publish_check; then exit 1; else test "$?" = 1; fi
 sudo test -s "$data/$backup/postgres.dump"
-sql -c 'SELECT max(version) FROM quiz_release.packages' | grep -Fx 29
+sql -c 'SELECT max(version) FROM quiz_release.packages' | grep -Fx 30
 echo 'UBUNTU PACKAGE SSH RESTORE DISABLE OK'
