@@ -2,7 +2,7 @@ name: Timeweb isolated database tests
 on:
   workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/test-198]
+    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/test-198, ops/test-package-198]
   pull_request:
     paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/packages/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
@@ -56,6 +56,7 @@ jobs:
             ops/release25
             ops/release27
             ops/release28
+            ops/packages
             ops/audit
             supabase/migrations
       - name: Smoke test in a disposable runner without production credentials
@@ -123,10 +124,12 @@ jobs:
           }
           if gate28 'apply-0028 extra'; then exit 1; else test "$?" = 64; fi
           if gate28 check-0028; then exit 1; fi
+          bash ops/packages/ubuntu.sh before
           gate28 plan-0028 | grep -Fx REHEARSED
           gate28 apply-0028 | grep -Fx APPLIED
           gate28 check-0028 | grep -Fx VERIFIED
           gate28 apply-0028 | grep -Fx VERIFIED
+          bash ops/packages/ubuntu.sh after
           sudo python3 -I "$RUNNER_TEMP/install28.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0027/gate
           sudo python3 -I "$RUNNER_TEMP/install27.py" disable
