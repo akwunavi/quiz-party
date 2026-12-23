@@ -12,6 +12,15 @@
 // такой же вызов может понадобиться вне компонента (следующие шаги плана
 // офлайн-устойчивости).
 
+export const STALE_CLICK = 'Экран уже перешёл дальше — кнопка устарела'
+
+/** Короткий текст на телефоне. Подробности остаются в title. */
+export function actionNotice(message: string): string {
+  if (message.endsWith(STALE_CLICK)) return 'Сверьте этап на экране'
+  if (message.endsWith(': нет связи')) return 'Нет связи — проверьте экран'
+  return 'Не удалось выполнить действие'
+}
+
 export interface ActionStatus {
   /** идёт хотя бы один вызов runAction прямо сейчас */
   busy: boolean
@@ -50,8 +59,7 @@ let inFlight = 0
  *  отдельная явная формулировка. */
 function humanMessage(label: string, err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err)
-  const isNetwork = err instanceof TypeError
-    || /network|fetch|failed to fetch|offline/i.test(raw)
+  const isNetwork = /network|failed to fetch|fetch failed|load failed|offline|нет связи/i.test(raw)
   const reason = isNetwork ? 'нет связи' : raw || 'неизвестная ошибка'
   return `«${label}» не выполнился: ${reason}`
 }

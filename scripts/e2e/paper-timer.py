@@ -54,7 +54,7 @@ def check(origin, pin, api):
                 expect(start).to_have_count(0, timeout=15000)
                 assert api('session')['timer_started_at']
             if mechanic == 'race':
-                expect(page.get_by_text('ЗАКРЫТЬ ВЫБОР', exact=False)).to_be_disabled()
+                expect(page.get_by_text('Начать забег', exact=False)).to_be_disabled()
         assert not errors
         browser.close()
 

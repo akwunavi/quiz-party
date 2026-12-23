@@ -59,9 +59,13 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
   return (
     <>
       <div className="adm-box">
-        <button className="adm-cmd-row head" onClick={() => setExpanded(e => !e)}>
+        {initiallyOpen ? <div className="remote-roster">
+          <strong>Команды · {teams.length}</strong>
+          {teams.map(team => <div key={team.id}><TeamName team={team} markClass="pl-team-icon" /></div>)}
+          {!teams.length && <span>{paperMode ? 'Добавьте участников в списке команд.' : 'Ждём подключения игроков'}</span>}
+        </div> : <button className="adm-cmd-row head" onClick={() => setExpanded(e => !e)}>
           <span>{expanded ? '▾' : '▸'} команды</span><span className="car">—</span>
-        </button>
+        </button>}
         {expanded && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
         {/* На бумаге QR никто не сканирует — список команд заводит ведущий
@@ -80,6 +84,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
           <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Ручная коррекция баллов'}</span>
           <span className="car">{paperMode ? '' : (existingAdjust > 0 ? `${existingAdjust} правок` : '')}</span>
         </button>
+        {initiallyOpen && !paperMode && !isLocalMode() && <TransferPhone key={gameId} game={gameId} teams={teams} />}
         {!paperMode && (
           <button className="adm-cmd-row" onClick={() => setOpen('ratings')}>
             <span>▸ Оценки игры</span><span className="car">★</span>
@@ -91,7 +96,6 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
 
       {open === 'roster' && (
         <AdmOverlay title="Список команд" onClose={() => setOpen(null)}>
-          {!paperMode && !isLocalMode() && <TransferPhone key={gameId} game={gameId} teams={teams} />}
           <TeamsPanel gameId={gameId} teams={teams} />
         </AdmOverlay>
       )}
