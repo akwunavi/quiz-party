@@ -1,4 +1,4 @@
-"""python3 -B scripts/e2e/two-phones.py BUILD_DIR
+"""python3 -B scripts/e2e/two-phones.py BUILD_DIR [--through-28]
 
 Run from the repo root with PostgreSQL 17 tools, Playwright and Chromium.
 No external HTTP or database. Synthetic pack and room polling, real SQL RPCs.
@@ -42,7 +42,12 @@ def run(build, lab):
         for path in sorted(Path('supabase/migrations').glob('*.sql')):
             if path.name[:4] <= '0026' and not path.name.endswith('_verify.sql'):
                 sql(path.read_text())
-        for stage in ('0026', '0027'):
+        stages = ['0026', '0027']
+        if '--through-28' in sys.argv:
+            stages.append('0028')
+        for stage in stages:
+            if stage == '0028':
+                sql(Path('supabase/migrations/0028_game_pause.sql').read_text())
             if stage == '0027':
                 sql(Path('supabase/migrations/0027_answers_editor_only.sql').read_text())
             check(build, sql)
@@ -130,6 +135,16 @@ def check(build, sql):
             page.get_by_placeholder('Слово').fill(answer)
             page.locator('.pl-send').tap()
             expect(page.locator('.pl-sent')).to_contain_text(answer, timeout=10000)
+        for page, team, own, other in [(a, data['teams'][0], 'Рим', 'Париж'),
+                                        (b, data['teams'][1], 'Париж', 'Рим')]:
+            expect(page.locator('body')).not_to_contain_text(other)
+            ticket = page.evaluate('key => localStorage.getItem(key)',
+                                   'qp-ticket-' + game + '-' + team['id'])
+            sheet = sql("""set role anon; select team_sheet(:'g',:'t',:'k',0);""",
+                        g=game, t=team['id'], k=ticket)
+            rows = json.loads(sheet)['rows']
+            assert [(r['team_id'], r['answer_text']) for r in rows] == [(team['id'], own)]
+        print('Two separate team sheets OK', flush=True)
         old_key = a.evaluate('(key) => localStorage.getItem(key)',
                              'qp-ticket-' + game + '-' + data['teams'][0]['id'])
         assert old_key
