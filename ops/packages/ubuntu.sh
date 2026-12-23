@@ -17,6 +17,7 @@ if [[ $1 == before ]]; then
   for key in sign delivery operator host; do
     ssh-keygen -q -t ed25519 -N '' -f "$dir/$key"
   done
+  python3 -B ops/packages/test_publish.py
   python3 -B ops/packages/build.py > "$dir/setup"
   if install_lab 2>"$dir/precheck"; then exit 1; fi
   grep -F 'check-0028' "$dir/precheck"
@@ -30,6 +31,11 @@ sudo test ! -e "$app/enabled"
 if sudo /usr/bin/python3 -I "$dir/setup" resume-lab "$dir/operator.pub" "$dir/delivery.pub" "$dir/sign.pub"; then exit 1; fi
 sudo "$app/worker.py" bootstrap | grep -Fx INITIALIZED
 sudo test ! -e "$app/enabled"
+sums=$(sudo find "$data" -path '*/bootstrap-*/SHA256SUMS' -type f)
+sudo mv "$sums" "$sums.saved"
+if install_lab resume-lab; then exit 1; fi
+sudo test ! -e "$app/enabled"
+sudo mv "$sums.saved" "$sums"
 install_lab resume-lab | grep -Fx ENABLED
 test "$(sudo find "$data" -name 'bootstrap-*' -type d | wc -l)" = 1
 if install_lab resume-lab; then exit 1; fi
@@ -82,20 +88,23 @@ echo 'CREATE TABLE public.package_fixture (id bigint PRIMARY KEY);' > "$dir/chan
 python3 -B ops/packages/pack.py 29 "$dir/before" "$dir/after" "$dir/change" "$dir/sign" > "$dir/wire" 2> "$dir/id"
 id=$(cat "$dir/id")
 [[ $id =~ ^[0-9a-f]{64}$ ]]
+publish_check() {
+  python3 -B ops/packages/check_publish.py "$id" 127.0.0.1 41298 "$dir/delivery" "$dir/hosts"
+}
 remote delivery "stage $id" < "$dir/wire" | grep -Fx REHEARSED
 remote operator "plan $id" </dev/null | grep -Fx REHEARSED
-if remote delivery "check $id" </dev/null; then exit 1; else test "$?" = 64; fi
+if publish_check; then exit 1; else test "$?" = 1; fi
 if remote delivery "apply $id" </dev/null; then exit 1; else test "$?" = 64; fi
 if remote operator whoami </dev/null; then exit 1; else test "$?" = 64; fi
 sql < ops/audit/compare.sql | cmp - "$dir/before"
 remote operator "apply $id" </dev/null | grep -Fx APPLIED
 remote operator "apply $id" </dev/null | grep -Fx VERIFIED
-remote delivery "check $id" </dev/null | grep -Fx VERIFIED
+publish_check | grep -Fx VERIFIED
 sql < ops/audit/compare.sql | cmp - "$dir/after"
 sql -c 'ALTER TABLE public.package_fixture DISABLE ROW LEVEL SECURITY'
-if remote delivery "check $id" </dev/null; then exit 1; else test "$?" = 64; fi
+if publish_check; then exit 1; else test "$?" = 1; fi
 sql -c 'ALTER TABLE public.package_fixture ENABLE ROW LEVEL SECURITY'
-remote delivery "check $id" </dev/null | grep -Fx VERIFIED
+publish_check | grep -Fx VERIFIED
 sql -c "select relrowsecurity and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE') and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE') from pg_class where oid='public.package_fixture'::regclass" | grep -Fx t
 backup=$(sql -c 'SELECT backup FROM quiz_release.packages WHERE version=29')
 [[ $backup =~ ^[a-f0-9]{32}$ ]]
@@ -105,6 +114,7 @@ sudo cat "$data/$backup/postgres.dump" | docker exec -i supabase-db pg_restore -
 sql -d restored < ops/audit/compare.sql | cmp - "$dir/before"
 sudo /usr/bin/python3 -I "$dir/setup" disable
 if remote operator "plan $id" </dev/null; then exit 1; else test "$?" = 64; fi
+if publish_check; then exit 1; else test "$?" = 1; fi
 sudo test -s "$data/$backup/postgres.dump"
 sql -c 'SELECT max(version) FROM quiz_release.packages' | grep -Fx 29
 echo 'UBUNTU PACKAGE SSH RESTORE DISABLE OK'
