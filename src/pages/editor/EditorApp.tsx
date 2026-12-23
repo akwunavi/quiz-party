@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useEditorUser, signIn, signOut, type EditorUser } from '../../lib/auth'
 import { Hint, useHint } from '../../components/Hint'
 import { canEditPack, isLiveNow, whyReadOnly } from '../../lib/packRights'
@@ -249,22 +249,23 @@ function Login({ onDone }: { onDone: (u: EditorUser) => void }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   return (
-    <div style={{ maxWidth: 340, margin: '15vh auto', display: 'grid', gap: 8 }}>
+    <form onSubmit={async e => {
+      e.preventDefault()
+      if (busy || !email.trim() || !password) return
+      setBusy(true); setErr('')
+      try { onDone(await signIn(email.trim(), password)) }
+      catch (e) { setErr(e instanceof Error ? e.message : 'Ошибка входа') }
+      finally { setBusy(false) }
+    }} style={{ maxWidth: 364, padding: 12, margin: '15vh auto', display: 'grid', gap: 8 }}>
       <h2>Вход в редактор</h2>
-      <input placeholder="email" value={email} onChange={e => setEmail(e.target.value)}
+      <input placeholder="email" aria-label="Электронная почта" inputMode="email" value={email} onChange={e => setEmail(e.target.value)}
         style={{ padding: 8 }} autoComplete="username" />
-      <input placeholder="пароль" type="password" value={password}
+      <input placeholder="пароль" aria-label="Пароль" type="password" value={password}
         onChange={e => setPassword(e.target.value)} style={{ padding: 8 }}
         autoComplete="current-password" />
-      {err && <div style={{ color: '#f43f5e' }}>{err}</div>}
-      <button disabled={busy || !email || !password} style={{ padding: 10 }}
-        onClick={async () => {
-          setBusy(true); setErr('')
-          try { onDone(await signIn(email, password)) }
-          catch (e) { setErr(e instanceof Error ? e.message : 'Ошибка входа') }
-          finally { setBusy(false) }
-        }}>Войти</button>
-    </div>
+      {err && <div role="alert" style={{ color: '#fb7185' }}>{err}</div>}
+      <button type="submit" disabled={busy || !email.trim() || !password} style={{ minHeight: 44 }}>{busy ? 'Входим…' : 'Войти'}</button>
+    </form>
   )
 }
 
@@ -273,8 +274,18 @@ function EditorMain({ user, onLogout }: { user: EditorUser; onLogout: () => void
   const [openPackId, setOpenPackId] = useState<string | null>(null)
   const [screen, setScreen] = useState<'list' | 'editors'>('list')
 
-  const reload = () => void listPacksForEditor().then(setItems).catch(() => {})
-  useEffect(reload, [])
+  const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const latest = useRef(0)
+  const reload = useCallback(() => {
+    const id = ++latest.current
+    setListState('loading')
+    void listPacksForEditor().then(data => {
+      if (latest.current !== id) return
+      setItems(data)
+      setListState('ready')
+    }).catch(() => { if (latest.current === id) setListState('error') })
+  }, [])
+  useEffect(reload, [reload])
 
   return (
     <div className="cyber" style={{ minHeight: '100vh' }}>
@@ -285,7 +296,7 @@ function EditorMain({ user, onLogout }: { user: EditorUser; onLogout: () => void
             onBack={() => { setOpenPackId(null); reload() }} />
         : screen === 'editors'
           ? <EditorsScreen me={user} onBack={() => setScreen('list')} />
-          : <PackList items={items} user={user} onOpen={setOpenPackId} onChanged={reload}
+          : <PackList listState={listState} items={items} user={user} onOpen={setOpenPackId} onChanged={reload}
               onEditors={() => setScreen('editors')} onLogout={onLogout} />}
     </div>
     </div>
@@ -298,8 +309,8 @@ const STATUS_RU: Record<string, string> = {
   bank: 'БАНК ВОПРОСОВ',
 }
 
-function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
-  items: PackListItem[]; user: EditorUser
+function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogout }: {
+  listState: 'loading' | 'ready' | 'error'; items: PackListItem[]; user: EditorUser
   onOpen: (id: string) => void; onChanged: () => void; onEditors: () => void; onLogout: () => void
 }) {
   const [name, setName] = useState('')
@@ -319,12 +330,32 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
     catch (e) { alert(`Не удалось дублировать пакет: ${e instanceof Error ? e.message : 'ошибка базы'}`) }
     finally { dupBusy.current = false }
   }
+  const archive = async (id: string, status: 'draft' | 'archived') => {
+    try { await setPackStatus(id, status) }
+    catch { alert('Не удалось изменить статус пакета. Проверьте соединение.') }
+    onChanged()
+  }
+  const opening = useRef(false)
+  const [pending, setPending] = useState(false)
+  const openNew = async (bank: boolean) => {
+    if (opening.current) return
+    opening.current = true
+    setPending(true)
+    hint.clear()
+    try {
+      const p = await (bank ? getOrCreateBank() : createPack(name.trim()))
+      onOpen(p.id)
+    } catch {
+      hint.show(bank ? 'Не удалось открыть банк. Проверьте соединение.' :
+        'Создание не подтверждено. Обновите список перед повтором.', nameRef.current)
+      onChanged()
+    } finally { opening.current = false; setPending(false) }
+  }
   const create = async () => {
     if (!name.trim()) return hint.show(
       'Сначала впиши название пакета в поле выше — по нему ты найдёшь его в списке.',
       nameRef.current)
-    hint.clear()
-    const p = await createPack(name.trim()); setName(''); onChanged(); onOpen(p.id)
+    await openNew(false)
   }
   return (
     <div className="ed-list">
@@ -339,20 +370,26 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
       <div className="ed-main">
         <section className="ed-card ed-newpack">
           <div className="ed-newpack-row">
-            <input ref={nameRef} placeholder="Название нового пакета" aria-label="Название нового пакета" value={name}
+            <input disabled={pending} ref={nameRef} placeholder="Название нового пакета" aria-label="Название нового пакета" value={name}
               onChange={e => { setName(e.target.value); hint.clear() }}
               onKeyDown={e => { if (e.key === 'Enter') void create() }} />
             {/* Кнопка не серая, а говорящая: пустое название — подсказка и курсор в поле. */}
-            <button type="button" className="ed-btn pri" onClick={() => void create()}><EdIcon name="plus" /><span>Новый пакет</span></button>
+            <button type="button" className="ed-btn pri" disabled={pending} onClick={() => void create()}><EdIcon name="plus" /><span>Новый пакет</span></button>
             {/* банк один на всех: кнопка либо создаст его, либо просто откроет */}
-            <button type="button" className="ed-btn" onClick={async () => { const b = await getOrCreateBank(); onChanged(); onOpen(b.id) }}
+            <button type="button" className="ed-btn" disabled={pending} onClick={() => void openNew(true)}
               title="Хранилище вопросов для будущих игр"><EdIcon name="bank" /><span>Банк</span></button>
           </div>
           <Hint text={hint.text} />
         </section>
-        {visible.length === 0 && <section className="ed-card ed-empty"><EdIcon name="pack" size={24} /><div>Пакетов пока нет — создай первый.</div></section>}
+        {listState === 'loading' && <div role="status">Загружаем пакеты…</div>}
+        {listState === 'error' && <section className="ed-card ed-retry" role="alert">
+          <strong>Не удалось загрузить пакеты</strong>
+          <span>Проверьте соединение и обновите список.</span>
+          <button className="ed-btn" onClick={onChanged}>Обновить список</button>
+        </section>}
+        {listState === 'ready' && visible.length === 0 && <section className="ed-card ed-empty"><EdIcon name="pack" size={24} /><div>Пакетов пока нет — создай первый.</div></section>}
         <div className="ed-list-rows">
-          {visible.map(({ pack: p, rounds, plays, bankQuestions, bankRubrics }) => {
+          {listState === 'ready' && visible.map(({ pack: p, rounds, plays, bankQuestions, bankRubrics }) => {
             const meta = p.status === 'bank'
               ? (bankQuestions === null || bankRubrics === null ? 'вопросов: —'
                 : bankQuestions ? `${plural(bankQuestions, 'вопрос', 'вопроса', 'вопросов')} в ${plural(bankRubrics, 'рубрике', 'рубриках', 'рубриках')}` : '')
@@ -374,17 +411,17 @@ function PackList({ items, user, onOpen, onChanged, onEditors, onLogout }: {
               <span className="ed-rowacts">
                 {p.status !== 'bank' && <IconBtn icon="copy" label="Дублировать пакет" className="hide-m" onClick={() => void dup(p.id)} />}
                 {user.role === 'owner' && (p.status === 'archived'
-                  ? <IconBtn icon="reset" label="Вернуть из архива" onClick={async () => { await setPackStatus(p.id, 'draft'); onChanged() }} />
+                  ? <IconBtn icon="reset" label="Вернуть из архива" onClick={async () => { await archive(p.id, 'draft') }} />
                   : p.status !== 'bank' && <IconBtn icon="archive" label="В архив: пакет не удаляется, просто пропадёт из выбора на игре" className="hide-m" onClick={async () => {
                       if (!confirm(`Убрать «${p.name}» в архив?\n\nПакет НЕ удаляется: он просто пропадает из выбора на игре. Вернуть можно в любой момент.`)) return
-                      await setPackStatus(p.id, 'archived'); onChanged()
+                      await archive(p.id, 'archived')
                     }} />)}
                 <IconBtn icon="right" label="Открыть пакет" onClick={() => onOpen(p.id)} />
                 <RowMenu className="show-m" label="Ещё: дублировать, в архив" items={[
                   ...(p.status !== 'bank' ? [{ icon: 'copy', text: 'Дублировать', run: () => dup(p.id) }] : []),
                   ...(user.role === 'owner' && p.status !== 'archived' && p.status !== 'bank' ? [{ icon: 'archive', text: 'В архив (не удаляется)', run: async () => {
                     if (!confirm(`Убрать «${p.name}» в архив?\n\nПакет НЕ удаляется: он просто пропадает из выбора на игре. Вернуть можно в любой момент.`)) return
-                    await setPackStatus(p.id, 'archived'); onChanged() } }] : []),
+                    await archive(p.id, 'archived') } }] : []),
                 ]} />
               </span>
             </div>
@@ -442,9 +479,20 @@ function PackScreen({ packId, user, onBack }: {
   const [checkedSig, setCheckedSig] = useState<string | null>(null)
   const packSig = useMemo(() => pack ? JSON.stringify([pack.name, pack.settings, pack.rounds]) : '', [pack])
 
-  const reloadP = () => loadPack(packId, true, true).then(setPack).catch(() => {})
-  const reload = () => void reloadP()
-  useEffect(reload, [packId])
+  const [savingOption, setSavingOption] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const latest = useRef(0)
+  const reloadP = useCallback(async () => {
+    const id = ++latest.current
+    try {
+      const data = await loadPack(packId, true, true)
+      if (id !== latest.current) return
+      setPack(data)
+      setLoadError(false)
+    } catch { if (id === latest.current) setLoadError(true) }
+  }, [packId])
+  const reload = useCallback(() => void reloadP(), [reloadP])
+  useEffect(reload, [reload])
   useEffect(() => { setNameDraft(pack?.name ?? '') }, [pack?.name])
   useEffect(() => {
     if (checkedSig !== null && checkedSig !== packSig) { setProblems(null); setCheckPhase('idle'); setCheckedSig(null) }
@@ -456,12 +504,18 @@ function PackScreen({ packId, user, onBack }: {
   }, [packId])
 
   // суммарный объём медиа пакета в Storage
-  const [mediaSizeMb, setMediaSizeMb] = useState<number | null>(null)
+  const [mediaSizeMb, setMediaSizeMb] = useState<number | null | undefined>()
   useEffect(() => {
-    void packMediaSize(packId).then(mb => setMediaSizeMb(mb)).catch(() => setMediaSizeMb(null))
+    let off = false
+    void packMediaSize(packId).then(mb => { if (!off) setMediaSizeMb(mb) }).catch(() => { if (!off) setMediaSizeMb(null) })
+    return () => { off = true }
   }, [packId, pack?.updated_at])
 
-  if (!pack) return <div>Загрузка пакета…</div>
+  if (!pack) return loadError ? <section role="alert" className="ed-card ed-retry">
+    <strong>Не удалось открыть пакет</strong>
+    <button className="ed-btn pri" onClick={() => { setLoadError(false); reload() }}>Повторить</button>
+    <button className="ed-btn" onClick={onBack}>К списку пакетов</button>
+  </section> : <div role="status">Загрузка пакета…</div>
   // Право правки считает общий модуль — то же условие, что в политиках базы.
   // Раньше здесь стояло `pack.status === 'active' && user.role !== 'owner'`:
   // у редактора пропадали кнопки удаления, стрелки порядка и «добавить
@@ -478,6 +532,14 @@ function PackScreen({ packId, user, onBack }: {
       onBack={() => { setOpenRoundIdx(null); reload() }} onChanged={reload} />
   }
 
+  const saveOption = async (write: () => Promise<unknown>) => {
+    if (savingOption) return
+    setSavingOption(true)
+    try { await write() }
+    catch { alert('Изменение не подтверждено. Проверьте настройку после обновления пакета.') }
+    await reloadP()
+    setSavingOption(false)
+  }
   const runCheck = async () => {
     setCheckPhase('running')
     // короткая пауза: проверка мгновенная, а человеку нужно УВИДЕТЬ, что кнопка сработала
@@ -486,7 +548,14 @@ function PackScreen({ packId, user, onBack }: {
     setProblems(probs); setCheckedSig(packSig)
     try {
       if (probs.length === 0 && pack.status === 'draft') { await setPackStatus(pack.id, 'ready'); reload() }
-    } finally { setCheckPhase('done') }
+    } catch {
+      alert('Проверка завершена, но статус пакета не сохранён.')
+      setCheckPhase('idle')
+      setProblems(null)
+      setCheckedSig(null)
+      return
+    }
+    setCheckPhase('done')
   }
   const openProblems = () => {
     setView('pack')
@@ -515,6 +584,8 @@ function PackScreen({ packId, user, onBack }: {
         { key: 'settings', icon: 'sliders', label: 'Настройки', active: view === 'settings', onClick: () => setView('settings') },
       ]} />
       <div className="ed-main">
+      {loadError && <div className="ed-card ed-retry" role="alert">Не удалось обновить пакет. На экране прежние данные.
+        <button className="ed-btn" onClick={reload}>Обновить пакет</button></div>}
       {/* Молчаливой серости больше нет: если правки закрыты — сказано, почему.
           Если пакет прямо сейчас играется — предупреждение, а не блокировка. */}
       {readOnlyWhy && <div className="ed-note ed-note-lock"><EdIcon name="lock" /><span>{readOnlyWhy}</span></div>}
@@ -525,8 +596,8 @@ function PackScreen({ packId, user, onBack }: {
         onDone={created => { setAdding(false); if (created) reload() }} />}
 
       {view === 'settings' ? (
-        <section className="ed-card ed-settings">
-          <div className="ed-setgrid">
+        <section className="ed-card ed-settings" aria-busy={savingOption}>
+          <fieldset className="ed-setgrid" disabled={savingOption || loadError}>
             <Group title="Пакет">
               <Field label="Название пакета" wide>
                 <input value={nameDraft} disabled={locked} aria-label="Название пакета" onChange={e => setNameDraft(e.target.value)}
@@ -554,7 +625,7 @@ function PackScreen({ packId, user, onBack }: {
                             if (v === 'ready') return void runCheck()
                             // пакет «в игре» нельзя тихо уронить в черновик — спрашиваем
                             if (pack.status === 'active' && !confirm('Пакет сейчас помечен «идёт игра». Перевести в черновик?')) return
-                            setCheckPhase('idle'); void setPackStatus(pack.id, 'draft').then(reload)
+                            setCheckPhase('idle'); void saveOption(() => setPackStatus(pack.id, 'draft'))
                           }} />
                         <button type="button" className="ed-btn" disabled={checkPhase === 'running'} onClick={() => void runCheck()}
                           title="Ищет проблемы в любой момент, даже если пакет готов">
@@ -576,13 +647,16 @@ function PackScreen({ packId, user, onBack }: {
                 <Field label="Доступ" wide help="Приватный пакет виден только владельцам: редакторы его не увидят в списке и не откроют. «Для редакторов» — виден всем, кто входит в редактор. Жёсткое серверное ограничение (RLS) добавим вместе со входом хоста." helpTitle="Кто видит пакет">
                   <Seg label="Доступ к пакету" value={pack.is_private ? 'private' : 'editors'}
                     options={[{ v: 'editors', label: 'Для редакторов', icon: 'users' }, { v: 'private', label: 'Приватный', icon: 'lock' }]}
-                    onChange={async v => { await supabase.from('packs').update({ is_private: v === 'private' }).eq('id', pack.id); reload() }} />
+                    onChange={v => void saveOption(async () => {
+                      const { error } = await supabase.from('packs').update({ is_private: v === 'private' }).eq('id', pack.id)
+                      if (error) throw error
+                    })} />
                 </Field>
               )}
               <div className="ed-pair wide">
               <Field label="Тема оформления">
                 <select value={pack.theme} disabled={locked} aria-label="Тема оформления"
-                  onChange={async e => { await setPackTheme(pack.id, e.target.value); reload() }}>
+                  onChange={e => void saveOption(() => setPackTheme(pack.id, e.target.value))}>
                   <option value="classic">Классика</option>
                   <option value="new_year">Новый год</option>
                   <option value="potter">Магия</option>
@@ -594,7 +668,7 @@ function PackScreen({ packId, user, onBack }: {
               </Field>
               <Field label="Как играем" help="Бумага: блок «ответы команд» скрыт, баллы вводит ведущий вручную в админке; раунды «Своя игра» и «Угадай мелодию» в этом режиме пропускаются (им нужны телефоны).">
                 <select value={pack.settings?.play_mode ?? 'phones'} aria-label="Как играем"
-                  onChange={async ev => { await setPackSettings(pack.id, { ...(pack.settings ?? {}), play_mode: ev.target.value as never }); reload() }}>
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), play_mode: ev.target.value as never }))}>
                   <option value="phones">на телефонах</option>
                   <option value="paper">на бумаге</option>
                 </select>
@@ -605,7 +679,7 @@ function PackScreen({ packId, user, onBack }: {
             <Group title="Ответы по умолчанию">
               <Field label="Показ ответов" wide help="Настройка по умолчанию для раундов; в раунде можно переопределить.">
                 <select value={pack.settings?.answers_reveal ?? 'after_round'} aria-label="Показ ответов (по умолчанию)"
-                  onChange={async ev => { await setPackSettings(pack.id, { ...(pack.settings ?? {}), answers_reveal: ev.target.value as never }); reload() }}>
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), answers_reveal: ev.target.value as never }))}>
                   <option value="after_question">сразу после вопроса</option>
                   <option value="after_round">в конце раунда</option>
                   <option value="never">не показывать</option>
@@ -613,7 +687,7 @@ function PackScreen({ packId, user, onBack }: {
               </Field>
               <Field label="Правок ответа" wide help="Сколько раз команда может переписать ответ. Стереть ответ можно всегда.">
                 <select value={pack.settings?.max_edits ?? 2} aria-label="Правок ответа (по умолчанию)"
-                  onChange={async ev => { await setPackSettings(pack.id, { ...(pack.settings ?? {}), max_edits: Number(ev.target.value) }); reload() }}>
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), max_edits: Number(ev.target.value) }))}>
                   <option value={0}>без правок</option><option value={1}>1</option>
                   <option value={2}>2</option><option value={3}>3</option>
                   <option value={-1}>без ограничений</option>
@@ -641,10 +715,10 @@ function PackScreen({ packId, user, onBack }: {
 
             <Group title="Заставки и слайды">
               <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_intro}
-                  onChange={async ev => { await setPackSettings(pack.id, { ...(pack.settings ?? {}), show_intro: ev.target.checked }); reload() }} />
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_intro: ev.target.checked }))} />
                   <span>Интро перед 1-м раундом</span></label>} help="Отсчёт, пролёт по фразам, разлом экрана — киберпанк-заставка на весь экран. Идёт один раз, сразу после лобби и перед слайдом «lobby» (если он есть) или раундом 1." />
               <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_final_cinematic}
-                  onChange={async ev => { await setPackSettings(pack.id, { ...(pack.settings ?? {}), show_final_cinematic: ev.target.checked }); reload() }} />
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_final_cinematic: ev.target.checked }))} />
                   <span>Финальная заставка перед финалом</span></label>} help="Дрон летит через киберпанк-пространство мимо надписей, врезается в последнюю — экран трескается и рассыпается. Идёт один раз, сразу после последнего вопроса, ДО ретроспективы по раундам и показа победителя." />
               <Field label="Слайды-брифинги" wide help="Правила, туториал, реклама. Показываются кнопкой из админки в любой момент игры — к раундам не привязаны.">
                 <button type="button" className="ed-btn wide" onClick={() => setSlidesOpen(true)}>
@@ -661,10 +735,10 @@ function PackScreen({ packId, user, onBack }: {
             </Group>
 
             <Group title="Хранилище">
-              <div className="ed-hintline wide"><EdIcon name="help" size={14} />Медиа пакета в хранилище: <b>{mediaSizeMb === null ? '…' : `${mediaSizeMb} МБ`}</b></div>
+              <div className="ed-hintline wide"><EdIcon name="help" size={14} />Медиа пакета в хранилище: <b>{mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</b></div>
               <div className="ed-expo wide"><MediaCleanup pack={pack} onDone={reload} /></div>
             </Group>
-          </div>
+          </fieldset>
         </section>
       ) : (<>
         <section className="ed-card ed-sum"><div className="ed-ch"><h4>Пакет</h4><span className="ed-hintline ed-hide-m">настройки, статус, выгрузка — кнопка «Настройки» в панели</span></div>
@@ -676,7 +750,7 @@ function PackScreen({ packId, user, onBack }: {
             <Chip>{playLbl}</Chip>
             <Chip>{revealLbl}</Chip>
             <Chip>{editsN === -1 ? 'правок без ограничений' : `правок: ${editsN}`}</Chip>
-            <Chip>медиа {mediaSizeMb === null ? '…' : `${mediaSizeMb} МБ`}</Chip>
+            <Chip>медиа {mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</Chip>
             {playsN > 0 && <Chip>{playsWord(playsN)}</Chip>}
           </div>
         </section>
@@ -801,11 +875,13 @@ function EditorsScreen({ me, onBack }: { me: EditorUser; onBack: () => void }) {
   const passRef = useRef<HTMLInputElement>(null)
   const hint = useHint()
 
-  const load = async () => {
-    const { data } = await supabase.from('editor_roles').select('*').order('role')
-    setRows((data ?? []) as RoleRow[])
-  }
-  useEffect(() => { void load() }, [])
+  const [loadError, setLoadError] = useState(false)
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('editor_roles').select('*').order('role')
+    setLoadError(!!error)
+    if (!error) setRows((data ?? []) as RoleRow[])
+  }, [])
+  useEffect(() => { void load() }, [load])
 
   const add = async () => {
     setBusy(true); setMsg('')
@@ -830,13 +906,15 @@ function EditorsScreen({ me, onBack }: { me: EditorUser; onBack: () => void }) {
   }
 
   const toggleAll = async (r: RoleRow) => {
-    await supabase.from('editor_roles')
+    const { error } = await supabase.from('editor_roles')
       .update({ can_edit_all: !r.can_edit_all }).eq('user_id', r.user_id)
+    if (error) alert('Изменение доступа не подтверждено. Проверьте соединение.')
     void load()
   }
   const remove = async (r: RoleRow) => {
     if (!confirm(`Убрать доступ у «${r.display_name}»? Аккаунт останется, но в редактор он не войдёт.`)) return
-    await supabase.from('editor_roles').delete().eq('user_id', r.user_id)
+    const { error } = await supabase.from('editor_roles').delete().eq('user_id', r.user_id)
+    if (error) alert('Изменение доступа не подтверждено. Проверьте соединение.')
     void load()
   }
 
@@ -847,7 +925,9 @@ function EditorsScreen({ me, onBack }: { me: EditorUser; onBack: () => void }) {
         <div className="ed-hd-t"><div className="ed-h">Редакторы и права</div><div className="ed-sub">доступ к редактору</div></div>
       </header>
       <div className="ed-main">
-        <section className="ed-card"><div className="ed-ch"><h4>Кто может входить</h4><span className="ed-cnt">{rows.length}</span></div>
+        {loadError && <div className="ed-card ed-retry" role="alert">Не удалось загрузить права редакторов.
+          <button className="ed-btn" onClick={() => void load()}>Повторить</button></div>}
+        <section className="ed-card" hidden={loadError}><div className="ed-ch"><h4>Кто может входить</h4><span className="ed-cnt">{rows.length}</span></div>
           <div className="ed-wrapx"><table className="ed-tbl cards">
             <thead><tr><th>Имя</th><th>Email</th><th>Роль</th><th>Чужие пакеты</th><th /></tr></thead>
             <tbody>

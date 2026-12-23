@@ -129,7 +129,7 @@ export function RemoteAudio({ gameState, mechanic }: { gameState: GameState; mec
 
   return (
     <section className="adm-pad" aria-label="Звук медиа проектора">
-      <div className="adm-row-btns">
+      <div className="adm-media-controls">
         <button type="button" className="adm-btn" disabled={!enabled || sending || localPending}
           onClick={() => void submit()}>
           {muted ? 'Вернуть звук медиа' : 'Приглушить медиа'}
@@ -144,7 +144,6 @@ export function RemoteAudio({ gameState, mechanic }: { gameState: GameState; mec
       </div>
       {failed && <div className="adm-dim" role="alert">Запись команды не подтверждена. Проверьте связь и повторите.</div>}
       {status && <div className="adm-dim">{status}</div>}
-      <div className="adm-dim">Команда действует на аудиозаписи и видео текущего раунда.</div>
     </section>
   )
 }
