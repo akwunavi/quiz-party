@@ -1,0 +1,44 @@
+name: Isolated archive rehearsal
+on:
+  push:
+    branches: [ops/restore-check-195]
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ops
+            supabase/migrations
+      - name: Synthetic pre-0025 archive only
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --network=none --name supabase-db -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+          for i in {1..30}; do docker exec supabase-db pg_isready -U postgres && break || sleep 1; done
+          db() { docker exec -i supabase-db psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres; }
+          db < ops/audit/bootstrap.sql
+          for f in supabase/migrations/00{0,1,2[01]}*.sql; do
+            [[ $f == *_verify.sql ]] && continue
+            db < "$f"
+            if [[ $f == */0008_* ]]; then db < ops/audit/legacy.sql; fi
+            if [[ $f == */0010_* ]]; then echo 'update packs set last_game_id=(select game_id from teams)' | db; fi
+          done
+          python3 -B ops/audit/upgrade.py | db
+          label=20000101T010101Z-fixture
+          dir=/var/lib/quiz-release/$label
+          sudo install -d -o "$USER" "$dir"
+          docker exec supabase-db pg_dump -U postgres -Fc postgres > "$dir/postgres.dump"
+          echo "create table quiz_release.batches(version text,backup text); insert into quiz_release.batches values ('0025','$label')" | db
+          echo invalid > "$dir/SHA256SUMS"
+          if python3 -I ops/audit/restore.py > check.log 2>&1; then exit 1; fi
+          grep -Fx 'STOP / checksum' check.log
+          (cd "$dir" && sha256sum postgres.dump > SHA256SUMS)
+          python3 -I ops/audit/restore.py
+          db < supabase/migrations/0025_game_records.sql
+          db < ops/audit/team_boundaries.sql
