@@ -10,7 +10,7 @@ import sys
 role = {'quiz-delivery': 'delivery', 'quiz-operator': 'operator'}.get(pwd.getpwuid(os.getuid()).pw_name)
 command = os.environ.get('SSH_ORIGINAL_COMMAND', '')
 if not role or sys.argv[1:] != ['-c', 'quiz-package'] or not re.fullmatch(
-        r'(stage|plan|apply) [a-f0-9]{64}', command):
+        r'(stage|plan|apply|check) [a-f0-9]{64}', command):
     sys.exit(64)
 signal.alarm(20)
 data = sys.stdin.buffer.read(1500001 if command.startswith('stage ') else 1)

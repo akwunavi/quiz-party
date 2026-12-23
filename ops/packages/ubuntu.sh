@@ -6,7 +6,7 @@ dir="$RUNNER_TEMP/package-lab"
 app=/opt/quiz-packages
 data=/var/lib/quiz-release
 install_lab() {
-  sudo /usr/bin/python3 -I "$dir/setup" install-lab "$dir/delivery.pub" "$dir/operator.pub" "$dir/sign.pub"
+  sudo /usr/bin/python3 -I "$dir/setup" "${1:-install-lab}" "$dir/delivery.pub" "$dir/operator.pub" "$dir/sign.pub"
 }
 if [[ $1 == before ]]; then
   sudo stat -c '%U %G %a %n' /opt /var/lib "$data" /etc/sudoers.d
@@ -25,7 +25,14 @@ if [[ $1 == before ]]; then
 fi
 [[ $1 == after ]]
 if sudo /usr/bin/python3 -I "$dir/setup" install-lab "$dir/delivery.pub" "$dir/operator.pub" "$dir/operator.pub"; then exit 1; fi
-install_lab | grep -Fx ENABLED
+install_lab prepare-lab | grep -Fx PREPARED
+sudo test ! -e "$app/enabled"
+if sudo /usr/bin/python3 -I "$dir/setup" resume-lab "$dir/operator.pub" "$dir/delivery.pub" "$dir/sign.pub"; then exit 1; fi
+sudo "$app/worker.py" bootstrap | grep -Fx INITIALIZED
+sudo test ! -e "$app/enabled"
+install_lab resume-lab | grep -Fx ENABLED
+test "$(sudo find "$data" -name 'bootstrap-*' -type d | wc -l)" = 1
+if install_lab resume-lab; then exit 1; fi
 if install_lab; then exit 1; fi
 for role in delivery operator; do
   for path in /backups "$data" "$app/signers" "$app/worker.py"; do
@@ -77,12 +84,18 @@ id=$(cat "$dir/id")
 [[ $id =~ ^[0-9a-f]{64}$ ]]
 remote delivery "stage $id" < "$dir/wire" | grep -Fx REHEARSED
 remote operator "plan $id" </dev/null | grep -Fx REHEARSED
+if remote delivery "check $id" </dev/null; then exit 1; else test "$?" = 64; fi
 if remote delivery "apply $id" </dev/null; then exit 1; else test "$?" = 64; fi
 if remote operator whoami </dev/null; then exit 1; else test "$?" = 64; fi
 sql < ops/audit/compare.sql | cmp - "$dir/before"
 remote operator "apply $id" </dev/null | grep -Fx APPLIED
 remote operator "apply $id" </dev/null | grep -Fx VERIFIED
+remote delivery "check $id" </dev/null | grep -Fx VERIFIED
 sql < ops/audit/compare.sql | cmp - "$dir/after"
+sql -c 'ALTER TABLE public.package_fixture DISABLE ROW LEVEL SECURITY'
+if remote delivery "check $id" </dev/null; then exit 1; else test "$?" = 64; fi
+sql -c 'ALTER TABLE public.package_fixture ENABLE ROW LEVEL SECURITY'
+remote delivery "check $id" </dev/null | grep -Fx VERIFIED
 sql -c "select relrowsecurity and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE') and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE') from pg_class where oid='public.package_fixture'::regclass" | grep -Fx t
 backup=$(sql -c 'SELECT backup FROM quiz_release.packages WHERE version=29')
 [[ $backup =~ ^[a-f0-9]{32}$ ]]

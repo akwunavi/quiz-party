@@ -115,6 +115,10 @@ def test():
             gate('apply', role='operator')
             stored.write_bytes(wire)
             gate('plan', expected='REHEARSED')
+            gate('check')
+            gate('check', wire)
+            if version == 30:
+                gate('check', ident=previous_id, expected='VERIFIED')
 
             def call(confirm=None, payload=wire):
                 folder = Path(tempfile.mkdtemp(dir=lab))
@@ -153,6 +157,10 @@ def test():
                     call(pid)
             gate('apply', expected='VERIFIED', role='operator')
             tc.assertEqual(call(pid), 'VERIFIED')
+            gate('check', expected='VERIFIED')
+            if version == 30:
+                gate('check', ident=previous_id)
+            previous_id = pid
             with tc.assertRaises(ValueError):
                 call(pid, encode(sql + b' ', after, receive(BytesIO(wire))['signature']))
             tc.assertEqual(snapshot(), after)
@@ -167,6 +175,7 @@ def test():
             base.PSQL[-1] = 'packaged'
             if version == 30:
                 base.query('delete from quiz_release.packages where version=29')
+                gate('check')
                 gate('apply', role='operator')
             print('PACKAGE LAB', version, 'VERIFIED RESTORED')
     if ssh:
