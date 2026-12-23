@@ -1,14 +1,14 @@
-name: Timeweb release 0022–0024
+name: Timeweb release 0025
 on:
   workflow_dispatch:
     inputs:
       operation:
         type: choice
-        options: [plan-0024, apply-0024]
-        default: plan-0024
+        options: [plan-0025, apply-0025]
+        default: plan-0025
         required: true
       confirm:
-        description: 'For apply only, enter APPLY-0022-0024 outside of a live game'
+        description: 'For apply only, enter APPLY-0025 outside of a live game'
         type: string
         required: false
 concurrency:
@@ -32,7 +32,7 @@ jobs:
           TARGET: ${{ vars.QUIZ_SSH_HOST }}
         run: |
           set -euo pipefail
-          [[ "$OP" == plan-0024 || ( "$OP" == apply-0024 && "$CONFIRM" == APPLY-0022-0024 ) ]]
+          [[ "$OP" == plan-0025 || ( "$OP" == apply-0025 && "$CONFIRM" == APPLY-0025 ) ]]
           [[ "$TARGET" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
           [[ "$HOST_KEY" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]]
           umask 077
@@ -78,6 +78,6 @@ jobs:
             exit 1
           fi
           case "$OP:$report" in
-            plan-0024:REHEARSED|apply-0024:APPLIED|*:VERIFIED) echo "$report" ;;
+            plan-0025:REHEARSED|apply-0025:APPLIED|*:VERIFIED) echo "$report" ;;
             *) echo "::error::Unexpected status. Check server journal"; exit 1 ;;
           esac
