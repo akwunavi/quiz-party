@@ -1,6 +1,9 @@
 name: Timeweb release 0026–0027
 on:
   workflow_call:
+    secrets:
+      QUIZ_RELEASE_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       operation:

@@ -21,6 +21,8 @@ jobs:
   database:
     permissions: {}
     uses: ./.github/workflows/timeweb-release.yml
+    secrets:
+      QUIZ_RELEASE_KEY: ${{ secrets.QUIZ_RELEASE_KEY }}
   deploy:
     needs: database
     runs-on: ubuntu-latest
