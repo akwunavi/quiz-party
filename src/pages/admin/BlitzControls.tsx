@@ -157,14 +157,14 @@ export function BlitzControls({ round, gameState, onFinished }: {
         <>
           {/* Верный ответ у ведущего перед глазами: он и решает спорные */}
           <div className="adm-bz-q">{q?.question_text}</div>
-          <div className="adm-bz-answer">ответ:{' '}
+          <div className="adm-bz-answer">Верный ответ:{' '}
             <SecretAnswer revealed={blitzAnswerVisible(cur)} resetKey={`bz-${cur.questionId}`}>
               <b>{displayAnswerText(q)}</b></SecretAnswer></div>
           {/* Что реально прислала команда — раньше не показывалось вообще,
               хотя текст уже лежит в cur.lastAnswer: ведущий решал «верно/
               неверно» вслепую, глядя только на правильный ответ. */}
-          <div className="adm-bz-answer">
-            {cur.lastAnswer ? <>ответила: <b>{cur.lastAnswer}</b></> : 'ответ: ждём…'}
+          <div className="adm-bz-answer" style={{color: cur.lastAnswer ? 'var(--fg)' : 'var(--muted)'}}>
+            {cur.lastAnswer ? <>Ответ команды: <b>{cur.lastAnswer}</b></> : 'Ждём ответ команды'}
           </div>
           <div className="adm-dim">попытка {cur.attempts + 1} из {MAX_ATTEMPTS}</div>
           {/* Вердикт предустановлен автопроверкой — тем же результатом, что

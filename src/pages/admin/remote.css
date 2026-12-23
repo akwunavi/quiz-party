@@ -63,3 +63,29 @@
 
 .remote-slot .round-action-label{display:block;min-width:0;max-width:100%;line-height:1.15;font-size:clamp(14px,4vw,16px)}
 .remote-slot .round-action-team{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
+
+/* Пульт ведущего. На телефоне вход в команды остаётся в шапке. */
+@media(max-width:1099px){
+  .remote .adm-side>.adm-box:first-child{display:none}
+  .remote .adm-side{padding:0}
+}
+.remote .remote-tools button{flex-direction:column;gap:2px;font-size:13px;font-weight:600}
+.remote .remote-tools button[aria-label="Время"] span:nth-child(3){color:var(--accent);font-size:15px}
+.remote .remote-tools button[aria-label="Время"]:has(span:nth-child(3)) svg{display:none}
+.remote-guide,.remote-group,.remote-roster{display:grid;gap:9px;padding:14px;background:var(--panel);color:var(--muted);border-radius:16px;font-size:15px;line-height:1.4}
+.remote-guide strong,.remote-roster strong{color:var(--fg);font-size:18px}
+.remote-guide strong span{color:var(--accent);font-size:32px;font-variant-numeric:tabular-nums}
+.remote-roster{padding:0;gap:2px;color:var(--fg)}
+.remote-roster div{padding:6px 0;border-bottom:1px solid var(--rline)}
+.remote .remote-group{display:block;padding:0 14px}
+.remote .remote-group summary{padding:14px 0;cursor:pointer;color:var(--fg)}
+.remote .remote-danger summary{color:var(--danger)}
+.remote .remote-group>*:not(summary){width:100%;margin-bottom:10px}
+.remote .remote-group .adm-link,.remote .remote-group .adm-btn{background:var(--rline)}
+.remote .adm-slides{margin:0}
+.remote .adm-slides>.adm-link{width:100%;background:var(--tint);color:var(--accent)}
+.remote .remote-section{color:var(--muted);font-size:14px;margin-top:4px}
+.remote-links{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.remote-links :first-child{grid-column:1/-1}
+.remote .remote-links .adm-link{text-align:center}
+.remote .remote-group input[type=file]{min-width:0;width:100%}
