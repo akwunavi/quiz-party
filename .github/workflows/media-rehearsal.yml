@@ -1,0 +1,30 @@
+name: Проверка восстановления медиатеки
+on:
+  workflow_dispatch:
+  push:
+    branches: [ops/continuity-197]
+  pull_request:
+    paths: ['ops/media/**', '.github/workflows/media-rehearsal.yml']
+  schedule:
+    - cron: '35 3 * * 1'
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ops/media
+          persist-credentials: false
+      - run: python3 -B ops/media/test_snapshot.py
+      - run: systemd-analyze verify ops/media/quiz-media.service ops/media/quiz-media.timer
+      - name: Восстановление тестовой базы и медиатеки без сети
+        run: |
+          docker build -t restore-lab - <<'DOCKER'
+          FROM postgres:17-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          DOCKER
+          docker run --rm --network none --user postgres -v "$PWD/ops/media:/media-test:ro" \
+            restore-lab bash /media-test/rehearse.sh
