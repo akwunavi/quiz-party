@@ -1,0 +1,116 @@
+#!/usr/bin/python3 -I
+"""Local diagnostic for the 0028 -> signed packages transition. No credentials in output."""
+import os
+from pathlib import Path
+import pwd
+import shutil
+import stat
+import subprocess
+import sys
+
+DATA = Path('/var/lib/quiz-release')
+APP = Path('/opt/quiz-packages')
+ROLES = ('delivery', 'operator', 'publish')
+
+
+def run(*args, sql=None):
+    return subprocess.run(args, input=sql or '', text=True, capture_output=True, timeout=20,
+                          check=True, env={'PATH': '/usr/sbin:/usr/bin:/bin', 'LC_ALL': 'C'}).stdout.strip()
+
+
+def trusted(path):
+    info = path.lstat()
+    return (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)) and not (
+        info.st_uid or info.st_mode & 0o022)
+
+
+def database():
+    args = ['/usr/bin/docker', 'exec', '-i', 'supabase-db', 'psql', '-XqAt',
+            '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres']
+    sql = """BEGIN READ ONLY; SET LOCAL statement_timeout='5s';
+    SELECT current_setting('server_version_num')::integer / 10000,
+           max(version), pg_database_size(current_database())
+    FROM quiz_release.access_history;
+    ROLLBACK;"""
+    major, latest, size = run(*args, sql=sql).split('|')
+    if major != '17' or latest != '0028':
+        return False
+    return shutil.disk_usage(DATA).free >= 2 * int(size) + 1024**3
+
+
+def ssh(role, config, port):
+    name = 'quiz-' + role
+    options = run('/usr/sbin/sshd', '-T', '-f', config, '-C',
+                  f'user={name},host=localhost,addr=127.0.0.1,laddr=127.0.0.1,lport={port}')
+    settings = {}
+    for line in options.splitlines():
+        field, _, value = line.partition(' ')
+        settings.setdefault(field, []).extend(value.split())
+    expected = dict(pubkeyauthentication='yes', strictmodes='yes', authenticationmethods='publickey',
+                    passwordauthentication='no', kbdinteractiveauthentication='no',
+                    authorizedkeyscommand='none', forcecommand='none', permituserenvironment='no',
+                    disableforwarding='yes', permittty='no', permituserrc='no')
+    return (all(settings.get(k) == [v] for k, v in expected.items())
+            and str(port) in settings.get('port', [])
+            and settings.get('authorizedkeysfile') in (['.ssh/authorized_keys'],
+                                                       ['.ssh/authorized_keys', '.ssh/authorized_keys2'])
+            and not any(settings.get(k) for k in ('denyusers', 'denygroups', 'allowgroups'))
+            and name in settings.get('allowusers', [name]))
+
+
+def account(role):
+    name = 'quiz-' + role
+    user = pwd.getpwnam(name)
+    home = APP / name
+    sshdir = home / '.ssh'
+    if (user.pw_uid == 0 or user.pw_shell != str(APP / 'gate') or user.pw_dir != str(home)
+            or os.getgrouplist(name, user.pw_gid) != [user.pw_gid]
+            or not all(trusted(p) for p in (APP, APP/'gate', APP/'worker.py', home, sshdir,
+                                           sshdir/'authorized_keys'))
+            or os.path.lexists(sshdir / 'authorized_keys2')):
+        return False
+    rules = run('/usr/bin/sudo', '-n', '-l', '-U', name)
+    grants = [line.strip() for line in rules.splitlines() if line.strip().startswith('(')]
+    if (len(grants) != 1 or not grants[0].endswith(f' {APP}/worker.py {role}')
+            or 'NOPASSWD:' not in grants[0] or 'NOSETENV:' not in grants[0]):
+        return False
+    for folder in (DATA, '/backups'):
+        run('/usr/bin/sudo', '-n', '-u', name, '/usr/bin/test', '!', '-r', folder,
+            '-a', '!', '-x', folder)
+    return True
+
+
+def main():
+    if os.getuid() != 0:
+        sys.exit(64)
+    config, port = '/etc/ssh/sshd_config', 22
+    if len(sys.argv) == 3 and sys.argv[1] == '--lab-config':
+        config, port = sys.argv[2], 41298
+    elif len(sys.argv) != 1:
+        sys.exit(64)
+    checks = {
+        'runtime': lambda: sys.version_info >= (3, 11) and all(os.access('/usr/bin/' + tool, os.X_OK)
+                           for tool in ('ssh-keygen', 'sudo', 'setfacl', 'docker')),
+        'directories': lambda: all(trusted(p) for p in (Path('/opt'), Path('/var/lib'), DATA,
+                                                       Path('/etc/sudoers.d'))),
+        'postgres17-ledger0028-space': database,
+    }
+    for role in ROLES:
+        checks['sshd-local-' + role] = lambda r=role: ssh(r, config, port)
+        if os.path.lexists(APP):
+            checks['account-' + role] = lambda r=role: account(r)
+        else:
+            print('PENDING account-' + role)
+    failed = False
+    for label, probe in checks.items():
+        try:
+            ok = probe()
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+            ok = False
+        failed |= not ok
+        print('OK' if ok else 'REVIEW', label)
+    return int(failed or not os.path.lexists(APP))
+
+
+if __name__ == '__main__':
+    sys.exit(main())
