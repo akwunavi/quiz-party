@@ -39,13 +39,13 @@ def lab_db(database):
 
 if __name__ == '__main__':
     signal.alarm(20)  # Bound stalled stdin in this disposable lab.
-    grants = {'delivery': {'stage', 'plan'}, 'operator': {'plan', 'apply'}}[sys.argv[1]]
+    grants = {'delivery': {'stage', 'plan', 'check'}, 'operator': {'plan', 'apply', 'check'}}[sys.argv[1]]
 
-    def run(stream, pid, confirm):
+    def run(stream, pid, confirm, check_only=False):
         signal.alarm(0)
         lab, engine, prior, base, compare = lab_db('packaged')
         return release(base, prior, engine, compare, lab / 'signers', stream, pid,
-                       lab / uuid.uuid4().hex, confirm)
+                       lab / uuid.uuid4().hex, confirm, check_only=check_only)
 
     try:
         # Keep server-side diagnostics off the transport.

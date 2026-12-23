@@ -35,7 +35,7 @@ def persist(path, wire):
 
 
 def dispatch(inbox, grants, command, stream, run):
-    match = re.fullmatch(r'(stage|plan|apply) ([a-f0-9]{64})', command)
+    match = re.fullmatch(r'(stage|plan|apply|check) ([a-f0-9]{64})', command)
     if not match or match[1] not in grants:
         raise ValueError('denied')
     op, pid = match.groups()
@@ -67,6 +67,6 @@ def dispatch(inbox, grants, command, stream, run):
             wire = encode(**receive(stored))
         if incoming is not None and incoming != wire:
             raise ValueError('different package at this identifier')
-        return run(BytesIO(wire), pid, pid if op == 'apply' else None)
+        return run(BytesIO(wire), pid, pid if op == 'apply' else None, check_only=op == 'check')
     finally:
         os.close(fd)

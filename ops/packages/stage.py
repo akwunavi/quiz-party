@@ -60,7 +60,11 @@ def snapshot(base, folder):
     base.snapshot(folder)
 
 
-def initialize(base, prior, batch, compare, reference):
+def initialize(base, prior, batch, compare, reference, backup='baseline', token='initial'):
+    if not re.fullmatch(r'initial|[a-f0-9]{32}', token):
+        raise ValueError('invalid installation token')
+    if not re.fullmatch(r'baseline|bootstrap-[a-f0-9]{32}', backup):
+        raise ValueError('invalid bootstrap reference')
     expected = prior.checked(reference, batch.FILES['reference-0028.txt'])
     base.query(base.START + base.GUARD + batch.QUIET + batch.ledger('0028') +
                batch.RIGHTS + prior.fingerprint(compare, expected) + f"""
@@ -74,11 +78,11 @@ def initialize(base, prior, batch, compare, reference):
             expected text not null, backup text not null, payload text not null);
         REVOKE ALL ON quiz_release.packages FROM PUBLIC, anon, authenticated, quiz_schema_writer;
         INSERT INTO quiz_release.packages VALUES
-            (28,'{batch.FILES[batch.CHANGES["0028"]]}','{digest(expected.encode())}','baseline','initial');
+            (28,'{batch.FILES[batch.CHANGES["0028"]]}','{digest(expected.encode())}','{backup}','{token}');
         COMMIT;""")
 
 
-def release(base, prior, engine, compare, keys, stream, package_id, folder, confirm=None):
+def release(base, prior, engine, compare, keys, stream, package_id, folder, confirm=None, *, check_only=False):
     if not re.fullmatch('[a-f0-9]{64}', package_id):
         raise ValueError('invalid identifier')
     if confirm is not None and confirm != package_id:
@@ -105,9 +109,20 @@ END $chain$;
     if package_id == installed:
         if payload != stored:
             raise ValueError('different replay payload')
-        base.query('BEGIN READ ONLY; SET LOCAL statement_timeout=\'10s\';' + history +
-                   prior.fingerprint(compare, before.decode()) + 'ROLLBACK;')
+        base.query("""BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+                   SET LOCAL statement_timeout='10s';
+                   SET LOCAL search_path=pg_catalog,public;
+                   """ + history + f"""
+                   DO $$ BEGIN
+                   IF NOT EXISTS (SELECT FROM quiz_release.packages
+                       WHERE version={int(current)} AND package='{package_id}'
+                       AND expected='{expected}' AND payload='{payload}')
+                   THEN RAISE EXCEPTION 'changed receipt'; END IF;
+                   END $$;
+                   """ + prior.fingerprint(compare, before.decode()) + 'ROLLBACK;')
         return 'VERIFIED'
+    if check_only:
+        raise ValueError('package not installed')
     verified = verify(current=int(current), observed=before, package_id=package_id,
                       allowed_signers=keys, **data)
     statement = ddl(verified.sql)
