@@ -9,12 +9,17 @@ install_lab() {
   sudo /usr/bin/python3 -I "$dir/setup" install-lab "$dir/delivery.pub" "$dir/operator.pub" "$dir/sign.pub"
 }
 if [[ $1 == before ]]; then
+  sudo stat -c '%U %G %a %n' /opt /var/lib "$data" /etc/sudoers.d
+  # The hosted VM can grant its build user write access to /opt.
+  sudo chown root:root /opt
+  sudo chmod 755 /opt
   mkdir -m700 "$dir"
   for key in sign delivery operator host; do
     ssh-keygen -q -t ed25519 -N '' -f "$dir/$key"
   done
   python3 -B ops/packages/build.py > "$dir/setup"
-  if install_lab; then exit 1; fi
+  if install_lab 2>"$dir/precheck"; then exit 1; fi
+  grep -F 'check-0028' "$dir/precheck"
   sudo test ! -e "$app"
   exit 0
 fi
@@ -47,7 +52,7 @@ DisableForwarding yes
 PermitUserRC no
 EOF
 sudo /usr/sbin/sshd -f "$dir/config" -E "$dir/ssh.log"
-trap 'sudo kill "$(sudo cat "$dir/pid")" || true' EXIT
+trap 'sudo tail -15 "$dir/ssh.log"; sudo tail -12 /var/lib/quiz-release/packages.log || true; sudo kill "$(sudo cat "$dir/pid")" || true' EXIT
 echo "[127.0.0.1]:41298 $(cat "$dir/host.pub")" > "$dir/hosts"
 remote() {
   ssh -F none -T -p 41298 -o UserKnownHostsFile="$dir/hosts" -o StrictHostKeyChecking=yes \
@@ -74,6 +79,7 @@ sql < ops/audit/compare.sql | cmp - "$dir/before"
 remote operator "apply $id" </dev/null | grep -Fx APPLIED
 remote operator "apply $id" </dev/null | grep -Fx VERIFIED
 sql < ops/audit/compare.sql | cmp - "$dir/after"
+sql -c "select relrowsecurity and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE') and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE') from pg_class where oid='public.package_fixture'::regclass" | grep -Fx t
 backup=$(sql -c 'SELECT backup FROM quiz_release.packages WHERE version=29')
 [[ $backup =~ ^[a-f0-9]{32}$ ]]
 sudo sh -c 'cd "$1" && sha256sum -c SHA256SUMS' sh "$data/$backup"

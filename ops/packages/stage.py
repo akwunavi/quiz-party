@@ -32,7 +32,10 @@ def ddl(sql):
     create = re.fullmatch(r'CREATE TABLE public\.' + name + r' \(id bigint PRIMARY KEY\);',
                           sql.decode('ascii').strip())
     if create:
-        return f'CREATE TABLE public."{create[1]}" (id bigint PRIMARY KEY);'
+        table = f'public."{create[1]}"'
+        return (f'CREATE TABLE {table} (id bigint PRIMARY KEY); '
+                f'ALTER TABLE {table} ENABLE ROW LEVEL SECURITY; '
+                f'REVOKE ALL ON TABLE {table} FROM PUBLIC, anon, authenticated;')
     add = re.fullmatch(r'ALTER TABLE public\.' + name + ' ADD COLUMN ' + name +
                        ' (text|integer|boolean|bigint);', sql.decode('ascii').strip())
     if add:
@@ -51,6 +54,10 @@ def initialize(base, prior, batch, compare, reference):
     expected = prior.checked(reference, batch.FILES['reference-0028.txt'])
     base.query(base.START + base.GUARD + batch.QUIET + batch.ledger('0028') +
                batch.RIGHTS + prior.fingerprint(compare, expected) + f"""
+        DO $$ BEGIN
+          IF EXISTS (SELECT FROM public.game_sessions WHERE paused_at IS NOT NULL)
+          THEN RAISE EXCEPTION 'paused session'; END IF;
+        END $$;
         CREATE ROLE quiz_schema_writer NOLOGIN;
         GRANT CREATE ON SCHEMA public TO quiz_schema_writer;
         CREATE TABLE quiz_release.packages(version int primary key, package text unique not null,
@@ -108,7 +115,16 @@ END $$;
     after = verified.expected_schema
     batch = (start + prior.fingerprint(compare, before.decode()) +
              'SET LOCAL ROLE quiz_schema_writer;\n' + statement + '\nRESET ROLE;\n' +
-             prior.fingerprint(compare, after.decode()))
+             """DO $$ BEGIN
+             IF EXISTS (SELECT FROM pg_class c
+               WHERE c.relnamespace='public'::regnamespace
+               AND c.relowner='quiz_schema_writer'::regrole AND c.relkind IN ('r','p')
+               AND (NOT c.relrowsecurity OR
+                    has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
+                    has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))
+             THEN RAISE EXCEPTION 'unsafe table privileges'; END IF;
+             END $$;
+             """ + prior.fingerprint(compare, after.decode()))
     if not re.fullmatch('[a-zA-Z0-9_-]+', folder.name):
         raise ValueError('invalid archive folder')
     batch += f"""INSERT INTO quiz_release.packages(version,package,expected,backup,payload)
