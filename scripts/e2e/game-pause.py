@@ -1,4 +1,4 @@
-"""python3 -B scripts/e2e/game-pause.py BUILD_DIR SCREEN_DIR"""
+"""python3 -B scripts/e2e/game-pause.py BUILD_DIR SCREEN_DIR [--five]"""
 import json
 from pathlib import Path
 import shutil
@@ -10,18 +10,20 @@ from local_game import local_game
 
 
 def check(browser, mode, origin, pin, api):
-    team = api('teams', dict(name='Альфа', game_id='test'))
+    names = ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Омега'][:5 if '--five' in sys.argv else 1]
+    teams = [api('teams', dict(name=name, game_id='test')) for name in names]
     question = dict(id='q', position=0, question_text='Назовите город', media={}, service={},
                     answer=dict(mode='free_text', correct='Париж'))
     rnd = dict(id='r', mechanic='sprint' if mode=='phones' else 'standard', title_lines=['Города'], settings={}, rules=[],
                timer_seconds=120, questions=[question])
     api('pack/p', dict(id='p', name='Тест', theme='classic', rounds=[rnd], settings=dict(play_mode=mode)))
-    start = datetime.now(timezone.utc).isoformat()
+    # Как у Date.toISOString в пульте, точность до миллисекунд.
+    start = datetime.now(timezone.utc).isoformat(timespec='milliseconds')
     api('session', dict(game_id='test', pack_id='p', phase='question', round_number=0,
                         question_index=0, timer_started_at=start, reveal=False), 'PATCH')
     errors = []
 
-    def screen(role, width, height):
+    def screen(role, width, height, team=None):
         page = browser.new_page(viewport=dict(width=width, height=height), has_touch=True, service_workers='block')
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
@@ -36,7 +38,12 @@ def check(browser, mode, origin, pin, api):
     host = screen('', 1280, 720)
     pages = [admin, host]
     if mode == 'phones':
-        pages.append(screen('player', 393, 852))
+        players = []
+        for team, width in zip(teams, [393, 360, 375, 412, 430]):
+            phone = screen('player', width, 852, team)
+            expect(phone.get_by_placeholder('Ответ', exact=True)).to_be_visible(timeout=30000)
+            players.append(phone)
+        pages.extend(players)
     pause = admin.get_by_role('button', name='Пауза', exact=True)
     expect(pause).to_be_visible(timeout=20000)
     for width in [320, 393, 360]:
@@ -60,28 +67,71 @@ def check(browser, mode, origin, pin, api):
     }''')
     assert not host.locator('#pause-test').evaluate('(el) => el.paused')
     if mode == 'phones':
-        player = pages[-1]
+        player = players[0]
         answer = player.get_by_placeholder('Ответ', exact=True)
         answer.fill('Париж')
-        start = (datetime.now(timezone.utc) - timedelta(seconds=112)).isoformat()
+        start = (datetime.now(timezone.utc) - timedelta(seconds=112)).isoformat(timespec='milliseconds')
         api('session', dict(timer_started_at=start), 'PATCH')
         admin.wait_for_timeout(3000)
+    # Сервер применяет первую запись, но пульт не получает подтверждение.
+    # Повторный PATCH с прежней версией должен получить конфликт без второго сдвига.
+    # В бумажном режиме теряем и ответ на повтор, остаётся контрольное чтение.
+    drops = 2 if mode == 'paper' else 1
+    injection = """drops => {
+      const request = window.fetch
+      window.loss = {writes: [], errors: 0, drops}
+      new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.nodeType === 1 && (node.matches('.game-pause-error') || node.querySelector('.game-pause-error')))
+            loss.errors++
+        }
+      }).observe(document.body, {subtree:true, childList:true})
+      window.fetch = async (...args) => {
+        const [path, init] = args
+        const response = await request(...args)
+        if (String(path).includes('/api/session?ifStateRev=') && init.method === 'PATCH' &&
+            Object.hasOwn(JSON.parse(init.body), 'paused_at')) {
+          loss.writes.push(response.status)
+          if (loss.drops > 0) {
+            loss.drops--
+            throw new TypeError('network failure after commit')
+          }
+        }
+        return response
+      }
+    }"""
+    before = api('session')
+    admin.evaluate(injection, drops)
     pause.tap()
     for page in (admin, host):
         expect(page.get_by_role('heading', name='Пауза')).to_be_visible(timeout=8000)
     host.wait_for_function("document.querySelector('#pause-test').paused")
+    paused = api('session')
+    assert paused['state_rev'] == before['state_rev'] + 1 and paused['paused_at']
+    admin.wait_for_function('loss.writes.length >= 2')
+    pause_result = admin.evaluate('loss')
+    print('pause after lost receipt', pause_result)
+    assert pause_result['writes'] == [200, 412]
     if mode == 'phones':
-        expect(player.get_by_text('Таймер на паузе')).to_be_visible(timeout=7000)
+        for phone in players:
+            expect(phone.get_by_text('Таймер на паузе')).to_be_visible(timeout=7000)
         player.wait_for_timeout(350)
         frozen = player.get_by_role('timer').inner_text()
         player.wait_for_timeout(5600)
-        expect(player.get_by_role('timer')).to_have_text(frozen)
+        for phone in players:
+            expect(phone.get_by_role('timer')).to_have_text(frozen)
+        print('frozen', len(players), frozen)
         assert (datetime.now(timezone.utc)-datetime.fromisoformat(start)).total_seconds() > 120
         expect(answer).to_have_value('Париж')
         player.screenshot(path=out / 'player-paused.png')
-        player.locator('.pl-send').tap()
+        for index, phone in enumerate(players):
+            if index:
+                phone.get_by_placeholder('Ответ', exact=True).fill(names[index])
+            phone.locator('.pl-send').tap()
+        expected = {team['id']: names[i] if i else 'Париж' for i, team in enumerate(teams)}
         for _ in range(30):
-            if any(row['answer_text']=='Париж' for row in api('answers')):
+            rows = api('answers')
+            if len(rows) == len(expected) and {r['team_id']: r['answer_text'] for r in rows} == expected:
                 break
             player.wait_for_timeout(100)
         else:
@@ -104,14 +154,28 @@ def check(browser, mode, origin, pin, api):
     expect(admin.locator('.game-pause-error')).to_be_visible(timeout=20000)
     assert api('session')['paused_at'] is not None
     admin.context.set_offline(False)
+    admin.evaluate(injection, drops)
     resume.tap()
     for page in pages:
         expect(page.locator('.game-pause-screen')).to_have_count(0, timeout=8000)
     if mode == 'phones':
-        expect(player.get_by_text('Таймер на паузе')).to_have_count(0, timeout=8000)
+        for phone in players:
+            expect(phone.get_by_text('Таймер на паузе')).to_have_count(0, timeout=8000)
+        assert {r['team_id']: r['answer_text'] for r in api('answers')} == expected
     state = api('session')
     assert state['paused_at'] is None and state['phase'] == 'question'
     assert datetime.fromisoformat(state['timer_started_at'].replace('Z','+00:00')) > datetime.fromisoformat(start)
+    admin.wait_for_function('loss.writes.length >= 2')
+    resume_result = admin.evaluate('loss')
+    print('resume after lost receipt', resume_result)
+    assert resume_result['writes'] == [200, 412]
+    assert state['state_rev'] == paused['state_rev'] + 1
+    elapsed = state['pause_ms'] - paused['pause_ms']
+    old_timer = datetime.fromisoformat(paused['timer_started_at'].replace('Z', '+00:00'))
+    new_timer = datetime.fromisoformat(state['timer_started_at'].replace('Z', '+00:00'))
+    assert elapsed > 0 and new_timer - old_timer == timedelta(milliseconds=elapsed), (old_timer, new_timer, elapsed)
+    print('timer shift ms', elapsed)
+    assert pause_result['errors'] == resume_result['errors'] == 0
     assert not errors, errors
     for page in pages:
         page.close()

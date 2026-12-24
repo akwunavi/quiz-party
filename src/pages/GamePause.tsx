@@ -14,40 +14,63 @@ function PauseIcon({ play = false }: { play?: boolean }) {
   </svg>
 }
 
+// Повтор PATCH после потери подтверждения вернёт конфликт версий.
+// Проверяем достигнутое состояние, не отправляем команду с новой версией.
+async function changePause(game: GameState) {
+  const id = getRoomId()
+  const rev = game.state_rev
+  if (!id || rev == null || game.paused_at === undefined) return false
+  const matches = (state: GameState | null) =>
+    !!state && state.id === game.id && state.game_id === game.game_id && id === getRoomId() &&
+    state.pack_id === game.pack_id && state.round_number === game.round_number &&
+    state.question_index === game.question_index && state.phase === game.phase
+  const reached = (state: GameState | null) =>
+    !!state && matches(state) && state.state_rev === rev + 1 &&
+    (game.paused_at ? state.paused_at === null : !!state.paused_at)
+
+  const current = await room.readSession(id)
+  if (reached(current)) return true
+  if (!current || !matches(current) || current.state_rev !== rev || current.paused_at !== game.paused_at) return false
+  try {
+    const result = await room.casSession(id, rev, { paused_at: game.paused_at ? null : new Date().toISOString() })
+    return result.ok ? id === getRoomId() : reached(result.current)
+  } catch {
+    // Если пропали оба ответа транспорта, допустимо только контрольное чтение.
+    return id === getRoomId() && reached(await room.readSession(id))
+  }
+}
+
 export function PauseButton({ game }: { game: GameState }) {
   const busy = useRef(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
+  const [status, setStatus] = useState<'idle' | 'sending' | 'confirmed' | 'error'>('idle')
   const paused = !!game.paused_at
+  const pending = status === 'sending' || status === 'confirmed'
+  useEffect(() => {
+    // При смене режима пульт заменяет эту кнопку. Если опрос не обновил
+    // экран после записи, не оставляем ведущего с заблокированной кнопкой.
+    if (status !== 'confirmed') return
+    const timeout = window.setTimeout(() => {
+      busy.current = false
+      setStatus('error')
+      window.dispatchEvent(new Event('qp-session-refresh'))
+    }, 5000)
+    return () => window.clearTimeout(timeout)
+  }, [status])
   const toggle = async () => {
     if (busy.current || game.state_rev == null) return
     busy.current = true
-    setPending(true)
-    setError('')
-    try {
-      const id = getRoomId()
-      if (!id) throw Error()
-      const current = await room.readSession(id)
-      if (!current || current.game_id !== game.game_id || current.state_rev !== game.state_rev ||
-          current.id !== game.id || current.paused_at !== game.paused_at) throw Error()
-      if (id !== getRoomId()) throw Error()
-      const result = await room.casSession(id, game.state_rev, { paused_at: paused ? null : new Date().toISOString() })
-      if (!result.ok) throw Error()
-      window.dispatchEvent(new Event('qp-session-refresh'))
-    } catch {
-      setError('Проверьте связь и состояние игры. Повторите при необходимости.')
-      window.dispatchEvent(new Event('qp-session-refresh'))
-    } finally {
-      busy.current = false
-      setPending(false)
-    }
+    setStatus('sending')
+    const confirmed = await changePause(game).catch(() => false)
+    busy.current = confirmed
+    setStatus(confirmed ? 'confirmed' : 'error')
+    window.dispatchEvent(new Event('qp-session-refresh'))
   }
   return <>
     <button className="game-pause-button" disabled={pending || game.state_rev == null}
       onClick={toggle} aria-label={paused ? 'Продолжить игру' : 'Пауза'}>
       <PauseIcon play={paused} />{paused ? 'Продолжить игру' : 'Пауза'}
     </button>
-    {error && <div role="alert" className="game-pause-error">{error}</div>}
+    {status === 'error' && <div role="alert" className="game-pause-error">Проверьте связь и состояние игры. Повторите при необходимости.</div>}
   </>
 }
 
