@@ -41,6 +41,7 @@ import {
   startTimer, repeatTimer, clearLobby,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
+import { resetAppCache } from '../lib/resetAppCache'
 import { runAction } from '../lib/actionStatus'
 import {
   isDevMode, disableDevMode, seedTeams, seedRoundAnswers, checkRoundScoring, clearSeed,
@@ -949,29 +950,29 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
  *  (кеш самого приложения — `public/sw.js`) начал мешать, а не помогать —
  *  например отдаёт что-то устаревшее. Без этой кнопки чинится только через
  *  DevTools на чужом ноутбуке, а ведущий в этот момент стоит с микрофоном.
- *  Снимает регистрацию SW, чистит ВСЕ кеши Cache API этого origin и
+ *  Снимает регистрацию SW приложения, чистит кеши Quiz Party и
  *  перезагружает страницу. Игру и ответы команд не трогает — это только
  *  кеш статики в браузере, не данные на сервере. */
 function ResetServiceWorkerButton() {
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   return (
-    <button className="adm-link danger" disabled={busy} onClick={async () => {
-      if (!confirm('Сбросить кеш приложения (Service Worker) и перезагрузить страницу?\n\n'
-        + 'Игра и ответы команд на сервере не пострадают — это только кеш файлов в браузере.')) return
-      setBusy(true)
-      try {
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations()
-          await Promise.all(regs.map(r => r.unregister()))
+    <>
+      <button className="adm-link danger" disabled={busy} onClick={async () => {
+        if (!confirm('Сбросить кеш приложения (Service Worker) и перезагрузить страницу?\n\n'
+          + 'Игра и ответы команд на сервере не пострадают — это только кеш файлов в браузере.')) return
+        setBusy(true)
+        setError(null)
+        try {
+          await resetAppCache()
+          location.reload()
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Не удалось сбросить кеш.')
+          setBusy(false)
         }
-        if ('caches' in window) {
-          const keys = await caches.keys()
-          await Promise.all(keys.map(k => caches.delete(k)))
-        }
-      } finally {
-        location.reload()
-      }
-    }}>{busy ? 'сбрасываю…' : '⚠ СБРОСИТЬ КЕШ ПРИЛОЖЕНИЯ И ПЕРЕЗАГРУЗИТЬ'}</button>
+      }}>{busy ? 'сбрасываю…' : '⚠ СБРОСИТЬ КЕШ ПРИЛОЖЕНИЯ И ПЕРЕЗАГРУЗИТЬ'}</button>
+      {error && <div className="adm-dim" role="alert">{error}</div>}
+    </>
   )
 }
 
