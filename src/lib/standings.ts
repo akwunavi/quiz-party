@@ -8,20 +8,28 @@ import { computeRoundScores, computeTotals } from './totals'
 export function standings(pack: LoadedPack, teams: Team[], answers: Answer[]) {
   const totals = computeTotals(pack, teams, answers)
   const roundScores = computeRoundScores(pack, teams, answers)
-  const rows = rankTeams(teams, totals, answers, roundScores)
   const scored = pack.rounds.map((r, i) => ({ r, i })).filter(x => !x.r.off_scoreboard)
+  const rows = rankScored(teams, totals, answers, roundScores, scored.map(x => x.i))
   return { totals, roundScores, rows, scored }
 }
 
-/** Начальные позиции для анимации. Сохраняем правила разбора ничьих
- * и прежний порядок операций с дробными баллами. */
+// Разбивка сохраняет исходные индексы. Только для сортировки исключаем
+// внезачётные очки и ошибки, чтобы они не меняли порядок при равной сумме.
+function rankScored(teams: Team[], totals: Map<string, number>, answers: Answer[],
+  scores: Map<string, number[]>, indices: number[]) {
+  const included = new Set(indices)
+  const per = new Map<string, number[]>()
+  for (const [id, values] of scores) per.set(id, indices.map(i => values[i] ?? 0))
+  return rankTeams(teams, totals, answers.filter(a => included.has(a.round_number)), per)
+}
+
+/** Начальные позиции до текущего раунда, в том числе при возврате назад. */
 export function previousOrder(teams: Team[], answers: Answer[], round: number, board: ReturnType<typeof standings>) {
   const totals = new Map<string, number>()
-  const rounds = new Map<string, number[]>()
-  for (const { team, total } of board.rows) {
+  const indices = board.scored.map(x => x.i).filter(i => i < round)
+  for (const { team } of board.rows) {
     const scores = board.roundScores.get(team.id) ?? []
-    totals.set(team.id, total - (scores[round] ?? 0))
-    rounds.set(team.id, scores.slice(0, round))
+    totals.set(team.id, indices.reduce((sum, i) => sum + (scores[i] ?? 0), 0))
   }
-  return rankTeams(teams, totals, answers, rounds).map(r => r.team.id)
+  return rankScored(teams, totals, answers, board.roundScores, indices).map(r => r.team.id)
 }

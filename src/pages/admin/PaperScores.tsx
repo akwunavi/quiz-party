@@ -80,7 +80,16 @@ export function PaperScores({ pack, gameState, teams }: {
   const [ri, setRi] = useState(gameState.round_number)
   useEffect(() => { setRi(gameState.round_number) }, [gameState.round_number])
   const [vals, setVals] = useState<Record<string, string>>({})
-  const [saved, setSaved] = useState<Record<string, boolean>>({})
+  const [pending, setPending] = useState<Record<string, boolean>>({})
+  const [saved, setSaved] = useState<Record<string, { points: number; snapshot: typeof answers }>>({})
+  useEffect(() => {
+    setSaved(entries => Object.values(entries).some(entry => entry.snapshot !== answers)
+      ? Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.snapshot === answers))
+      : entries)
+  }, [answers])
+  const generation = useRef(0)
+  const latest = useRef(answers)
+  latest.current = answers
   const hint = useHint(12000)   // ошибку записи держим на экране дольше
 
   // подтягиваем уже сохранённые баллы, иначе ведущий правит вслепую
@@ -88,13 +97,24 @@ export function PaperScores({ pack, gameState, teams }: {
   for (const a of answers) {
     if (a.question_ref === `q-paper-${ri}`) stored.set(a.team_id, Number(a.stake ?? 0))
   }
-  useEffect(() => { setVals({}); setSaved({}) }, [ri, gameState.game_id])
+  // Сохранённое значение перекрывает старый опрос только до следующего ответа сервера.
+  for (const [id, entry] of Object.entries(saved)) {
+    if (entry.snapshot === answers) stored.set(id, entry.points)
+  }
+  useEffect(() => {
+    generation.current++
+    setVals({}); setSaved({})
+  }, [ri, gameState.game_id])
 
   const save = async (teamId: string) => {
+    const key = JSON.stringify([gameState.game_id, ri, teamId])
+    if (pending[key]) return
+    const turn = generation.current
     const raw = vals[teamId]?.trim()
     if (!raw) return
     const pts = Number(raw.replace(',', '.'))
     if (!Number.isFinite(pts)) return hint.show('Балл должен быть числом. Дробные пиши через точку.')
+    setPending(v => ({ ...v, [key]: true }))
     // onConflict ОБЯЗАН совпадать с уникальным индексом в базе, а он —
     // `unique (team_id, question_ref)` (миграция 0001). Здесь стояло
     // «team_id,game_id,question_ref», такого индекса нет, и Postgres отвечал
@@ -109,12 +129,21 @@ export function PaperScores({ pack, gameState, teams }: {
         updated_at: new Date().toISOString(),
       }]))
     } catch (err) {
+      if (turn !== generation.current) return
       // молчать нельзя: на бумаге это единственный источник баллов
       return hint.show(`Балл НЕ сохранён: ${(err as Error).message}. Проверь связь и нажми ещё раз.`)
+    } finally {
+      setPending(v => ({ ...v, [key]: false }))
     }
+    if (turn !== generation.current) return
     hint.clear()
-    setSaved(v => ({ ...v, [teamId]: true }))
-    setTimeout(() => setSaved(v => ({ ...v, [teamId]: false })), 1500)
+    const entry = { points: pts, snapshot: latest.current }
+    setSaved(v => ({ ...v, [teamId]: entry }))
+    setVals(v => {
+      const next = { ...v }
+      delete next[teamId]
+      return next
+    })
   }
 
   const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel' || pack.rounds[ri]?.mechanic === 'maze'
@@ -153,19 +182,21 @@ export function PaperScores({ pack, gameState, teams }: {
         <div className="adm-warn">Баллы лабиринта считаются сами — по «Верно» на пульте и местам на выходе. Число,
           внесённое здесь, ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
       {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
+        const busy = pending[JSON.stringify([gameState.game_id, ri, t.id])]
+        const confirmed = saved[t.id] && vals[t.id] == null && saved[t.id].snapshot === answers
         const has = stored.has(t.id)
         const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
         return (
           <div key={t.id} className="paper-row">
             <span style={{ color: t.color, flex: 1 }}><TeamName team={t} markClass="pl-team-icon" /></span>
-            <input inputMode="decimal" className={has ? 'has' : ''}
+            <input disabled={!!busy} inputMode="decimal" className={has ? 'has' : ''}
               style={{ width: 80, textAlign: 'center' }}
               value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
               placeholder={auto != null ? String(auto) : '—'}
               onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
-            <button className={`adm-btn ok${saved[t.id] ? ' flash' : ''}`}
+            <button className={`adm-btn ok${confirmed ? ' flash' : ''}`}
               style={{ flex: '0 0 auto', padding: '8px 14px' }}
-              disabled={!vals[t.id]?.trim()} onClick={() => void save(t.id)}>{saved[t.id] ? '✔' : '✓'}</button>
+              disabled={busy || !vals[t.id]?.trim()} onClick={() => void save(t.id)}>{confirmed ? '✔' : '✓'}</button>
           </div>
         )
       })}

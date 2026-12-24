@@ -1,5 +1,5 @@
 import { Hint, useHint } from '../../components/Hint'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { displayRoundNumber, type LoadedPack } from '../../lib/packLoader'
 import { runAction } from '../../lib/actionStatus'
 import { isStakesServiceRef } from '../../lib/stakesPenalty'
@@ -17,6 +17,9 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
 }) {
   const hint = useHint(12000)
   const [teamId, setTeamId] = useState(teams[0]?.id ?? '')
+  useEffect(() => {
+    if (!teamId && teams.length) setTeamId(teams[0].id)
+  }, [teams, teamId])
   const [ri, setRi] = useState(0)
   const [delta, setDelta] = useState('')
   const [note, setNote] = useState('')
@@ -44,9 +47,10 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
   }
 
   const save = async () => {
+    if (busy) return
     const n = Number(delta)
-    if (!teamId) return hint.show('Выбери команду.')
-    if (delta.trim() === '' || Number.isNaN(n) || n === 0) {
+    if (!teams.some(t => t.id === teamId)) return hint.show('Выбери команду.')
+    if (delta.trim() === '' || !Number.isFinite(n) || n === 0) {
       return hint.show('Введи число очков, отличное от нуля — можно со знаком минус.')
     }
     setBusy(true)
@@ -58,6 +62,16 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
     } finally { setBusy(false) }
   }
 
+  const remove = async (id: string, index: number) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const error = await write(id, index, 0, '')
+      if (error) return hint.show(`Не сохранено: ${error.message}. Проверь связь и нажми ещё раз.`)
+      hint.clear()
+    } finally { setBusy(false) }
+  }
+
   return (
     <div>
       <div className="adm-dim">
@@ -66,17 +80,18 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
         табло/финале у игроков.
       </div>
       <div className="adm-adjust-form">
-        <select value={teamId} onChange={e => setTeamId(e.target.value)}>
+        <select disabled={busy} value={teamId} onChange={e => setTeamId(e.target.value)}>
+          {teamId && !teams.some(t => t.id === teamId) && <option disabled value={teamId}>—</option>}
           {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <select value={ri} onChange={e => setRi(Number(e.target.value))}>
+        <select disabled={busy} value={ri} onChange={e => setRi(Number(e.target.value))}>
           {pack.rounds.map((r, i) => (
             <option key={r.id} value={i}>{roundLabel(i)} · {(r.title_lines ?? []).join(' ') || '—'}</option>
           ))}
         </select>
-        <input type="number" placeholder="+5 или -3" value={delta}
+        <input disabled={busy} type="number" placeholder="+5 или -3" value={delta}
           onChange={e => setDelta(e.target.value)} />
-        <input type="text" placeholder="комментарий (необязательно)" value={note}
+        <input disabled={busy} type="text" placeholder="комментарий (необязательно)" value={note}
           onChange={e => setNote(e.target.value)} />
         <button className="adm-btn" disabled={busy} onClick={() => void save()}>Сохранить</button>
       </div>
@@ -95,7 +110,7 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
                   {stake > 0 ? `+${stake}` : stake}
                 </span>
                 {a.answer_text && <span className="adm-dim">{a.answer_text}</span>}
-                <button className="adm-link" onClick={() => void write(a.team_id, rNum, 0, '')}>
+                <button className="adm-link" disabled={busy} onClick={() => void remove(a.team_id, rNum)}>
                   убрать
                 </button>
               </div>

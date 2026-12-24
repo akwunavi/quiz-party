@@ -8,7 +8,8 @@ import type { Team, GameState } from '../../../types/quiz'
 
 const save = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/transport', () => ({ room: { upsertAnswers: save } }))
-vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => [] }))
+let stored: {team_id:string; question_ref:string; stake:number}[] = []
+vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => stored }))
 vi.mock('../../../lib/totals', () => ({ computeRoundScores: () => new Map([['a',[7]]]) }))
 vi.mock('../../../lib/actionStatus', () => ({ runAction: (_: string, fn: () => void) => fn() }))
 
@@ -31,4 +32,32 @@ it.each(['maze','melody_duel'])('%s: подсказка не обнуляет б
   })
   await act(async () => { button.click() })
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ stake: 0 })])
+})
+
+it('вторая запись той же команды ждёт первую, после сохранения показывается свежая оценка', async () => {
+  const { el, render } = mount()
+  let done!: () => void
+  save.mockClear().mockImplementationOnce(() => new Promise<void>(resolve => { done = resolve }))
+  const pack = { rounds: [{ id: 'r1', mechanic: 'standard', settings: {} }] } as LoadedPack
+  const screen = () => <PaperScores pack={pack} gameState={{ game_id: 'g', round_number: 0 } as GameState}
+    teams={[{ id: 'a', name: 'Команда' } as Team]} />
+  await render(screen())
+  const button = el.querySelector<HTMLButtonElement>('.paper-row button')!
+  const input = el.querySelector<HTMLInputElement>('.paper-row input')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'2,5')
+    input.dispatchEvent(new Event('input',{ bubbles: true }))
+  })
+  await act(async () => { button.click() })
+  const locked = button.disabled
+  await act(async () => { button.click(); done() })
+  expect(locked).toBe(true)
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(input.value.replace(',', '.')).toBe('2.5')
+  expect(button.disabled).toBe(true)
+  stored = [{team_id:'a', question_ref:'q-paper-0', stake:2.5}]
+  await render(screen())
+  stored = [{...stored[0], stake:4}]
+  await render(screen())
+  expect(input.value).toBe('4')
 })
