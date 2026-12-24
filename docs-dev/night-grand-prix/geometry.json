@@ -1,0 +1,102 @@
+{
+  "boxes": [
+    {
+      "name": "frenk",
+      "cells": 487,
+      "up": 110,
+      "down": 0
+    },
+    {
+      "name": "zefir",
+      "cells": 530,
+      "up": 101,
+      "down": 0
+    },
+    {
+      "name": "rocky",
+      "cells": 607,
+      "up": 109,
+      "down": 5
+    },
+    {
+      "name": "pups",
+      "cells": 705,
+      "up": 107,
+      "down": 3
+    },
+    {
+      "name": "luna",
+      "cells": 444,
+      "up": 109,
+      "down": 0
+    }
+  ],
+  "rows": [
+    {
+      "layout": "winter",
+      "scale": 1,
+      "gaps": [
+        7.01,
+        7.91,
+        7.81,
+        8.22
+      ],
+      "min": 7.01
+    },
+    {
+      "layout": "winter",
+      "scale": 1.1,
+      "gaps": [
+        -2.99,
+        -3.1,
+        -3.61,
+        -3.26
+      ],
+      "min": -3.61
+    },
+    {
+      "layout": "winter",
+      "scale": 1.15,
+      "gaps": [
+        -7.99,
+        -8.6,
+        -9.32,
+        -9
+      ],
+      "min": -9.32
+    },
+    {
+      "layout": "night",
+      "scale": 1,
+      "gaps": [
+        36.01,
+        27.91,
+        26.81,
+        30.22
+      ],
+      "min": 26.81
+    },
+    {
+      "layout": "night",
+      "scale": 1.1,
+      "gaps": [
+        26.01,
+        16.9,
+        15.39,
+        18.74
+      ],
+      "min": 15.39
+    },
+    {
+      "layout": "night",
+      "scale": 1.15,
+      "gaps": [
+        21.01,
+        11.4,
+        9.68,
+        13
+      ],
+      "min": 9.68
+    }
+  ]
+}
