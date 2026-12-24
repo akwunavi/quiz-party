@@ -72,6 +72,20 @@ def check(mode, origin, pin, api, browser, out):
     if mode == 'phones':
         expect(p.get_by_text('↻ ПОВТОР ВОПРОСА', exact=True)).to_be_visible()
     shot('question')
+    if mode == 'phones':
+        # Первый запуск и явный повтор уже идущего отсчёта.
+        for _ in range(2):
+            before = api('session')
+            p.get_by_text('↻ ПОВТОР ВОПРОСА', exact=True).tap()
+            for _ in range(50):
+                p.wait_for_timeout(200)
+                after = api('session')
+                if after['timer_started_at'] != before['timer_started_at']:
+                    break
+            assert after['timer_started_at'] and after['timer_started_at'] != before['timer_started_at']
+            assert all(before[k] == after[k] for k in ('game_id', 'round_number', 'question_index', 'phase'))
+            p.wait_for_timeout(1500)
+        print('repeat OK', flush=True)
     move('question', 1)
     if mode == 'phones':
         api('answers', [dict(team_id=teams[0]['id'], game_id='test', round_number=1,
