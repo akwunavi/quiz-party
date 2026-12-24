@@ -192,8 +192,24 @@ def check(browser, mode, origin, pin, api):
             late.locator('.pl-send').tap()
             late.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 1", timeout=5000)
             expect(player.get_by_text('время вышло', exact=False).first).to_be_visible(timeout=22000)
+            # Сообщение другого телефона может опережать часы сервера.
+            # Возвращаем сеть только после фактического закрытия на сервере.
+            end = datetime.fromisoformat(api('session')['timer_started_at'].replace('Z', '+00:00')) + timedelta(seconds=rnd['timer_seconds'])
+            deadline = round(end.timestamp()*1000)
+            for _ in range(40):
+                now = api('server-now')['now']
+                if now >= deadline:
+                    break
+                late.wait_for_timeout(50)
+            assert now >= deadline
+            pending, = late.evaluate("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]')")
+            assert pending['answer_text'] == 'Берлин'
+            print('late reconnect ms', now - deadline, 'queue deadline delta', pending.get('expiresAt', 0) - deadline)
             late.context.set_offline(False)
             late.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0", timeout=12000)
+            actual = {r['team_id']: r['answer_text'] for r in api('answers')}
+            print('late edit after queue', actual.get(teams[2]['id']), late.locator('body').inner_text()[:350])
+            assert actual == expected
             expect(late.locator('.pl-receipt[data-confirmed=false]')).to_contain_text('Время вышло')
             print('late edit', late.locator('.pl-receipt').inner_text())
         assert {r['team_id']: r['answer_text'] for r in api('answers')} == expected

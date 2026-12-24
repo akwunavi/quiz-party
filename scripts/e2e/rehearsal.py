@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 CASES = {
+    'Связь после паузы, черновик и поздняя правка': ['game-pause', '/report/reconnect', '--reconnect'],
     'Три перезапуска сервера и обрыв связи у всех семи экранов': ['game-restart'],
     'Пульт, табло, финал и файл ответов': ['admin-results', '/report/results'],
     'Отмена смены пакета и устаревший выбор': ['host-pack-switch'],
@@ -24,7 +25,6 @@ CASES = {
     'Закрытие пульта и одновременные команды двух ведущих': ['remote-recovery'],
     'Перезагрузка проектора и восстановление медиа вопроса': ['projector-recovery'],
     'Пауза ведущего, экран и медиа': ['game-pause', '/report/pause', '--five'],
-    'Связь после паузы, черновик и поздняя правка': ['game-pause', '/report/reconnect', '--reconnect'],
     'Три попытки и повторная отправка': ['reveal-delivery', '/report/reveal'],
     'Три попытки, обрыв связи у проектора и команды, перезагрузка на разборе': ['reveal-recovery'],
     'Восстановление после отказа в приёме ответа': ['answer-delivery'],
