@@ -385,7 +385,7 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
               <button type="button" className="ed-btn" disabled={pending} onClick={() => { setCreating(false); hint.clear() }}>Отмена</button>
             </> : <>
               <button type="button" className="ed-btn pri" disabled={pending} onClick={() => { setCreating(true); hint.clear() }}>Новый пакет</button>
-              <button type="button" className="ed-btn" disabled={pending} onClick={() => void openNew(true)}>Банк вопросов</button>
+              <button type="button" className="ed-btn" disabled={pending} onClick={() => void openNew(true)}>Банк</button>
             </>}
           </div>
           <div className="ed-newpack-row ed-filter">

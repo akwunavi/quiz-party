@@ -144,6 +144,7 @@ export function RemoteAudio({ gameState, mechanic }: { gameState: GameState; mec
       </div>
       {failed && <div className="adm-dim" role="alert">Запись команды не подтверждена. Проверьте связь и повторите.</div>}
       {status && <div className="adm-dim">{status}</div>}
+      <div className="adm-dim">Команда действует на аудиозаписи и видео текущего раунда.</div>
     </section>
   )
 }

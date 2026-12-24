@@ -216,7 +216,7 @@ def panels():
     text(p, "Обновить список").click()
     text(p, pack["name"]).wait_for()
     bad = "packs"
-    text(p, "Банк вопросов").click()
+    text(p, "Банк").click()
     p.get_by_text("Не удалось открыть банк", exact=False).first.wait_for()
     assert "packs" not in writes, writes
     text(p, "Новый пакет").click()
@@ -282,23 +282,23 @@ def host():
             ),
         )
         p.goto(origin + "/quiz-party/#/admin")
-        p.get_by_label("Меню", exact=True).wait_for()
+        p.get_by_label("Ещё", exact=True).wait_for()
         shot(p, "lobby")
         for label, n in [
-            ("Меню", "menu"),
+            ("Ещё", "menu"),
             ("Звук", "sound"),
-            ("Таймер", "timing"),
-            ("Вопросы и раунды", "preview"),
+            ("Время", "timing"),
+            ("Ход игры", "preview"),
         ]:
             p.get_by_label(label, exact=True).first.tap()
             shot(p, n)
             if n == "menu":
-                draw = text(p, "Жеребьёвка команд")
+                draw = text(p, "Рандомайзер команд")
                 draw.click()
                 names = p.get_by_label("Имена игроков")
                 names.fill("Ира\nОлег")
                 p.keyboard.press("Escape")
-                p.get_by_label("Меню", exact=True).first.tap()
+                p.get_by_label("Ещё", exact=True).first.tap()
                 draw.click()
                 assert names.input_value() == "Ира\nОлег"
                 assert not api("session").get("random_groups")
@@ -308,15 +308,15 @@ def host():
                 )
             print(n, p.locator(".adm-ov-panel").inner_text()[:210])
             p.get_by_label("Закрыть", exact=True).first.tap()
-        text(p, "Другой раунд").tap()
+        text(p, "Выбрать раунд").tap()
         shot(p, "rounds")
         p.get_by_label("Закрыть", exact=True).first.tap()
-        text(p, "Команды и баллы").tap()
+        text(p, "Команды · 5").tap()
         shot(p, "teams")
         print(p.locator(".adm-ov-panel").inner_text()[:350])
         for title, n in [
             ("Таблица результатов", "results"),
-            ("Изменить баллы", "adjust"),
+            ("Ручная коррекция", "adjust"),
             ("Оценки игры", "ratings"),
         ]:
             p.get_by_text(title, exact=False).first.click()
@@ -334,7 +334,7 @@ def host():
         shot(p, "lobby-wide")
         p.set_viewport_size(dict(width=320, height=620))
         shot(p, "lobby-small")
-        p.get_by_label("Меню", exact=True).first.tap()
+        p.get_by_label("Ещё", exact=True).first.tap()
         text(p, "Пакет и офлайн").tap()
         shot(p, "offline")
         p.locator(".adm-ov-close").first.click()

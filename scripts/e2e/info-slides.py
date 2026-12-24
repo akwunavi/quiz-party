@@ -75,7 +75,7 @@ def check(browser, mode, width, origin, pin, api):
         tap('ДАЛЬШЕ →')
         admin.locator('.remote-head small').filter(has_text='Правила').wait_for()
         verify('round', session() == ('round_intro', 0))
-        admin.get_by_label('Меню', exact=True).tap()
+        admin.get_by_label('Ещё', exact=True).tap()
         admin.locator('.adm-slides .adm-link').tap()
         writes.clear()
         tap('2. Анонс')
@@ -110,7 +110,7 @@ def check(browser, mode, width, origin, pin, api):
         shown(0)
         menu = admin.locator('.adm-slides .adm-link')
         if not menu.is_visible():
-            admin.get_by_label('Меню', exact=True).tap()
+            admin.get_by_label('Ещё', exact=True).tap()
         menu.tap()
         conflict = True
         tap('2. Анонс')

@@ -78,10 +78,10 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
           </button>
         )}
         <button className="adm-cmd-row" onClick={() => setOpen('results')}>
-          <span>▸ Таблица результатов</span>
+          <span>▸ Таблица результатов</span><span className="car">сверка</span>
         </button>
         <button className="adm-cmd-row" onClick={() => setOpen('adjust')}>
-          <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Изменить баллы'}</span>
+          <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Ручная коррекция баллов'}</span>
           <span className="car">{paperMode ? '' : (existingAdjust > 0 ? `${existingAdjust} правок` : '')}</span>
         </button>
         {initiallyOpen && !paperMode && !isLocalMode() && <TransferPhone key={gameId} game={gameId} teams={teams} />}
@@ -107,7 +107,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
       )}
 
       {open === 'adjust' && (
-        <AdmOverlay title={paperMode ? 'Внести баллы за раунд' : 'Изменить баллы'}
+        <AdmOverlay title={paperMode ? 'Внести баллы за раунд' : 'Ручная коррекция баллов'}
           onClose={() => setOpen(null)}>
           {paperMode
             ? <PaperScores pack={pack} gameState={gameState} teams={teams} />
@@ -164,7 +164,7 @@ function ResultsTable({ pack, teams, answers, shownAt }: {
         const a = document.createElement('a')
         a.href = url; a.download = `${safe}_ответы_${stamp}.csv`; a.click()
         URL.revokeObjectURL(url)
-      }}>Скачать ответы (CSV)</button>
+      }}>⤓ ВЫГРУЗИТЬ ОТВЕТЫ (CSV)</button>
     </>
   )
 }

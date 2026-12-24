@@ -24,7 +24,7 @@ with local_game(sys.argv[1]) as (origin, pin, api), sync_playwright() as pw:
     p.goto(origin + '/quiz-party/#/admin', wait_until='commit')
 
     def open_picker():
-        p.get_by_label('Меню', exact=True).tap()
+        p.get_by_label('Ещё', exact=True).tap()
         p.get_by_text('Пакет и офлайн', exact=True).tap()
         p.get_by_text('Сменить пакет', exact=True).tap()
 

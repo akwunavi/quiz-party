@@ -31,7 +31,7 @@ def check(browser, origin, pin, api):
     ctx.route('**/*', intercept)
     cases = [
         ('admin', 'break', '← Назад'),
-        ('admin', 'counting', 'Показать итоги'),
+        ('admin', 'counting', 'ПЕРЕЙТИ К ИТОГАМ →'),
         ('', 'scoreboard', 'Перерыв →'),
         ('', 'counting', 'К итогам →'),
         ('', 'info', 'К подсчёту →'),

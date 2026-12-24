@@ -70,8 +70,8 @@
   .remote .adm-side{padding:0}
 }
 .remote .remote-tools button{flex-direction:column;gap:2px;font-size:13px;font-weight:600}
-.remote .remote-tools button[aria-label="Таймер"] span:nth-child(3){color:var(--accent);font-size:15px}
-.remote .remote-tools button[aria-label="Таймер"]:has(span:nth-child(3)) svg{display:none}
+.remote .remote-tools button[aria-label="Время"] span:nth-child(3){color:var(--accent);font-size:15px}
+.remote .remote-tools button[aria-label="Время"]:has(span:nth-child(3)) svg{display:none}
 .remote-guide,.remote-group,.remote-roster{display:grid;gap:9px;padding:14px;background:var(--panel);color:var(--muted);border-radius:16px;font-size:15px;line-height:1.4}
 .remote-guide strong,.remote-roster strong{color:var(--fg);font-size:18px}
 .remote-guide strong span{color:var(--accent);font-size:32px;font-variant-numeric:tabular-nums}
@@ -107,7 +107,7 @@
   overflow-wrap: anywhere;
 }
 
-.remote-connect{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:8px}
+.remote-connect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .remote .remote-connect .adm-link{display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 6px;text-decoration:none}
 .remote-connect .adm-link:only-child{grid-column:1/-1}
 .remote .remote-lobby-teams{background:var(--panel);padding:14px;gap:4px}

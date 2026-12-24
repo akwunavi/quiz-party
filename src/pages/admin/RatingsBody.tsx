@@ -1,4 +1,3 @@
-import { plural } from '../../lib/roundRules'
 import { useEffect, useState } from 'react'
 import type { useGameState } from '../../hooks/useGameState'
 import { isLocalMode } from '../../lib/transport/mode'
@@ -57,7 +56,7 @@ function CloudRatings({ pack, gameId }: { pack: LoadedPack; gameId: string }) {
               <span className={`adm-rt-avg${(s.avg ?? 0) < 6 ? ' low' : ''}`}>
                 {s.avg == null ? '—' : s.avg.toFixed(1)}
               </span>
-              <span className="adm-dim">{s.votes} {plural(s.votes, ['голос', 'голоса', 'голосов'])}</span>
+              <span className="adm-dim">{s.votes} голосов</span>
             </div>
             {worst.length > 0 && (
               <div className="adm-rt-worst">
