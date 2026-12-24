@@ -645,3 +645,20 @@
   .ed-page .ed-settings .ed-pair {grid-template-columns:minmax(0,1fr)}
 }
 .ed-page fieldset.ed-setgrid {min-width:0;margin:0;padding:0;border:0}
+.ed-page .ed-filter {margin-top:12px}
+.ed-page .ed-newpack-row .ed-btn {min-height:44px}
+.ed-page .ed-qrow .ed-tx {display:block;overflow:visible}
+.ed-page .ed-qrow .ed-achip {max-width:100%;border-radius:8px}
+.ed-page .ed-qrow .ed-achip span {white-space:normal;overflow-wrap:anywhere}
+@media (max-width:720px) {
+  .ed-page .ed-newpack-row .ed-btn {flex:1;padding-inline:5px;white-space:normal}
+  .ed-page .ed-filter input {flex:1 1 54%}
+  .ed-page .ed-qrow {flex-direction:column;align-items:stretch;padding:12px}
+  .ed-page .ed-qrow .ed-q-open {flex:auto}
+  .ed-page .ed-qrow .ed-rowacts {flex-wrap:wrap;margin:0;justify-content:space-between}
+  .ed-page .ed-qrow .ed-rowacts .ed-btn {padding-inline:6px;min-height:44px}
+  .ed-page .ed-qrow .ed-tx {font-size:16px}
+  .ed-page .ed-round-page .ed-tb.ed-tb-compact {display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:5px}
+  .ed-page .ed-tb.ed-tb-compact .ed-tb-btn:not(.on) .ed-tb-l {display:inline}
+  .ed-page .ed-tb.ed-tb-compact .ed-tb-btn {min-height:44px}
+}

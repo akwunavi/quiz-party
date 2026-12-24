@@ -27,7 +27,6 @@ import { copyText } from '../lib/clipboard'
 import { Hint, useHint } from '../components/Hint'
 import { LinkBadge } from '../components/LinkBadge'
 import { RoomPicker } from './RoomPicker'
-import { VERSION } from '../version'
 import { useEffect, useRef, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { useTeams } from '../hooks/useTeams'
@@ -103,6 +102,7 @@ export function AdminPage() {
   const answers = useAnswers(gameState?.game_id ?? null, gameState?.round_number)
   const [linkCopied, setLinkCopied] = useState<string | null>(null)
   const linkHint = useHint()
+  const draw = useTeamDraw(gameState?.game_id)
 
   // Офлайн-предзагрузка пакета (шаг 5 плана, Part A) — как и usePreloadNext
   // на проекторе, хук стоит ДО ранних return: иначе число хуков между
@@ -129,6 +129,27 @@ export function AdminPage() {
     if(visible && round?.questions[target])previewAt(rn,target)
     else previewAt(Math.min(Math.max(0,rn+dir),(pack?.rounds.length??1)-1),-1)
   }
+  const connections = <div className="remote-connect">
+          <a className="adm-link" href="./" target="_blank" rel="noreferrer">Открыть проектор</a>
+          {pack?.settings?.play_mode !== 'paper' && <button className={`adm-link${linkCopied ? ' ok' : ''}`} onClick={() => {
+            const url = `${location.origin}${location.pathname}#/player?room=${getRoomId() ?? ''}`
+            // Тихое копирование раньше не давало отклика: нажал — и не видно,
+            // сработало ли. При недоступном clipboard и недоступном фолбэке
+            // (некоторые webview, http без TLS) показываем саму ссылку через
+            // подсказку — скопировать руками всё равно можно, а молчать нельзя.
+            void copyText(url).then(ok => {
+              if (ok) {
+                setLinkCopied('Ссылка скопирована')
+                setTimeout(() => setLinkCopied(null), 2000)
+              } else {
+                linkHint.show(`Не удалось скопировать автоматически. Ссылка: ${url}`)
+              }
+            })
+          }}>{linkCopied ?? 'Скопировать ссылку для игроков'}</button>}
+  </div>
+  const chooseRound = <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>
+    {phase === 'lobby' ? 'Начать с другого раунда' : 'Перейти к раунду'}
+  </button>
   return (
     <Dock.Provider value={dock}>
     <div className={'cyber adm-root remote'+(blue?' indigo':'')}>
@@ -139,7 +160,7 @@ export function AdminPage() {
         <LinkBadge />
         {pack&&<button aria-label="Команды" onClick={()=>setPanel('Команды')}><SymbolIcon name="team"/>{teams.length}</button>}
       </div>
-      <Hint text={linkHint.text} />
+      {panel !== 'Управление' && <Hint text={linkHint.text} />}
       {gameState.pack_id && <VoiceStatusLine gameState={gameState} />}
 
       {!gameState.pack_id && <PackPicker />}
@@ -154,16 +175,22 @@ export function AdminPage() {
             void runAction('старт игры', () => startGame({ intro: !!pack.settings?.show_intro,
               slide: slideForRound(pack.settings?.info_slides, 0) ?? undefined }, from))
           }}>Начать игру</MainButton>
+          {connections}
           <div className="remote-guide">
             <strong>Перед стартом</strong>
-            <span>{pack.settings?.play_mode === 'paper'
-              ? 'Добавьте команды и проверьте, что в зале видно проектор.'
-              : 'Проверьте проектор и дождитесь всех команд.'}</span>
-            <span>«Начать игру» — с первого раунда. Для другого старта выберите раунд ниже.</span>
+            <span>Проверьте, что в зале виден экран игры.</span>
+            <span>Первый раунд · {pack.rounds[0]?.title_lines.join(' ') || '1'}</span>
           </div>
-          <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>
-          <button className="adm-btn" onClick={()=>setPanel('Команды')}>Команды · {teams.length}</button>
-          <TeamRandomizer lobby={{ game: gameState.game_id, teams }} />
+          <div className="remote-roster remote-lobby-teams">
+            <strong>Команды · {teams.length}</strong>
+            {teams.slice(0,5).map(team => <div key={team.id}><TeamName team={team} markClass="pl-team-icon" /></div>)}
+            {teams.length > 5 && <span>Ещё {teams.length - 5}</span>}
+            {!teams.length && pack.settings?.play_mode !== 'paper' && <span>Ждём подключения игроков</span>}
+            <button className="adm-btn" onClick={()=>setPanel('Команды')}>
+              {pack.settings?.play_mode === 'paper' ? 'Команды и ввод баллов' : 'Все команды и баллы'}
+            </button>
+          </div>
+          {pack.rounds.length > 1 && chooseRound}
         </div>
       )}
 
@@ -181,20 +208,21 @@ export function AdminPage() {
       )}
       <div className="remote-dock">
         <div className="remote-tools">
-          <button aria-label="Ход игры" disabled={!pack} onClick={()=>previewAt(rn,visible?idx:-1)}><SymbolIcon name="list"/><span>Обзор</span></button>
-          <button aria-label="Время" disabled={!round} onClick={()=>setPanel('Время')}><SymbolIcon name="time"/><span>Время</span>{pack&&round&&<RemoteSeconds {...{pack,round,gameState}}/>}</button>
+          <button aria-label="Вопросы и раунды" disabled={!pack} onClick={()=>previewAt(rn,visible?idx:-1)}><SymbolIcon name="list"/><span>Вопросы</span></button>
+          <button aria-label="Таймер" disabled={!round} onClick={()=>setPanel('Время')}><SymbolIcon name="time"/><span>Таймер</span>{pack&&round&&<RemoteSeconds {...{pack,round,gameState}}/>}</button>
           <button aria-label="Звук" onClick={()=>setPanel('Звук')}><SymbolIcon name="sound"/><span>Звук</span></button>
-          <button aria-label="Ещё" onClick={()=>setPanel('Управление')}><SymbolIcon name="more"/><span>Ещё</span></button>
+          <button aria-label="Меню" onClick={()=>setPanel('Управление')}><SymbolIcon name="more"/><span>Меню</span></button>
         </div>
         <div className="remote-actions">
           <button aria-label="Просмотр назад" disabled={!round||(!rn&&(!visible||!idx))} onClick={()=>browse(-1)}><SymbolIcon name="back"/></button>
           <div className="remote-slot" ref={setDock}>
-            <button className="remote-fallback" onClick={()=>setPanel('Управление')}>Управление</button>
+            <button className="remote-fallback" onClick={()=>setPanel('Управление')}>Меню игры</button>
           </div>
           <button aria-label="Просмотр вперёд" disabled={!pack||!round||(rn===pack.rounds.length-1 && (!visible||idx+1>=round.questions.length))} onClick={()=>browse(1)}><SymbolIcon name="forward"/></button>
         </div>
       </div>
-      {panel&&<AdmOverlay key={panel} title={panel} onClose={close}>
+      {panel&&<AdmOverlay key={panel} title={panel === 'Ход игры' ? 'Вопросы и раунды' : panel === 'Время' ? 'Настроить таймеры' :
+        panel === 'Звук' ? 'Звук на проекторе' : panel === 'Управление' ? 'Меню игры' : panel} onClose={close}>
         {panel==='Команды'&&pack&&<ResultsPanel pack={pack} gameState={gameState} teams={teams} initiallyOpen/>}
         {panel==='Время'&&pack&&round&&<>
           <RemoteClock {...{pack,round,gameState}}/>
@@ -203,48 +231,34 @@ export function AdminPage() {
         {panel==='Звук'&&<RemoteAudio gameState={gameState} mechanic={round?.mechanic}/>}
         {panel==='Выбрать раунд' && pack && <RoundPicker pack={pack} gameState={gameState} />}
         {panel==='Управление'&&<>
+          {connections}
+          <Hint text={linkHint.text} />
           {pack && round && <>
-            <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>
+            {(phase !== 'lobby' || pack.rounds.length > 1) && chooseRound}
             <InfoSlidesButtons pack={pack} gameState={gameState} />
-            <button className="adm-btn" onClick={()=>setPanel('Время')}>Время по раундам</button>
+            <button className="adm-btn" onClick={()=>setPanel('Время')}>Настроить время по раундам</button>
           </>}
-          <div className="remote-section">Экран и подключение</div>
-        <div className="remote-links">
+          {pack && <TeamRandomizer draw={draw} lobby={phase === 'lobby' ? { game: gameState.game_id, teams } : undefined} />}
+          <div className="remote-links">
           <button type="button" className={`adm-link adm-eye${hideOn ? ' on' : ''}`} aria-pressed={hideOn}
             title="Скрывает правильные ответы на этом пульте, пока их не увидел зал. Это защита от случайного взгляда, а не безопасность: пакет целиком грузится на устройство и виден в DevTools; флаг помнит только это устройство и не действует на другие адреса. Подсмотреть — нажатие на плашку, 1,5 секунды."
-            onClick={() => setHideOn(!hideOn)}>{hideOn ? 'Показать ответы' : 'Скрыть ответы'}</button>
-          <a className="adm-link" href="./" target="_blank" rel="noreferrer">Проектор</a>
-          <button className={`adm-link${linkCopied ? ' ok' : ''}`} onClick={() => {
-            const url = `${location.origin}${location.pathname}#/player?room=${getRoomId() ?? ''}`
-            // Тихое копирование раньше не давало отклика: нажал — и не видно,
-            // сработало ли. При недоступном clipboard и недоступном фолбэке
-            // (некоторые webview, http без TLS) показываем саму ссылку через
-            // подсказку — скопировать руками всё равно можно, а молчать нельзя.
-            void copyText(url).then(ok => {
-              if (ok) {
-                setLinkCopied('✓ СКОПИРОВАНО')
-                setTimeout(() => setLinkCopied(null), 2000)
-              } else {
-                linkHint.show(`Не удалось скопировать автоматически. Ссылка: ${url}`)
-              }
-            })
-          }}>{linkCopied ?? 'Ссылка игрокам'}</button>
-        </div>
+            onClick={() => setHideOn(!hideOn)}>{hideOn ? 'Показать правильные ответы на пульте' : 'Скрыть правильные ответы на пульте'}</button>
+          </div>
           <details className="remote-group">
-            <summary>Оформление пульта</summary>
+            <summary>Сменить цвет пульта</summary>
             <div className="adm-two">{['Графит','Индиго'].map((name,i)=><button key={name} aria-pressed={blue===!!i} className={'adm-btn'+(blue===!!i?' primary':'')} onClick={()=>{setBlue(!!i);localStorage.setItem('qp-remote-color',i?'blue':'gray')}}>{name}</button>)}</div>
           </details>
           {pack && round && <ServiceDrawer pack={pack} round={round} gameState={gameState} offline={offline}/>}
-          <div className="adm-dim">Quiz Party · {VERSION}</div>
+
         </>}
         {panel==='Ход игры'&&pack&&<>
-          <div className="adm-dim">Просмотр на телефоне · в эфире {phaseName[phase]} · Р{displayRoundNumber(pack,rn)}</div>
+          <div className="adm-dim">Пока смотрите здесь, экран в зале не меняется. Сейчас на проекторе — {phaseName[phase]}{phase !== 'lobby' && ' · Р' + displayRoundNumber(pack,rn)}</div>
           {focus&&<div className="adm-box"><b>{focus.title_lines.join(' ')}</b>
             {item&&<><p>{item.question_text||'Вопрос с медиа'}</p><SecretAnswer revealed={false} resetKey={item.id}>{correctOf(item)}</SecretAnswer></>}
             {!!focus.questions.length&&<div className="remote-numbers">{focus.questions.filter(q=>phase!=='show_answers'||preview.r!==rn||!q.hidden).map((q,j)=><button className={'adm-btn'+(j===preview.q?' primary':'')} key={q.id} onClick={()=>previewAt(preview.r,j)}>{j+1}</button>)}</div>}
             {item&&rn===preview.r&&visible&&phase==='question'&&idx!==preview.q&&round.mechanic!=='four_pics'&&round.mechanic!=='anagram'&&
-              <button className="adm-btn" onClick={()=>{if(confirm('Перейти к вопросу '+(preview.q+1)+' и запустить его заново?')){close();void runAction('перейти к вопросу',()=>gotoQuestion(preview.q,navFrom(gameState)))}}}>Перейти к вопросу {preview.q+1}</button>}
-            {!(pack.settings?.play_mode==='paper'&&['melody','jeopardy'].includes(focus.mechanic))&&<button className="adm-btn" onClick={()=>{if(confirm('Открыть заставку раунда «'+focus.title_lines.join(' ')+'» на проекторе?')){close();void runAction('перейти к раунду',()=>gotoRound(preview.r,slideForRound(pack.settings?.info_slides,preview.r)??undefined,navFrom(gameState)))}}}>К началу раунда</button>}
+              <button className="adm-btn" onClick={()=>{if(confirm('Перейти к вопросу '+(preview.q+1)+' и запустить его заново?')){close();void runAction('перейти к вопросу',()=>gotoQuestion(preview.q,navFrom(gameState)))}}}>Запустить вопрос {preview.q+1} в зале</button>}
+            {!(pack.settings?.play_mode==='paper'&&['melody','jeopardy'].includes(focus.mechanic))&&<button className="adm-btn" onClick={()=>{if(confirm('Открыть заставку раунда «'+focus.title_lines.join(' ')+'» на проекторе?')){close();void runAction('перейти к раунду',()=>gotoRound(preview.r,slideForRound(pack.settings?.info_slides,preview.r)??undefined,navFrom(gameState)))}}}>Показать начало раунда в зале</button>}
           </div>}
           {pack.rounds.map((r,j)=><button key={r.id} className="adm-btn" onClick={()=>previewAt(j,-1)}>{j===rn?'● ':''}Р{displayRoundNumber(pack,j)} · {r.title_lines.join(' ')}</button>)}
         </>}
@@ -290,11 +304,22 @@ function PackPicker({ current }: { current?: NonNullable<ReturnType<typeof useGa
 // ── Рандомайзер команд (перенос as is) ──
 // палитра общая для всего проекта, см. lib/teamColors.ts
 
-function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) {
+// Имена и составы переживают закрытие меню, но принадлежат только этой игре.
+function useTeamDraw(gameId?: string | null) {
   const [namesText, setNamesText] = useState('')
   const [teamCount, setTeamCount] = useState('4')
   const [preview, setPreview] = useState<string[][] | null>(null)
   const [publishing, setPublishing] = useState(false)
+  useEffect(() => {
+    setNamesText('')
+    setTeamCount('4')
+    setPreview(null)
+  }, [gameId])
+  return { namesText, setNamesText, teamCount, setTeamCount, preview, setPreview, publishing, setPublishing }
+}
+
+function TeamRandomizer({ lobby, draw }: { lobby?: { game: string; teams: Team[] }; draw: ReturnType<typeof useTeamDraw> }) {
+  const { namesText, setNamesText, teamCount, setTeamCount, preview, setPreview, publishing, setPublishing } = draw
   const [open, setOpen] = useState(false)
 
   const shuffle = () => {
@@ -310,24 +335,25 @@ function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) 
   const publish = async () => {
     if (!preview) return
     setPublishing(true)
-    await room.patchSession(getRoomId(), { random_groups: preview }).catch(() => {})
-    setPublishing(false)
+    try { await room.patchSession(getRoomId(), { random_groups: preview }) }
+    catch { alert('Показ составов не подтверждён. Проверьте проектор.') }
+    finally { setPublishing(false) }
   }
 
   return (
     <div className="adm-box">
       <button className="adm-link" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        {open ? 'СКРЫТЬ РАНДОМАЙЗЕР КОМАНД' : 'Рандомайзер команд'}
+        {open ? 'Свернуть жеребьёвку' : 'Случайно разделить игроков на команды'}
       </button>
       {open && (<>
-        <div className="adm-dim">ВСТАВЬ ИМЕНА — КАЖДОЕ С НОВОЙ СТРОКИ</div>
-        <textarea rows={5} value={namesText} placeholder={'Ваня\nМаша\nПетя\n…'}
+        <div className="adm-dim">Каждое имя с новой строки</div>
+        <textarea aria-label="Имена игроков" rows={5} value={namesText} placeholder={'Ваня\nМаша\nПетя\n…'}
           onChange={e => { setNamesText(e.target.value); setPreview(null) }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span className="adm-dim">КОМАНД:</span>
           <input inputMode="numeric" value={teamCount} placeholder="2-8" style={{ width: 64, textAlign: 'center' }}
             onChange={e => { setTeamCount(e.target.value.replace(/[^0-9]/g, '')); setPreview(null) }} />
-          <button className="adm-btn primary" onClick={shuffle}>Перемешать</button>
+          <button className="adm-btn primary" onClick={shuffle}>Разделить</button>
         </div>
         {lobby && !isLocalMode() && lobby.teams.length > 0 && <button className="adm-btn danger" style={{ width: '100%', marginTop: 12 }} onClick={() => {
             const ids = lobby.teams.map(t => t.id)
@@ -336,7 +362,7 @@ function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) 
             void runAction('очистка лобби', () => clearLobby(lobby.game, ids))
               .then(() => alert('Команды удалены из лобби.'))
               .catch(e => alert(e instanceof Error ? e.message : 'Очистка не подтверждена'))
-        }}>Очистить лобби · {lobby.teams.length}</button>}
+        }}>Удалить команды из лобби · {lobby.teams.length}</button>}
         {preview && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {preview.map((group, i) => (
@@ -349,9 +375,9 @@ function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) 
               </div>
             ))}
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="adm-btn" onClick={shuffle}>↻ ЕЩЁ РАЗ</button>
+              <button className="adm-btn" onClick={shuffle}>Перемешать заново</button>
               <button className="adm-btn ok" disabled={publishing} onClick={() => void publish()}>
-                {publishing ? 'ПУБЛИКУЮ…' : '📺 ПОКАЗАТЬ НА ЭКРАНЕ'}
+                {publishing ? 'ПУБЛИКУЮ…' : 'Показать составы в зале'}
               </button>
             </div>
           </div>
@@ -877,9 +903,8 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
 }) {
   return (
     <>
-      {gameState.phase !== 'lobby' && <TeamRandomizer />}
       <details className="remote-group">
-        <summary>Пакет и офлайн</summary>
+        <summary>Пакет игры и работа без интернета</summary>
         <OfflineDownloadPanel pack={pack} offline={offline} />
         <ImportLocalGamePanel />
         {gameState.phase === 'lobby' ? (
@@ -891,7 +916,7 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
       </details>
       {!casEnabled(gameState) && <div role="alert">Защита от одновременных нажатий отключена. Обратитесь к администратору.</div>}
       <details className="remote-group remote-danger">
-        <summary>Сброс игры и кеша</summary>
+        <summary>Сброс игры и очистка кеша</summary>
           {round.mechanic === 'melody' && (
             <button className="adm-link" onClick={async () => {
               if (!confirm('Сбросить раунд «Угадай мелодию»: все плитки снова доступны?\n\nСтавки, потраченные топ-ставки и звёздные плитки тоже обнулятся — звёзды разыграются заново.')) return

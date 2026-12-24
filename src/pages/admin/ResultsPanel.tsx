@@ -78,16 +78,16 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
           </button>
         )}
         <button className="adm-cmd-row" onClick={() => setOpen('results')}>
-          <span>▸ Таблица результатов</span><span className="car">сверка</span>
+          <span>▸ Таблица результатов</span>
         </button>
         <button className="adm-cmd-row" onClick={() => setOpen('adjust')}>
-          <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Ручная коррекция баллов'}</span>
+          <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Изменить баллы команды'}</span>
           <span className="car">{paperMode ? '' : (existingAdjust > 0 ? `${existingAdjust} правок` : '')}</span>
         </button>
         {initiallyOpen && !paperMode && !isLocalMode() && <TransferPhone key={gameId} game={gameId} teams={teams} />}
         {!paperMode && (
           <button className="adm-cmd-row" onClick={() => setOpen('ratings')}>
-            <span>▸ Оценки игры</span><span className="car">★</span>
+            <span>▸ Как команды оценили игру</span><span className="car">★</span>
           </button>
         )}
         </div>
@@ -107,7 +107,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
       )}
 
       {open === 'adjust' && (
-        <AdmOverlay title={paperMode ? 'Внести баллы за раунд' : 'Ручная коррекция баллов'}
+        <AdmOverlay title={paperMode ? 'Внести баллы за раунд' : 'Изменить баллы команды'}
           onClose={() => setOpen(null)}>
           {paperMode
             ? <PaperScores pack={pack} gameState={gameState} teams={teams} />
@@ -116,7 +116,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
       )}
 
       {open === 'ratings' && !paperMode && (
-        <AdmOverlay title="Оценки игры" onClose={() => setOpen(null)}>
+        <AdmOverlay title="Как команды оценили игру" onClose={() => setOpen(null)}>
           <RatingsBody pack={pack} gameState={gameState} />
         </AdmOverlay>
       )}

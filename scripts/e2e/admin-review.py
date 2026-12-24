@@ -188,6 +188,15 @@ def panels():
     text(p, pack["name"]).wait_for()
     print(p.locator("body").inner_text()[:460], errors)
     shot(p, "packs")
+    text(p, "Архив · 1").click()
+    text(p, "Зимний турнир").wait_for()
+    assert not text(p, pack["name"]).count()
+    text(p, "К пакетам").click()
+    search = p.get_by_label("Поиск по названию")
+    search.fill("МУЗЫК")
+    assert text(p, "Музыкальный квиз").count() == 1
+    assert not text(p, pack["name"]).count()
+    search.fill("")
     p.get_by_label("Редакторы и права доступа").first.click()
     shot(p, "roles")
     p.get_by_label("К списку пакетов").first.click()
@@ -207,11 +216,12 @@ def panels():
     text(p, "Обновить список").click()
     text(p, pack["name"]).wait_for()
     bad = "packs"
-    text(p, "Банк").click()
+    text(p, "Банк вопросов").click()
     p.get_by_text("Не удалось открыть банк", exact=False).first.wait_for()
     assert "packs" not in writes, writes
+    text(p, "Новый пакет").click()
     p.get_by_label("Название нового пакета").fill("Тест")
-    text(p, "Новый пакет").evaluate("el => {el.click(); el.click()}")
+    text(p, "Создать пакет").evaluate("el => {el.click(); el.click()}")
     p.get_by_text("Создание не подтверждено", exact=False).first.wait_for()
     assert writes.count("packs") == 1, writes
     p.close()
@@ -272,32 +282,42 @@ def host():
             ),
         )
         p.goto(origin + "/quiz-party/#/admin")
-        p.get_by_label("Ещё", exact=True).wait_for()
+        p.get_by_label("Меню", exact=True).wait_for()
         shot(p, "lobby")
         for label, n in [
-            ("Ещё", "menu"),
+            ("Меню", "menu"),
             ("Звук", "sound"),
-            ("Время", "timing"),
-            ("Ход игры", "preview"),
+            ("Таймер", "timing"),
+            ("Вопросы и раунды", "preview"),
         ]:
             p.get_by_label(label, exact=True).first.tap()
             shot(p, n)
+            if n == "menu":
+                draw = text(p, "Случайно разделить игроков на команды")
+                draw.click()
+                names = p.get_by_label("Имена игроков")
+                names.fill("Ира\nОлег")
+                p.keyboard.press("Escape")
+                p.get_by_label("Меню", exact=True).first.tap()
+                draw.click()
+                assert names.input_value() == "Ира\nОлег"
+                assert not api("session").get("random_groups")
             if n == "sound":
                 assert p.locator(".adm-media-controls button").evaluate(
                     "el => el.clientWidth >= el.parentElement.clientWidth - 2"
                 )
             print(n, p.locator(".adm-ov-panel").inner_text()[:210])
             p.get_by_label("Закрыть", exact=True).first.tap()
-        text(p, "Выбрать раунд").tap()
+        text(p, "Начать с другого раунда").tap()
         shot(p, "rounds")
         p.get_by_label("Закрыть", exact=True).first.tap()
-        p.get_by_text("Команды ·", exact=False).first.tap()
+        text(p, "Все команды и баллы").tap()
         shot(p, "teams")
         print(p.locator(".adm-ov-panel").inner_text()[:350])
         for title, n in [
             ("Таблица результатов", "results"),
-            ("Ручная коррекция", "adjust"),
-            ("Оценки игры", "ratings"),
+            ("Изменить баллы команды", "adjust"),
+            ("Как команды оценили игру", "ratings"),
         ]:
             p.get_by_text(title, exact=False).first.click()
             shot(p, n)
@@ -314,8 +334,8 @@ def host():
         shot(p, "lobby-wide")
         p.set_viewport_size(dict(width=320, height=620))
         shot(p, "lobby-small")
-        p.get_by_label("Ещё", exact=True).first.tap()
-        text(p, "Пакет и офлайн").tap()
+        p.get_by_label("Меню", exact=True).first.tap()
+        text(p, "Пакет игры и работа без интернета").tap()
         shot(p, "offline")
         p.locator(".adm-ov-close").first.click()
         for i in [0, 1, 2, 4]:

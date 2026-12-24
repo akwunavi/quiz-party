@@ -316,7 +316,14 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
   const [name, setName] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
   const hint = useHint()
-  const visible = items.filter(it => user.role === 'owner' || !it.pack.is_private)
+  const [creating, setCreating] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const accessible = items.filter(it => user.role === 'owner' || !it.pack.is_private)
+  const archived = accessible.filter(it => it.pack.status === 'archived').length
+  const visible = accessible.filter(({ pack }) =>
+    (pack.status === 'archived') === archiveOpen &&
+    pack.name.toLowerCase().includes(search.trim().toLowerCase()))
   const plural = (n: number, a: string, b: string, c: string) => {
     const m = n % 100, d = n % 10
     return `${n} ${m >= 11 && m <= 14 ? c : d === 1 ? a : d >= 2 && d <= 4 ? b : c}`
@@ -370,14 +377,24 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
       <div className="ed-main">
         <section className="ed-card ed-newpack">
           <div className="ed-newpack-row">
-            <input disabled={pending} ref={nameRef} placeholder="Название нового пакета" aria-label="Название нового пакета" value={name}
-              onChange={e => { setName(e.target.value); hint.clear() }}
-              onKeyDown={e => { if (e.key === 'Enter') void create() }} />
-            {/* Кнопка не серая, а говорящая: пустое название — подсказка и курсор в поле. */}
-            <button type="button" className="ed-btn pri" disabled={pending} onClick={() => void create()}><EdIcon name="plus" /><span>Новый пакет</span></button>
-            {/* банк один на всех: кнопка либо создаст его, либо просто откроет */}
-            <button type="button" className="ed-btn" disabled={pending} onClick={() => void openNew(true)}
-              title="Хранилище вопросов для будущих игр"><EdIcon name="bank" /><span>Банк</span></button>
+            {creating ? <>
+              <input autoFocus disabled={pending} ref={nameRef} placeholder="Название нового пакета" aria-label="Название нового пакета" value={name}
+                onChange={e => { setName(e.target.value); hint.clear() }}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void create() }} />
+              <button type="button" className="ed-btn pri" disabled={pending} onClick={() => void create()}>Создать пакет</button>
+              <button type="button" className="ed-btn" disabled={pending} onClick={() => { setCreating(false); hint.clear() }}>Отмена</button>
+            </> : <>
+              <button type="button" className="ed-btn pri" disabled={pending} onClick={() => { setCreating(true); hint.clear() }}>Новый пакет</button>
+              <button type="button" className="ed-btn" disabled={pending} onClick={() => void openNew(true)}>Банк вопросов</button>
+            </>}
+          </div>
+          <div className="ed-newpack-row ed-filter">
+            <input type="search" aria-label="Поиск по названию" placeholder={archiveOpen ? 'Поиск в архиве' : 'Поиск по названию'}
+              value={search} onChange={e => setSearch(e.target.value)} />
+            <button type="button" className="ed-btn" aria-pressed={archiveOpen}
+              onClick={() => {setArchiveOpen(!archiveOpen); setSearch('')}}>
+              {archiveOpen ? 'К пакетам' : `Архив · ${archived}`}
+            </button>
           </div>
           <Hint text={hint.text} />
         </section>
@@ -387,7 +404,7 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
           <span>Проверьте соединение и обновите список.</span>
           <button className="ed-btn" onClick={onChanged}>Обновить список</button>
         </section>}
-        {listState === 'ready' && visible.length === 0 && <section className="ed-card ed-empty"><EdIcon name="pack" size={24} /><div>Пакетов пока нет — создай первый.</div></section>}
+        {listState === 'ready' && visible.length === 0 && <section className="ed-card ed-empty"><EdIcon name="pack" size={24} /><div>{search.trim() ? 'Ничего не найдено' : archiveOpen ? 'Архив пуст' : 'Нет активных пакетов'}</div></section>}
         <div className="ed-list-rows">
           {listState === 'ready' && visible.map(({ pack: p, rounds, plays, bankQuestions, bankRubrics }) => {
             const meta = p.status === 'bank'
@@ -433,8 +450,8 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
 }
 
 /** Меню «⋯»: редкие действия строки (макет: `menu()`); закрывается по клику вне/Esc/выбору пункта. */
-export function RowMenu({ items, label, className, icon = 'dots', disabled }: {
-  items: { icon?: string; text: string; run: () => void | Promise<void>; danger?: boolean; /** доп. класс пункта (`only-m` — только на телефоне) */ cls?: string }[]; label: string; className?: string; icon?: string; disabled?: boolean
+export function RowMenu({ items, label, caption, className, icon = 'dots', disabled }: {
+  items: { icon?: string; text: string; run: () => void | Promise<void>; danger?: boolean; /** доп. класс пункта (`only-m` — только на телефоне) */ cls?: string }[]; label: string; caption?: string; className?: string; icon?: string; disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
@@ -448,7 +465,8 @@ export function RowMenu({ items, label, className, icon = 'dots', disabled }: {
   if (items.length === 0) return null
   return (
     <span className={`ed-menu${className ? ` ${className}` : ''}`} ref={ref}>
-      <IconBtn icon={icon} label={label} disabled={disabled} onClick={() => setOpen(o => !o)} />
+      {caption ? <button type="button" className="ed-btn" disabled={disabled} aria-expanded={open} onClick={() => setOpen(o => !o)}>{caption}</button>
+        : <IconBtn icon={icon} label={label} disabled={disabled} onClick={() => setOpen(o => !o)} />}
       {open && <div className="ed-menu-pop" role="menu">
         {items.map((it, i) => (
           <button key={i} type="button" role="menuitem" className={`ed-mi${it.danger ? ' danger' : ''}${it.cls ? ` ${it.cls}` : ''}`}

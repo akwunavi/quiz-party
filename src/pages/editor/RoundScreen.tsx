@@ -359,6 +359,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               </span>
             </button>
             <span className="ed-rowacts">
+              {!q.hidden && <button className="ed-btn ed-show-m" type="button" onClick={() => setOpenQIdx(i)}>{locked ? 'Открыть' : 'Изменить'}</button>}
               <IconBtn icon="eye" label="Предпросмотр" className="hide-m" onClick={() => setPreviewIdx(i)} />
               {!locked && <>
                 <IconBtn icon="up" label="Выше" disabled={i === 0}
@@ -366,7 +367,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
                 <IconBtn icon="down" label="Ниже" disabled={i === round.questions.length - 1}
                   onClick={async () => { await swapQuestions(q, round.questions[i + 1]); onChanged() }} />
               </>}
-              <RowMenu label="Ещё: просмотр, скрыть, в банк, удалить" items={[
+              <RowMenu caption="Действия" label="Ещё: просмотр, скрыть, в банк, удалить" items={[
                 // на телефоне «глаз» в ряду скрыт (тесно) — там просмотр живёт только здесь; на широком экране он на виду, дубль не нужен
                 { icon: 'eye', text: 'Предпросмотр', cls: 'only-m', run: () => setPreviewIdx(i) },
                 ...(!locked ? [

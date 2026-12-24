@@ -60,7 +60,7 @@ def check(browser, mode, origin, pin, api):
         row.locator('input').fill('4')
         row.locator('button').tap()
     else:
-        panel.get_by_text('Ручная коррекция', exact=False).tap()
+        panel.get_by_text('Изменить баллы команды', exact=False).tap()
         form = panel.locator('.adm-adjust-form')
         form.locator('select').first.select_option(team['id'])
         expect(form.locator('select').last.locator('option')).to_have_text(

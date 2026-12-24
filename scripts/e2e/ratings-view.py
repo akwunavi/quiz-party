@@ -36,7 +36,7 @@ def check(page, build, out):
             if path.is_relative_to(build) and path.is_file():
                 return r.fulfill(path=path)
             return r.abort()
-        if url.hostname != 'test.invalid':
+        if url.hostname not in ('test.invalid', 'fixture.invalid'):
             return r.abort()
         if r.request.method == 'OPTIONS':
             return r.fulfill(status=204, headers=headers)
@@ -68,7 +68,7 @@ def check(page, build, out):
         page.get_by_role('button',name='Войти').tap()
         page.locator('[aria-label="Команды"]').tap()
         assert not requests
-        page.get_by_text('Оценки игры',exact=False).first.tap()
+        page.get_by_text('Как команды оценили игру',exact=False).first.tap()
         page.get_by_text('Не удалось загрузить оценки.',exact=False).wait_for()
         assert 'оценок пока нет' not in page.locator('body').inner_text()
         if out: page.screenshot(path=out/'failure.png')

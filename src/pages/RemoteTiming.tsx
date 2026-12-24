@@ -79,6 +79,6 @@ export function RemoteTiming({ pack,round,gameState,onClose }: Props) {
     <button type="button" className="adm-btn" onClick={() => {
       setDraft(Object.fromEntries(fields.map(([key,,initial]) => [key,initial])))
       setError('')
-    }}>По умолчанию</button>
+    }}>Вернуть исходное время</button>
   </fieldset>
 }
