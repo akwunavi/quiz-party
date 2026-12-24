@@ -101,6 +101,14 @@ describe('packLoader: порядок источников', () => {
     expect((loaded as unknown as { legacy: boolean }).legacy).toBe(true)
   })
 
+  it('редактор не открывает устаревшую игровую копию без скрытых вопросов', async () => {
+    localStorage.setItem('qp-pack-p1', JSON.stringify({ ...packRow, rounds: [] }))
+    networkMode = 'fail'
+    const { loadPack } = await import('../packLoader')
+    await expect(loadPack('p1', true, true)).rejects.toThrow('сеть недоступна')
+    expect((await loadPack('p1', true)).id).toBe('p1')
+  })
+
   it('сеть недоступна и нигде ничего не сохранено — бросает исключение', async () => {
     networkMode = 'fail'
     const { loadPack } = await import('../packLoader')

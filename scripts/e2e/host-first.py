@@ -38,6 +38,10 @@ def check(mode, origin, pin, api, browser, out):
         assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert p.locator('.remote-tools button').evaluate_all(
             'buttons=>buttons.every(b=>b.getBoundingClientRect().right<=innerWidth && b.offsetHeight>=44)')
+        if tag in ('menu', 'menu393'):
+            links = p.locator('.adm-ov-panel .remote-connect .adm-link')
+            assert links.evaluate_all('''buttons => buttons.length > 0 && buttons.every(b =>
+                b.offsetHeight === 44 && b.scrollWidth <= b.clientWidth)''')
         p.screenshot(path=out / f'{mode}-{tag}.jpg', quality=78)
         print(mode, tag, flush=True)
 
@@ -47,7 +51,7 @@ def check(mode, origin, pin, api, browser, out):
     expect(p.get_by_text('Перед стартом')).to_be_visible()
     shot('lobby')
     label('Команды')
-    expect(p.locator('.remote-roster')).to_contain_text('Северный ветер')
+    expect(p.locator('.adm-ov-panel .remote-roster')).to_contain_text('Северный ветер')
     shot('teams')
     label('Закрыть')
     label('Ещё')
@@ -65,7 +69,23 @@ def check(mode, origin, pin, api, browser, out):
     label('Закрыть')
     move('question')
     expect(p.get_by_text('Столица Италии?', exact=True).first).to_be_visible()
+    if mode == 'phones':
+        expect(p.get_by_text('↻ ПОВТОР ВОПРОСА', exact=True)).to_be_visible()
     shot('question')
+    if mode == 'phones':
+        # Первый запуск и явный повтор уже идущего отсчёта.
+        for _ in range(2):
+            before = api('session')
+            p.get_by_text('↻ ПОВТОР ВОПРОСА', exact=True).tap()
+            for _ in range(50):
+                p.wait_for_timeout(200)
+                after = api('session')
+                if after['timer_started_at'] != before['timer_started_at']:
+                    break
+            assert after['timer_started_at'] and after['timer_started_at'] != before['timer_started_at']
+            assert all(before[k] == after[k] for k in ('game_id', 'round_number', 'question_index', 'phase'))
+            p.wait_for_timeout(1500)
+        print('repeat OK', flush=True)
     move('question', 1)
     if mode == 'phones':
         api('answers', [dict(team_id=teams[0]['id'], game_id='test', round_number=1,

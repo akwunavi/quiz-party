@@ -34,17 +34,19 @@ export interface NavFrom {
   phase: string
   round_number?: number
   question_index?: number
+  reveal?: boolean
   timer_started_at?: string | null
   /** Удаляем данные сыгранной мелодии вместе с переходом, только с того же трека. */
   clearMelody?: Pick<NonNullable<GameState['melody']>, 'key' | 'stage' | 'turn'>
 }
 
-export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'timer_started_at' | 'melody' | 'pack_id'>>,
+export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'reveal' | 'timer_started_at' | 'melody' | 'pack_id'>>,
   from: NavFrom): boolean {
   const m = from.clearMelody
   const race = from.raceSnapshot
   return s.phase === from.phase
     && (!race || (race.stage === s.melody?.race?.stage && race.seed === s.melody?.race?.seed))
+    && (from.reveal === undefined || from.reveal === s.reveal)
     && (from.timer_started_at === undefined || s.timer_started_at === from.timer_started_at)
     && (!m || (s.melody?.stage === m.stage && s.melody?.key === m.key && s.melody?.turn === m.turn))
     && (from.pack_id === undefined || s.pack_id === from.pack_id)

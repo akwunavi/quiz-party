@@ -15,7 +15,7 @@ vi.mock('../../../lib/actionStatus', () => ({ runAction: (_: string, fn: () => v
 it.each(['maze','melody_duel'])('%s: подсказка не обнуляет баллы, явный ноль сохраняется', async mechanic => {
   save.mockClear()
   const { el, render } = mount()
-  const pack = { rounds: [{ mechanic, settings: {} }] } as LoadedPack
+  const pack = { rounds: [{ id: 'r1', mechanic, settings: {} }] } as LoadedPack
   await render(<PaperScores pack={pack} gameState={{ game_id: 'g', round_number: 0 } as GameState}
     teams={[{ id: 'a', name: 'Команда' } as Team]} />)
   const button = el.querySelector<HTMLButtonElement>('.paper-row button')!

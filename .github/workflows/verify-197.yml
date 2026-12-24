@@ -1,4 +1,4 @@
-name: Verify published Quiz Party 10.197.4
+name: Verify published Quiz Party 10.197.6
 on: workflow_dispatch
 permissions:
   contents: read
@@ -22,17 +22,17 @@ jobs:
         run: |
           set -euo pipefail
           base=https://akwunavi.github.io/quiz-party
-          grep -Fq "const VERSION = '10.197.4'" docs/sw.js
+          grep -Fq "const VERSION = '10.197.6'" docs/sw.js
           cmp public/sw.js docs/sw.js
           entry=$(grep -oE '/quiz-party/assets/index-[a-zA-Z0-9_-]+\.js' docs/index.html | head -1)
-          grep -Fq '10.197.4' "docs/${entry#/quiz-party/}"
+          grep -Fq '10.197.6' "docs/${entry#/quiz-party/}"
           matches() {
             curl -fsS --max-time 15 "$base/$1?v=$GITHUB_SHA" -o "$RUNNER_TEMP/live" &&
               cmp -s "$RUNNER_TEMP/live" "docs/${1:-index.html}"
           }
           for attempt in {1..16}; do
             if matches sw.js && matches '' && matches "${entry#/quiz-party/}"; then
-              echo "Published 10.197.4 $entry"
+              echo "Published 10.197.6 $entry"
               exit 0
             fi
             sleep 8
