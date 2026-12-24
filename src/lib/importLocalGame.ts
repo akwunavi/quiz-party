@@ -29,6 +29,7 @@ export type LocalExportTeam = Pick<Team, 'name' | 'color' | 'icon'> & {
 }
 
 export type LocalExportAnswer = {
+  game_id?: string | null
   team_id: string
   question_ref: string
   round_number: number
@@ -72,12 +73,46 @@ export function parseLocalExport(text: string): LocalExport {
   }
   if (!Array.isArray(d.teams)) throw new Error('В файле нет списка команд (teams).')
   if (!Array.isArray(d.answers)) throw new Error('В файле нет списка ответов (answers).')
-  return {
+  if (d.blitz != null && !Array.isArray(d.blitz)) throw new Error('Повреждены результаты блица.')
+  return validateExport({
     session: session as LocalExport['session'],
     teams: d.teams as LocalExportTeam[],
     answers: d.answers as LocalExportAnswer[],
     blitz: Array.isArray(d.blitz) ? d.blitz as LocalExportBlitz[] : [],
+  })
+}
+
+// Сначала проверяем весь файл. Запросы к облаку идут по очереди без общей транзакции.
+function validateExport(data: LocalExport): LocalExport {
+  const valid = (value: unknown) => typeof value === 'string' && value.trim().length > 0
+  const game = data.session.game_id
+  if (!valid(game)) throw new Error('Нет номера игры.')
+  const checkGame = (id?: string | null) => {
+    if (id != null && id !== game) throw new Error('В файле несколько игр. Выгрузите текущую игру отдельно.')
   }
+  const teams = new Set<string>()
+  for (const team of data.teams) {
+    if (!valid(team?.id) || !valid(team.name) || teams.has(team.id)) throw new Error('Повреждён список команд.')
+    checkGame(team.game_id)
+    teams.add(team.id)
+  }
+  const answers = new Set<string>()
+  for (const row of data.answers) {
+    if (!teams.has(row?.team_id)) throw new Error('Ответ ссылается на неизвестную команду.')
+    checkGame(row.game_id)
+    const key = JSON.stringify([row.team_id, row.question_ref])
+    if (!valid(row.question_ref) || !Number.isSafeInteger(row.round_number) || answers.has(key)
+      || typeof row.answer_text !== 'string' || (row.stake != null && !Number.isFinite(row.stake))
+      || (row.is_correct != null && typeof row.is_correct !== 'boolean')) throw new Error('Повреждён список ответов.')
+    answers.add(key)
+  }
+  const rounds = new Set<number>()
+  for (const b of data.blitz) {
+    if (!Number.isSafeInteger(b?.round_number) || rounds.has(b.round_number)
+      || !Array.isArray(b.state?.order)) throw new Error('Повреждены результаты блица.')
+    rounds.add(b.round_number)
+  }
+  return data
 }
 
 export type ImportSummary = {
@@ -96,7 +131,7 @@ export type ImportSummary = {
 /** Сводка «что будет перезаписано» — читает облако (без записи), чтобы
  *  показать ведущему перед подтверждением. */
 export async function summarizeLocalImport(data: LocalExport): Promise<ImportSummary> {
-  const gameId = data.session.game_id
+  const gameId = validateExport(data).session.game_id
   const [existingTeams, existingAnswers] = await Promise.all([
     room.listTeams(gameId),
     room.listAnswers(gameId),
@@ -137,7 +172,7 @@ export function summaryText(s: ImportSummary): string {
  *  patchSession не указывал на игру, для которой ещё нет ни команд, ни
  *  ответов, если что-то из середины упадёт. */
 export async function importLocalGame(data: LocalExport): Promise<void> {
-  const gameId = data.session.game_id
+  const gameId = validateExport(data).session.game_id
 
   const teamIdMap = new Map<string, string>()
   for (const t of data.teams) {

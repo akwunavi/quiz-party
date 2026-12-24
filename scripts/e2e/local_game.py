@@ -9,20 +9,34 @@ from urllib.request import Request, urlopen
 
 SERVER = """
 import { createServer } from './local-server/server.mjs'
-const { server, pin } = createServer({ dataDir: process.argv[1], appDir: process.argv[2] })
-server.listen(0, '127.0.0.1', () => console.log(JSON.stringify([server.address().port, pin])))
+const { server, pin } = createServer({ dataDir: process.argv[1], appDir: process.argv[2], pin: process.argv[4] || undefined })
+server.listen(Number(process.argv[3]), '127.0.0.1', () => console.log(JSON.stringify([server.address().port, pin])))
 """
 
 
 @contextmanager
-def local_game(build):
+def local_game(build, restartable=False):
     build = Path(build).resolve()
     assert (build / 'index.html').exists()
     with tempfile.TemporaryDirectory() as data:
-        server = subprocess.Popen(['node', '--input-type=module', '-e', SERVER, data, str(build)],
-                                  cwd=Path(__file__).resolve().parents[2], stdout=subprocess.PIPE)
+        def start(port=0, pin=''):
+            return subprocess.Popen(['node', '--input-type=module', '-e', SERVER, data, str(build), str(port), pin],
+                                    cwd=Path(__file__).resolve().parents[2], stdout=subprocess.PIPE)
+
+        server = start()
         try:
             port, pin = json.loads(server.stdout.readline())
+
+            @contextmanager
+            def outage():
+                nonlocal server
+                server.kill()
+                server.wait(timeout=10)
+                server.stdout.close()
+                yield Path(data)
+                server = start(port, pin)
+                assert json.loads(server.stdout.readline()) == [port, pin]
+
             origin = f'http://127.0.0.1:{port}'
 
             def api(path, body=None, method=None):
@@ -32,7 +46,7 @@ def local_game(build):
                     return json.loads(response.read() or 'null')
 
             api('arm', {})
-            yield origin, pin, api
+            yield (origin, pin, api, outage) if restartable else (origin, pin, api)
         finally:
             server.terminate()
             server.wait()

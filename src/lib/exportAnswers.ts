@@ -1,4 +1,4 @@
-import type { LoadedPack } from './packLoader'
+import { displayRoundNumber, type LoadedPack } from './roundMeta'
 import type { Answer, Team } from '../types/quiz'
 
 // ═══ ВЫГРУЗКА ОТВЕТОВ КОМАНД ПО РАУНДАМ (для апелляций) ═══
@@ -58,17 +58,18 @@ export function exportAnswersCsv(
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const teamName = new Map(teams.map(t => [t.id, t.name]))
 
+  const roundNumber = (index: number) => pack.rounds[index] ? displayRoundNumber(pack, index) : String(index + 1)
   const questionByRef = new Map<string,
     { text: string; correct: string; roundLabel: string; roundIndex: number }>()
   pack.rounds.forEach((r, ri) => {
-    const roundLabel = r.title_lines.join(' ') || `Раунд ${ri + 1}`
+    const roundLabel = r.title_lines.join(' ') || `Раунд ${roundNumber(ri)}`
     r.questions.forEach(q => {
       questionByRef.set(`q-${q.id}`,
         { text: q.question_text, correct: correctAnswerText(q), roundLabel, roundIndex: ri })
     })
   })
   const roundLabelByIndex = new Map(
-    pack.rounds.map((r, ri) => [ri, r.title_lines.join(' ') || `Раунд ${ri + 1}`]))
+    pack.rounds.map((r, ri) => [ri, r.title_lines.join(' ') || `Раунд ${roundNumber(ri)}`]))
 
   // По раунду, затем по команде — апелляцию по конкретному раунду ищут
   // именно так, а не листают всю выгрузку подряд.
@@ -95,7 +96,7 @@ export function exportAnswersCsv(
       ? Math.round((new Date(a.created_at).getTime() - new Date(shown).getTime()) / 1000)
       : null
     rows.push([
-      String(roundIndex + 1), roundLabel, teamName.get(a.team_id) ?? '—',
+      roundNumber(roundIndex), roundLabel, teamName.get(a.team_id) ?? '—',
       q?.text ?? describeSpecialRef(a.question_ref, a.answer_text),
       a.answer_text || '—', q?.correct ?? '',
       a.stake != null ? String(a.stake) : '',

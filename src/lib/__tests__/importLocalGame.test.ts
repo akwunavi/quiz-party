@@ -145,3 +145,19 @@ describe('importLocalGame', () => {
     expect(roomMock.upsertAnswers).not.toHaveBeenCalled()
   })
 })
+
+it.each([
+  { teams: [{ ...exportFixture.teams[0], game_id: 'other' }] },
+  { answers: [{ ...exportFixture.answers[0], game_id: 'other' }] },
+  { teams: [...exportFixture.teams, exportFixture.teams[0]] },
+  { answers: [...exportFixture.answers, exportFixture.answers[0]] },
+  { answers: [{ ...exportFixture.answers[0], team_id: 'ghost' }] },
+  { blitz: [...exportFixture.blitz, exportFixture.blitz[0]] },
+])('отклоняет смешанный или повреждённый файл до обращения к облаку %#', async patch => {
+  const data = { ...exportFixture, ...patch }
+  await expect(importLocalGame(data)).rejects.toThrow()
+  expect(roomMock.upsertTeam).not.toHaveBeenCalled()
+  await expect(summarizeLocalImport(data)).rejects.toThrow()
+  expect(roomMock.listTeams).not.toHaveBeenCalled()
+  expect(() => parseLocalExport(JSON.stringify(data))).toThrow()
+})

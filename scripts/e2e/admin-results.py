@@ -1,5 +1,6 @@
 """python -B scripts/e2e/admin-results.py <Vite build> <screenshots directory>"""
 from pathlib import Path
+import csv
 import json
 import shutil
 import sys
@@ -47,7 +48,13 @@ def check(browser, mode, origin, pin, api):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         with page.expect_download() as download:
             panel.get_by_text('ВЫГРУЗИТЬ ОТВЕТЫ', exact=False).tap()
-        assert download.value.path().stat().st_size > 0
+        with download.value.path().open(encoding='utf-8-sig', newline='') as exported:
+            records = list(csv.DictReader(exported, delimiter=';'))
+        actual = [(r['№ раунда'], r['Раунд'], r['Команда'], r['Ставка']) for r in records]
+        expected = [('1', 'Города', 'Альфа', '3')]
+        if score == 7:
+            expected.append(('2', 'Страны', 'Альфа', '4'))
+        assert actual == expected, actual
         close()
 
     table(3)
