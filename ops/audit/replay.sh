@@ -4,6 +4,8 @@ set -euo pipefail
 export LC_ALL=C PGUSER=postgres PGDATABASE=postgres
 unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSWORD PGPORT
 python3 -B ops/audit/check_migrations.py
+python3 -B ops/media/test_snapshot.py -v
+bash ops/media/rehearse.sh
 lab=$(mktemp -d)
 export PGHOST=$lab
 initdb -D "$lab/db" -U postgres --no-locale -E UTF8 -A trust > "$lab/init.log"

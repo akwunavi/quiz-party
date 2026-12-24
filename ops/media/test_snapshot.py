@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime
+import os
 import gzip
 from pathlib import Path
 import tempfile
@@ -26,6 +27,41 @@ class Backup(unittest.TestCase):
 
     def save(self, day=1, prune=False):
         s.snapshot(self.store, self.backups, date(2026,1,day), prune)
+
+    def dated_pair(self):
+        self.save()
+        stamp = datetime(2026, 1, 1, 4, 50).timestamp()
+        for path in (self.path, self.db):
+            os.utime(path, (stamp, stamp))
+
+    def test_deadline_and_read_only(self):
+        self.dated_pair()
+        with patch.object(s.tempfile, 'TemporaryDirectory', side_effect=AssertionError):
+            for now in (datetime(2026, 1, 1, 5), datetime(2026, 1, 2, 5, 29, 59)):
+                self.assertEqual(s.freshness(self.backups, now), date(2026, 1, 1))
+        with self.assertRaises(FileNotFoundError):
+            s.freshness(self.backups, datetime(2026, 1, 2, 5, 30))
+
+    def test_invalid_today_never_falls_back(self):
+        self.dated_pair()
+        (self.root / 'media-2026-01-02.zip').write_bytes(b'broken')
+        with self.assertRaises(FileNotFoundError):
+            s.freshness(self.backups, datetime(2026, 1, 2, 5))
+
+    def test_stale_or_future_mtime(self):
+        self.dated_pair()
+        for stamp in (datetime(2025, 12, 31, 23), datetime(2026, 1, 1, 7)):
+            os.utime(self.db, (stamp.timestamp(), stamp.timestamp()))
+            with self.assertRaises(ValueError):
+                s.freshness(self.backups, datetime(2026, 1, 1, 6))
+
+    def test_changed_dump_with_matching_date(self):
+        self.dated_pair()
+        stamp = self.db.stat().st_mtime
+        self.db.write_bytes(gzip.compress(b'other'))
+        os.utime(self.db, (stamp, stamp))
+        with self.assertRaises(ValueError):
+            s.freshness(self.backups, datetime(2026, 1, 1, 6))
 
     def test_roundtrip(self):
         self.save()
