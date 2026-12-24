@@ -1,3 +1,4 @@
+import { editorRounds, editorQuestions } from './editorRows'
 // ═══ CRUD редактора + журнал правок ═══
 import { supabase } from './supabase'
 import type { Pack, RoundBase, Question, MechanicKey, Answer, Team, PackPlay } from '../types/quiz'
@@ -85,20 +86,32 @@ export async function setPackTheme(id: string, theme: string) {
 
 /** Дублирование пакета целиком (раунды + вопросы). */
 export async function duplicatePack(id: string): Promise<Pack> {
-  const { data: src } = await supabase.from('packs').select('*').eq('id', id).single()
-  const { data: rounds } = await supabase.from('pack_rounds')
-    .select('*').eq('pack_id', id).order('position')
-  const copy = await createPack(`${src!.name} (копия)`)
-  for (const r of rounds ?? []) {
-    const { data: newRound, error } = await supabase.from('pack_rounds').insert({
-      ...stripIds(r), pack_id: copy.id,
-    }).select().single()
-    if (error) throw error
-    const { data: qs } = await supabase.from('pack_questions')
-      .select('*').eq('round_id', r.id).order('position')
-    for (const q of qs ?? []) {
-      await supabase.from('pack_questions').insert({ ...stripIds(q), round_id: newRound.id })
+  const { data: src, error: sourceError } = await supabase.from('packs').select('*').eq('id', id).single()
+  if (sourceError || !src) throw new Error('Не удалось прочитать исходный пакет.')
+  const rounds = await editorRounds(id)
+  const questions = await editorQuestions(rounds.map(r => r.id))
+  // Читаем всё до первой записи. Видимость задаём сразу, включая закрытые пакеты.
+  const { data: copy, error: createError } = await supabase.from('packs').insert({
+    name: `${src.name} (копия)`, theme: src.theme, settings: src.settings,
+    is_private: src.is_private, status: 'draft',
+  }).select().single()
+  if (createError || !copy) throw new Error('Создание копии не подтверждено. Проверьте список пакетов.')
+  try {
+    for (const r of rounds) {
+      const { data: newRound, error } = await supabase.from('pack_rounds').insert({
+        ...stripIds(r), pack_id: copy.id,
+      }).select().single()
+      if (error || !newRound) throw new Error()
+      const rows = questions.filter(q => q.round_id === r.id)
+        .map(q => ({ ...stripIds(q), round_id: newRound.id }))
+      for (let i = 0; i < rows.length; i += 50) {
+        const batch = rows.slice(i, i + 50)
+        const result = await supabase.from('pack_questions').insert(batch).select('id')
+        if (result.error || result.data?.length !== batch.length) throw new Error()
+      }
     }
+  } catch {
+    throw new Error('Копия могла сохраниться частично. Проверьте черновик перед повтором.')
   }
   void log('pack', copy.id, 'duplicate', { from: id })
   return copy
@@ -121,9 +134,10 @@ function stripIds<T extends { id?: string }>(row: T): Omit<T, 'id'> {
  *  Аргумент position оставлен для совместимости с вызовами, но
  *  игнорируется: единственный источник истины — сама таблица. */
 export async function createRound(pack_id: string, _position: number, mechanic: MechanicKey, title: string) {
-  const { data: maxRow } = await supabase.from('pack_rounds')
+  const { data: maxRow, error: maxError } = await supabase.from('pack_rounds')
     .select('position').eq('pack_id', pack_id)
     .order('position', { ascending: false }).limit(1).maybeSingle()
+  if (maxError) throw maxError
   const position = ((maxRow as { position?: number } | null)?.position ?? -1) + 1
 
   const defaults: Record<string, unknown> = mechanic === 'stakes_unique'
@@ -250,9 +264,10 @@ export async function copyQuestionTo(questionId: string, targetRoundId: string) 
   const { data: q, error: e1 } = await supabase.from('pack_questions')
     .select('*').eq('id', questionId).single()
   if (e1) throw e1
-  const { data: maxRow } = await supabase.from('pack_questions')
+  const { data: maxRow, error: maxError } = await supabase.from('pack_questions')
     .select('position').eq('round_id', targetRoundId)
     .order('position', { ascending: false }).limit(1).maybeSingle()
+  if (maxError) throw maxError
   const src = q as Question & { service?: unknown; is_final_question?: boolean }
   const { data, error } = await supabase.from('pack_questions').insert({
     round_id: targetRoundId,

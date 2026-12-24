@@ -345,9 +345,9 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
   const dup = async (id: string) => {
     if (dupBusy.current) return
     dupBusy.current = true
-    try { await duplicatePack(id); onChanged() }
+    try { await duplicatePack(id) }
     catch (e) { alert(`Не удалось дублировать пакет: ${e instanceof Error ? e.message : 'ошибка базы'}`) }
-    finally { dupBusy.current = false }
+    finally { dupBusy.current = false; onChanged() }
   }
   const archive = async (id: string, status: 'draft' | 'archived') => {
     try { await setPackStatus(id, status) }
