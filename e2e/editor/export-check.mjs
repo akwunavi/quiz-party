@@ -17,7 +17,7 @@ try {
     answers: ['a', 'b'].map(game_id => ({ id: game_id, team_id: 't', game_id, question_ref: 'q-x',
       round_number: 0, answer_text: 'Вечер-' + game_id, is_correct: game_id === 'a' })),
   })
-  for (const width of [320, 390, 1280]) {
+  for (const width of [320, 375, 390, 430, 1280]) {
     const page = await stand.newPage({ width, height: 800, touch: width < 600 })
     page.setDefaultTimeout(10000)
     try {
@@ -27,6 +27,8 @@ try {
       const input = page.locator('.qm-window textarea').first()
       const title = 'Столица Франции? ' + width
       await input.fill(title)
+      const widthOK = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+      assert(await widthOK(), 'question horizontal overflow')
       if (width === 320) {
         await page.route('**/rest/v1/pack_questions**', route =>
           route.request().method() === 'PATCH' ? route.fulfill({ status: 403, json: { message: 'denied' } }) : route.fallback())
@@ -50,6 +52,14 @@ try {
       const csv = (await bytes('.csv')).toString()
       assert(csv.includes('Вечер-b') && !csv.includes('Вечер-a'))
       assert.equal(JSON.parse((await bytes('.json')).toString()).rounds[0].questions[0].text, title)
+      assert(await widthOK(), 'settings horizontal overflow')
+      await page.locator('.pack-export-select').selectOption('all')
+      downloads.length = 0
+      await page.getByText('Excel + резервный JSON', { exact: true }).click()
+      for (let i = 0; i < 80 && downloads.length < 2; i++) await page.waitForTimeout(100)
+      assert.equal(downloads.length, 2)
+      const all = (await bytes('.csv')).toString()
+      assert(all.includes('Вечер-a') && all.includes('Вечер-b'))
       const download = page.waitForEvent('download')
       await page.getByText('Презентация .pptx', { exact: true }).click()
       await download

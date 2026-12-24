@@ -32,12 +32,13 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
   const [missing, setMissing] = useState<string[] | null>(null)
 
   const scan = async () => {
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setFound(null); setMissing(null)
     try {
-      setFound(await findOrphans(pack))
+      const candidates = await findOrphans(pack)
       // заодно проверяем обратное: ссылки, для которых файла УЖЕ НЕТ.
       // Это и есть «звук пропал»: путь в базе остался, файла нет.
       setMissing(await findMissing(pack))
+      setFound(candidates)
     }
     catch (e) { setErr(e instanceof Error ? e.message : 'не удалось проверить') }
     finally { setBusy(false) }
@@ -49,8 +50,15 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
       + 'Это файлы, на которые не ссылается ни один вопрос пакета. '
       + 'Действие необратимо.')) return
     setBusy(true)
-    try { await deleteOrphans(found); setFound([]); onDone() }
-    catch (e) { setErr(e instanceof Error ? e.message : 'не удалось удалить') }
+    try {
+      const fresh = await findOrphans(pack)
+      if (!found.every(old => fresh.some(file => file.path === old.path && file.size === old.size))) {
+        throw new Error('Список файлов изменился. Повторите проверку.')
+      }
+      await deleteOrphans(found)
+      setFound(null)
+      onDone()
+    } catch (e) { setFound(null); setErr(e instanceof Error ? e.message : 'не удалось удалить') }
     finally { setBusy(false) }
   }
 
@@ -768,7 +776,7 @@ function PackScreen({ packId, user, onBack }: {
 
             <Group title="Хранилище">
               <div className="ed-hintline wide"><EdIcon name="help" size={14} />Медиа пакета в хранилище: <b>{mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</b></div>
-              <div className="ed-expo wide"><MediaCleanup pack={pack} onDone={reload} /></div>
+              <div className="ed-expo wide"><MediaCleanup key={pack.updated_at} pack={pack} onDone={reload} /></div>
             </Group>
           </fieldset>
         </section>
