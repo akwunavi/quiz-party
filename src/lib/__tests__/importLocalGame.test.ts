@@ -13,11 +13,17 @@ const roomMock = {
   upsertTeam: vi.fn(),
   upsertAnswers: vi.fn(),
   writeBlitz: vi.fn(),
-  patchSession: vi.fn(),
+  readBlitz: vi.fn(),
+  readSession: vi.fn(),
+  casSession: vi.fn(),
 }
 
 vi.mock('../transport', () => ({ room: roomMock }))
-vi.mock('../room', () => ({ getRoomId: () => 'room-1' }))
+const getRoomId = vi.fn(() => 'room-1')
+const isLocalMode = vi.fn(() => false)
+vi.mock('../transport/mode', () => ({ isLocalMode }))
+vi.mock('../room', () => ({ getRoomId }))
+const target = { roomId: 'room-1', rev: 8, gameId: 'local-game-1' }
 
 const {
   parseLocalExport, summarizeLocalImport, summaryText, importLocalGame,
@@ -29,6 +35,11 @@ function team(over: Partial<Team> = {}): Team {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  getRoomId.mockReturnValue('room-1')
+  isLocalMode.mockReturnValue(false)
+  roomMock.readSession.mockResolvedValue({ state_rev: 8 })
+  roomMock.readBlitz.mockResolvedValue(null)
+  roomMock.casSession.mockResolvedValue({ ok: true, stateRev: 9 })
   roomMock.listTeams.mockResolvedValue([])
   roomMock.listAnswers.mockResolvedValue([])
   roomMock.upsertTeam.mockImplementation(async (row: { name: string }) => team({ id: `cloud-${row.name}`, name: row.name }))
@@ -107,7 +118,7 @@ describe('summarizeLocalImport', () => {
 
 describe('importLocalGame', () => {
   it('заливает команды первыми, перекладывает team_id в ответах, пишет блиц и сессию', async () => {
-    await importLocalGame(exportFixture)
+    await importLocalGame({ ...exportFixture, session: { ...exportFixture.session, state_rev: 125 } }, target)
 
     expect(roomMock.upsertTeam).toHaveBeenCalledTimes(2)
     expect(roomMock.upsertTeam).toHaveBeenNthCalledWith(1, {
@@ -123,9 +134,11 @@ describe('importLocalGame', () => {
 
     expect(roomMock.writeBlitz).toHaveBeenCalledWith('local-game-1', 1, { order: [] })
 
-    expect(roomMock.patchSession).toHaveBeenCalledTimes(1)
-    const [roomId, patch] = roomMock.patchSession.mock.calls[0]
+    expect(roomMock.casSession).toHaveBeenCalledTimes(1)
+    const [roomId, rev, patch] = roomMock.casSession.mock.calls[0]
     expect(roomId).toBe('room-1')
+    expect(rev).toBe(8)
+    expect(patch).not.toHaveProperty('state_rev')
     expect(patch.game_id).toBe('local-game-1')
     expect(patch.phase).toBe('finale')
     expect(patch).not.toHaveProperty('id')
@@ -137,11 +150,11 @@ describe('importLocalGame', () => {
       ...exportFixture,
       answers: [{ team_id: 'ghost', question_ref: 'q-1', round_number: 0, answer_text: 'x' }],
     }
-    await expect(importLocalGame(broken)).rejects.toThrow(/неизвестную команду/)
+    await expect(importLocalGame(broken, target)).rejects.toThrow(/неизвестную команду/)
   })
 
   it('не вызывает upsertAnswers, если ответов нет', async () => {
-    await importLocalGame({ ...exportFixture, answers: [] })
+    await importLocalGame({ ...exportFixture, answers: [] }, target)
     expect(roomMock.upsertAnswers).not.toHaveBeenCalled()
   })
 })
@@ -155,9 +168,60 @@ it.each([
   { blitz: [...exportFixture.blitz, exportFixture.blitz[0]] },
 ])('отклоняет смешанный или повреждённый файл до обращения к облаку %#', async patch => {
   const data = { ...exportFixture, ...patch }
-  await expect(importLocalGame(data)).rejects.toThrow()
+  await expect(importLocalGame(data, target)).rejects.toThrow()
   expect(roomMock.upsertTeam).not.toHaveBeenCalled()
   await expect(summarizeLocalImport(data)).rejects.toThrow()
   expect(roomMock.listTeams).not.toHaveBeenCalled()
   expect(() => parseLocalExport(JSON.stringify(data))).toThrow()
+})
+
+describe('защита импорта', () => {
+  it('учитывает совпадение только по блицу', async () => {
+    roomMock.readBlitz.mockResolvedValue({ order: [] })
+    const summary = await summarizeLocalImport(exportFixture)
+    expect(summary.target).toEqual(target)
+    expect(summaryText(summary)).toContain('блиц: 1')
+    expect(summaryText(summary)).not.toContain('новая запись')
+  })
+
+  it('в локальном режиме не обращается к транспорту', async () => {
+    isLocalMode.mockReturnValue(true)
+    await expect(summarizeLocalImport(exportFixture)).rejects.toThrow(/облаке/)
+    await expect(importLocalGame(exportFixture, target)).rejects.toThrow(/облаке/)
+    expect(roomMock.readSession).not.toHaveBeenCalled()
+  })
+
+  it('отклоняет устаревшее подтверждение до первой записи', async () => {
+    const summary = await summarizeLocalImport(exportFixture)
+    roomMock.readSession.mockResolvedValue({ state_rev: 9 })
+    await expect(importLocalGame(exportFixture, summary.target)).rejects.toThrow(/изменилась/)
+    expect(roomMock.upsertTeam).not.toHaveBeenCalled()
+  })
+
+  it('не продолжает загрузку в другой комнате', async () => {
+    roomMock.upsertTeam.mockImplementationOnce(async () => {
+      getRoomId.mockReturnValue('room-2')
+      return team()
+    })
+    await expect(importLocalGame(exportFixture, target)).rejects.toThrow(/исходную/)
+    expect(roomMock.upsertTeam).toHaveBeenCalledTimes(1)
+    expect(roomMock.upsertAnswers).not.toHaveBeenCalled()
+    expect(roomMock.casSession).not.toHaveBeenCalled()
+  })
+
+  it('при конфликте после загрузки не повторяет переключение', async () => {
+    roomMock.casSession.mockResolvedValue({ ok: false })
+    await expect(importLocalGame(exportFixture, target)).rejects.toThrow(/Проверьте/)
+    expect(roomMock.casSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('блокирует параллельный импорт, после обрыва разрешает повтор', async () => {
+    roomMock.upsertAnswers.mockRejectedValueOnce(new Error('offline'))
+    const first = importLocalGame(exportFixture, target)
+    await expect(importLocalGame(exportFixture, target)).rejects.toThrow(/уже идёт/)
+    await expect(first).rejects.toThrow('offline')
+    expect(roomMock.casSession).not.toHaveBeenCalled()
+    await importLocalGame(exportFixture, target)
+    expect(roomMock.casSession).toHaveBeenCalledTimes(1)
+  })
 })

@@ -909,7 +909,7 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
       <details className="remote-group">
         <summary>Пакет и офлайн</summary>
         <OfflineDownloadPanel pack={pack} offline={offline} />
-        <ImportLocalGamePanel />
+        {!isLocalMode() && <ImportLocalGamePanel />}
         {gameState.phase === 'lobby' ? (
           <details className="remote-group">
             <summary>Сменить пакет</summary>
@@ -980,6 +980,11 @@ function ResetServiceWorkerButton() {
  *  ведущим со страницы `/local`) и заливка его в облако — одноразово,
  *  ручным подтверждением, без автомерджа (см. `lib/importLocalGame.ts`). */
 function ImportLocalGamePanel() {
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -990,15 +995,18 @@ function ImportLocalGamePanel() {
     setErr(null)
     setBusy(true)
     try {
+      const roomId = getRoomId()
       const text = await file.text()
+      if (!mounted.current) return
       const data = parseLocalExport(text)
-      const summary = await summarizeLocalImport(data)
+      const summary = await summarizeLocalImport(data, roomId)
+      if (!mounted.current) return
       const ok = confirm(
         `Залить локальную игру «${file.name}» в облако?\n\n${summaryText(summary)}\n\n`
         + 'Заливка одноразовая и необратимая: перезаписанные записи не восстановить.',
       )
       if (!ok) return
-      await runAction('заливка локальной игры в облако', () => importLocalGame(data))
+      await runAction('заливка локальной игры в облако', () => importLocalGame(data, summary.target))
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'не удалось разобрать файл')
     } finally {

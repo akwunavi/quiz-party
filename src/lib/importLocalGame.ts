@@ -20,6 +20,7 @@ import type { Answer, GameState, Team } from '../types/quiz'
 import type { BlitzState } from './blitzState'
 import type { AnswerUpsert } from './transport/types'
 import { room } from './transport'
+import { isLocalMode } from './transport/mode'
 import { getRoomId } from './room'
 
 export type LocalExportTeam = Pick<Team, 'name' | 'color' | 'icon'> & {
@@ -115,27 +116,44 @@ function validateExport(data: LocalExport): LocalExport {
   return data
 }
 
+type ImportTarget = { roomId: string; rev: number; gameId: string }
+
+function assertRoom(roomId: string) {
+  if (isLocalMode() || getRoomId() !== roomId) throw new Error('Откройте исходную комнату в облаке и выберите файл заново.')
+}
+
+async function readTarget(roomId: string | null, gameId: string): Promise<ImportTarget> {
+  if (!roomId) throw new Error('Сначала откройте комнату в облаке.')
+  assertRoom(roomId)
+  const session = await room.readSession(roomId)
+  assertRoom(roomId)
+  const rev = session?.state_rev
+  if (typeof rev !== 'number' || !Number.isSafeInteger(rev)) throw new Error('Не удалось проверить версию комнаты.')
+  return { roomId, rev, gameId }
+}
+
 export type ImportSummary = {
+  target: ImportTarget
+  blitzOverwritten: number
   teamsCount: number
   answersCount: number
   blitzRoundsCount: number
-  /** Сколько команд/ответов из файла уже есть в облаке с теми же ключами
-   *  (совпадение по имени команды и по паре team_id+question_ref после
-   *  переноса имени в облачный id) — эти строки заливка перезапишет.
-   *  Для свежей игры (новый game_id) обычно 0 — ноль здесь ЧЕСТНЫЙ: ничего
-   *  и не перезапишется, так как в облаке под этим game_id ничего нет. */
+  /** Совпадения по id команды и паре team_id + question_ref. */
   teamsOverwritten: number
   answersOverwritten: number
 }
 
 /** Сводка «что будет перезаписано» — читает облако (без записи), чтобы
  *  показать ведущему перед подтверждением. */
-export async function summarizeLocalImport(data: LocalExport): Promise<ImportSummary> {
+export async function summarizeLocalImport(data: LocalExport, roomId = getRoomId()): Promise<ImportSummary> {
   const gameId = validateExport(data).session.game_id
-  const [existingTeams, existingAnswers] = await Promise.all([
+  const target = await readTarget(roomId, gameId)
+  const [existingTeams, existingAnswers, blitz] = await Promise.all([
     room.listTeams(gameId),
     room.listAnswers(gameId),
+    Promise.all(data.blitz.map(b => room.readBlitz(gameId, b.round_number))),
   ])
+  assertRoom(target.roomId)
   // 10.80: команды совпадают по id (заливка идёт с локальным id), не по имени
   const existingIds = new Set(existingTeams.map(t => t.id))
   const teamsOverwritten = data.teams.filter(t => existingIds.has(t.id)).length
@@ -145,6 +163,7 @@ export async function summarizeLocalImport(data: LocalExport): Promise<ImportSum
     existingAnswerKeys.has(`${a.team_id}|${a.question_ref}`)).length
 
   return {
+    target, blitzOverwritten: blitz.filter(Boolean).length,
     teamsCount: data.teams.length,
     answersCount: data.answers.length,
     blitzRoundsCount: data.blitz.length,
@@ -160,22 +179,39 @@ export function summaryText(s: ImportSummary): string {
     `Ответов: ${s.answersCount}`,
   ]
   if (s.blitzRoundsCount > 0) lines.push(`Раундов блица: ${s.blitzRoundsCount}`)
-  const overwritten = s.teamsOverwritten + s.answersOverwritten
+  const overwritten = s.teamsOverwritten + s.answersOverwritten + s.blitzOverwritten
   lines.push(overwritten > 0
-    ? `Перезапишет уже существующих записей: ${overwritten} (команд: ${s.teamsOverwritten}, ответов: ${s.answersOverwritten})`
+    ? `Перезапишет уже существующих записей: ${overwritten} (команд: ${s.teamsOverwritten}, ответов: ${s.answersOverwritten}, блиц: ${s.blitzOverwritten})`
     : 'Совпадений с уже существующим в облаке не найдено — новая запись.')
   return lines.join('\n')
 }
 
 /** Собственно заливка. Порядок важен: команды первыми (нужна карта id),
  *  затем ответы одним upsertAnswers, затем блиц, затем сессия — чтобы
- *  patchSession не указывал на игру, для которой ещё нет ни команд, ни
+ *  обновление комнаты не указывал на игру, для которой ещё нет ни команд, ни
  *  ответов, если что-то из середины упадёт. */
-export async function importLocalGame(data: LocalExport): Promise<void> {
+let importing = false
+
+export async function importLocalGame(data: LocalExport, target: ImportTarget): Promise<void> {
+  if (importing) throw new Error('Загрузка уже идёт.')
   const gameId = validateExport(data).session.game_id
+  if (gameId !== target.gameId) throw new Error('Выберите файл заново.')
+  importing = true
+  try {
+    const current = await readTarget(target.roomId, gameId)
+    if (current.rev !== target.rev) throw new Error('Комната изменилась. Выберите файл заново.')
+    await writeImport(data, target)
+  } finally {
+    importing = false
+  }
+}
+
+async function writeImport(data: LocalExport, { roomId, rev, gameId }: ImportTarget) {
+  assertRoom(roomId)
 
   const teamIdMap = new Map<string, string>()
   for (const t of data.teams) {
+    assertRoom(roomId)
     const cloud = await room.upsertTeam({
       id: t.id, name: t.name, color: t.color, icon: t.icon ?? null,
       game_id: gameId, last_seen_at: t.last_seen_at ?? null,
@@ -195,9 +231,11 @@ export async function importLocalGame(data: LocalExport): Promise<void> {
       updated_at: a.updated_at ?? new Date().toISOString(),
     }
   })
+  assertRoom(roomId)
   if (answerRows.length > 0) await room.upsertAnswers(answerRows)
 
   for (const b of data.blitz) {
+    assertRoom(roomId)
     await room.writeBlitz(gameId, b.round_number, b.state)
   }
 
@@ -207,5 +245,7 @@ export async function importLocalGame(data: LocalExport): Promise<void> {
   // триггером БД; чужая версия с локального сервера сюда не переносится.
   const { id: _id, updated_at: _updatedAt, state_rev: _stateRev, ...sessionPatch } = data.session
   void _id; void _updatedAt; void _stateRev
-  await room.patchSession(getRoomId(), { ...sessionPatch, game_id: gameId })
+  assertRoom(roomId)
+  const result = await room.casSession(roomId, rev, { ...sessionPatch, game_id: gameId })
+  if (!result.ok) throw new Error('Команды и ответы отправлены. Проверьте текущую игру в комнате перед повтором.')
 }
