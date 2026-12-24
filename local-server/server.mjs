@@ -485,7 +485,13 @@ function createApiHandler(store, pin) {
           store.mutate('session.patch', patch, () => {
             if (paused) {
               const cur = st.blitz[String(st.session.round_number)]?.state?.current
-              if (cur && !cur.pausedAt) cur.shownAt += Math.max(0, Date.now() - Date.parse(paused))
+              if (cur && Number.isFinite(cur.shownAt)) {
+                // Проверка ответа уже остановила часы команды. Сдвигаем обе
+                // метки, чтобы ведущему осталось столько же времени на правку.
+                const delta = Math.max(0, Date.now() - Date.parse(paused))
+                cur.shownAt += delta
+                if (Number.isFinite(cur.pausedAt)) cur.pausedAt += delta
+              }
             }
             for (const [k, v] of Object.entries(patch ?? {})) {
               // `melody` — общий jsonb-мешок состояний механик (плитка «Своей

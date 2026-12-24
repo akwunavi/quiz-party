@@ -584,3 +584,21 @@ it('общая пауза оставляет ответы открытыми, б
   expect((await change(paused.body.state_rev, { paused_at:null })).status).toBe(200)
   expect((await answer()).status).toBe(200)
 })
+
+it('общая пауза сохраняет остаток проверки в Блице и расход времени команды', async () => {
+  await api('arm', { method: 'POST' })
+  const { body: game } = await api('session')
+  const current = { shownAt: 123, pausedAt: 223, verdict: 'no' }
+  const route = 'blitz?round=' + game.round_number
+  expect((await api(route, { method:'PUT', body:JSON.stringify({current}) })).status).toBe(200)
+  const change = (rev, paused_at) => api('session?ifStateRev=' + rev, {
+    method:'PATCH', body:JSON.stringify({paused_at}),
+  })
+  const paused = await change(game.state_rev, new Date(Date.now() - 6000).toISOString())
+  expect(paused.status).toBe(200)
+  expect((await change(paused.body.state_rev, null)).status).toBe(200)
+  const result = (await api(route)).body.current
+  expect(result.pausedAt).toBeGreaterThanOrEqual(6223)
+  expect(result.pausedAt - result.shownAt).toBe(100)
+  expect(result.verdict).toBe('no')
+})

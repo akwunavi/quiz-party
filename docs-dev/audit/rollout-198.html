@@ -25,13 +25,13 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 <nav><output aria-live="polite"></output><button id="next">К следующему пункту</button><button id="save">Скачать отчёт</button><button onclick="print()">Печать</button><div id="hint">Отметки сохраняются в этом браузере, если доступно локальное хранилище. Отчёт скачивается на устройство.</div></nav>
 <main>
 <article>
-<header><span>Quiz Party · 10.197.4</span><span>01 / 03</span></header>
+<header><span>Quiz Party · 10.197.6</span><span>01 / 03</span></header>
 <h1>Проверить телефоны до 0027</h1>
 <p>Одна встреча между играми. Подготовьте пульт, проектор, два телефона и ещё один браузер для переноса команды. Оставьте время на две паузы по 10 минут, установку и публикацию.</p>
 <aside><b>Сначала тестовая комната.</b> Подключитесь через обычную сеть площадки. Все отметки ручные. Чек-лист не подключается к серверу и не даёт разрешения на выпуск.</aside>
 <h2>Перед началом</h2>
-<label><input type="checkbox"><span><b>Ответственный за выпуск.</b> Сверить текущую ветку main и публикацию 10.197.4, получить <code>VERIFIED</code> от <code>check-0026</code>. Проверить свежую копию БД и доступность файлов Storage. Подготовить сборку 10.198, сверить исходники, SQL, тесты и установщик.</span></label>
-<label><input type="checkbox"><span><b>Ведущий.</b> Сверить 10.197.4 на всех устройствах, включая ярлыки с домашнего экрана. На пульте и проекторе войти с правами редактора. Зарегистрировать две разные команды.</span></label>
+<label><input type="checkbox"><span><b>Ответственный за выпуск.</b> Сверить текущую ветку main и публикацию 10.197.6, получить <code>VERIFIED</code> от <code>check-0026</code>. Проверить свежую копию БД и доступность файлов Storage. Подготовить сборку 10.198, сверить исходники, SQL, тесты и установщик.</span></label>
+<label><input type="checkbox"><span><b>Ведущий.</b> Сверить 10.197.6 на всех устройствах, включая ярлыки с домашнего экрана. На пульте и проекторе войти с правами редактора. Зарегистрировать две разные команды.</span></label>
 <h2>Проверить вместе с командами</h2>
 <label><input type="checkbox"><span><b>«3 попытки».</b> Отправить разные ответы, один ближе к закрытию. Сверить время, фазу и обе записи на пульте. Обновить страницу и убедиться, что ответы сохранились.</span></label>
 <label><input type="checkbox"><span><b>Обрыв сети.</b> На другом вопросе отключить сеть одного телефона, отправить ответ и вернуть связь до закрытия. Пока сервер не подтвердил ответ, успех не показывается. После подтверждения на пульте ровно одна запись.</span></label>
@@ -46,7 +46,7 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 <h1>Перейти с 0026 на 0028</h1>
 <p>Для ответственного за выпуск. Каждый переход согласуется с владельцем отдельно. Владелец может провести обе проверки устройств за одну встречу. Во время мероприятия миграции не запускаются.</p>
 <h2>Первый перерыв · GitHub Actions</h2>
-<label><input type="checkbox"><span>Завершить тестовую игру, закрыть регистрацию, дождаться минимум <b>10 минут без активности команд</b>. Сверить копию и отсутствие живой игры. Сайт пока оставить на 10.197.4.</span></label>
+<label><input type="checkbox"><span>Завершить тестовую игру, закрыть регистрацию, дождаться минимум <b>10 минут без активности команд</b>. Сверить копию и отсутствие живой игры. Сайт пока оставить на 10.197.6.</span></label>
 <label><input type="checkbox"><span>Из main запустить <code>plan-0027</code>. После <code>REHEARSED</code>, успешной проверки устройств и разрешения владельца выполнить <code>apply-0027</code> с <code>PHONES-UPDATED-0027</code>. Повторный <code>plan-0027</code> должен вернуть <code>VERIFIED</code>.</span></label>
 <label><input type="checkbox"><span><b>Короткий тест после 0027.</b> Две команды отправляют разные ответы. На пульте видны оба, на телефонах нет чужих ответов до раскрытия. Сверить отображение на проекторе и повторить после обновления страницы.</span></label>
 <h2>Второй перерыв · один вход в Timeweb</h2>
@@ -76,7 +76,7 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 </article>
 </main>
 <script>
-const boxes=[...document.querySelectorAll('input')], notes=document.querySelector('textarea'), key='qp-rollout-198-v1'
+const boxes=[...document.querySelectorAll('input')], notes=document.querySelector('textarea'), key='qp-rollout-198-v2'
 const output=document.querySelector('output'), hint=document.querySelector('#hint')
 function update(){
  const done=boxes.filter(b=>b.checked).length
@@ -89,7 +89,7 @@ try{const [state,text]=JSON.parse(localStorage.getItem(key));boxes.forEach((b,i)
 document.addEventListener('input',update);update()
 document.querySelector('#next').onclick=()=>{const el=boxes.find(b=>!b.checked)||notes;el.focus();el.scrollIntoView({block:'center'})}
 document.querySelector('#save').onclick=()=>{
- const lines=['Quiz Party · 10.197.4 → 10.198', new Date().toLocaleString('ru-RU'),output.textContent]
+ const lines=['Quiz Party · 10.197.6 → 10.198', new Date().toLocaleString('ru-RU'),output.textContent]
  for(const article of document.querySelectorAll('article')){
  lines.push('',article.querySelector('h1').textContent)
  for(const label of article.querySelectorAll('label'))lines.push((label.firstChild.checked?'[x] ':'[ ] ')+label.textContent)

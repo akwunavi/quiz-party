@@ -34,10 +34,14 @@ create or replace function public.resume_blitz_clock() returns trigger
 language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
 declare delta bigint:=greatest(0,floor(extract(epoch from clock_timestamp()-old.paused_at)*1000)::bigint);
 begin
- update public.blitz_state set state=jsonb_set(state,'{current,shownAt}',
-     to_jsonb((state#>>'{current,shownAt}')::bigint+delta)),updated_at=clock_timestamp()
+ -- Keep the team's elapsed time and the remaining verdict window unchanged.
+ update public.blitz_state set state=jsonb_set(state,'{current}',
+     (state->'current') || jsonb_build_object('shownAt',(state#>>'{current,shownAt}')::bigint+delta)
+     || case when state#>>'{current,pausedAt}' ~ '^[0-9]{1,15}$'
+          then jsonb_build_object('pausedAt',(state#>>'{current,pausedAt}')::bigint+delta)
+          else '{}'::jsonb end),updated_at=clock_timestamp()
  where game_id=new.game_id and round_number=new.round_number
-   and state#>>'{current,pausedAt}' is null and state#>>'{current,shownAt}' ~ '^[0-9]{1,15}$';
+   and state#>>'{current,shownAt}' ~ '^[0-9]{1,15}$';
  return new;
 end $$;
 revoke all on function public.resume_blitz_clock() from public,anon,authenticated;

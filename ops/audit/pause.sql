@@ -15,6 +15,15 @@ begin
  update game_sessions set paused_at=null where game_id=g and state_rev=rev;
  if not found or (select (state#>>'{current,shownAt}')::bigint from blitz_state where game_id=g)<=123
  then raise exception 'resume failed'; end if;
+ update blitz_state set state='{"current":{"shownAt":123,"pausedAt":223,"verdict":"no"}}' where game_id=g;
+ update game_sessions set paused_at=clock_timestamp() where game_id=g;
+ perform pg_sleep(0.03);
+ update game_sessions set paused_at=null where game_id=g;
+ if not exists(select from blitz_state where game_id=g
+   and (state#>>'{current,pausedAt}')::bigint >= 243
+   and (state#>>'{current,pausedAt}')::bigint-(state#>>'{current,shownAt}')::bigint=100
+   and state#>>'{current,verdict}'='no')
+ then raise exception 'blitz verdict window lost'; end if;
  if team_submit(g,t,k,0,'q-one','resumed') is null then raise exception 'answer lost'; end if;
 end $$;
 insert into packs(name) values ('pause') returning id as p \gset
