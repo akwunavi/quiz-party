@@ -36,15 +36,17 @@ export interface NavFrom {
   question_index?: number
   reveal?: boolean
   timer_started_at?: string | null
+  pause_ms?: number
   /** Удаляем данные сыгранной мелодии вместе с переходом, только с того же трека. */
   clearMelody?: Pick<NonNullable<GameState['melody']>, 'key' | 'stage' | 'turn'>
 }
 
-export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'reveal' | 'timer_started_at' | 'melody' | 'pack_id'>>,
+export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'reveal' | 'timer_started_at' | 'melody' | 'pack_id' | 'pause_ms' | 'paused_at'>>,
   from: NavFrom): boolean {
   const m = from.clearMelody
   const race = from.raceSnapshot
   return s.phase === from.phase
+    && !s.paused_at && (from.pause_ms === undefined || from.pause_ms === s.pause_ms)
     && (!race || (race.stage === s.melody?.race?.stage && race.seed === s.melody?.race?.seed))
     && (from.reveal === undefined || from.reveal === s.reveal)
     && (from.timer_started_at === undefined || s.timer_started_at === from.timer_started_at)
@@ -56,8 +58,10 @@ export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'questi
 }
 
 /** Снимок экрана → «откуда жмём». */
-export function navFrom(gs: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'melody'>>): NavFrom {
+export function navFrom(gs: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'melody' | 'pause_ms'>>): NavFrom {
   const from: NavFrom = { game_id: gs.game_id, phase: gs.phase, round_number: gs.round_number, question_index: gs.question_index }
+  // После продолжения номер вопроса прежний, но старое нажатие уже недействительно.
+  if (gs.pause_ms != null) from.pause_ms = gs.pause_ms
   // Открытие ставок и старт забега не меняют номер вопроса.
   if (gs.phase === 'question' && 'melody' in gs) {
     const race = gs.melody?.race
@@ -91,6 +95,8 @@ export async function patchSessionFrom(
 ): Promise<void> {
   const roomId = getRoomId()
   let cur = await room.readSession(roomId)
+  // У действий без снимка пульта защищаем хотя бы интервал от чтения до повтора.
+  const pauseMs = cur?.pause_ms
   let beforeDone = false
   let undo: (() => Promise<void>) | undefined
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -102,7 +108,7 @@ export async function patchSessionFrom(
     if (cur && (from.game_id == null || cur.game_id === from.game_id)
         && (from.pack_id === undefined || cur.pack_id === from.pack_id)
         && targetReached(cur, patch)) return
-    if (!cur || !navMatches(cur, from)) {
+    if (!cur || cur.pause_ms !== pauseMs || !navMatches(cur, from)) {
       await undo?.().catch(() => {})     // побочный эффект `before` относился к переходу, который не состоялся
       throw new StaleNavError()
     }
