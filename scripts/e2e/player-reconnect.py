@@ -57,6 +57,13 @@ def check(browser, origin, api):
     expect(field(0)).to_have_value('Рим')
     expect(field(1)).to_have_value('Париж')
     expect(page.locator('.pl-draft')).to_have_count(0)
+    field(1).fill('Лион')
+    page.reload(wait_until='commit')
+    expect(cards).to_have_count(2, timeout=20000)
+    expect(field(1)).to_have_value('Лион')
+    expect(cards.nth(1).locator('.pl-draft')).to_be_visible()
+    expect(cards.nth(1).locator('.pl-receipt[data-confirmed=true]')).to_contain_text('Париж', timeout=12000)
+    assert [r['answer_text'] for r in api('answers')] == ['Париж']
     assert not errors, errors
     print('OK — one queued answer delivered, other draft still local')
 

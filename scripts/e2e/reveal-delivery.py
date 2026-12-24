@@ -117,6 +117,13 @@ def check(page, build, out):
     session['melody']['rv']['phase'] = 2
     retry.fulfill(json=data['answers'][0], headers=headers)
     expect(status).to_have_text('Отправлено: Париж', timeout=20000)
+    field.fill('Исправление')
+    page.reload(wait_until='commit')
+    expect(field).to_have_value('Исправление', timeout=15000)
+    expect(status).to_have_text('Отправлено: Париж', timeout=15000)
+    expect(page.locator('.pl-draft')).to_be_visible()
+    assert not held
+    shot('reveal-edit')
     session['melody']['rv']['phase'] = 3
     expect(status).to_contain_text('Ответ принят в фазе 2: Париж', timeout=20000)
     shot('locked')
@@ -189,8 +196,39 @@ def check(page, build, out):
     track.fill('Трек', timeout=15000)
     page.reload(wait_until='commit')
     expect(track).to_have_value('Трек', timeout=20000)
+    send = page.locator('.pl-send')
+    send.tap()
+    reply = request()
+    row = dict(submission(reply), id='track')
+    assert row['question_ref'] == 'q-mel-0-0' and row['answer_text'] == 'Трек'
+    data['answers'].append(row)
+    reply.fulfill(json=row, headers=headers)
+    expect(status).to_contain_text('Отправлено: Трек')
+    track.fill('Исправление')
+    page.reload(wait_until='commit')
+    expect(track).to_have_value('Исправление', timeout=15000)
+    expect(status).to_contain_text('Отправлено: Трек', timeout=8000)
+    expect(send).to_have_text('Изменить ответ')
+    expect(page.locator('.pl-draft')).to_be_visible()
+    assert not held
+    track.fill('Трек')
+    expect(send).to_be_disabled()
+    page.reload(wait_until='commit')
+    expect(track).to_have_value('Трек', timeout=15000)
+    expect(send).to_be_disabled()
+    expect(page.locator('.pl-draft')).to_have_count(0)
+    shot('track-restored')
     session['melody']['key'] = '0-1'
     expect(track).to_have_value('', timeout=10000)
+    expect(status).to_have_count(0)
+    # При автоматической проверке восстановленный ответ блокирует вторую попытку.
+    data['pack_rounds'][1]['settings']['autoJudge'] = True
+    session['melody'].update(key='0-0', stage='snippet')
+    page.reload(wait_until='commit')
+    expect(track).to_have_value('Трек', timeout=15000)
+    expect(track).to_be_disabled()
+    expect(send).to_have_count(0)
+    expect(status).to_contain_text('Ответ принят: Трек')
     assert not errors and not held
     print('OK')
 

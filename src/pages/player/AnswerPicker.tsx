@@ -1,3 +1,4 @@
+import { DraftNote } from './DraftNote'
 import type { textDrafts } from './textDrafts'
 import { useEffect, useState } from 'react'
 import { ChoiceOption } from '../../components/ChoiceOption'
@@ -90,7 +91,7 @@ function TextInput({ value, locked, onChange, drafts, question }: InputProps) {
         onClick={() => onChange(draft.trim())}>
         {locked ? 'Нет правок' : value && value === draft.trim() ? 'Без изменений' : value ? 'Изменить ответ' : 'Отправить'}
       </button>
-      {draft.trim() !== value && !locked && <small className="pl-draft">Черновик · не отправлен</small>}
+      {draft.trim() !== value && !locked && <DraftNote />}
     </div>
   )
 }

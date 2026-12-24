@@ -1,3 +1,4 @@
+import { DraftNote } from './DraftNote'
 import { useTurnDraft } from './useTurnDraft'
 import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
 import { ClosingNotice } from './ClosingNotice'
@@ -39,13 +40,13 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
     const row = pendingAnswer(team.id, ref)
     return { text: row?.answer_text ?? null, phase: row?.stake ?? null, before: answers }
   })
-  const { draft, change, clearDraft } = useTurnDraft(gameState.game_id, team.id, round.id, ref, attempt.text ?? '')
   const { text: sent, phase: sentPhase } = attempt
 
   const mine = answers.find(a => a.team_id === team.id && a.question_ref === ref)
   // Триггер 0019 может пропустить запись без HTTP-ошибки. Подтверждаем
   // только прочитанный ответ. Если сервер сменил фазу, его номер важнее.
   const saved = mine?.answer_text.trim() || null
+  const { draft, change, clearDraft } = useTurnDraft(gameState.game_id, team.id, round.id, ref, sent ?? saved ?? '')
   const prevPhase = revealSentPhase(saved || delivery === 'unconfirmed' ? null : sentPhase, mine)
   const unconfirmed = !!sent && sent !== saved
   const checking = unconfirmed && delivery !== 'unconfirmed' && answers === attempt.before
@@ -133,6 +134,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
               <input value={draft} onChange={e => change(e.target.value)} placeholder="Слово" />
               <button className="pl-send" disabled={ended || !draft.trim() || (sameAttempt && !retry) || (!sent && draft.trim() === saved)}
                 onClick={send}>{ended ? 'Приём закрыт' : retry ? 'Повторить отправку' : shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
+              {draft.trim() && draft.trim() !== (sent ?? saved) && <DraftNote />}
             </div>
             {shownAnswer && <AnswerStatus polled teamId={team.id} questionRef={ref}>{warning ?? `Отправлено: ${saved}`}</AnswerStatus>}
             <div className="ed-hint">{ended ? (rv.phase === 3 ? 'Ждём разбор' : 'Ждём следующую попытку') : 'Ответ можно менять до конца этой фазы'}</div>

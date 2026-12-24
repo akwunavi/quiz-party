@@ -1,3 +1,4 @@
+import { DraftNote } from './DraftNote'
 import { useTurnDraft } from './useTurnDraft'
 import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
 import { ClosingNotice } from './ClosingNotice'
@@ -10,7 +11,7 @@ import { useLiveWindow } from '../../hooks/useLiveWindow'
 import { windowState } from '../../lib/liveWindow'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
-import { enqueueAnswer, dropPending, hasPending } from '../../lib/answerQueue'
+import { enqueueAnswer, dropPending, hasPending, pendingAnswer } from '../../lib/answerQueue'
 import { melodyPoints } from '../../lib/melody'
 import { MELODY_BIDS, topFor, topLeft, topLimitsOf, topButtonState, normalizeBid, effSec } from '../../lib/melodyAuction'
 import { currentJudge, judgeScopeOf } from '../../lib/melodyJudgeFlow'
@@ -29,18 +30,25 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
 }) {
   const m = gameState.melody ?? {}
   const ansRef = `q-mel-${m.key}`
-  const { draft, change, clearDraft } = useTurnDraft(gameState.game_id, team.id, String(gameState.round_number), ansRef)
   const [bid, setBid] = useState<number | null>(null)
   const [sent, setSent] = useState<string | null>(null)
   // сбрасываем поля только при СМЕНЕ ТРЕКА (иначе ответ стирался при переходе стадии)
-  useEffect(() => { setBid(null); setSent(null) }, [m.key])
+  useEffect(() => {
+    setBid(null)
+    const row = pendingAnswer(team.id, ansRef)
+    setSent(row && row.game_id === gameState.game_id && row.round_number === gameState.round_number
+      ? row.answer_text : null)
+  }, [ansRef, team.id, gameState.game_id, gameState.round_number])
   // 10.91: хуки ниже — БЕЗУСЛОВНО (React #310); `useAnswers(null)` не опрашивает. Своя строка ставки читается с сервера:
   // после перезагрузки страницы выбранная ставка не пропадает, а со второго телефона команды — подхватывается
   const hint = useHint()
   const bidRef = `q-mel-${m.key}-bid`
   const stageNow = m.stage ?? 'idle'
-  // при автопроверке своя строка ответа читается и на стадиях ответа: после перезагрузки поле остаётся заблокированным (10.114)
-  const myRows = useAnswers((stageNow === 'bidding' || stageNow === 'bids' || (autoJudge && (stageNow === 'answering' || stageNow === 'passed')))
+  const myTurn = m.order?.[m.turn ?? 0] === team.id
+  // После обновления восстанавливаем ответ и при ручной проверке.
+  // Во время хода опрашивает только отвечающая команда.
+  const answering = myTurn && (stageNow === 'snippet' || stageNow === 'answering' || stageNow === 'passed')
+  const myRows = useAnswers((stageNow === 'bidding' || stageNow === 'bids' || answering)
     ? gameState.game_id : null, gameState.round_number, 2000, team.id)
   const bidSetAt = useRef(0)
   const serverRow = myRows.find(a => a.question_ref === bidRef)
@@ -70,11 +78,14 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   const lims = top ? topLimitsOf(top) : { n2: 0, n4: 0 }
   const lot = m.lot && m.lot.key === m.key ? m.lot : null
   const myEff = effSec(m, [], team.id) || (Number(myBid) || 10)
-  const myTurn = m.order?.[m.turn ?? 0] === team.id
   // моя команда уже играла этот трек и провалила ход
   // одна попытка на трек при автопроверке (решение ведущего): отправили — поле заблокировано, судьба ответа решается сразу
-  const myAnsRow = myRows.find(a => a.question_ref === ansRef)
-  const sentText = sent ?? (autoJudge ? (myAnsRow?.answer_text?.trim() || null) : null)
+  const myAnsRow = myRows.find(a => a.question_ref === ansRef && a.team_id === team.id
+    && a.game_id === gameState.game_id && a.round_number === gameState.round_number)
+  const sentText = sent ?? (myAnsRow?.answer_text?.trim() || null)
+  const { draft, change, clearDraft } = useTurnDraft(
+    gameState.game_id, team.id, String(gameState.round_number), ansRef, sentText ?? '',
+  )
   const locked = autoJudge && (sentText != null || hasPending(team.id, ansRef))
   const myJudge = autoJudge ? currentJudge(m, judgeScopeOf(gameState)) : null
   const myIdx = m.order?.indexOf(team.id) ?? -1
@@ -169,13 +180,14 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                 <div className="pl-input-col">
                   <input value={locked ? (sentText ?? draft) : draft} onChange={e => change(e.target.value)} placeholder="Ответ"
                     disabled={locked} readOnly={locked} />
-                  {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent}
+                  {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sentText}
                     onClick={() => { send(ansRef, draft.trim()); clearDraft(); setSent(draft.trim()) }}>
-                    {sent ? 'Изменить ответ' : 'Отправить'}
+                    {sentText ? 'Изменить ответ' : 'Отправить'}
                   </button>}
+                  {!locked && draft.trim() && draft.trim() !== sentText && <DraftNote />}
                 </div>
                 {autoJudge && !locked && <div className="mel-points-hint">Регистр, ё и опечатки не важны. Ответ отправляется один раз.</div>}
-                {!autoJudge && sent && <AnswerStatus teamId={team.id} questionRef={ansRef}>Отправлено: {sent}</AnswerStatus>}
+                {!autoJudge && sentText && <AnswerStatus teamId={team.id} questionRef={ansRef}>Отправлено: {sentText}</AnswerStatus>}
                 {locked && !myJudge && <AnswerStatus teamId={team.id} questionRef={ansRef}>Ответ принят: {sentText} — проверяем</AnswerStatus>}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'maybe' && <div className="pl-sent" role="status">Ведущий проверяет ответ</div>}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'miss' && <div className="pl-sent" role="status">✗ Не угадали</div>}
