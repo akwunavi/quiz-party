@@ -5,7 +5,9 @@ import { mount } from '../../../components/__tests__/mount'
 import { RatingsBody } from '../RatingsBody'
 
 const query = vi.hoisted(() => vi.fn())
-vi.mock('../../../lib/supabase', () => ({ supabase: { from: () => ({ select: () => ({ eq: query }) }) } }))
+vi.mock('../../../lib/supabase', () => ({ supabase: { from: () => ({ select: () => ({ eq: () => ({
+  order() { return this }, range: query,
+}) }) }) } }))
 function screen(id: string) {
   const props = { pack: { rounds: [
     { title_lines: ['Вводная'], off_scoreboard: true, questions: [] },
@@ -15,9 +17,9 @@ function screen(id: string) {
 }
 it('ошибка, повтор и смена игры не смешиваются с пустым ответом', async () => {
   const { render, el } = mount()
-  query.mockResolvedValueOnce({ error: Error('offline') }).mockResolvedValueOnce({ data: [
+  query.mockResolvedValueOnce({ error: Error('offline') }).mockResolvedValueOnce({ count: 2, data: [
     { round_number: 0, question_ref: 'q-0', rating: 7 }, { round_number: 1, question_ref: 'q-1', rating: 9 },
-  ] }).mockResolvedValueOnce({ data: [] })
+  ] }).mockResolvedValueOnce({ count: 0, data: [] })
   await render(screen('one'))
   expect(el.textContent).toContain('Не удалось загрузить')
   expect(el.textContent).not.toContain('оценок пока нет')

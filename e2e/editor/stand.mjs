@@ -64,8 +64,8 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
   })
   await new Promise(r => server.listen(port, '127.0.0.1', r))
   const ORIGIN = `http://127.0.0.1:${port}`
-  const { chromium } = require('/opt/node-tools/node_modules/playwright')
-  const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] })
+  const { chromium } = require(process.env.QP_PLAYWRIGHT || '/opt/node-tools/node_modules/playwright')
+  const browser = await chromium.launch({ executablePath: process.env.QP_CHROME || undefined, args: ['--disable-dev-shm-usage'] })
   const s = { db: seed(), log: [], storage: new Map(), origin: ORIGIN, browser }
   const json = (route, code, body, headers = {}) => route.fulfill({ status: code, contentType: 'application/json', headers, body: typeof body === 'string' ? body : JSON.stringify(body) })
 
@@ -76,16 +76,20 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
     const filt = parseFilter(u.searchParams); const method = req.method()
     const single = String(req.headers().accept || '').includes('vnd.pgrst.object')
     let body = null; try { body = req.postDataJSON() } catch { /* нет тела */ }
-    const out = rows => {
+    const out = (rows, headers = {}) => {
       if (single) return rows.length === 1 ? route.fulfill({ status: 200, contentType: 'application/vnd.pgrst.object+json', body: JSON.stringify(rows[0]) }) : json(route, 406, { message: 'не одна строка', code: 'PGRST116' })
-      return json(route, 200, rows)
+      return json(route, 200, rows, headers)
     }
     s.log.push(`${method} ${table} ${u.search.slice(0, 80)}`)
     if (method === 'GET' || method === 'HEAD') {
       let rows = tbl.filter(r => match(r, filt))
       const ord = u.searchParams.get('order'); if (ord) { const [k, d] = ord.split('.'); rows = [...rows].sort((a, b) => (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * (d === 'desc' ? -1 : 1)) }
-      const lim = u.searchParams.get('limit'); if (lim) rows = rows.slice(0, Number(lim))
-      return out(rows)
+      const total = rows.length
+      const start = Number(u.searchParams.get('offset') || 0)
+      const limit = Number(u.searchParams.get('limit') ?? total)
+      rows = rows.slice(start, start + limit)
+      return out(rows, { 'content-range': (rows.length ? start + '-' + (start + rows.length - 1) : '*') + '/' + total,
+        'access-control-expose-headers': 'content-range' })
     }
     if (method === 'POST') {
       const list = Array.isArray(body) ? body : [body]
