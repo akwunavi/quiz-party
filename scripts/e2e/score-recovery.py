@@ -55,10 +55,25 @@ def check(browser, origin, pin, api):
     form = admin.locator('.adm-adjust-form')
     form.locator('select').first.select_option(label='Гамма')
     form.locator('select').last.select_option('2')
-    for points in ['1', '2', '2']:
+    remove = admin.locator('.adm-adjust-row button')
+    # Повтор того же числа меняет updated_at, хотя на экране всё ещё +2.
+    # До свежего чтения нельзя удалять поправку по прежней версии строки.
+    def drop_read(route):
+        if route.request.method == 'GET':
+            route.abort()
+        else:
+            route.continue_()
+
+    for i, points in enumerate(['1', '2', '2']):
+        if i == 2:
+            admin.route('**/api/answers?*', drop_read)
         form.locator('input').first.fill(points)
         form.get_by_text('Сохранить').tap()
         expect(form.locator('input').first).to_have_value('')
+        if i == 2:
+            expect(remove).to_be_disabled(timeout=1500)
+            admin.unroute('**/api/answers?*', drop_read)
+            expect(remove).to_be_enabled(timeout=15000)
         expect(admin.locator('.adm-adjust-plus')).to_have_text('+' + points, timeout=10000)
     expect(admin.locator('.adm-adjust-row')).to_have_count(1, timeout=10000)
     assert len(api('answers')) == 16
@@ -70,7 +85,6 @@ def check(browser, origin, pin, api):
             route.continue_()
 
     admin.route('**/api/answers', reject)
-    remove = admin.locator('.adm-adjust-row button')
     remove.tap()
     expect(panel.get_by_text('Не сохранено:', exact=False)).to_be_visible(timeout=20000)
     assert next(a for a in api('answers') if a['question_ref'] == 'q-adjust-2')['stake'] == 2

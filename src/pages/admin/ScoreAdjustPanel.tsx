@@ -13,7 +13,8 @@ import type { Answer, Team } from '../../types/quiz'
  *  computeTotals/computeRoundScores читают её и прибавляют поверх обычного
  *  счёта раунда, см. lib/totals.ts. Список ниже — уже применённые
  *  корректировки, их можно снять кнопкой «убрать» (обнуляет ставку). */
-export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
+export function ScoreAdjustPanel({ pack, gameId, teams, answers, refresh, refreshing }: {
+  refresh: () => void; refreshing: boolean
   pack: LoadedPack; gameId: string; teams: Team[]; answers: Answer[]
 }) {
   const hint = useHint(12000)
@@ -24,7 +25,8 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
   const [ri, setRi] = useState(0)
   const [delta, setDelta] = useState('')
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [saving, setBusy] = useState(false)
+  const busy = saving || refreshing
 
   // Подпись совпадает с табло. Значение select и ключ записи используют индекс в пакете.
   const roundLabel = (index: number) => pack.rounds[index]?.off_scoreboard
@@ -48,8 +50,10 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
         round_number: roundIdx, answer_text: text, stake, is_correct: true,
         updated_at: new Date().toISOString(),
       }], { expected }))
+      refresh()
       return null
     } catch (err) {
+      if (err instanceof ScoreConflict) refresh()
       return err instanceof Error ? err : new Error(String(err))
     }
   }
@@ -80,6 +84,7 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
     setBusy(true)
     try {
       const error = await write(a.team_id, index, 0, '', a)
+      if (error instanceof ScoreConflict) return hint.show(error.message)
       if (error) return hint.show(`Не сохранено: ${error.message}. Проверь связь и нажми ещё раз.`)
       hint.clear()
     } finally { setBusy(false) }
