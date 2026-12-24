@@ -37,7 +37,7 @@ import {
   gotoRound, slideForRound, showSlide,
   gotoQuestion, revealAnswer, finishGame, resetGame, startCounting,
   gotoAnswers, showScoreboard, startAnswerTime, setPhase, selectPackAndStart,
-  startTimer, clearLobby,
+  startTimer, repeatTimer, clearLobby,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
 import { runAction } from '../lib/actionStatus'
@@ -685,11 +685,8 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
                 // «Скрэмбл»: после показа ответа повтор ломает гонку (таймер
                 // при показанном ответе, сдвиг shown_at) — объяснить, не писать
                 ? navHint.show('Ответ уже показан — повтор этого вопроса невозможен')
-                : void runAction('повтор вопроса', () => startTimer(
-                timerQuestion ? {
-                  gameId: gameState.game_id, roundNumber: gameState.round_number,
-                  questionIndex: gameState.question_index, questionRef: `q-${timerQuestion.id}`,
-                } : undefined))}
+                : void runAction('повтор вопроса', () =>
+                  repeatTimer(gameState, timerQuestion ? `q-${timerQuestion.id}` : undefined))}
                 title="Заново запустить таймер на этом же вопросе">↻ ПОВТОР ВОПРОСА</button>
             )}
             {/* На бумаге вопрос читает ведущий вслух — «Дальше» неактивна,

@@ -1,4 +1,5 @@
 // ═══ Действия ведущего/игры (перенос модели старого проекта) ═══
+import type { GameState } from '../types/quiz'
 import { getRoomId } from '../lib/room'
 import { room } from './transport'
 import { isLocalMode } from './transport/mode'
@@ -129,6 +130,21 @@ export async function gotoQuestionShown(question_index: number, from?: NavFrom) 
     timer_started_at: null, reveal: true,
   }, from)
   if (from) hushLocal()
+}
+
+/** Только явное нажатие ведущего может заменить текущий отсчёт.
+ * Повтор не сдвигает первоначальную отметку показа для аналитики. */
+export async function repeatTimer(gs: GameState, questionRef?: string) {
+  if (gs.phase !== 'question' && gs.phase !== 'answer_time') throw new StaleNavError()
+  const now = serverIso()
+  await patchSessionFrom({
+    ...navFrom(gs), pack_id: gs.pack_id, reveal: gs.reveal, timer_started_at: gs.timer_started_at,
+  }, { timer_started_at: now })
+  if (gs.phase === 'question' && questionRef && gs.timer_started_at == null) {
+    await room.markQuestionShown({
+      gameId: gs.game_id, roundNumber: gs.round_number, questionRef, shownAt: now,
+    })
+  }
 }
 
 /** Старт таймера (вызывается хостом после озвучки вопроса).

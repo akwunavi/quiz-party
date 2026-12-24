@@ -30,7 +30,7 @@ const fakeRoom = {
 }
 vi.mock('../transport', () => ({ get room() { return fakeRoom } }))
 
-const { startTimer, gotoQuestion, startAnswerTime, gotoRound, revealAnswer, startGame } = await import('../gameActions')
+const { repeatTimer, startTimer, gotoQuestion, startAnswerTime, gotoRound, revealAnswer, startGame } = await import('../gameActions')
 const { StaleNavError, navFrom } = await import('../navGuard')
 
 const base = (over: Partial<GameState> = {}): GameState => ({
@@ -202,4 +202,30 @@ it('«Мелодия» после тайной ставки сохраняет �
  expect(session.melody?.wagers?.[1]).toEqual(wager)
  expect(session.melody?.lastBoard).toEqual(board)
  expect(session.melody?.key).toBeUndefined()
+})
+
+it('повтор вопроса меняет запущенный отсчёт один раз, сохраняя первый показ', async () => {
+  session = base()
+  const from = { ...session }
+  const count = fakeRoom.markQuestionShown.mock.calls.length
+  await repeatTimer(from, 'q-id')
+  expect(session.timer_started_at).not.toBe(from.timer_started_at)
+  await expect(repeatTimer(from, 'q-id')).rejects.toBeInstanceOf(StaleNavError)
+  expect(fakeRoom.markQuestionShown).toHaveBeenCalledTimes(count)
+})
+
+it.each([{ question_index: 9 }, { reveal: true }, { pack_id: 'p2' }, { timer_started_at: 'new' }])(
+  'устаревший повтор не заменяет таймер после %j', async patch => {
+    session = base()
+    beforeCas = () => apply(patch)
+    await expect(repeatTimer({ ...session }, 'q-id')).rejects.toBeInstanceOf(StaleNavError)
+    expect(session.timer_started_at).toBe(base(patch).timer_started_at)
+  })
+
+it('повтор при сборе ответов не затрагивает следующий этап', async () => {
+  session = base({ phase: 'answer_time' })
+  await repeatTimer({ ...session })
+  const from = { ...session }
+  apply({ phase: 'show_answers' })
+  await expect(repeatTimer(from)).rejects.toBeInstanceOf(StaleNavError)
 })
