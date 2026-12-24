@@ -15,6 +15,7 @@ CASES = {
     'Ставки и пауза у пяти команд': ['paired-bids', '--five', '--pause'],
     'Бланки, перенос телефона и ставки на схемах 0026–0028': ['two-phones', '--through-28', '--five'],
     'Пауза ведущего, экран и медиа': ['game-pause', '/report/pause', '--five'],
+    'Связь после паузы, черновик и поздняя правка': ['game-pause', '/report/reconnect', '--reconnect'],
     'Три попытки и повторная отправка': ['reveal-delivery', '/report/reveal'],
     'Восстановление после отказа в приёме ответа': ['answer-delivery'],
 }

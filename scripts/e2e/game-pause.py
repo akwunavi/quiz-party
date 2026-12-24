@@ -1,4 +1,4 @@
-"""python3 -B scripts/e2e/game-pause.py BUILD_DIR SCREEN_DIR [--five]"""
+"""python3 -B scripts/e2e/game-pause.py BUILD_DIR SCREEN_DIR [--five] [--reconnect]"""
 import json
 from pathlib import Path
 import shutil
@@ -10,7 +10,8 @@ from local_game import local_game
 
 
 def check(browser, mode, origin, pin, api):
-    names = ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Омега'][:5 if '--five' in sys.argv else 1]
+    reconnect = mode == 'phones' and '--reconnect' in sys.argv
+    names = ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Омега'][:5 if reconnect or '--five' in sys.argv else 1]
     teams = [api('teams', dict(name=name, game_id='test')) for name in names]
     question = dict(id='q', position=0, question_text='Назовите город', media={}, service={},
                     answer=dict(mode='free_text', correct='Париж'))
@@ -70,7 +71,7 @@ def check(browser, mode, origin, pin, api):
         player = players[0]
         answer = player.get_by_placeholder('Ответ', exact=True)
         answer.fill('Париж')
-        start = (datetime.now(timezone.utc) - timedelta(seconds=112)).isoformat(timespec='milliseconds')
+        start = (datetime.now(timezone.utc) - timedelta(seconds=102 if reconnect else 112)).isoformat(timespec='milliseconds')
         api('session', dict(timer_started_at=start), 'PATCH')
         admin.wait_for_timeout(3000)
     # Сервер применяет первую запись, но пульт не получает подтверждение.
@@ -117,7 +118,7 @@ def check(browser, mode, origin, pin, api):
             expect(phone.get_by_text('Таймер на паузе')).to_be_visible(timeout=7000)
         player.wait_for_timeout(350)
         frozen = player.get_by_role('timer').inner_text()
-        player.wait_for_timeout(5600)
+        player.wait_for_timeout(16000 if reconnect else 5600)
         for phone in players:
             expect(phone.get_by_role('timer')).to_have_text(frozen)
         print('frozen', len(players), frozen)
@@ -136,6 +137,14 @@ def check(browser, mode, origin, pin, api):
             player.wait_for_timeout(100)
         else:
             raise AssertionError('answer not saved during pause')
+    if reconnect:
+        draft, queued = players[-2:]
+        for phone, text in [(draft, 'Лион'), (queued, 'Рим')]:
+            expect(phone.locator('.pl-receipt[data-confirmed=true]')).to_be_visible()
+            phone.context.set_offline(True)
+            phone.get_by_placeholder('Ответ', exact=True).fill(text)
+        queued.locator('.pl-send').tap()
+        queued.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 1", timeout=5000)
     admin.reload(wait_until='commit')
     expect(admin.get_by_role('button', name='Продолжить игру')).to_be_visible(timeout=20000)
     if mode == 'phones':
@@ -156,11 +165,37 @@ def check(browser, mode, origin, pin, api):
     admin.context.set_offline(False)
     admin.evaluate(injection, drops)
     resume.tap()
+    if reconnect:
+        expect(host.locator('.game-pause-screen')).to_have_count(0, timeout=8000)
+        for phone in [queued, draft]:
+            expect(phone.get_by_text('Таймер на паузе')).to_be_visible()
+            phone.context.set_offline(False)
+        queued.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0", timeout=8000)
+        expect(queued.locator('.pl-receipt[data-confirmed=true]')).to_contain_text('Рим')
+        expected[teams[-1]['id']] = 'Рим'
+        expect(draft.get_by_placeholder('Ответ', exact=True)).to_have_value('Лион')
+        expect(draft.locator('.pl-draft')).to_be_visible()
+        expect(draft.locator('.pl-receipt[data-confirmed=true]')).to_contain_text(names[-2])
     for page in pages:
         expect(page.locator('.game-pause-screen')).to_have_count(0, timeout=8000)
     if mode == 'phones':
         for phone in players:
             expect(phone.get_by_text('Таймер на паузе')).to_have_count(0, timeout=8000)
+        if reconnect:
+            seconds = [int(phone.get_by_role('timer').inner_text().split()[1]) for phone in players]
+            print('rejoined timers', seconds)
+            assert min(seconds) > 0 and max(seconds) - min(seconds) <= 1, seconds
+            # Ещё одна команда нажала «Отправить» вовремя, но вернулась уже после закрытия.
+            late = players[2]
+            late.context.set_offline(True)
+            late.get_by_placeholder('Ответ', exact=True).fill('Берлин')
+            late.locator('.pl-send').tap()
+            late.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 1", timeout=5000)
+            expect(player.get_by_text('время вышло', exact=False).first).to_be_visible(timeout=22000)
+            late.context.set_offline(False)
+            late.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0", timeout=12000)
+            expect(late.locator('.pl-receipt[data-confirmed=false]')).to_contain_text('Время вышло')
+            print('late edit', late.locator('.pl-receipt').inner_text())
         assert {r['team_id']: r['answer_text'] for r in api('answers')} == expected
     state = api('session')
     assert state['paused_at'] is None and state['phase'] == 'question'
