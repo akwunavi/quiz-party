@@ -90,6 +90,9 @@ def check(page, build, out):
     page.goto('https://game.invalid/quiz-party/#/player?room=room', wait_until='commit')
     field = page.get_by_placeholder('Слово')
     field.fill('Рим', timeout=60000)
+    page.reload(wait_until='commit')
+    expect(field).to_have_value('Рим', timeout=20000)
+    assert not held
     page.locator('.pl-send').tap()
     first = request()
     first.fulfill(body='null', headers=headers)
@@ -129,6 +132,7 @@ def check(page, build, out):
     data['player_pack_questions'].append(dict(data['player_pack_questions'][0], id='q2', position=1))
     session['melody']['rv'] = dict(qid='q2', phase=2)
     page.reload(wait_until='commit')
+    expect(field).to_have_value('', timeout=30000)
     field.fill('Черновик', timeout=30000)
     session['melody']['rv'].update(startedAt=stamp(time()), phaseSec=8)
     expect(page.get_by_role('timer')).to_have_text('Осталось 5 с', timeout=9000)
@@ -180,6 +184,13 @@ def check(page, build, out):
         assert any(m[0] == key for m in marks), (key, marks)
     assert all(m[1]['sinceStartMs'] >= 0 for m in marks if m[0] == 'qp.bid.open')
     assert 'Черновик' not in str(marks)
+    session['melody'] = dict(key='0-0', stage='answering', turn=0, order=['team'])
+    track = page.get_by_placeholder('Ответ', exact=True)
+    track.fill('Трек', timeout=15000)
+    page.reload(wait_until='commit')
+    expect(track).to_have_value('Трек', timeout=20000)
+    session['melody']['key'] = '0-1'
+    expect(track).to_have_value('', timeout=10000)
     assert not errors and not held
     print('OK')
 

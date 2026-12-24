@@ -1,3 +1,4 @@
+import { useTurnDraft } from './useTurnDraft'
 import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
 import { ClosingNotice } from './ClosingNotice'
 import { AnswerStatus } from './AnswerStatus'
@@ -38,7 +39,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
     const row = pendingAnswer(team.id, ref)
     return { text: row?.answer_text ?? null, phase: row?.stake ?? null, before: answers }
   })
-  const [draft, setDraft] = useState(attempt.text ?? '')
+  const { draft, change, clearDraft } = useTurnDraft(gameState.game_id, team.id, round.id, ref, attempt.text ?? '')
   const { text: sent, phase: sentPhase } = attempt
 
   const mine = answers.find(a => a.team_id === team.id && a.question_ref === ref)
@@ -83,6 +84,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
       round_number: gameState.round_number, answer_text: draft.trim(),
       stake: typeof rv.phase === 'number' ? rv.phase : null,
     })
+    clearDraft()
     setAttempt({ text: draft.trim(), phase: typeof rv.phase === 'number' ? rv.phase : null, before: answers })
   }
 
@@ -128,7 +130,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
           <div className="pl-card-body">
             {!!end && <ClosingNotice end={end} answered={!!saved || pending} />}
             <div className="pl-input-col">
-              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Слово" />
+              <input value={draft} onChange={e => change(e.target.value)} placeholder="Слово" />
               <button className="pl-send" disabled={ended || !draft.trim() || (sameAttempt && !retry) || (!sent && draft.trim() === saved)}
                 onClick={send}>{ended ? 'Приём закрыт' : retry ? 'Повторить отправку' : shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
             </div>

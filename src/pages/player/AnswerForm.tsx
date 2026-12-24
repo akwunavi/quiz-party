@@ -1,3 +1,4 @@
+import { textDrafts } from './textDrafts'
 import { serverNow } from '../../lib/serverClock'
 import { ClosingNotice } from './ClosingNotice'
 import { isLocalMode } from '../../lib/transport/mode'
@@ -67,6 +68,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     if (collapsible && !picked.current) setOpenIdxRaw(gameState.question_index)
   }, [collapsible, gameState.question_index])
 
+  const drafts = useMemo(() => textDrafts(gameState.game_id, team.id, round.id), [gameState.game_id, team.id, round.id])
   const storageKey = `qp-answers-${gameState.game_id}-${round.id}`
   const [state, setState] = useState<LocalState>(() => {
     try { return JSON.parse(localStorage.getItem(storageKey) ?? '') } catch {
@@ -176,6 +178,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
         edits: spend ? { ...s.edits, [i]: (s.edits[i] ?? 0) + 1 } : s.edits,
       }
     })
+    drafts.clear(questions[i].id)
     push(i, text)
   }
   // Стереть ответ можно ВСЕГДА, независимо от лимита правок (как в старом проекте)
@@ -186,6 +189,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       const answers = { ...s.answers }; delete answers[i]
       return { ...s, answers }
     })
+    drafts.clear(questions[i].id)
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
@@ -302,7 +306,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                     : <div className="pl-qtext" style={{ opacity: .6 }}>Смотрите вопрос на экране</div>}
                   {/* картинки у игрока НЕ показываем: они на проекторе,
                       а на телефоне только съедали экран под формой ответа */}
-                  <AnswerPicker spec={q.answer} value={state.answers[i] ?? ''} locked={isLocked}
+                  <AnswerPicker drafts={drafts} question={q.id} spec={q.answer} value={state.answers[i] ?? ''} locked={isLocked}
                     onChange={text => setAnswer(i, text)} />
                   {/* Ставка идёт ПОСЛЕ поля ответа: сначала решаешь, ЧТО
                       ответить, и только потом — сколько на это поставить. */}

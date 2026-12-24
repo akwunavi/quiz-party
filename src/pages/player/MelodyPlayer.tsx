@@ -1,3 +1,4 @@
+import { useTurnDraft } from './useTurnDraft'
 import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
 import { ClosingNotice } from './ClosingNotice'
 import { AnswerStatus } from './AnswerStatus'
@@ -27,11 +28,12 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
   const m = gameState.melody ?? {}
-  const [draft, setDraft] = useState('')
+  const ansRef = `q-mel-${m.key}`
+  const { draft, change, clearDraft } = useTurnDraft(gameState.game_id, team.id, String(gameState.round_number), ansRef)
   const [bid, setBid] = useState<number | null>(null)
   const [sent, setSent] = useState<string | null>(null)
   // сбрасываем поля только при СМЕНЕ ТРЕКА (иначе ответ стирался при переходе стадии)
-  useEffect(() => { setBid(null); setDraft(''); setSent(null) }, [m.key])
+  useEffect(() => { setBid(null); setSent(null) }, [m.key])
   // 10.91: хуки ниже — БЕЗУСЛОВНО (React #310); `useAnswers(null)` не опрашивает. Своя строка ставки читается с сервера:
   // после перезагрузки страницы выбранная ставка не пропадает, а со второго телефона команды — подхватывается
   const hint = useHint()
@@ -71,7 +73,6 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   const myTurn = m.order?.[m.turn ?? 0] === team.id
   // моя команда уже играла этот трек и провалила ход
   // одна попытка на трек при автопроверке (решение ведущего): отправили — поле заблокировано, судьба ответа решается сразу
-  const ansRef = `q-mel-${m.key}`
   const myAnsRow = myRows.find(a => a.question_ref === ansRef)
   const sentText = sent ?? (autoJudge ? (myAnsRow?.answer_text?.trim() || null) : null)
   const locked = autoJudge && (sentText != null || hasPending(team.id, ansRef))
@@ -166,10 +167,10 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                 {!locked && stage !== 'snippet' && m.deadline && Number.isFinite(Date.parse(m.deadline)) &&
                   <ClosingNotice end={Date.parse(m.deadline)} answered={!!sentText} />}
                 <div className="pl-input-col">
-                  <input value={locked ? (sentText ?? draft) : draft} onChange={e => setDraft(e.target.value)} placeholder="Ответ"
+                  <input value={locked ? (sentText ?? draft) : draft} onChange={e => change(e.target.value)} placeholder="Ответ"
                     disabled={locked} readOnly={locked} />
                   {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent}
-                    onClick={() => { send(ansRef, draft.trim()); setSent(draft.trim()) }}>
+                    onClick={() => { send(ansRef, draft.trim()); clearDraft(); setSent(draft.trim()) }}>
                     {sent ? 'Изменить ответ' : 'Отправить'}
                   </button>}
                 </div>
