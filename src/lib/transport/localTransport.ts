@@ -208,8 +208,8 @@ export const localTransport: RoomTransport = {
     return st && Array.isArray(st.order) ? st : null
   },
 
-  async writeBlitz(_gameId, roundNumber, state) {
-    await requestJson(`/api/blitz?round=${roundNumber}`, { method: 'PUT', body: JSON.stringify(state) })
+  async writeBlitz(_gameId, roundNumber, state, createOnly) {
+    await requestJson(`/api/blitz?round=${roundNumber}${createOnly ? '&init=1' : ''}`, { method: 'PUT', body: JSON.stringify(state) })
   },
 
   async markQuestionShown(row) {

@@ -64,7 +64,9 @@ export async function updateMelodyBag(
     return { status: 'written', next }
   }
 
+  const pauseMs = snap?.pause_ms
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (snap?.paused_at || snap?.pause_ms !== pauseMs) return { status: 'skipped' }
     if (guardSession && (!snap || !guardSession(snap))) return { status: 'skipped' }
     const next = fn(snap?.melody ?? {})
     if (next === null) return { status: 'skipped' }

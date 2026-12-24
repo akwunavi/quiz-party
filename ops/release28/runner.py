@@ -10,8 +10,8 @@ OLD = Path('/opt/quiz-release-0027')
 HASH27 = '5986787124039bbd95159354a2c6094ed9ebcd8f73d4ec0d3dfcefe812a4351d'
 CHANGE = '0028_game_pause.sql'
 FILES = {
-    CHANGE: '732b5ced7714c8c505a401a0ac1ed072d10bf13842dfa1c78f7a9d5fa6180511',
-    'reference-0028.txt': '796fbe6e63d9f6f4148d71e166e292d26fbde58709853e39e94ab91dbf57b3cb',
+    CHANGE: '9a5041ab68f3c2842916b94be5d48c392222c607fde55b59dbf5e5119de75dec',
+    'reference-0028.txt': 'ef1b20b843eb7f5361591451422d26e78ed14c71865933bdd1d314f5a9ad93fa',
 }
 
 

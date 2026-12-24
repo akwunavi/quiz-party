@@ -34,7 +34,7 @@ export function BlitzScreen({ pack, round, gameState }: {
   round: LoadedPack['rounds'][number]
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
-  const { state, setState } = useBlitz(gameState.game_id, gameState.round_number)
+  const { state, setState, ready } = useBlitz(gameState.game_id, gameState.round_number)
   const teams = useTeams(gameState.game_id)
   // Опрос чаще, чем обычные 2000мс: таймер команды тикает, пока проектор
   // не заметил присланный ответ (пауза ставится ПОСЛЕ этого, см. шаг 3
@@ -74,7 +74,7 @@ export function BlitzScreen({ pack, round, gameState }: {
     busy.current = true
     setState(next)
     try {
-      await saveBlitz(gameState.game_id, gameState.round_number, next)
+      await saveBlitz(gameState.game_id, gameState.round_number, next, gameState.pause_ms)
       // Итоги раунда пишет ТОТ, КТО ЕГО ВЕДЁТ. Когда управление переехало
       // на проектор, запись осталась в админке — и в общий зачёт улетали
       // нули, хотя таблица на экране показывала баллы.
@@ -95,14 +95,19 @@ export function BlitzScreen({ pack, round, gameState }: {
   // ── 1. Кубик бросается САМ ──
   // Крутится ~3 секунды и останавливается. Ведущему не надо ничего нажимать.
   useEffect(() => {
-    if (state || teams.length < 2) return
-    const t = setTimeout(() => {
+    if (!ready || state || teams.length < 2) return
+    let cancelled = false
+    const init = () => {
       const order = [...teams].sort(() => Math.random() - 0.5).map(x => x.id)
-      void push(initBlitz(order, settings.teamSeconds ?? 60))
-    }, 3000)
-    return () => clearTimeout(t)
+      // Do not optimistically replace a round another projector has already started.
+      void saveBlitz(gameState.game_id, gameState.round_number,
+        initBlitz(order, settings.teamSeconds ?? 60), gameState.pause_ms, true)
+        .catch(() => { if (!cancelled) t = setTimeout(init, 2000) })
+    }
+    let t = setTimeout(init, 3000)
+    return () => { cancelled = true; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, teams.length])
+  }, [ready, state, teams.length, gameState.game_id, gameState.round_number, gameState.pause_ms])
 
   // ── 2. Первый вопрос выезжает сам после показа кубика ──
   useEffect(() => {

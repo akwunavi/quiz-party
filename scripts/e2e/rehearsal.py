@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 CASES = {
+    'Сверка часов после задержки сети': ['clock-recovery'],
     'Ставки и пауза у пяти команд': ['paired-bids', '--five', '--pause'],
     'Бланки, перенос телефона и ставки на схемах 0026–0028': ['two-phones', '--through-28', '--five'],
     'Пауза ведущего, экран и медиа': ['game-pause', '/report/pause'],

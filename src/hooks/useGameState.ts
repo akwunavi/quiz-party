@@ -1,3 +1,4 @@
+import { syncQueueClock } from '../lib/answerQueue'
 import { syncPlayerClock } from '../lib/playerClock'
 import { useEffect, useState } from 'react'
 import { room } from '../lib/transport'
@@ -35,7 +36,10 @@ export function useGameState(player = false) {
     const loop = createPollLoop(
       () => room.readSession(roomId),
       data => {
-        if (player) syncPlayerClock(data?.paused_at)
+        if (player) {
+          syncPlayerClock(data?.paused_at)
+          syncQueueClock(data?.game_id, data?.round_number, data?.pause_ms)
+        }
         setGameState(data)
         setLoading(false)
       },
@@ -55,7 +59,7 @@ export function useGameState(player = false) {
       window.removeEventListener('pageshow', refresh)
     }
   }, [roomId, fast, player])
-  useEffect(() => () => { if (player) syncPlayerClock() }, [player, roomId])
+  useEffect(() => () => { if (player) { syncPlayerClock(); syncQueueClock() } }, [player, roomId])
 
   return { gameState, loading, roomId }
 }

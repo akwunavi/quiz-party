@@ -54,6 +54,14 @@ describe('sessionBag: updateMelodyBag', () => {
     })
   })
 
+  it('отбрасывает запоздавший дедлайн после паузы', async () => {
+    const { updateMelodyBag } = await import('../sessionBag')
+    const old = { ...fakeRoom.getSnapshot(), pause_ms: 0 }
+    fakeRoom.setSnapshot({ ...old, pause_ms: 20000, state_rev: 2 })
+    expect((await updateMelodyBag(old, () => ({ deadline:'old' }))).status).toBe('skipped')
+    expect(fakeRoom.getSnapshot().melody).toEqual({})
+  })
+
   it('поздняя готовность звука после выхода с доски не попадает в финал', async () => {
     const { updateBoardAudio } = await import('../sessionBag')
     const old = fakeRoom.getSnapshot()

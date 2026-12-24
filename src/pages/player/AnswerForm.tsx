@@ -97,8 +97,13 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       if (!playerClockPaused() && left > 0) timer = setTimeout(check, Math.min(1000, left))
     }
     check()
+    window.addEventListener('qp-clock-sync', check)
     document.addEventListener('visibilitychange', check)
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check) }
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('qp-clock-sync', check)
+      document.removeEventListener('visibilitychange', check)
+    }
   }, [deadline, gameState.game_id, gameState.round_number, team.id])
   const closed = () => deadline != null && playerNow() >= deadline
   const sprintOver = closed()

@@ -598,7 +598,22 @@ it('общая пауза сохраняет остаток проверки в 
   expect(paused.status).toBe(200)
   expect((await change(paused.body.state_rev, null)).status).toBe(200)
   const result = (await api(route)).body.current
-  expect(result.pausedAt).toBeGreaterThanOrEqual(6223)
+  const resumed = (await api('session')).body
+  expect(result.pausedAt).toBe(223 + resumed.pause_ms)
+  expect(resumed.pause_ms).toBeLessThan(6000)
   expect(result.pausedAt - result.shownAt).toBe(100)
   expect(result.verdict).toBe('no')
+})
+
+it('второй проектор и задержанная запись не сбрасывают счёт Блица', async () => {
+  await api('arm', { method:'POST' })
+  const { body:g } = await api('session')
+  const url = 'blitz?round=' + g.round_number
+  const put = (path, data) => api(path, { method:'PUT', body:JSON.stringify(data) })
+  const state = { order:['a','b'], scores:{a:7} }
+  await put(url, state)
+  await put(url+'&init=1', { order:['b','a'], scores:{} })
+  expect((await api(url)).body).toEqual(state)
+  expect((await put(url, { __pauseMs: g.pause_ms + 1 })).status).toBe(409)
+  expect((await api(url)).body).toEqual(state)
 })

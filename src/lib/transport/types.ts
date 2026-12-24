@@ -112,7 +112,7 @@ export interface RoomTransport {
   deleteAnswers(by: DeleteAnswersBy): Promise<number>
 
   readBlitz(gameId: string, roundNumber: number): Promise<BlitzState | null>
-  writeBlitz(gameId: string, roundNumber: number, state: BlitzState): Promise<void>
+  writeBlitz(gameId: string, roundNumber: number, state: BlitzState, createOnly?: boolean): Promise<void>
 
   markQuestionShown(row: {
     gameId: string; roundNumber: number; questionRef: string; shownAt: string

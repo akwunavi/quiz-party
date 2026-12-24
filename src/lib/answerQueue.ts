@@ -1,7 +1,7 @@
 // ═══ Очередь ответов с retry (перенос из старого проекта, TS) ═══
 // Ответ сохраняется в localStorage до подтверждения сервером.
 // Индикатор связи строится на pending-счётчике + флаге последней ошибки.
-import { serverIso } from './serverClock'
+import { clockSynced, serverIso } from './serverClock'
 import { playerNow } from './playerClock'
 import { matchesReceipt } from './transport/answerReceipt'
 import { room } from './transport'
@@ -14,6 +14,7 @@ export interface PendingAnswer {
   answer_text: string
   stake?: number | null
   expiresAt?: number
+  pauseMs?: number
   verifyOnly?: boolean
 }
 
@@ -98,6 +99,18 @@ function write(q: PendingAnswer[]) {
   }
 }
 
+// A persisted answer can outlive a pause or even a full page reload.
+// Bind the deadline to the cumulative pause duration on the same game.
+let snapshot: { game: string; round: number; pauseMs: number; at: number } | undefined
+export function syncQueueClock(game?: string, round = 0, pauseMs?: number) {
+  const prior = snapshot
+  snapshot = game && pauseMs != null ? { game, round, pauseMs, at: playerNow() } : undefined
+  if (snapshot && (prior?.game !== game || prior?.pauseMs !== pauseMs) && read().length) void flush()
+}
+function pauseBase(game: string, round: number) {
+  return snapshot?.game === game && snapshot.round === round ? snapshot.pauseMs : undefined
+}
+
 /** Во время чтения спринта таймера ещё нет, но ответы уже возможны. */
 export function bindSprintDeadline(game: string, team: string, round: number, deadline: number) {
   const rows = read()
@@ -105,6 +118,7 @@ export function bindSprintDeadline(game: string, team: string, round: number, de
   for (const row of rows) {
     if (row.game_id !== game || row.team_id !== team || row.round_number !== round || row.expiresAt != null) continue
     row.expiresAt = deadline
+    row.pauseMs = pauseBase(game, round)
     changed = true
   }
   if (changed) { write(rows); notify() }
@@ -135,6 +149,7 @@ export async function enqueueAnswer(a: PendingAnswer) {
   retries.delete(key(a))
   unconfirmed.delete(key(a))
   expired.delete(key(a))
+  if (a.expiresAt != null) a = { ...a, pauseMs: pauseBase(a.game_id, a.round_number) }
   q.push(a)
   write(q)
   notify()
@@ -172,9 +187,19 @@ export async function flush() {
         x.team_id === a.team_id && x.question_ref === a.question_ref
         && x.game_id === a.game_id && x.round_number === a.round_number
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
-      const { expiresAt, verifyOnly, ...row } = a
+      const { expiresAt, verifyOnly, pauseMs, ...row } = a
+      if (pauseMs != null && !snapshot) { rejected.add(key(a)); continue }
+      const total = pauseBase(row.game_id, row.round_number)
+      const shifted = expiresAt == null ? null : expiresAt + (pauseMs != null && total != null ? Math.max(0, total - pauseMs) : 0)
+      // On reconnect the first retry can precede the session poll. Wait for
+      // confirmation of expiry instead of discarding a still valid answer.
+      if (pauseMs != null && total != null && shifted != null && playerNow() >= shifted &&
+          snapshot && (!clockSynced() || snapshot.at < shifted) && !verifyOnly) {
+        rejected.add(key(a))
+        continue
+      }
       const request = { ...row, updated_at: serverIso() }
-      let closed = expiresAt != null && playerNow() >= expiresAt
+      let closed = shifted != null && (playerNow() >= shifted || (pauseMs != null && total == null))
       let confirmed = false
       let checking = !!verifyOnly
       try {
@@ -243,5 +268,6 @@ export async function flush() {
 if (typeof window !== 'undefined') {
   setInterval(() => { void flush() }, 3000)
   // После восстановления сети не расходуем на ожидание тика весь запас фазы.
+  window.addEventListener('qp-clock-sync', () => { void flush() })
   window.addEventListener('online', () => { void flush() })
 }

@@ -7,24 +7,63 @@ do $$ begin
 end $$;
 alter table public.game_sessions add column if not exists paused_at timestamptz;
 
+alter table public.game_sessions add column if not exists pause_ms bigint not null default 0;
+
 create or replace function public.guard_game_pause() returns trigger
 language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
-declare g uuid; paused timestamptz;
+declare g uuid; paused timestamptz; delta bigint; duration interval;
+        m jsonb; path text[]; field text; r text;
 begin
  if tg_table_name='game_sessions' then
+   new.pause_ms := old.pause_ms;
    if old.paused_at is not null then
      if new.paused_at is not null or
        (to_jsonb(new)-array['updated_at','state_rev','paused_at','timer_started_at','melody'])
        is distinct from
        (to_jsonb(old)-array['updated_at','state_rev','paused_at','timer_started_at','melody'])
      then raise exception using errcode='QP001', message='Game paused'; end if;
+     -- Derive every deadline from the locked row, including time spent waiting for the write.
+     delta := greatest(0,floor(extract(epoch from clock_timestamp()-old.paused_at)*1000)::bigint);
+     duration := delta * interval '1 millisecond';
+     new.pause_ms := old.pause_ms + delta;
+     new.timer_started_at := old.timer_started_at + duration;
+     m := old.melody;
+     r := old.round_number::text;
+     foreach field in array array['deadline','bidOpensAt','rv.startedAt','duel.deadline',
+         'race.startedAt','race.preparingAt','maze.cur.deadline','maze.cur.pauseUntil',
+         'maze.cur.previewUntil','maze.cur.nextAt'] loop
+       path := string_to_array(field,'.');
+       if nullif(m#>>path,'') is null then continue; end if;
+       if field='bidOpensAt' and (m#>>path)::timestamptz <= old.paused_at then continue; end if;
+       m := jsonb_set(m,path,to_jsonb((m#>>path)::timestamptz + duration));
+     end loop;
+     if (m#>>'{remoteTiming,hold,started}')::timestamptz = old.timer_started_at then
+       m := jsonb_set(m,'{remoteTiming,hold,started}',to_jsonb(new.timer_started_at));
+     end if;
+     if m#>>array['wagers',r,'game'] = old.game_id::text then
+       path := array['wagers',r,'deadline'];
+       if (m#>>path)::bigint > 0 then m := jsonb_set(m,path,to_jsonb((m#>>path)::bigint+delta)); end if;
+     end if;
+     if m#>>'{spy,game}' = old.game_id::text and m#>>'{spy,round}' = r then
+       foreach field in array array['start','deadline'] loop
+         path := array['spy',field];
+         if (m#>>path)::bigint > 0 then m := jsonb_set(m,path,to_jsonb((m#>>path)::bigint+delta)); end if;
+       end loop;
+     end if;
+     new.melody := m;
    elsif new.paused_at is not null then
      new.paused_at:=clock_timestamp();
    end if;
    return new;
  end if;
  g:=new.game_id;
- select paused_at into paused from public.game_sessions where game_id=g for share;
+ select paused_at,pause_ms into paused,delta from public.game_sessions where game_id=g for share;
+ if new.state ? '__pauseMs' then
+   if (new.state->>'__pauseMs')::bigint is distinct from delta then
+     raise exception using errcode='QP001', message='Stale blitz write';
+   end if;
+   new.state:=new.state-'__pauseMs';
+ end if;
  if paused is not null then raise exception using errcode='QP001', message='Game paused'; end if;
  return new;
 end $$;
@@ -32,7 +71,7 @@ revoke all on function public.guard_game_pause() from public,anon,authenticated;
 
 create or replace function public.resume_blitz_clock() returns trigger
 language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
-declare delta bigint:=greatest(0,floor(extract(epoch from clock_timestamp()-old.paused_at)*1000)::bigint);
+declare delta bigint:=new.pause_ms-old.pause_ms;
 begin
  -- Keep the team's elapsed time and the remaining verdict window unchanged.
  update public.blitz_state set state=jsonb_set(state,'{current}',

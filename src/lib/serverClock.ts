@@ -32,9 +32,9 @@ export function estimateOffset(samples: { t0: number; t1: number; server: number
 export async function syncServerClock(attempts = 3): Promise<boolean> {
   const samples: { t0: number; t1: number; server: number }[] = []
   for (let i = 0; i < attempts; i++) {
-    const t0 = Date.now()
     try {
       const { room } = await import('./transport')   // лениво: сам модуль чистый, без сети при импорте
+      const t0 = Date.now()
       const server = await room.serverNow()
       samples.push({ t0, t1: Date.now(), server })
     } catch { break }
@@ -44,9 +44,11 @@ export async function syncServerClock(attempts = 3): Promise<boolean> {
   const rtt = Math.min(...samples.filter(s => s.t1 >= s.t0).map(s => s.t1 - s.t0))
   // принимаем, если замер не заметно хуже прежнего лучшего (запас 300 мс); иначе оставляем прежнюю поправку
   if (synced && rtt > bestRtt * 2 + 300) return false
+  const changed = !synced || offsetMs !== off
   offsetMs = off
   bestRtt = Math.min(bestRtt * 1.5 + 50, rtt)   // лучший замер «устаревает» плавно, чтобы поправка могла обновляться
   synced = true
+  if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event('qp-clock-sync'))
   return true
 }
 
@@ -54,7 +56,22 @@ export async function syncServerClock(attempts = 3): Promise<boolean> {
 export function startServerClock(): void {
   if (started || typeof window === 'undefined') return
   started = true
-  void syncServerClock()
-  window.setInterval(() => { void syncServerClock() }, 5 * 60_000)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void syncServerClock(1) })
+  let busy = false
+  const sample = async (attempts: number, retry = false) => {
+    if (busy) return
+    busy = true
+    try {
+      await syncServerClock(attempts)
+    } finally { busy = false }
+    // A slow first sample can be skewed by hundreds of milliseconds. Retry
+    // once after startup instead of carrying that error to the next round.
+    if (retry && (!synced || bestRtt > 200)) {
+      window.setTimeout(() => { if (!document.hidden) void sample(2) }, 1000)
+    }
+  }
+  void sample(3, true)
+  window.setInterval(() => { void sample(3) }, 5 * 60_000)
+  const wake = () => { if (!document.hidden) void sample(1, true) }
+  window.addEventListener('online', wake)
+  document.addEventListener('visibilitychange', wake)
 }

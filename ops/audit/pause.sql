@@ -24,6 +24,10 @@ begin
    and (state#>>'{current,pausedAt}')::bigint-(state#>>'{current,shownAt}')::bigint=100
    and state#>>'{current,verdict}'='no')
  then raise exception 'blitz verdict window lost'; end if;
+ begin
+  update blitz_state set state='{"__pauseMs":0,"current":{"shownAt":123}}' where game_id=g;
+  raise exception 'stale blitz write accepted';
+ exception when sqlstate 'QP001' then null; end;
  if team_submit(g,t,k,0,'q-one','resumed') is null then raise exception 'answer lost'; end if;
 end $$;
 insert into packs(name) values ('pause') returning id as p \gset
@@ -38,3 +42,25 @@ select 1/((team_submit(:'g',:'t',:'k',0,'q-'||:'q','still open') is not null)::i
 reset role;
 rollback;
 select 'PAUSE OK';
+begin;
+do $$
+declare s public.game_sessions%rowtype; t timestamptz:=now()-interval '10 seconds'; g uuid;
+begin
+ insert into game_sessions(phase,timer_started_at) values ('question',t) returning game_id into g;
+ update game_sessions set melody=jsonb_build_object(
+   'deadline', t, 'bidOpensAt',t,'remoteTiming',jsonb_build_object('hold',jsonb_build_object('started',t)),
+   'spy',jsonb_build_object('game',g,'round',0,'start',100,'deadline',200),
+   'wagers',jsonb_build_object('0',jsonb_build_object('game',g,'deadline',1000)))
+   where game_id=g;
+ update game_sessions set paused_at=now() where game_id=g;
+ perform pg_sleep(0.06);
+ update game_sessions set paused_at=null,timer_started_at=t,melody='{}' where game_id=g returning * into s;
+ if not coalesce(s.pause_ms >= 50 and s.timer_started_at=t+s.pause_ms*interval '1 millisecond'
+  and (s.melody->>'deadline')::timestamptz=s.timer_started_at
+  and (s.melody->>'bidOpensAt')::timestamptz=t
+  and (s.melody#>>'{remoteTiming,hold,started}')::timestamptz=s.timer_started_at
+  and (s.melody#>>'{spy,deadline}')::bigint=200+s.pause_ms
+  and (s.melody#>>'{wagers,0,deadline}')::bigint=1000+s.pause_ms,false)
+ then raise exception 'incorrect deadline after stale resume'; end if;
+end $$;
+rollback;

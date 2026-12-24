@@ -232,3 +232,24 @@ it('отозванное устройство не повторяет запис
   await flush()
   expect(submitAnswer).toHaveBeenCalledTimes(1)
 })
+
+it('восстанавливает отправку после перезагрузки и паузы дольше остатка времени', async () => {
+  const { flush, syncQueueClock, hasPending } = await import('../answerQueue')
+  const row = { team_id:'t', game_id:'g', question_ref:'q-one', round_number:2, answer_text:'Рим' }
+  localStorage.setItem('qp-answer-queue', JSON.stringify([{ ...row, expiresAt:Date.now()-20000, pauseMs:3000 }]))
+  await flush()
+  expect(hasPending('t','q-one')).toBe(true)
+  expect(submitAnswer).not.toHaveBeenCalled()
+  syncQueueClock('g',2,33000)
+  await vi.waitFor(() => expect(hasPending('t','q-one')).toBe(false))
+  expect(submitAnswer).toHaveBeenCalledWith({ ...row, updated_at: expect.any(String) })
+})
+
+it('не переносит просроченную ставку в другой раунд', async () => {
+  const { syncQueueClock, hasPending } = await import('../answerQueue')
+  const row = { team_id:'t', game_id:'g', question_ref:'q-mel-0-0-bid', round_number:2, answer_text:'2' }
+  localStorage.setItem('qp-answer-queue', JSON.stringify([{ ...row, expiresAt:Date.now()-20000, pauseMs:0 }]))
+  syncQueueClock('g',3,30000)
+  await vi.waitFor(() => expect(hasPending('t',row.question_ref)).toBe(false))
+  expect(submitAnswer).not.toHaveBeenCalled()
+})

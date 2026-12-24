@@ -24,6 +24,7 @@
 // Хранилище: `local-server/data/state.json` (атомарная запись — во
 // временный файл + rename) + журнал `local-server/data/game-<gameId>.jsonl`
 // (дописывание на каждую мутацию — на случай, если state.json побился).
+import { pausePatch } from './gamePause.mjs'
 import { topicAction, publishTopics } from './topic.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -115,7 +116,7 @@ function defaultState() {
     rev: 0,
     session: {
       id: 1, game_id: '', pack_id: null, phase: 'lobby', round_number: 0,
-      question_index: 0, timer_started_at: null, paused_at: null, reveal: false,
+      question_index: 0, timer_started_at: null, paused_at: null, pause_ms: 0, reveal: false,
       completed_rounds: [], melody: {}, updated_at: now, state_rev: 0,
     },
     teams: [],
@@ -138,6 +139,7 @@ function parseState(bytes) {
   }
   // Совместимость с сохранениями до миграций 0014 и 0015.
   state.session.paused_at ??= null
+  state.session.pause_ms ??= 0
   if (typeof state.session.state_rev !== 'number') state.session.state_rev = 0
   for (const a of state.answers) {
     if (a.accepted_at == null) a.accepted_at = a.updated_at ?? a.created_at ?? null
@@ -451,7 +453,7 @@ function createApiHandler(store, pin) {
           return
         }
         if (method === 'PATCH') {
-          const patch = await readJsonBody(req)
+          let patch = await readJsonBody(req)
           // 9.60 (миграция 0014, HANDOFF §3bw): CAS через ?ifStateRev=<rev> —
           // облачный аналог триггера state_rev. Сравнение и применение
           // патча — в ОДНОМ синхронном блоке (Node однопоточный, между ними
@@ -464,12 +466,14 @@ function createApiHandler(store, pin) {
           }
 
           const paused = st.session.paused_at
+          if (patch) delete patch.pause_ms
           if (paused || Object.hasOwn(patch ?? {}, 'paused_at')) {
             if (ifStateRev == null || (paused ? patch?.paused_at !== null :
                 !Number.isFinite(Date.parse(patch.paused_at)))) {
               sendError(res, 409, 'Проверьте состояние паузы')
               return
             }
+            patch = pausePatch(st.session, Date.now())
           }
           const strip = s => { const { updated_at, state_rev, ...rest } = s; return JSON.stringify(rest) }
           const next={...st.session,...patch}
@@ -488,7 +492,7 @@ function createApiHandler(store, pin) {
               if (cur && Number.isFinite(cur.shownAt)) {
                 // Проверка ответа уже остановила часы команды. Сдвигаем обе
                 // метки, чтобы ведущему осталось столько же времени на правку.
-                const delta = Math.max(0, Date.now() - Date.parse(paused))
+                const delta = patch.pause_ms - st.session.pause_ms
                 cur.shownAt += delta
                 if (Number.isFinite(cur.pausedAt)) cur.pausedAt += delta
               }
@@ -653,6 +657,13 @@ function createApiHandler(store, pin) {
         if (method === 'PUT') {
           const body = await readJsonBody(req)
           if (st.session.paused_at) { sendError(res, 409, 'Игра на паузе'); return }
+          if (body?.__pauseMs != null && body.__pauseMs !== st.session.pause_ms) {
+            sendError(res, 409, 'Проверьте состояние паузы'); return
+          }
+          if (body) delete body.__pauseMs
+          if (url.searchParams.get('init') === '1' && st.blitz[round]) {
+            sendJson(res, 200, { ok: true }); return
+          }
           store.mutate('blitz.write', { round, body }, () => {
             st.blitz[round] = { state: body, updated_at: new Date().toISOString() }
           })
@@ -722,7 +733,7 @@ function sprintClosed(state, row) {
   const remote = s.melody?.remoteTiming
   const timing = remote?.game === s.game_id ? remote : null
   const hold = timing?.hold
-  const raw = hold && hold.id === round.id && hold.started === s.timer_started_at
+  const raw = hold && hold.id === round.id && Date.parse(hold.started) === Date.parse(s.timer_started_at)
     ? hold.values : timing?.rounds?.[round.id]
   const n = raw?.timer_seconds
   const seconds = Number.isInteger(n) && n >= 5 && n <= 600 ? n : round.timer_seconds

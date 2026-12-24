@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { pausePatch } from '../lib/gamePause'
 import { getRoomId } from '../lib/room'
 import { stopShared } from '../lib/sharedAudio'
 import { room } from '../lib/transport'
@@ -31,9 +30,8 @@ export function PauseButton({ game }: { game: GameState }) {
       const current = await room.readSession(id)
       if (!current || current.game_id !== game.game_id || current.state_rev !== game.state_rev ||
           current.id !== game.id || current.paused_at !== game.paused_at) throw Error()
-      const now = await room.serverNow()
       if (id !== getRoomId()) throw Error()
-      const result = await room.casSession(id, game.state_rev, pausePatch(game, now))
+      const result = await room.casSession(id, game.state_rev, { paused_at: paused ? null : new Date().toISOString() })
       if (!result.ok) throw Error()
       window.dispatchEvent(new Event('qp-session-refresh'))
     } catch {

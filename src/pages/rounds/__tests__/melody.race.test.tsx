@@ -8,7 +8,8 @@ import { MelodyControls } from '../../admin/MelodyControls'
 import { _resetSharedAudioForTests } from '../../../lib/sharedAudio'
 
 type Change = (m: MelodyState) => MelodyState | null
-const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn() }))
+const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn(), list: vi.fn() }))
+vi.mock('../../../lib/transport', () => ({ room: { listTeams: async () => [{ id: 'a' }, { id: 'b' }], listAnswers: io.list } }))
 vi.mock('../../../lib/melodyActions', () => ({ updateMelody: io.update, melodyClick: io.click }))
 vi.mock('../../../lib/audioSource', () => ({
   onStopAll: vi.fn(), createAudio: () => new Audio(), playAudio: io.play,
@@ -34,6 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   _resetSharedAudioForTests()
+  io.list.mockResolvedValue([{ team_id:'a', question_ref:'q-mel-0-0-bid', answer_text:'4', updated_at:'2020-01-01' }])
   io.click.mockResolvedValue(undefined)
   io.update.mockResolvedValue(undefined)
 })
@@ -70,4 +72,27 @@ it('поздняя пересборка очереди проектора не �
     expect(rebuild!(next)).toBeNull()
   }
   expect(io.click).toHaveBeenCalledTimes(2)
+})
+
+it.each(['answering', 'passed'] as const)('не передаёт ход до проверки ответа после паузы (%s)', async stage => {
+  const view = mount()
+  let resolve!: (rows: unknown[]) => void
+  io.list.mockImplementationOnce(() => new Promise(r => { resolve = r }))
+  const m: MelodyState = { stage, key:'0-0', order:['a','b'], turn:0, deadline:new Date(Date.now()-1000).toISOString() }
+  await view.render(<MelodyBoard {...props(m)} />)
+  const writes = () => io.update.mock.calls.map(([,fn]) => fn(m)).filter(Boolean)
+  expect(writes()).toHaveLength(0)
+  await act(async () => resolve([{ team_id:'a', question_ref:'q-mel-0-0', answer_text:'Рим' }]))
+  expect(writes()).toEqual([{ ...m, deadline:undefined }])
+})
+it('после паузы играет остаток отрывка от нужной позиции', async () => {
+  const view = mount()
+  io.play.mockResolvedValue('ok')
+  await view.render(<MelodyBoard {...props({ key:'0-0', stage:'snippet', startSec:15,
+    snippetSec:10, deadline:new Date(Date.now()+2000).toISOString() })} />)
+  const [, , offset, , duration] = io.play.mock.calls[0]
+  expect(offset).toBeGreaterThanOrEqual(23)
+  expect(duration).toBeGreaterThan(0)
+  expect(duration).toBeLessThanOrEqual(2)
+  expect(offset+duration).toBeCloseTo(25)
 })

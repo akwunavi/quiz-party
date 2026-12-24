@@ -85,7 +85,7 @@ export function timingPatch(gs: GameState, round: LoadedRound, index: number, dr
   const maze = round.mechanic === 'maze' && mazeOf(bag,scope)
   let hold = old?.hold
   if (index === gs.round_number && gs.timer_started_at && ['question','answer_time','break'].includes(gs.phase)
-    && !(hold?.id === round.id && hold.started === gs.timer_started_at)) {
+    && !(hold?.id === round.id && sameStart(hold.started, gs.timer_started_at))) {
     hold = { id: round.id, started: gs.timer_started_at, values: old?.rounds[round.id] ?? {} }
   }
   const next: MelodyState = { ...bag, remoteTiming: { game: gs.game_id, hold,
@@ -98,11 +98,15 @@ export function timingPatch(gs: GameState, round: LoadedRound, index: number, dr
   return next
 }
 
+function sameStart(a: string, b: string | null) {
+  return a === b || (b != null && Date.parse(a) === Date.parse(b))
+}
+
 function effective(gs: GameState | null) {
   const timing = gs?.melody?.remoteTiming
   if (!gs || !timing || timing.game !== gs.game_id) return null
   const { hold, rounds } = timing
-  return hold && gs.timer_started_at === hold.started ? { ...rounds, [hold.id]: hold.values } : rounds
+  return hold && sameStart(hold.started, gs.timer_started_at) ? { ...rounds, [hold.id]: hold.values } : rounds
 }
 
 function apply(pack: LoadedPack, overrides: Record<string, Values> | null): LoadedPack {
