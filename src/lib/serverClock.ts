@@ -30,6 +30,12 @@ export function estimateOffset(samples: { t0: number; t1: number; server: number
 }
 
 export async function syncServerClock(attempts = 3): Promise<boolean> {
+  return (await calibrate(attempts)) !== null
+}
+
+// Возвращаем задержку именно этой серии. Успешная сверка при первом
+// входе не означает, что при пробуждении телефона часы всё ещё точны.
+async function calibrate(attempts: number): Promise<number | null> {
   const samples: { t0: number; t1: number; server: number }[] = []
   for (let i = 0; i < attempts; i++) {
     try {
@@ -40,16 +46,16 @@ export async function syncServerClock(attempts = 3): Promise<boolean> {
     } catch { break }
   }
   const off = estimateOffset(samples)
-  if (off == null) return false
-  const rtt = Math.min(...samples.filter(s => s.t1 >= s.t0).map(s => s.t1 - s.t0))
+  if (off == null) return null
+  const rtt = Math.min(...samples.filter(s => s.t1 >= s.t0 && Number.isFinite(s.server)).map(s => s.t1 - s.t0))
   // принимаем, если замер не заметно хуже прежнего лучшего (запас 300 мс); иначе оставляем прежнюю поправку
-  if (synced && rtt > bestRtt * 2 + 300) return false
+  if (synced && rtt > bestRtt * 2 + 300) return null
   const changed = !synced || offsetMs !== off
   offsetMs = off
   bestRtt = Math.min(bestRtt * 1.5 + 50, rtt)   // лучший замер «устаревает» плавно, чтобы поправка могла обновляться
   synced = true
   if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event('qp-clock-sync'))
-  return true
+  return rtt
 }
 
 /** Запустить один раз при старте приложения: замер сейчас, потом раз в 5 минут и при возврате вкладки. */
@@ -57,17 +63,17 @@ export function startServerClock(): void {
   if (started || typeof window === 'undefined') return
   started = true
   let busy = false
+  let retry: number | undefined
   const sample = async (attempts: number, retries = 0) => {
     if (busy) return
+    window.clearTimeout(retry)
     busy = true
     try {
-      await syncServerClock(attempts)
+      const rtt = await calibrate(attempts)
+      if (retries > 0 && (rtt == null || rtt > 200)) {
+        retry = window.setTimeout(() => { if (!document.hidden) void sample(2, retries - 1) }, 1000)
+      }
     } finally { busy = false }
-    // The first group can fail entirely on startup. Allow a second check
-    // if the replacement samples also had a long round trip.
-    if (retries > 0 && (!synced || bestRtt > 200)) {
-      window.setTimeout(() => { if (!document.hidden) void sample(2, retries - 1) }, 1000)
-    }
   }
   void sample(3, 2)
   window.setInterval(() => { void sample(3) }, 5 * 60_000)

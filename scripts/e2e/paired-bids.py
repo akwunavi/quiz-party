@@ -45,6 +45,7 @@ def player(browser, origin, api, width, name, errors):
                 headers: response.headers, status: response.status
               })
               await new Promise(resolve => setTimeout(resolve, trial.delay))
+              trial.end = Date.parse(state.melody.deadline)
               trial.received ??= Date.now()
               return buffered
             }
@@ -56,7 +57,20 @@ def player(browser, origin, api, width, name, errors):
         const t = window.trial
         if (!t) return
         const buttons = document.querySelectorAll('.mel-keys button')
-        if (buttons.length === 5 && buttons[0].getClientRects().length) t.opened ??= Date.now()
+        if (!t.opened && buttons.length === 5) {
+          const dom = Date.now()
+          const at = performance.now()
+          if (buttons[0].getClientRects().length) {
+            t.opened = Date.now()
+            t.dom = dom
+            const mark = performance.getEntriesByName('qp.bid.wake', 'mark')
+              .find(m => m.detail.end === t.end && m.startTime <= at)
+            if (mark) {
+              t.wake = dom - Math.round(at - mark.startTime)
+              t.corrected = mark.detail.sinceStartMs
+            }
+          }
+        }
         if (t.opened && !buttons.length) t.closed ??= Date.now()
       }).observe(document.body, {subtree:true, childList:true})
     }""")
@@ -104,7 +118,9 @@ def run(browsers, origin, _, api, pause):
         stats = [page.evaluate('window.trial') for page in pages]
         opened = [t['opened'] - start for t in stats]
         received = [t['received'] - start for t in stats]
-        print('delays', lags, 'received', received, 'opened', opened,
+        wake = [t['wake'] - start if 'wake' in t else None for t in stats]
+        dom = [t['dom'] - start for t in stats]
+        print('delays', lags, 'received', received, 'wake', wake, 'dom', dom, 'opened', opened,
               'gap', max(opened) - min(opened), flush=True)
         if i < len(trials):
             for page in pages:
@@ -113,7 +129,8 @@ def run(browsers, origin, _, api, pause):
             print('closed', closed, flush=True)
             for j, lag in enumerate(lags):
                 samples.append(dict(trial=i+1, team=names[j], width=widths[j], delay=lag,
-                                    received=received[j], opened=opened[j], closed=closed[j],
+                                    received=received[j], wake=wake[j], corrected=stats[j].get('corrected'),
+                                    dom=dom[j], opened=opened[j], closed=closed[j],
                                     remaining=max(0, end - start - max(0, opened[j]))))
             if five:
                 (Path(os.environ.get('QP_REPORT_DIR', '.')) / 'measurements.json').write_text(json.dumps(samples, ensure_ascii=False))

@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 CASES = {
+    'Сверка часов после возврата и потери ответа': ['clock-recovery', '--resume'],
     'Возврат в игру во время и после ставок': ['bid-resume'],
     'Черновики и отправка после обрыва связи': ['player-reconnect'],
     'Обновление двух вкладок и запуск без сети': ['sw-upgrade'],
@@ -41,12 +42,21 @@ def run(report):
     data = report / 'measurements.json'
     if data.exists():
         results.extend(['', '### Угадай мелодию · время в миллисекундах',
-                        'Получение данных и появление кнопок отсчитываются от общего старта. Минус означает заранее.',
+                        'Данные, проверка таймера и кнопки отсчитываются от общего старта. Минус означает заранее.',
+                        'По часам игры — тот же момент проверки с поправкой на время сервера. '
+                        'До DOM — от проверки таймера до появления пяти кнопок в разметке. '
+                        'Разметка — время до подтверждения их размера браузером. Физическую отрисовку не измеряем.',
+                        'Прочерк означает, что отдельной проверки таймера не зафиксировано. '
                         'Остаток рассчитан до планового закрытия через 10 секунд.', '',
-                        '|Раунд|Команда|Задержка|Данные|Кнопки|Остаток|',
-                        '|---:|:---|---:|---:|---:|---:|'])
+                        '|Раунд|Команда|Задержка|Данные|Таймер|По часам игры|До DOM|Разметка|Кнопки|Остаток|',
+                        '|---:|:---|---:|---:|---:|---:|---:|---:|---:|---:|'])
         for row in json.loads(data.read_text()):
-            results.append('|{trial}|{team}|{delay}|{received}|{opened}|{remaining}|'.format(**row))
+            wake = row.get('wake')
+            row['until_dom'] = '—' if wake is None else row['dom'] - wake
+            row['layout'] = row['opened'] - row['dom']
+            if wake is None:
+                row['wake'] = row['corrected'] = '—'
+            results.append('|{trial}|{team}|{delay}|{received}|{wake}|{corrected}|{until_dom}|{layout}|{opened}|{remaining}|'.format(**row))
         (report / 'summary.md').write_text('\n'.join(results) + '\n')
     return int(failed)
 

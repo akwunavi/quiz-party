@@ -70,7 +70,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   const stage = m.stage ?? 'idle'
   const start = stage === 'bidding' && m.bidOpensAt ? Date.parse(m.bidOpensAt) : 0
   const end = stage === 'bidding' && m.deadline ? Date.parse(m.deadline) : 0
-  const bidWindow = useLiveWindow(start, end)
+  const bidWindow = useLiveWindow(start, end, 'bid')
   useLiveTiming('bid', end, bidWindow, serverRow?.accepted_at ?? serverRow?.updated_at, start)
   // «звёздная плитка» ×N (10.88); с 10.91 видна только после закрытия ставок
   const mult = starVisible(m, gameState.round_number, gameState.game_id, m.key) ? starMultFor(m, gameState.round_number, gameState.game_id, m.key) : 1
