@@ -38,6 +38,10 @@ def check(mode, origin, pin, api, browser, out):
         assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert p.locator('.remote-tools button').evaluate_all(
             'buttons=>buttons.every(b=>b.getBoundingClientRect().right<=innerWidth && b.offsetHeight>=44)')
+        if tag in ('menu', 'menu393'):
+            links = p.locator('.adm-ov-panel .remote-connect .adm-link')
+            assert links.evaluate_all('''buttons => buttons.length > 0 && buttons.every(b =>
+                b.offsetHeight === 44 && b.scrollWidth <= b.clientWidth)''')
         p.screenshot(path=out / f'{mode}-{tag}.jpg', quality=78)
         print(mode, tag, flush=True)
 
@@ -55,7 +59,7 @@ def check(mode, origin, pin, api, browser, out):
     expect(panel.get_by_text('Показать слайд', exact=True)).to_be_visible()
     expect(panel.get_by_text('Сменить пакет', exact=True)).to_be_hidden()
     shot('menu')
-    panel.get_by_text('Начать с другого раунда', exact=True).tap()
+    panel.get_by_text('Другой раунд', exact=True).tap()
     p.locator('.adm-round').nth(1).tap()
     assert len(dialogs) == 1 and api('session')['phase'] == 'lobby'
     label('Закрыть')

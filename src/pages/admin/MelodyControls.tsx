@@ -151,9 +151,9 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
   const keyNow = m.key
   const escape = (
     <button className="adm-btn" onClick={() => {
-      if (!confirm('Закрыть трек и вернуться к доске?\n\nБаллы за него никто не получит.')) return
+      if (!confirm('Закрыть трек и вернуться к выбору треков?\n\nБаллы за него никто не получит.')) return
       runMelodyButton('закрыть трек мелодии', () => melodyClick(gameState, melodyEmergencyClose(keyNow)))
-    }}>ЗАКРЫТЬ</button>
+    }}>Закрыть трек</button>
   )
 
   // ── доска: трек не выбран ──
@@ -165,9 +165,6 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
           <div className="adm-qtext" style={{ textAlign: 'center' }}>
             🎵 Отыграно {played.length} из {total} треков.
           </div>
-          {/* подпись ровно та же, что на проекторе: на первом треке там
-              «Стартуем!», дальше «Рулетка» — разные подписи для одного и
-              того же действия путали бы */}
           <MainButton className="adm-btn primary" onClick={() => {
             // не блокируем, а предупреждаем: заблокированный звук = трек не заиграет (ADM-03)
             if (audioProblem && !audioAsked.current) {
@@ -184,7 +181,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
               return withTopOnStart(cur, withStarsOnStart(cur, melodySpin(cur, target, freeNow.length, s.spinSec ?? 5, s.trackSec ?? 30), {
                 round: gameState.round_number, game: gameState.game_id, allKeys: melodyKeys(themes), count: s.starCount, mult: s.starMult }), topStart)
             }))
-          }}>{played.length === 0 ? 'Начать' : 'Рулетка'}</MainButton>
+          }}>Случайный трек</MainButton>
           {/* ручной выбор трека — то же действие, что клик по колокольчику на проекторе (раньше на пульте его не было) */}
           {/* «Топ-ставки» (10.91): лимит 2 и 4 с на команду за раунд; 0 — выкл; «авто» = ⌈треков ÷ команд⌉. Пишется в мешок (CAS), только на свободной доске */}
           {!paper && <div className="adm-stars adm-top" data-testid="adm-top">
@@ -235,7 +232,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
             </div>
           )}
           {starsActive ? null : !manualPick
-            ? <button className="adm-btn" onClick={() => setManualPick(true)}>ВЫБРАТЬ ТРЕК ВРУЧНУЮ</button>
+            ? <button className="adm-btn" onClick={() => setManualPick(true)}>Выбрать трек</button>
             : <>
                 {themes.map((th, ti) => {
                   const keys = free.filter(k => k.startsWith(`${ti}-`))
@@ -327,7 +324,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
           <MainButton className="adm-btn primary" disabled={!currentId}
             onClick={() => runMelodyButton('играем отрывок', () => melodyClick(gameState,
               guardMelody({ key: m.key, stage: 'bids' }, cur => melodyPlaySnippetIfFresh(cur, bids))))}>
-            ИГРАЕМ {bidSec || 5} СЕК →
+            Включить {bidSec || 5} сек
           </MainButton>
           <button className="adm-btn"
             onClick={() => runMelodyButton('пропустить трек', () => melodyClick(gameState,
@@ -342,7 +339,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
         {/* раньше кнопка была только на проекторе: если отрывок не пошёл, пульт ждал автоперехода */}
         <MainButton className="adm-btn primary"
           onClick={() => runMelodyButton('принимаем ответ', () => melodyClick(gameState, guardMelody(
-            { key: m.key, stage: 'snippet' }, cur => melodyAcceptAnswer(cur, s.answerSec ?? 30))))}>ПРИНИМАЕМ ОТВЕТ →</MainButton>
+            { key: m.key, stage: 'snippet' }, cur => melodyAcceptAnswer(cur, s.answerSec ?? 30))))}>Время на ответ</MainButton>
       </>)}
 
       {(m.stage === 'answering' || m.stage === 'passed') && (<>
@@ -386,7 +383,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
               <button className="adm-btn primary"
                 onClick={() => runMelodyButton('оценка ответа', () => gradeMelody(gameState, ans, true, bidSec))}>✓ ЗАСЧИТАТЬ</button>
               <button className="adm-btn" onClick={() => runMelodyButton('передать ход', () => passMelody(gameState, ans))}>
-                ✗ НЕТ
+                {first && hasSecond ? '✗ Передать ход' : '✗ Показать ответ'}
               </button>
             </div>
           </div>
@@ -419,7 +416,7 @@ export function MelodyControls({ round, gameState, onFinish, paper }: {
         )}
         <MainButton className="adm-btn primary"
           onClick={() => runMelodyButton('к доске мелодии', () => melodyClick(gameState,
-            guardMelody({ key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur))))}>К ДОСКЕ →</MainButton>
+            guardMelody({ key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur))))}>К трекам</MainButton>
       </>)}
 
       {m.stage !== 'reveal' && escape}

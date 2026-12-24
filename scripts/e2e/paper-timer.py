@@ -48,7 +48,7 @@ def check(origin, pin, api):
             assert not errors
             expect(start).to_have_count(int(manual))
             if not content:
-                expect(page.get_by_text('ПОВТОР ВОПРОСА', exact=False)).to_have_count(0)
+                expect(page.get_by_text('Таймер заново', exact=False)).to_have_count(0)
             if manual:
                 start.tap()
                 expect(start).to_have_count(0, timeout=15000)

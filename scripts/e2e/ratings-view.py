@@ -68,7 +68,7 @@ def check(page, build, out):
         page.get_by_role('button',name='Войти').tap()
         page.locator('[aria-label="Команды"]').tap()
         assert not requests
-        page.get_by_text('Как команды оценили игру',exact=False).first.tap()
+        page.get_by_text('Оценки игры',exact=False).first.tap()
         page.get_by_text('Не удалось загрузить оценки.',exact=False).wait_for()
         assert 'оценок пока нет' not in page.locator('body').inner_text()
         if out: page.screenshot(path=out/'failure.png')

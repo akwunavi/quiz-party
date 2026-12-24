@@ -107,7 +107,7 @@
   overflow-wrap: anywhere;
 }
 
-.remote-connect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.remote-connect{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:8px}
 .remote .remote-connect .adm-link{display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 6px;text-decoration:none}
 .remote-connect .adm-link:only-child{grid-column:1/-1}
 .remote .remote-lobby-teams{background:var(--panel);padding:14px;gap:4px}

@@ -81,13 +81,13 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
           <span>▸ Таблица результатов</span>
         </button>
         <button className="adm-cmd-row" onClick={() => setOpen('adjust')}>
-          <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Изменить баллы команды'}</span>
+          <span>▸ {paperMode ? 'Внести баллы за раунд' : 'Изменить баллы'}</span>
           <span className="car">{paperMode ? '' : (existingAdjust > 0 ? `${existingAdjust} правок` : '')}</span>
         </button>
         {initiallyOpen && !paperMode && !isLocalMode() && <TransferPhone key={gameId} game={gameId} teams={teams} />}
         {!paperMode && (
           <button className="adm-cmd-row" onClick={() => setOpen('ratings')}>
-            <span>▸ Как команды оценили игру</span><span className="car">★</span>
+            <span>▸ Оценки игры</span><span className="car">★</span>
           </button>
         )}
         </div>
@@ -107,7 +107,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
       )}
 
       {open === 'adjust' && (
-        <AdmOverlay title={paperMode ? 'Внести баллы за раунд' : 'Изменить баллы команды'}
+        <AdmOverlay title={paperMode ? 'Внести баллы за раунд' : 'Изменить баллы'}
           onClose={() => setOpen(null)}>
           {paperMode
             ? <PaperScores pack={pack} gameState={gameState} teams={teams} />
@@ -116,7 +116,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
       )}
 
       {open === 'ratings' && !paperMode && (
-        <AdmOverlay title="Как команды оценили игру" onClose={() => setOpen(null)}>
+        <AdmOverlay title="Оценки игры" onClose={() => setOpen(null)}>
           <RatingsBody pack={pack} gameState={gameState} />
         </AdmOverlay>
       )}
@@ -164,7 +164,7 @@ function ResultsTable({ pack, teams, answers, shownAt }: {
         const a = document.createElement('a')
         a.href = url; a.download = `${safe}_ответы_${stamp}.csv`; a.click()
         URL.revokeObjectURL(url)
-      }}>⤓ ВЫГРУЗИТЬ ОТВЕТЫ (CSV)</button>
+      }}>Скачать ответы (CSV)</button>
     </>
   )
 }

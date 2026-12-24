@@ -35,8 +35,8 @@ export function RaceControls({ gameState, round }: {
           {st === 'audio_blocked' && 'Звук заблокирован браузером проектора: нажмите «Включить звук» на проекторе или начните без музыки'}
           {st === 'error' && `Не удалось подготовить: ${race.prep?.msg ?? 'ошибка'} — повторите на проекторе или начните без музыки`}
         </div>
-        {(st === 'audio_blocked' || st === 'error') && <button className="adm-btn" onClick={() => void runAction('старт без музыки', () => beginRace(gameState, race.seed as number, { noMusic: true }))}>▶ НАЧАТЬ БЕЗ МУЗЫКИ</button>}
-        <button className="adm-btn" onClick={() => { if (window.confirm('Начать без проверки проектора? Если он не готов, гонка может начаться с «загрузкой».')) void runAction('старт без проверки проектора', () => beginRace(gameState, race.seed as number, { noMusic: st === 'audio_blocked' || st === 'error' })) }}>▶ НАЧАТЬ БЕЗ ПРОВЕРКИ ПРОЕКТОРА</button>
+        {(st === 'audio_blocked' || st === 'error') && <button className="adm-btn" onClick={() => void runAction('старт без музыки', () => beginRace(gameState, race.seed as number, { noMusic: true }))}>Старт без музыки</button>}
+        <button className="adm-btn" onClick={() => { if (window.confirm('Начать без проверки проектора? Если он не готов, гонка может начаться с «загрузкой».')) void runAction('старт без проверки проектора', () => beginRace(gameState, race.seed as number, { noMusic: st === 'audio_blocked' || st === 'error' })) }}>Старт без проверки</button>
       </div>
     )
   }

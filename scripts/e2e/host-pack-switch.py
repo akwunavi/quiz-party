@@ -25,7 +25,7 @@ with local_game(sys.argv[1]) as (origin, pin, api), sync_playwright() as pw:
 
     def open_picker():
         p.get_by_label('Меню', exact=True).tap()
-        p.get_by_text('Пакет игры и работа без интернета', exact=True).tap()
+        p.get_by_text('Пакет и офлайн', exact=True).tap()
         p.get_by_text('Сменить пакет', exact=True).tap()
 
     def choose():

@@ -293,7 +293,7 @@ def host():
             p.get_by_label(label, exact=True).first.tap()
             shot(p, n)
             if n == "menu":
-                draw = text(p, "Случайно разделить игроков на команды")
+                draw = text(p, "Жеребьёвка команд")
                 draw.click()
                 names = p.get_by_label("Имена игроков")
                 names.fill("Ира\nОлег")
@@ -308,16 +308,16 @@ def host():
                 )
             print(n, p.locator(".adm-ov-panel").inner_text()[:210])
             p.get_by_label("Закрыть", exact=True).first.tap()
-        text(p, "Начать с другого раунда").tap()
+        text(p, "Другой раунд").tap()
         shot(p, "rounds")
         p.get_by_label("Закрыть", exact=True).first.tap()
-        text(p, "Все команды и баллы").tap()
+        text(p, "Команды и баллы").tap()
         shot(p, "teams")
         print(p.locator(".adm-ov-panel").inner_text()[:350])
         for title, n in [
             ("Таблица результатов", "results"),
-            ("Изменить баллы команды", "adjust"),
-            ("Как команды оценили игру", "ratings"),
+            ("Изменить баллы", "adjust"),
+            ("Оценки игры", "ratings"),
         ]:
             p.get_by_text(title, exact=False).first.click()
             shot(p, n)
@@ -335,7 +335,7 @@ def host():
         p.set_viewport_size(dict(width=320, height=620))
         shot(p, "lobby-small")
         p.get_by_label("Меню", exact=True).first.tap()
-        text(p, "Пакет игры и работа без интернета").tap()
+        text(p, "Пакет и офлайн").tap()
         shot(p, "offline")
         p.locator(".adm-ov-close").first.click()
         for i in [0, 1, 2, 4]:

@@ -84,7 +84,7 @@ def check(browser, mode, theme, width, origin, pin, api):
             row.locator('button').tap()
             expect(row.locator('button')).to_have_text('✔', timeout=15000)
             shot('counting')
-            tap('ПЕРЕЙТИ К ИТОГАМ →')
+            tap('Показать итоги')
         phase('Финал')
         host.locator('.th-secret-live, .secret-results').first.wait_for()
         row = host.locator('tbody tr').filter(has_text='Альфа').first

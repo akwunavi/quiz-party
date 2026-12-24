@@ -53,7 +53,7 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
           return (
             <div key={a.id} className="adm-tile-row">
               <span style={{ color: team?.color, fontWeight: 700 }}>{team?.name ?? '—'}</span>
-              <span className="adm-tile-ans">{a.answer_text || '—'} · фаза {a.stake ?? '—'}</span>
+              <span className="adm-tile-ans">{a.answer_text || '—'} · попытка {a.stake ?? '—'}</span>
               <button className={`adm-grade ok${a.is_correct === true ? ' on' : ''}`}
                 onClick={() => grade(a, true)}>✓</button>
               <button className={`adm-grade no${a.is_correct === false ? ' on' : ''}`}
@@ -66,7 +66,7 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
             ? <MainButton className="adm-btn primary" onClick={onFinish}>ЗАВЕРШИТЬ РАУНД →</MainButton>
             : <MainButton className="adm-btn primary"
                 onClick={() => void runAction('следующий вопрос', () => gotoQuestion(gameState.question_index + 1, navFrom(gameState)))}>
-                ДАЛЬШЕ →</MainButton>}
+                Следующий вопрос</MainButton>}
         </div>
       </div>
     )
@@ -76,18 +76,18 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
   const left = rv.startedAt && rv.phaseSec
     ? Math.max(0, Math.ceil(rv.phaseSec - (now - new Date(rv.startedAt).getTime()) / 1000))
     : null
-  const nextLabel = phase === 3 ? 'К РАЗБОРУ →' : 'СЛЕДУЮЩАЯ ФАЗА →'
+  const nextLabel = phase === 3 ? 'Разбор ответов' : `Попытка ${phase + 1} из 3`
 
   return (
     <div className="adm-blitz">
-      <div className="adm-dim">ФАЗА {phase} · {left === null ? 'ожидание таймера' : `осталось ${left} сек`} · {revealPointsFor(phase)} балла</div>
+      <div className="adm-dim">Попытка {phase} · {left === null ? 'ожидание таймера' : `осталось ${left} сек`} · {revealPointsFor(phase)} {phase === 2 ? 'балл' : 'балла'}</div>
       {rows.length === 0 && <div className="adm-dim">ответов пока нет</div>}
       {rows.map(a => {
         const team = teams.find(t => t.id === a.team_id)
         return (
           <div key={a.id} className="adm-tally">
             <span style={{ color: team?.color }}>{team?.name ?? '—'}</span>
-            <span className="adm-dim">ответила · фаза {a.stake ?? '—'}</span>
+            <span className="adm-dim">ответила · попытка {a.stake ?? '—'}</span>
           </div>
         )
       })}

@@ -94,7 +94,7 @@ def run(browser, origin, pin, api, out):
     a.get_by_text('ПОДГОТОВКА ГОНКИ', exact=False).first.wait_for()
     assert api('session')['melody']['race']['stage'] == 'preparing'
     move(2, stage='snippet', key='0-0', order=[teams[0]['id']])
-    accept = a.get_by_text('ПРИНИМАЕМ ОТВЕТ', exact=False)
+    accept = a.get_by_text('Время на ответ', exact=False)
     accept.wait_for()
 
     # Между нажатием и первой записью проектор опережает пульт.

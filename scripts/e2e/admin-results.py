@@ -46,7 +46,7 @@ def check(browser, mode, origin, pin, api):
         page.screenshot(path=str(out / f'{mode}-{score}-{api("session")["phase"]}.png'))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         with page.expect_download() as download:
-            panel.get_by_text('ВЫГРУЗИТЬ ОТВЕТЫ', exact=False).tap()
+            panel.get_by_text('Скачать ответы', exact=False).tap()
         assert download.value.path().stat().st_size > 0
         close()
 
@@ -60,7 +60,7 @@ def check(browser, mode, origin, pin, api):
         row.locator('input').fill('4')
         row.locator('button').tap()
     else:
-        panel.get_by_text('Изменить баллы команды', exact=False).tap()
+        panel.get_by_text('Изменить баллы', exact=False).tap()
         form = panel.locator('.adm-adjust-form')
         form.locator('select').first.select_option(team['id'])
         expect(form.locator('select').last.locator('option')).to_have_text(
