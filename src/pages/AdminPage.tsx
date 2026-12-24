@@ -328,8 +328,8 @@ function TeamRandomizer({ lobby, draw }: { lobby?: { game: string; teams: Team[]
   const publish = async () => {
     if (!preview) return
     setPublishing(true)
-    try { await room.patchSession(getRoomId(), { random_groups: preview }) }
-    catch { alert('Показ составов не подтверждён. Проверьте проектор.') }
+    try { await runAction('Рандомайзер команд', () => room.patchSession(getRoomId(), { random_groups: preview })) }
+    catch { /* runAction reports errors in the host panel. */ }
     finally { setPublishing(false) }
   }
 
@@ -339,8 +339,8 @@ function TeamRandomizer({ lobby, draw }: { lobby?: { game: string; teams: Team[]
         {open ? 'СКРЫТЬ РАНДОМАЙЗЕР КОМАНД' : 'Рандомайзер команд'}
       </button>
       {open && (<>
-        <div className="adm-dim">ВСТАВЬ ИМЕНА — КАЖДОЕ С НОВОЙ СТРОКИ</div>
-        <textarea aria-label="Имена игроков" rows={5} value={namesText} placeholder={'Ваня\nМаша\nПетя\n…'}
+        <div id="draw-names-label" className="adm-dim">ВСТАВЬ ИМЕНА — КАЖДОЕ С НОВОЙ СТРОКИ</div>
+        <textarea aria-labelledby="draw-names-label" rows={5} value={namesText} placeholder={'Ваня\nМаша\nПетя\n…'}
           onChange={e => { setNamesText(e.target.value); setPreview(null) }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span className="adm-dim">КОМАНД:</span>

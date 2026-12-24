@@ -295,7 +295,7 @@ def host():
             if n == "menu":
                 draw = text(p, "Рандомайзер команд")
                 draw.click()
-                names = p.get_by_label("Имена игроков")
+                names = p.get_by_label("ВСТАВЬ ИМЕНА")
                 names.fill("Ира\nОлег")
                 p.keyboard.press("Escape")
                 p.get_by_label("Ещё", exact=True).first.tap()
