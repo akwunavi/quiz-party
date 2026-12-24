@@ -617,3 +617,55 @@ it('второй проектор и задержанная запись не с
   expect((await put(url, { __pauseMs: g.pause_ms + 1 })).status).toBe(409)
   expect((await api(url)).body).toEqual(state)
 })
+
+describe('Три попытки — фаза ответа на локальном сервере', () => {
+  const post = body => ({ method:'POST', body:JSON.stringify(body) })
+  const phase = (phase, qid = 'one', index = 0) => api('session', { method:'PATCH', body:JSON.stringify({
+    pack_id:'p', game_id:'g', phase:'question', question_index:index, round_number:0,
+    melody:{rv:{qid, phase}},
+  }) })
+  const send = (text, stake = 1, extra = {}) => guest('answers', post([{
+    game_id:'g', team_id:'a', round_number:0, question_ref:'q-one', answer_text:text, stake, ...extra,
+  }]))
+  const rows = async () => (await api('answers')).body
+  beforeEach(async () => {
+    await api('arm', post({}))
+    await api('teams', post({id:'a', name:'Команда', game_id:'g'}))
+    await api('pack/p', post({id:'p', rounds:[{mechanic:'four_pics', questions:[{id:'one'}, {id:'two'}]}]}))
+  })
+
+  it('первая отправка дошла в следующей фазе, редактирование в ней разрешено', async () => {
+    await phase(2)
+    await send('Репа')
+    expect(await rows()).toMatchObject([{stake:2, answer_text:'Репа'}])
+    await send('Морковь', 2)
+    expect(await rows()).toMatchObject([{stake:2, answer_text:'Морковь'}])
+  })
+
+  it('опоздавшая правка не заменяет принятый ответ и оценку ведущего', async () => {
+    await phase(1)
+    await send('Морковь')
+    const original = (await rows())[0]
+    await api('answers/' + original.id, {method:'PATCH',body:'{"is_correct":true}'})
+    await phase(2)
+    await send('Репа', 2)
+    expect(await rows()).toEqual([{...original, is_correct:true}])
+  })
+
+  it('после закрытия и при смене вопроса новые ответы не появляются', async () => {
+    await phase('review')
+    await send('Разбор')
+    expect(await rows()).toEqual([])
+    await phase(1, 'two', 1)
+    await send('Прошлый вопрос')
+    expect(await rows()).toEqual([])
+  })
+
+  it('пауза не закрывает приём ответов', async () => {
+    await phase(3)
+    const s = (await api('session')).body
+    await api('session?ifStateRev='+s.state_rev, {method:'PATCH', body:JSON.stringify({paused_at:new Date().toISOString()})})
+    await send('Морковь', 3)
+    expect(await rows()).toMatchObject([{stake:3, answer_text:'Морковь'}])
+  })
+})

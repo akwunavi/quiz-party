@@ -36,8 +36,20 @@ describe('«Своя игра» / «3 попытки»: защищённая з�
   })
   it('«3 попытки»: запись rv на свежий мешок не трогает jp/race; повтор того же состояния без записи; clear убирает только rv', async () => {
     session = mk({ jp: { tile: 2, answer: false, replay: 1 }, race: { stage: 'betting' } } as unknown as MelodyState)
-    await saveReveal({}, { phase: 1 } as never); expect(session.melody?.jp?.tile).toBe(2); expect(session.melody?.race?.stage).toBe('betting'); expect((session.melody as { rv?: unknown }).rv).toEqual({ phase: 1 })
-    const c = room.casSession.mock.calls.length; await saveReveal({}, { phase: 1 } as never); expect(room.casSession.mock.calls.length).toBe(c)
-    await clearReveal({}); expect((session.melody as { rv?: unknown }).rv).toBeUndefined(); expect(session.melody?.jp?.tile).toBe(2)
+    await saveReveal(mk(), { phase: 1 } as never); expect(session.melody?.jp?.tile).toBe(2); expect(session.melody?.race?.stage).toBe('betting'); expect((session.melody as { rv?: unknown }).rv).toEqual({ phase: 1 })
+    const c = room.casSession.mock.calls.length; await saveReveal(mk(), { phase: 1 } as never); expect(room.casSession.mock.calls.length).toBe(c)
+    await clearReveal(session); expect((session.melody as { rv?: unknown }).rv).toBeUndefined(); expect(session.melody?.jp?.tile).toBe(2)
+  })
+  it('поздняя команда не перезапускает фазу, размонтирование не сбрасывает текущий вопрос', async () => {
+    const first = mk({ rv: { qid: 'q', phase: 1 } })
+    session = mk({ rv: { qid: 'q', phase: 2, startedAt: 'original' } })
+    await saveReveal(first, { qid: 'q', phase: 2, startedAt: 'late' })
+    await clearReveal(session, true)
+    const second = session
+    session = { ...session, question_index: 1 }
+    await saveReveal(second, { qid: 'q', phase: 3 })
+    expect(room.casSession).not.toHaveBeenCalled()
+    await clearReveal(second, true)
+    expect(session.melody?.rv).toBeUndefined()
   })
 })

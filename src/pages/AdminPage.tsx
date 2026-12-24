@@ -932,7 +932,7 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
           {round.mechanic === 'four_pics' && (
             <button className="adm-link" onClick={async () => {
               if (!confirm('Сбросить текущую фазу «3 попыток»: вопрос начнётся заново с фазы 1?')) return
-              await runAction('сброс фазы «3 попыток»', () => clearReveal(gameState.melody ?? {}))
+              await runAction('сброс фазы «3 попыток»', () => clearReveal(gameState))
             }}>↻ СБРОСИТЬ ФАЗУ «3 ПОПЫТКИ»</button>
           )}
           <button className="adm-link danger" onClick={() => {

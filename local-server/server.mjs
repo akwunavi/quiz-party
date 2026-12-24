@@ -595,6 +595,26 @@ function createApiHandler(store, pin) {
                 delete clean.is_correct                                                          // верность ответа отмечает только ведущий (зеркало 0012)
               }
               const existing = st.answers.find(a => a.team_id === row.team_id && a.question_ref === row.question_ref)
+              // «3 попытки» (0019). Стоимость задаёт открытая подсказка при получении.
+              if (!isHost && String(row.question_ref).startsWith('q-')) {
+                const session = st.session
+                const rounds = st.packs[session.pack_id]?.rounds ?? []
+                const round = rounds[session.round_number]
+                const rv = session.melody?.rv
+                const matches = q => q?.id != null && 'q-' + q.id === row.question_ref
+                if (rounds.some(r => r?.mechanic === 'four_pics' && r.questions?.some(matches))) {
+                  const phase = Number(rv?.phase)
+                  if (round?.mechanic !== 'four_pics' || session.phase !== 'question'
+                    || row.game_id !== session.game_id || row.round_number !== session.round_number
+                    || !matches(round.questions?.[session.question_index]) || !matches({id:rv?.qid})
+                    || ![1, 2, 3].includes(phase)
+                    || !st.teams.some(t => t.id === row.team_id && (t.game_id == null || t.game_id === row.game_id))) continue
+                  if (existing?.answer_text?.trim() && existing.stake != null && Number(existing.stake) !== phase) continue
+                  delete clean.id
+                  delete clean.created_at
+                  clean.stake = phase
+                }
+              }
               // ставки «Скачек бульдогов» (зеркало миграции 0017): выбор меняется только пока race.stage = 'betting' в ЭТОМ раунде.
               // Здесь нет ролей (локальная сеть бара доверенная), поэтому закрывается именно текст ставки: после старта новая
               // ставка не создаётся, чужая не меняется. Очки (stake/is_correct) проектор пишет и после старта.
