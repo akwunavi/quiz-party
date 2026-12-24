@@ -9,6 +9,7 @@ import { _resetSharedAudioForTests } from '../../../lib/sharedAudio'
 
 type Change = (m: MelodyState) => MelodyState | null
 const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn(), list: vi.fn() }))
+vi.mock('../../../lib/sessionBag', () => ({ updateBoardAudio: vi.fn().mockRejectedValue(new TypeError('offline')) }))
 vi.mock('../../../lib/transport', () => ({ room: { listTeams: async () => [{ id: 'a' }, { id: 'b' }], listAnswers: io.list } }))
 vi.mock('../../../lib/melodyActions', () => ({ updateMelody: io.update, melodyClick: io.click }))
 vi.mock('../../../lib/audioSource', () => ({
@@ -95,4 +96,36 @@ it('после паузы играет остаток отрывка от нуж
   expect(duration).toBeGreaterThan(0)
   expect(duration).toBeLessThanOrEqual(2)
   expect(offset+duration).toBeCloseTo(25)
+})
+
+it('повтор после обрыва не играет отрывок заново и проверяет ход и срок', async () => {
+  vi.useFakeTimers()
+  const view = mount()
+  io.update.mockRejectedValueOnce(new TypeError('offline'))
+  const m: MelodyState = { key:'0-0', stage:'snippet', turn:0, deadline:new Date(Date.now()-1000).toISOString() }
+  const p = props(m)
+  await view.render(<MelodyBoard {...p} />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
+  expect(io.update).toHaveBeenCalledTimes(2)
+  const [, change, current] = io.update.mock.calls[1]
+  expect(current(p.gameState)).toBe(true)
+  expect(current({ ...p.gameState, round_number:1 })).toBe(false)
+  expect(current({ ...p.gameState, paused_at:'paused' })).toBe(false)
+  expect(change(m)?.stage).toBe('answering')
+  expect(change({ ...m, turn:1 })).toBeNull()
+  expect(change({ ...m, deadline:'different' })).toBeNull()
+  expect(change({ ...m, stage:'answering' })).toBeNull()
+  expect(io.play).not.toHaveBeenCalled()
+})
+
+it('смена трека отменяет повтор после сбоя', async () => {
+  vi.useFakeTimers()
+  const view = mount()
+  io.update.mockRejectedValueOnce(new TypeError('offline'))
+  await view.render(<MelodyBoard {...props({ key:'0-0', stage:'snippet', deadline:new Date(0).toISOString() })} />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+  expect(io.update).toHaveBeenCalledTimes(1)
+  await view.render(<MelodyBoard {...props({ key:'0-1', stage:'answering' })} />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(io.update).toHaveBeenCalledTimes(1)
 })

@@ -1,3 +1,4 @@
+import { melodyTransition } from '../../lib/melodyTransition'
 import { bidSchedule } from '../../lib/liveWindow'
 import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
@@ -214,14 +215,14 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   useEffect(() => {
     if (preview || m.stage !== 'snippet') return
     const sec = m.snippetSec ?? 5
-    const t = window.setTimeout(() => {
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'snippet' },
-        cur => melodyAcceptAnswer(cur, s.answerSec ?? 30),
-      ))
-    }, m.deadline ? Math.max(0, Date.parse(m.deadline) - serverNow()) : (sec + 10) * 1000)
-    return () => clearTimeout(t)
-  }, [preview, m.stage, m.key, m.snippetSec, m.deadline])
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'snippet', turn: m.turn ?? 0 },
+      cur => cur.deadline === m.deadline ? melodyAcceptAnswer(cur, s.answerSec ?? 30) : null,
+    ))
+    const t = window.setTimeout(next.run,
+      m.deadline ? Math.max(0, Date.parse(m.deadline) - serverNow()) : (sec + 10) * 1000)
+    return () => { clearTimeout(t); next.cancel() }
+  }, [preview, m.stage, m.key, m.snippetSec, m.deadline, m.turn, gameState.game_id, gameState.round_number])
 
   useEffect(() => {
     if (document.hidden && !preview && m.stage === 'snippet' && track?.audio) skipped.current.add('snippet')
@@ -237,15 +238,16 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     const unbindVinyl = vinyl.bind(h)
     let stop: number | undefined
     let advanced = false
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'snippet', turn: m.turn ?? 0 },
+      cur => cur.deadline && Date.parse(cur.deadline) > serverNow() ? null : melodyAcceptAnswer(cur, s.answerSec ?? 30),
+    ))
     const advance = () => {
       if (advanced) return
       advanced = true
       h.stop()
       unbindVinyl()
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'snippet' },
-        cur => melodyAcceptAnswer(cur, s.answerSec ?? 30),
-      ))
+      void next.run()
     }
     const offPlaying = h.on('playing', () => {
       // с этого момента и тикает счётчик на экране. Тот же соседний баг:
@@ -257,7 +259,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       void updateMelody(gameState, guardMelody(
         { key: m.key, stage: 'snippet' },
         cur => (cur.deadline ? null : { ...cur, deadline: inSec(sec) }),
-      ))
+      )).catch(() => { /* Окончание отрывка и страховка не зависят от записи времени. */ })
+      clearTimeout(stop)
       stop = window.setTimeout(advance, m.deadline ? Math.max(0, Date.parse(m.deadline) - serverNow()) : sec * 1000)
       // звук пошёл — дальше отрывок закрывает обычный таймер на sec секунд;
       // страховка нужна только на «так и не заиграло», иначе при долгой
@@ -268,6 +271,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     // с запасом на них, как у «слушаем 1 секунду» (ревью 9.83)
     const guard = window.setTimeout(advance, (sec + 8) * 1000)
     return () => {
+      next.cancel()
       if (stop) clearTimeout(stop)
       clearTimeout(guard)
       // Подписка привязана к ЭТОЙ операции (SharedPlayback.on) — событие от
@@ -278,18 +282,21 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       unbindVinyl()
       h.stop()
     }
-  }, [preview, m.stage, m.key, vt.snippet])
+  }, [preview, m.stage, m.key, m.turn, gameState.game_id, gameState.round_number, vt.snippet])
 
   // ── единственный обработчик переходов: сработал дедлайн — двигаем стадию ──
   useEffect(() => {
     if (document.hidden && !preview && expired) skipped.current.add('expired')
     if (preview || !expired || document.hidden) return
     if (m.stage === 'spinning') {
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'spinning' }, cur => ({ ...cur, stage: 'listen', deadline: inSec(MELODY_LISTEN_SEC) }),
+      const next = melodyTransition(gameState, guardMelody(
+        { key: m.key, stage: 'spinning' }, cur => cur.deadline === m.deadline
+          ? { ...cur, stage: 'listen', deadline: inSec(MELODY_LISTEN_SEC) } : null,
       ))
+      void next.run()
+      return next.cancel
     }
-  }, [preview, expired, m.stage, answers, vt.expired])
+  }, [preview, expired, m.stage, m.key, m.deadline, gameState.game_id, gameState.round_number, vt.expired])
 
   useEffect(() => {
     const rebuild = m.stage === 'bids'
@@ -395,17 +402,18 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     // переход стадии (HANDOFF §3bu, F9) — отрывок по ставке стартует
     // с той же, уже проверенной точки.
     let correctedStart: number | undefined
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'listen' },
+      cur => cur.deadline !== m.deadline ? null : ({
+        ...cur,
+        ...(correctedStart != null ? { startSec: correctedStart } : {}),
+        ...bidSchedule(serverNow(), s.bidSec ?? 10, paper),
+      }),
+    ))
     const advance = () => {
       h?.stop()
       unbindVinyl()
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'listen' },
-        cur => ({
-          ...cur,
-          ...(correctedStart != null ? { startSec: correctedStart } : {}),
-          ...bidSchedule(serverNow(), s.bidSec ?? 10, paper),
-        }),
-      ))
+      void next.run()
     }
     const begin = () => {
       const hh = playShared(url, { startAt: requested, keepTail: MELODY_MAX_BID_SEC })
@@ -422,6 +430,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     }
     const beginTimer = window.setTimeout(begin, leadLeft)
     return () => {
+      next.cancel()
       clearTimeout(beginTimer)
       cancelCue()
       cancelPreview()
@@ -431,7 +440,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       // путём, трек не должен утечь в следующую стадию (bidding).
       h?.stop()
     }
-  }, [preview, m.stage, m.key, vt.listen])
+  }, [preview, m.stage, m.key, m.deadline, gameState.game_id, gameState.round_number, vt.listen])
 
 
   // ── фоновая музыка на время размышления ──
@@ -449,11 +458,13 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (preview || m.stage !== 'passed' || m.deadline || !track?.audio || document.hidden) return
     const h = playShared(mediaUrl(track.audio))
     const unbindVinyl = vinyl.bind(h)
-    const off = h.on('ended', () => void updateMelody(gameState, guardMelody(
-      { key: m.key, stage: 'passed' }, cur => (cur.deadline ? null : { ...cur, deadline: inSec(s.passAnswerSec ?? 10) }),
-    )))
-    return () => { off(); unbindVinyl(); h.stop() }
-  }, [preview, m.stage, vt.passed])
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'passed', turn: m.turn ?? 0 },
+      cur => cur.deadline ? null : { ...cur, deadline: inSec(s.passAnswerSec ?? 10) },
+    ))
+    const off = h.on('ended', next.run)
+    return () => { next.cancel(); off(); unbindVinyl(); h.stop() }
+  }, [preview, m.stage, m.key, m.turn, gameState.game_id, gameState.round_number, vt.passed])
 
   // ── предзагрузка: трек качается ЗАРАНЕЕ, до того как он реально понадобится ──
   // spinning/listen — самый ранний момент, когда ключ трека уже известен, но
@@ -500,13 +511,22 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (document.hidden && !preview) skipped.current.add('audio')
     if (preview || document.hidden || audioSig === storedSig) return
     if (storedSig && wroteSig.current === audioSig) return      // чужая подпись поверх нашей — не воюем
-    const t = window.setTimeout(() => {
+    let cancelled = false
+    let timer: number
+    const send = async () => {
       wroteSig.current = audioSig
-      void updateBoardAudio(gameState, cur => (sigOf(cur.audio) === audioSig ? null : { ...cur, audio: audioNow }))
-    }, 600)
-    return () => clearTimeout(t)
+      try {
+        await updateBoardAudio(gameState, cur => sigOf(cur.audio) === audioSig ? null : { ...cur, audio: audioNow })
+      } catch {
+        if (cancelled) return
+        wroteSig.current = null
+        timer = window.setTimeout(send, 4000)
+      }
+    }
+    timer = window.setTimeout(send, 600)
+    return () => { cancelled = true; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, audioSig, storedSig, vt.audio])
+  }, [preview, audioSig, storedSig, gameState.game_id, gameState.round_number, vt.audio])
 
   // фоновая музыка размышления — прогреваем при монтировании доски, не ждём стадии
   useEffect(() => {
@@ -523,12 +543,13 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     if (preview || m.stage !== 'reveal') return
     const key = m.key
     revealAdvancedRef.current = undefined
+    const next = melodyTransition(gameState, guardMelody({ key, stage: 'reveal' }, cur => melodyToBoard(cur)))
     const t = window.setTimeout(() => {
       if (revealAdvancedRef.current === key) return
       revealAdvancedRef.current = key
-      void updateMelody(gameState, guardMelody({ key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur)))
+      void next.run()
     }, REVEAL_TRACK_MS)
-    return () => clearTimeout(t)
+    return () => { clearTimeout(t); next.cancel() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview, m.stage, m.key])
 
