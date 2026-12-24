@@ -370,3 +370,10 @@ it('не раскрывает видео в режиме только звука
   expect(plan.mediaPaths).not.toContain('hidden.mp4')
   expect(plan.slides.find(s => s.kind === 'answer')?.body).toBe('Ответ')
 })
+
+it('не раскрывает скрытое видео и обратный звук по ссылкам с параметрами', () => {
+  const plan = buildSlidePlan(pack([round({ questions: [q({
+    media: { question: ['https://example.test/x.mp4?v=3', 'q.m4a', 'img.png'], hidden: true, reverse: true },
+  })] })]))
+  expect(plan.mediaPaths).toEqual(['img.png'])
+})

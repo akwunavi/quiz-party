@@ -113,7 +113,8 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
     if (u.pathname.startsWith('/storage/v1/object/list/')) {
       const prefix = (req.postDataJSON()?.prefix ?? '')
       const files = [...s.storage.keys()].filter(k => k.startsWith(prefix + '/')).map(k => ({ name: k.slice(prefix.length + 1), metadata: { size: s.storage.get(k) } }))
-      return json(route, 200, files)
+      const { limit = 100, offset = 0 } = req.postDataJSON() ?? {}
+      return json(route, 200, files.slice(offset, offset + limit))
     }
     if (u.pathname.startsWith('/storage/v1/object/') && req.method() === 'POST') {
       const p = decodeURIComponent(u.pathname.replace('/storage/v1/object/quiz-media/', '')); s.storage.set(p, (req.postDataBuffer() ?? Buffer.alloc(0)).length)

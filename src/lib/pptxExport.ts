@@ -103,8 +103,9 @@ export interface PresentationPlan {
 const SKIPPED_MECHANICS: readonly MechanicKey[] = ['jeopardy', 'melody', 'race', 'blitz', 'maze', 'spy', 'wager']   // лабиринт (10.139): карта, дороги и туман на слайдах не воспроизвести
 
 function mediaKind(path: string): MediaKind {
-  if (/\.(mp3|wav)$/i.test(path)) return 'audio'
-  if (/\.(mp4|webm)$/i.test(path)) return 'video'
+  const name = path.split(/[?#]/)[0]
+  if (/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(name)) return 'audio'
+  if (/\.(mp4|webm|mov|m4v)$/i.test(name)) return 'video'
   return 'image'
 }
 
@@ -224,7 +225,7 @@ function recapSlide(q: Question, i: number, total: number,
     kind: 'recap', heading: 'ПОВТОР ВОПРОСОВ', meta: `${i + 1} / ${total}`,
     body: q.question_text || undefined,
     media: (q.media.question ?? [])
-      .filter(p => !/\.(mp3|wav|mp4|webm)$/i.test(p))
+      .filter(p => mediaKind(p) === 'image')
       .map(p => { addMedia(p); return { path: p, kind: mediaKind(p) } }),
   }
 }
@@ -390,11 +391,13 @@ const THEME_COLORS: Record<ThemeKey, {
 
 const MIME_BY_EXT: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
-  mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm',
+  mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac',
+  ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
+  mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/mp4',
 }
 
 function mimeFor(path: string): string {
-  const ext = path.split('.').pop()?.toLowerCase() ?? ''
+  const ext = path.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? ''
   return MIME_BY_EXT[ext] ?? 'application/octet-stream'
 }
 

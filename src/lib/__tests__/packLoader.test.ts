@@ -15,6 +15,7 @@ function makeBuilder<T>(result: T) {
     select: () => builder,
     eq: () => builder,
     order: () => builder,
+    range: () => builder,
     in: () => builder,
     single: () => builder,
     then: (resolve: (v: T) => void, reject: (e: unknown) => void) =>
@@ -29,8 +30,8 @@ vi.mock('../supabase', () => ({
       fromCalls++
       if (networkMode === 'fail') return makeBuilder(Promise.reject(new Error('сеть недоступна')))
       if (table === 'packs') return makeBuilder({ data: packRow, error: null })
-      if (table === 'pack_rounds') return makeBuilder({ data: roundsRow, error: null })
-      return makeBuilder({ data: questionsRow, error: null })
+      if (table === 'pack_rounds') return makeBuilder({ data: roundsRow, count: roundsRow.length, error: null })
+      return makeBuilder({ data: questionsRow, count: questionsRow.length, error: null })
     },
   },
 }))
