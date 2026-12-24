@@ -126,3 +126,54 @@ describe('createPollLoop: бэкофф после подряд идущих не
     }
   })
 })
+
+describe('возврат в игру во время опроса', () => {
+  it.each([false, true])('после запроса (ошибка %s) сразу обновляет один раз и возвращает интервал', async fail => {
+    vi.useFakeTimers()
+    try {
+      const first = deferred<number>()
+      const fetcher = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(2)
+      const onResult = vi.fn()
+      const loop = createPollLoop(fetcher, onResult, {
+        intervalMs: 650, failsBeforeBackoff: 1, backoffStepsMs: [10000],
+      })
+      const active = loop.poll()
+      loop.refresh()
+      loop.refresh()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      if (fail) first.reject(Error('offline'))
+      else first.resolve(1)
+      await active
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(onResult).toHaveBeenLastCalledWith(2)
+      await vi.advanceTimersByTimeAsync(649)
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(fetcher).toHaveBeenCalledTimes(3)
+      loop.stop()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('объединяет события, заменяет таймер и отменяет отложенный запрос при выходе', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetcher = vi.fn().mockResolvedValue('ok')
+      const loop = createPollLoop(fetcher, vi.fn(), { intervalMs: 2000 })
+      await loop.poll()
+      await vi.advanceTimersByTimeAsync(1000)
+      loop.refresh()
+      loop.refresh()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      const active = loop.poll()
+      loop.refresh()
+      loop.stop()
+      await active
+      loop.refresh()
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(fetcher).toHaveBeenCalledTimes(3)
+    } finally { vi.useRealTimers() }
+  })
+})

@@ -20,10 +20,12 @@ export function useLiveWindow(start: number, end: number) {
     }
     check()
     document.addEventListener('visibilitychange', check)
+    window.addEventListener('pageshow', check)
     window.addEventListener('qp-clock-sync', check)
     return () => {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('pageshow', check)
       window.removeEventListener('qp-clock-sync', check)
     }
   }, [start, end, state])

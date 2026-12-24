@@ -46,7 +46,7 @@ export function useGameState(player = false) {
       { intervalMs: fast ? 650 : POLL_INTERVAL, backoffStepsMs: BACKOFF_STEPS },
     )
     void loop.poll()
-    const refresh = () => { if (!document.hidden) void loop.poll() }
+    const refresh = () => { if (!document.hidden) loop.refresh() }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('online', refresh)
     window.addEventListener('qp-session-refresh', refresh)

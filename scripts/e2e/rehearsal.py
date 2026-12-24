@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 CASES = {
+    'Возврат в игру во время и после ставок': ['bid-resume'],
     'Черновики и отправка после обрыва связи': ['player-reconnect'],
     'Обновление двух вкладок и запуск без сети': ['sw-upgrade'],
     'Сверка часов после потери первого ответа': ['clock-recovery', '--drop-first'],
