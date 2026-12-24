@@ -161,7 +161,11 @@ def check(browser, origin, pin, api):
     assert resumed['pause_ms'] > cur['pause_ms']
     b.evaluate('race.release()')
     b.wait_for_function('race.status === 412', timeout=5000)
-    b.wait_for_timeout(1800)
+    # Опрос идёт каждые 2000 мс. Активная кнопка сама по себе не означает,
+    # что оба экрана уже отрисовали состояние после короткой паузы.
+    for page in [a, b]:
+        expect(page.locator('.remote-head')).to_have_attribute(
+            'data-state-rev', str(resumed['state_rev']), timeout=7000)
     result = api('session')
     print('question index after delayed command', result['question_index'])
     assert result['question_index'] == 0 and result['timer_started_at'] == resumed['timer_started_at']
