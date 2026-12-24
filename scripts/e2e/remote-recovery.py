@@ -117,6 +117,31 @@ def check(browser, origin, pin, api):
     delta = after['pause_ms'] - before['pause_ms']
     assert datetime.fromisoformat(after['timer_started_at'].replace('Z','+00:00')) - datetime.fromisoformat(before['timer_started_at'].replace('Z','+00:00')) == timedelta(milliseconds=delta)
     print('single shift', delta)
+    # Закрываем вкладку после записи на сервере, до получения подтверждения.
+    a.evaluate("""() => {
+        const send = window.fetch
+        window.fetch = async (...args) => {
+            const response = await send(...args)
+            if (args[1]?.method === 'PATCH' && String(args[0]).includes('/api/session?ifStateRev=') &&
+                Object.hasOwn(JSON.parse(args[1].body), 'paused_at')) {
+                window.committed = response.status
+                return new Promise(() => {})
+            }
+            return response
+        }
+    }""")
+    button(a, 'Пауза').tap()
+    a.wait_for_function('window.committed === 200', timeout=7000)
+    a.close()
+    expect(button(b, 'Продолжить игру')).to_be_enabled(timeout=10000)
+    saved = api('session')
+    a = screen('admin', 360, existing=ctx)
+    expect(button(a, 'Продолжить игру')).to_be_enabled(timeout=25000)
+    assert api('session') == saved and saved['paused_at']
+    button(b, 'Продолжить игру').tap()
+    expect(button(a, 'Пауза')).to_be_enabled(timeout=10000)
+    assert api('session')['question_index'] == 0
+    print('closed before receipt, resumed on second remote OK')
     # Устаревший возврат к заставке не должен закрыть уже начатый другой раунд.
     hold_write(a, '← НАЗАД')
     start(1)
@@ -147,31 +172,6 @@ def check(browser, origin, pin, api):
     state = api('session')
     assert state['phase'] == 'question' and state['question_index'] == 1 and state['round_number'] == 1
     assert {r['team_id']: r['answer_text'] for r in api('answers')} == expected
-    # Закрываем вкладку после записи на сервере, до получения подтверждения.
-    a.evaluate("""() => {
-        const send = window.fetch
-        window.fetch = async (...args) => {
-            const response = await send(...args)
-            if (args[1]?.method === 'PATCH' && String(args[0]).includes('/api/session?ifStateRev=') &&
-                Object.hasOwn(JSON.parse(args[1].body), 'paused_at')) {
-                window.committed = response.status
-                return new Promise(() => {})
-            }
-            return response
-        }
-    }""")
-    button(a, 'Пауза').tap()
-    a.wait_for_function('window.committed === 200', timeout=7000)
-    a.close()
-    expect(button(b, 'Продолжить игру')).to_be_enabled(timeout=10000)
-    saved = api('session')
-    a = screen('admin', 360, existing=ctx)
-    expect(button(a, 'Продолжить игру')).to_be_enabled(timeout=25000)
-    assert api('session') == saved and saved['paused_at']
-    button(b, 'Продолжить игру').tap()
-    expect(button(a, 'Пауза')).to_be_enabled(timeout=10000)
-    assert api('session')['question_index'] == 1
-    print('closed before receipt, resumed on second remote OK')
     assert not errors, errors
     print('second question, five answers OK')
 
