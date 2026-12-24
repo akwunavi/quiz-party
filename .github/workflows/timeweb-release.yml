@@ -26,14 +26,14 @@ jobs:
     environment: timeweb-release
     timeout-minutes: 12
     steps:
-      - name: Verify published 10.197.4 before closing legacy access
+      - name: Verify published 10.197.5 before closing legacy access
         if: inputs.operation == 'apply-0027'
         shell: bash
         run: |
           set -euo pipefail
-          expected=eaaefcca664646f4f2384b00878efe5dc4c7be77f1b53f5f85c19b3432b347b4
+          expected=69401c0b1c2b800f59e7a2a99977fb5bd243796d20bf37031e0c21d829615cd1
           actual=$(curl -fsS --max-time 25 "https://akwunavi.github.io/quiz-party/sw.js?release=$GITHUB_RUN_ID" | sha256sum)
-          [[ "${actual%% *}" == "$expected" ]] || { echo "::error::Waiting for 10.197.4 on Pages"; exit 1; }
+          [[ "${actual%% *}" == "$expected" ]] || { echo "::error::Waiting for 10.197.5 on Pages"; exit 1; }
       - name: Run pinned batch
         shell: bash
         env:

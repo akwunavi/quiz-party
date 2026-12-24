@@ -27,7 +27,6 @@ import { copyText } from '../lib/clipboard'
 import { Hint, useHint } from '../components/Hint'
 import { LinkBadge } from '../components/LinkBadge'
 import { RoomPicker } from './RoomPicker'
-import { VERSION } from '../version'
 import { useEffect, useRef, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { useTeams } from '../hooks/useTeams'
@@ -103,6 +102,7 @@ export function AdminPage() {
   const answers = useAnswers(gameState?.game_id ?? null, gameState?.round_number)
   const [linkCopied, setLinkCopied] = useState<string | null>(null)
   const linkHint = useHint()
+  const draw = useTeamDraw(gameState?.game_id)
 
   // Офлайн-предзагрузка пакета (шаг 5 плана, Part A) — как и usePreloadNext
   // на проекторе, хук стоит ДО ранних return: иначе число хуков между
@@ -129,6 +129,24 @@ export function AdminPage() {
     if(visible && round?.questions[target])previewAt(rn,target)
     else previewAt(Math.min(Math.max(0,rn+dir),(pack?.rounds.length??1)-1),-1)
   }
+  const connections = <div className="remote-connect">
+          <a className="adm-link" href="./" target="_blank" rel="noreferrer">Проектор</a>
+          <button className={`adm-link${linkCopied ? ' ok' : ''}`} onClick={() => {
+            const url = `${location.origin}${location.pathname}#/player?room=${getRoomId() ?? ''}`
+            // Тихое копирование раньше не давало отклика: нажал — и не видно,
+            // сработало ли. При недоступном clipboard и недоступном фолбэке
+            // (некоторые webview, http без TLS) показываем саму ссылку через
+            // подсказку — скопировать руками всё равно можно, а молчать нельзя.
+            void copyText(url).then(ok => {
+              if (ok) {
+                setLinkCopied('✓ СКОПИРОВАНО')
+                setTimeout(() => setLinkCopied(null), 2000)
+              } else {
+                linkHint.show(`Не удалось скопировать автоматически. Ссылка: ${url}`)
+              }
+            })
+          }}>{linkCopied ?? 'Ссылка игрокам'}</button>
+  </div>
   return (
     <Dock.Provider value={dock}>
     <div className={'cyber adm-root remote'+(blue?' indigo':'')}>
@@ -139,7 +157,7 @@ export function AdminPage() {
         <LinkBadge />
         {pack&&<button aria-label="Команды" onClick={()=>setPanel('Команды')}><SymbolIcon name="team"/>{teams.length}</button>}
       </div>
-      <Hint text={linkHint.text} />
+      {panel !== 'Управление' && <Hint text={linkHint.text} />}
       {gameState.pack_id && <VoiceStatusLine gameState={gameState} />}
 
       {!gameState.pack_id && <PackPicker />}
@@ -154,6 +172,7 @@ export function AdminPage() {
             void runAction('старт игры', () => startGame({ intro: !!pack.settings?.show_intro,
               slide: slideForRound(pack.settings?.info_slides, 0) ?? undefined }, from))
           }}>Начать игру</MainButton>
+          {connections}
           <div className="remote-guide">
             <strong>Перед стартом</strong>
             <span>{pack.settings?.play_mode === 'paper'
@@ -162,8 +181,10 @@ export function AdminPage() {
             <span>«Начать игру» — с первого раунда. Для другого старта выберите раунд ниже.</span>
           </div>
           <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>
-          <button className="adm-btn" onClick={()=>setPanel('Команды')}>Команды · {teams.length}</button>
-          <TeamRandomizer lobby={{ game: gameState.game_id, teams }} />
+          <div className="remote-roster remote-lobby-teams">
+            <button className="adm-btn" onClick={()=>setPanel('Команды')}>Команды · {teams.length}</button>
+            {teams.slice(0,5).map(team => <div key={team.id}><TeamName team={team} markClass="pl-team-icon" /></div>)}
+          </div>
         </div>
       )}
 
@@ -208,34 +229,20 @@ export function AdminPage() {
             <InfoSlidesButtons pack={pack} gameState={gameState} />
             <button className="adm-btn" onClick={()=>setPanel('Время')}>Время по раундам</button>
           </>}
+          {pack && <TeamRandomizer draw={draw} lobby={phase === 'lobby' ? { game: gameState.game_id, teams } : undefined} />}
           <div className="remote-section">Экран и подключение</div>
+          {connections}
+          <Hint text={linkHint.text} />
         <div className="remote-links">
           <button type="button" className={`adm-link adm-eye${hideOn ? ' on' : ''}`} aria-pressed={hideOn}
             title="Скрывает правильные ответы на этом пульте, пока их не увидел зал. Это защита от случайного взгляда, а не безопасность: пакет целиком грузится на устройство и виден в DevTools; флаг помнит только это устройство и не действует на другие адреса. Подсмотреть — нажатие на плашку, 1,5 секунды."
             onClick={() => setHideOn(!hideOn)}>{hideOn ? 'Показать ответы' : 'Скрыть ответы'}</button>
-          <a className="adm-link" href="./" target="_blank" rel="noreferrer">Проектор</a>
-          <button className={`adm-link${linkCopied ? ' ok' : ''}`} onClick={() => {
-            const url = `${location.origin}${location.pathname}#/player?room=${getRoomId() ?? ''}`
-            // Тихое копирование раньше не давало отклика: нажал — и не видно,
-            // сработало ли. При недоступном clipboard и недоступном фолбэке
-            // (некоторые webview, http без TLS) показываем саму ссылку через
-            // подсказку — скопировать руками всё равно можно, а молчать нельзя.
-            void copyText(url).then(ok => {
-              if (ok) {
-                setLinkCopied('✓ СКОПИРОВАНО')
-                setTimeout(() => setLinkCopied(null), 2000)
-              } else {
-                linkHint.show(`Не удалось скопировать автоматически. Ссылка: ${url}`)
-              }
-            })
-          }}>{linkCopied ?? 'Ссылка игрокам'}</button>
         </div>
           <details className="remote-group">
             <summary>Оформление пульта</summary>
             <div className="adm-two">{['Графит','Индиго'].map((name,i)=><button key={name} aria-pressed={blue===!!i} className={'adm-btn'+(blue===!!i?' primary':'')} onClick={()=>{setBlue(!!i);localStorage.setItem('qp-remote-color',i?'blue':'gray')}}>{name}</button>)}</div>
           </details>
           {pack && round && <ServiceDrawer pack={pack} round={round} gameState={gameState} offline={offline}/>}
-          <div className="adm-dim">Quiz Party · {VERSION}</div>
         </>}
         {panel==='Ход игры'&&pack&&<>
           <div className="adm-dim">Просмотр на телефоне · в эфире {phaseName[phase]} · Р{displayRoundNumber(pack,rn)}</div>
@@ -290,11 +297,22 @@ function PackPicker({ current }: { current?: NonNullable<ReturnType<typeof useGa
 // ── Рандомайзер команд (перенос as is) ──
 // палитра общая для всего проекта, см. lib/teamColors.ts
 
-function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) {
+// Имена и составы переживают закрытие меню, но принадлежат только этой игре.
+function useTeamDraw(gameId?: string | null) {
   const [namesText, setNamesText] = useState('')
   const [teamCount, setTeamCount] = useState('4')
   const [preview, setPreview] = useState<string[][] | null>(null)
   const [publishing, setPublishing] = useState(false)
+  useEffect(() => {
+    setNamesText('')
+    setTeamCount('4')
+    setPreview(null)
+  }, [gameId])
+  return { namesText, setNamesText, teamCount, setTeamCount, preview, setPreview, publishing, setPublishing }
+}
+
+function TeamRandomizer({ lobby, draw }: { lobby?: { game: string; teams: Team[] }; draw: ReturnType<typeof useTeamDraw> }) {
+  const { namesText, setNamesText, teamCount, setTeamCount, preview, setPreview, publishing, setPublishing } = draw
   const [open, setOpen] = useState(false)
 
   const shuffle = () => {
@@ -310,8 +328,9 @@ function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) 
   const publish = async () => {
     if (!preview) return
     setPublishing(true)
-    await room.patchSession(getRoomId(), { random_groups: preview }).catch(() => {})
-    setPublishing(false)
+    try { await runAction('Рандомайзер команд', () => room.patchSession(getRoomId(), { random_groups: preview })) }
+    catch { /* runAction reports errors in the host panel. */ }
+    finally { setPublishing(false) }
   }
 
   return (
@@ -320,8 +339,8 @@ function TeamRandomizer({ lobby }: { lobby?: { game: string; teams: Team[] } }) 
         {open ? 'СКРЫТЬ РАНДОМАЙЗЕР КОМАНД' : 'Рандомайзер команд'}
       </button>
       {open && (<>
-        <div className="adm-dim">ВСТАВЬ ИМЕНА — КАЖДОЕ С НОВОЙ СТРОКИ</div>
-        <textarea rows={5} value={namesText} placeholder={'Ваня\nМаша\nПетя\n…'}
+        <div id="draw-names-label" className="adm-dim">ВСТАВЬ ИМЕНА — КАЖДОЕ С НОВОЙ СТРОКИ</div>
+        <textarea aria-labelledby="draw-names-label" rows={5} value={namesText} placeholder={'Ваня\nМаша\nПетя\n…'}
           onChange={e => { setNamesText(e.target.value); setPreview(null) }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span className="adm-dim">КОМАНД:</span>
@@ -877,7 +896,6 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
 }) {
   return (
     <>
-      {gameState.phase !== 'lobby' && <TeamRandomizer />}
       <details className="remote-group">
         <summary>Пакет и офлайн</summary>
         <OfflineDownloadPanel pack={pack} offline={offline} />

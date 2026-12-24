@@ -620,3 +620,45 @@
 .ed-page .ed-rt-note.err { color: var(--danger, #f43f5e); }
 .ed-page .ed-rounds.is-saving .ed-round-row { pointer-events: none; }
 .ed-page .ed-rounds.is-saving .ed-round-row:not(.is-drag-src) { opacity: .85; }
+
+/* Сетевой сбой не должен выглядеть как пустая библиотека. */
+.ed-page .ed-retry {display:grid; justify-items:start; gap:12px; line-height:1.45; padding:18px; max-width:540px; margin:16px auto}
+.ed-page .ed-retry .ed-btn {min-height:44px}
+.ed-page .ed-pack-row.dim {opacity:1; background:var(--panel)}
+.ed-page :is(.ed-mt,.ed-sub,.ed-hintline,.mut,.ai-sub,.ed-who,.ed-qmeta) {color:#aabbd2}
+.ed-page .ed-pack-row .ed-mt {flex-wrap:wrap; white-space:normal}
+.ed-page .ed-tbl.cards :is(.c-name,.c-mail) {overflow-wrap:anywhere; min-width:0}
+@media (max-width:720px) {
+  .ed-page .ai-panel .ai-head {display:flex;flex-direction:column;align-items:stretch;gap:8px}
+  .ed-page .ai-panel .ai-head .ai-sub {flex:none}
+  .ed-page .ai-panel .ai-head .ed-btn {width:100%;margin:0;flex:none;white-space:normal}
+  .ed-page .ed-ab {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ed-page .ed-ab :is(input,select) {min-width:0;max-width:100%}
+  .ed-page .ed-ab select {padding-right:30px}
+  .ed-page .ed-pair .ed-fld select {padding-right:26px}
+  .ed-page .ed-tb {padding-inline:10px}
+  .ed-page .ed-tb.ed-tb-compact .ed-tb-btn {padding-inline:4px;gap:4px}
+  .ed-page .ed-tb:not(.ed-tb-compact) .ed-tb-btn {padding-inline:3px;gap:4px;min-width:0}
+}
+@media (max-width:380px) {
+  .ed-page .ed-tb:not(.ed-tb-compact) .ed-tb-btn {flex-direction:column;gap:2px;height:52px}
+  .ed-page .ed-settings .ed-pair {grid-template-columns:minmax(0,1fr)}
+}
+.ed-page fieldset.ed-setgrid {min-width:0;margin:0;padding:0;border:0}
+.ed-page .ed-filter {margin-top:12px}
+.ed-page .ed-newpack-row .ed-btn {min-height:44px}
+.ed-page .ed-qrow .ed-tx {display:block;overflow:visible}
+.ed-page .ed-qrow .ed-achip {max-width:100%;border-radius:8px}
+.ed-page .ed-qrow .ed-achip span {white-space:normal;overflow-wrap:anywhere}
+@media (max-width:720px) {
+  .ed-page .ed-newpack-row .ed-btn {flex:1;padding-inline:5px;white-space:normal}
+  .ed-page .ed-filter input {flex:1 1 54%}
+  .ed-page .ed-qrow {flex-direction:column;align-items:stretch;padding:12px}
+  .ed-page .ed-qrow .ed-q-open {flex:auto}
+  .ed-page .ed-qrow .ed-rowacts {flex-wrap:wrap;margin:0;justify-content:space-between}
+  .ed-page .ed-qrow .ed-rowacts .ed-btn {padding-inline:6px;min-height:44px}
+  .ed-page .ed-qrow .ed-tx {font-size:16px}
+  .ed-page .ed-round-page .ed-tb.ed-tb-compact {display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:5px}
+  .ed-page .ed-tb.ed-tb-compact .ed-tb-btn:not(.on) .ed-tb-l {display:inline}
+  .ed-page .ed-tb.ed-tb-compact .ed-tb-btn {min-height:44px}
+}

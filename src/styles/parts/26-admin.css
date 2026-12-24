@@ -397,3 +397,6 @@
 .adm-root .adm-jlog { min-width: 0; font-size: 13px; }
 .adm-root .adm-jlog > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--muted); }
 .adm-root .adm-jlog .adm-tally { gap: 8px; overflow-wrap: anywhere; }
+
+.adm-media-controls { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.adm-media-controls .adm-btn { min-height:44px; width:100%; }

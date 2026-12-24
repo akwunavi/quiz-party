@@ -38,6 +38,10 @@ def check(mode, origin, pin, api, browser, out):
         assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert p.locator('.remote-tools button').evaluate_all(
             'buttons=>buttons.every(b=>b.getBoundingClientRect().right<=innerWidth && b.offsetHeight>=44)')
+        if tag in ('menu', 'menu393'):
+            links = p.locator('.adm-ov-panel .remote-connect .adm-link')
+            assert links.evaluate_all('''buttons => buttons.length > 0 && buttons.every(b =>
+                b.offsetHeight === 44 && b.scrollWidth <= b.clientWidth)''')
         p.screenshot(path=out / f'{mode}-{tag}.jpg', quality=78)
         print(mode, tag, flush=True)
 
@@ -47,7 +51,7 @@ def check(mode, origin, pin, api, browser, out):
     expect(p.get_by_text('Перед стартом')).to_be_visible()
     shot('lobby')
     label('Команды')
-    expect(p.locator('.remote-roster')).to_contain_text('Северный ветер')
+    expect(p.locator('.adm-ov-panel .remote-roster')).to_contain_text('Северный ветер')
     shot('teams')
     label('Закрыть')
     label('Ещё')
@@ -65,6 +69,8 @@ def check(mode, origin, pin, api, browser, out):
     label('Закрыть')
     move('question')
     expect(p.get_by_text('Столица Италии?', exact=True).first).to_be_visible()
+    if mode == 'phones':
+        expect(p.get_by_text('↻ ПОВТОР ВОПРОСА', exact=True)).to_be_visible()
     shot('question')
     move('question', 1)
     if mode == 'phones':

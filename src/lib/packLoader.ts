@@ -79,13 +79,12 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
     if (!includeHidden) { try { await savePack(storeId, loaded) } catch { /* IndexedDB недоступен */ } }
     return loaded
   } catch (err) {
-    // сеть мигнула — пробуем IndexedDB, потом legacy localStorage
-    if (!includeHidden) {
-      try {
-        const cached = await readPack<LoadedPack>(storeId)
-        if (cached) { memCache.set(cacheKey, cached); return cached }
-      } catch { /* IndexedDB недоступен — пробуем localStorage ниже */ }
-    }
+    // Игровой кеш неполный. Редактору нужны и скрытые вопросы.
+    if (includeHidden) throw err
+    try {
+      const cached = await readPack<LoadedPack>(storeId)
+      if (cached) { memCache.set(cacheKey, cached); return cached }
+    } catch { /* IndexedDB недоступен — пробуем localStorage ниже */ }
     const cachedLs = localStorage.getItem(LS_KEY(packId))
     if (cachedLs) {
       const loaded = JSON.parse(cachedLs) as LoadedPack

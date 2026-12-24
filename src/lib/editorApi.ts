@@ -233,8 +233,9 @@ export async function hideQuestion(id: string, hidden: boolean) {
 
 /** Найти банк или создать, если его ещё нет. Банк один на всех. */
 export async function getOrCreateBank(): Promise<Pack> {
-  const { data } = await supabase.from('packs').select('*')
+  const { data, error: readError } = await supabase.from('packs').select('*')
     .eq('status', 'bank').limit(1).maybeSingle()
+  if (readError) throw readError
   if (data) return data as Pack
   const { data: created, error } = await supabase.from('packs')
     .insert({ name: 'Банк вопросов', status: 'bank' }).select().single()

@@ -36,7 +36,7 @@ def check(page, build, out):
             if path.is_relative_to(build) and path.is_file():
                 return r.fulfill(path=path)
             return r.abort()
-        if url.hostname != 'test.invalid':
+        if url.hostname not in ('test.invalid', 'fixture.invalid'):
             return r.abort()
         if r.request.method == 'OPTIONS':
             return r.fulfill(status=204, headers=headers)
