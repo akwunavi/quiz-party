@@ -28,12 +28,16 @@ with local_game(Path(sys.argv[1])) as (origin, pin, api), sync_playwright() as p
       window.samples = 0
       window.fetch = async (...args) => {
         const response = await request(...args)
-        if (response.url.endsWith('/api/server-now') && ++window.samples <= 3)
+        if (response.url.endsWith('/api/server-now') && ++window.samples <= 3) {
           await new Promise(resolve => setTimeout(resolve, 900))
+          if (window.samples === 1 && window.dropFirst) throw new Error('lost clock response')
+        }
         return response
       }
     })()""")
     p.add_init_script("localStorage.setItem('qp-team', " + json.dumps(json.dumps(team)) + ")")
+    if '--drop-first' in sys.argv:
+        p.add_init_script('window.dropFirst = true')
     p.goto(origin + '/quiz-party/#/player', wait_until='commit')
     p.locator('.mel-wait').wait_for()
     p.wait_for_function('window.samples >= 3')

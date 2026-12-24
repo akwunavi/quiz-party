@@ -57,21 +57,21 @@ export function startServerClock(): void {
   if (started || typeof window === 'undefined') return
   started = true
   let busy = false
-  const sample = async (attempts: number, retry = false) => {
+  const sample = async (attempts: number, retries = 0) => {
     if (busy) return
     busy = true
     try {
       await syncServerClock(attempts)
     } finally { busy = false }
-    // A slow first sample can be skewed by hundreds of milliseconds. Retry
-    // once after startup instead of carrying that error to the next round.
-    if (retry && (!synced || bestRtt > 200)) {
-      window.setTimeout(() => { if (!document.hidden) void sample(2) }, 1000)
+    // The first group can fail entirely on startup. Allow a second check
+    // if the replacement samples also had a long round trip.
+    if (retries > 0 && (!synced || bestRtt > 200)) {
+      window.setTimeout(() => { if (!document.hidden) void sample(2, retries - 1) }, 1000)
     }
   }
-  void sample(3, true)
+  void sample(3, 2)
   window.setInterval(() => { void sample(3) }, 5 * 60_000)
-  const wake = () => { if (!document.hidden) void sample(1, true) }
+  const wake = () => { if (!document.hidden) void sample(1, 1) }
   window.addEventListener('online', wake)
   document.addEventListener('visibilitychange', wake)
 }
