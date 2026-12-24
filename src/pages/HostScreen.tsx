@@ -554,7 +554,7 @@ function HostInner({ gameState, pack }: {
               ответа он остаётся, как у стандартных вопросов: музыка не
               обрывается на показе (ревью 9.75). */}
           {!(gameState.reveal && !gameState.timer_started_at) &&
-            <QuestionAudio pauseMs={gameState.pause_ms} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
+            <QuestionAudio revealed={gameState.reveal} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
           <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal
             advance={isLast ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
         </>}
@@ -572,7 +572,7 @@ function HostInner({ gameState, pack }: {
     const revealMode = (pack.settings?.answers_reveal && round.answers_reveal === 'after_question'
       ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
     const effectsSlot = round.mechanic !== 'jeopardy' && <>
-          <QuestionAudio pauseMs={gameState.pause_ms} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
+          <QuestionAudio revealed={gameState.reveal} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
           <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal={revealMode === 'after_question'}
             advance={gameState.question_index + 1 >= round.questions.length ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
         </>

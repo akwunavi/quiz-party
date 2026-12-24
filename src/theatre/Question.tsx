@@ -53,7 +53,7 @@ export function TheatreQuestion({q,round,qIndex,qCount,quiet,reveal,timerStarted
  const active=!quiet&&timerSlot!=null
  const {left}=useRealTimer(active?timerStartedAt??null:null,round.timer_seconds,active)
  const video=q.media.question?.find(m=>/\.(mp4|webm)$/i.test(m))
- const movie=!quiet&&video?<QuestionVideo src={mediaUrl(video)} hidden={!!q.media.hidden} waitFor={!!q.media.voice} go={timerRunning}/>:null
+ const movie=!quiet&&video?<QuestionVideo revealed={reveal} startedAt={timerStartedAt} seconds={round.timer_seconds} src={mediaUrl(video)} hidden={!!q.media.hidden} waitFor={!!q.media.voice} go={timerRunning}/>:null
  const shown=reveal&&(round.answers_reveal==='after_question'||round.mechanic==='jeopardy')
  const sound=shown&&q.media.answer?.find(m=>/\.(mp3|wav|m4a|ogg)$/i.test(m))
  const density=(q.media.question?.length??0)>=3||q.question_text.length>140?'':q.media.question?.length||q.answer.mode==='choice'?'th-medium':'th-close'
