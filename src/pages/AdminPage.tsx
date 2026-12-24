@@ -475,7 +475,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
     // Ревью 10.88/10.91: «верно» на треке мелодии из общего разбора пишет готовые очки (лот, ½ второй команде, звезда) —
     // логика вынесена в `markMelodyAfterTheFact` (10.114), её же зовёт «засчитать задним числом» автопроверки
     await runAction('оценка ответа', () => markMelodyAfterTheFact(a, correct, {
-      answers, melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id }))
+      answers, melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id })).catch(quietStale)
   }
 
   const advance = () => {

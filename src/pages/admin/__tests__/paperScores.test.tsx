@@ -31,7 +31,7 @@ it.each(['maze','melody_duel'])('%s: подсказка не обнуляет б
     input.dispatchEvent(new Event('input',{ bubbles: true }))
   })
   await act(async () => { button.click() })
-  expect(save).toHaveBeenCalledWith([expect.objectContaining({ stake: 0 })])
+  expect(save).toHaveBeenCalledWith([expect.objectContaining({ stake: 0 })], { expected: null })
 })
 
 it('вторая запись той же команды ждёт первую, после сохранения показывается свежая оценка', async () => {

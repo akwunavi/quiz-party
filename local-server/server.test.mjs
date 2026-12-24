@@ -669,3 +669,20 @@ describe('Три попытки — фаза ответа на локально�
     expect(await rows()).toMatchObject([{stake:3, answer_text:'Морковь'}])
   })
 })
+
+it('два пульта: одна запись из пары, просроченная правка и старый вердикт отклоняются', async () => {
+  const put = body => ({ method:'PUT', body:JSON.stringify(body) })
+  await api('arm', {method:'POST', body:'{}'})
+  await api('session', {method:'PATCH', body:'{"game_id":"g"}'})
+  const input = {game_id:'g',team_id:'a',round_number:0,question_ref:'q-paper-0',answer_text:'',stake:1}
+  const submit = (stake, expected) => api('answers', put({rows:[{...input,stake}], expected}))
+  expect((await guest('answers', put({rows:[input],expected:null}))).status).toBe(403)
+  const statuses = pair => pair.map(r => r.status).sort()
+  expect(statuses(await Promise.all([submit(1,null), submit(4,null)]))).toEqual([200,412])
+  const [a] = (await api('answers')).body
+  expect(statuses(await Promise.all([submit(2,a), submit(3,a)]))).toEqual([200,412])
+  const [b] = (await api('answers')).body
+  const mark = correct => api('answers/'+b.id,put({expected:b,patch:{is_correct:correct}}))
+  expect(statuses(await Promise.all([mark(true),mark(false)]))).toEqual([200,412])
+  expect((await api('answers')).body).toHaveLength(1)
+})

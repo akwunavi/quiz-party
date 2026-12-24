@@ -38,7 +38,7 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
   const now = useNow(250)
 
   const grade = (a: Answer, correct: boolean) =>
-    void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))
+    void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }, { expected: a })).catch(quietStale)
 
   if (!q) return <div className="adm-dim">В этом раунде нет вопросов</div>
 

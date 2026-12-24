@@ -18,6 +18,7 @@
 //    маленький локальный кеш «последнее известное значение»: если сервер
 //    ответил 204 (rev не изменился), отдаём то, что уже знаем — экономим
 //    трафик на LAN, хотя выигрыш здесь и так небольшой.
+import { ScoreConflict } from './scoreConflict'
 import { countsByDog, raceRef } from '../bulldog/bets'
 import type { LoadedPack } from '../roundMeta'
 import type { Answer, GameState, Pack, Team } from '../../types/quiz'
@@ -73,6 +74,7 @@ async function errorMessage(res: Response): Promise<string> {
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T | undefined> {
   const res = await request(path, init)
   if (res.status === 204) return undefined
+  if (res.status === 412 && init?.method === 'PUT' && path.startsWith('/api/answers')) throw new ScoreConflict()
   if (res.status === 410 && path === '/api/answers') {
     throw Object.assign(new Error(await errorMessage(res)), { name: 'SprintClosed' })
   }
@@ -188,11 +190,21 @@ export const localTransport: RoomTransport = {
     return false // Очередь выполнит сверку через listAnswers.
   },
 
-  async upsertAnswers(rows: AnswerUpsert[]) {
+  async upsertAnswers(rows: AnswerUpsert[], guard) {
+    if (guard) {
+      await requestJson('/api/answers', { method: 'PUT', body: JSON.stringify({ rows, expected: guard.expected }) })
+      return
+    }
     await requestJson('/api/answers', { method: 'POST', body: JSON.stringify(rows) })
   },
 
   async patchAnswer(id, patch: AnswerPatch, options) {
+    if (options?.expected) {
+      await requestJson(`/api/answers/${encodeURIComponent(id)}`, {
+        method: 'PUT', body: JSON.stringify({ patch, expected: options.expected }),
+      })
+      return
+    }
     const condition = options?.onlyUngraded ? '?onlyUngraded=1' : ''
     await requestJson(`/api/answers/${encodeURIComponent(id)}${condition}`, { method: 'PATCH', body: JSON.stringify(patch) })
   },

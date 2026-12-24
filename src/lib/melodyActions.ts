@@ -132,7 +132,7 @@ export async function markMelodyAfterTheFact(a: Answer, correct: boolean, ctx: {
     ref: a.question_ref, teamId: a.team_id, stake: a.stake, bidSeconds: bidRow ? Number(bidRow.answer_text) || null : null,
     melody: ctx.melody, round: ctx.round, game: ctx.game,
   }) : null
-  await room.patchAnswer(a.id, stake != null ? { is_correct: correct, stake } : { is_correct: correct })
+  await room.patchAnswer(a.id, stake != null ? { is_correct: correct, stake } : { is_correct: correct }, { expected: a })
 }
 
 /** «✓ ВСЁ-ТАКИ ВЕРНО» после промаха (10.114, 10.115). Ветка по СВЕЖЕМУ состоянию (экран мог устареть: ход уже ушёл сам):

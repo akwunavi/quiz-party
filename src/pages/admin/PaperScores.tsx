@@ -1,3 +1,4 @@
+import { ScoreConflict } from '../../lib/transport/scoreConflict'
 import { Hint, useHint } from '../../components/Hint'
 import { useEffect, useRef, useState } from 'react'
 import type { useGameState } from '../../hooks/useGameState'
@@ -87,6 +88,7 @@ export function PaperScores({ pack, gameState, teams }: {
       ? Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.snapshot === answers))
       : entries)
   }, [answers])
+  const originals = useRef(new Map<string, typeof answers[number] | null>())
   const generation = useRef(0)
   const latest = useRef(answers)
   latest.current = answers
@@ -103,6 +105,7 @@ export function PaperScores({ pack, gameState, teams }: {
   }
   useEffect(() => {
     generation.current++
+    originals.current.clear()
     setVals({}); setSaved({})
   }, [ri, gameState.game_id])
 
@@ -127,9 +130,14 @@ export function PaperScores({ pack, gameState, teams }: {
         team_id: teamId, game_id: gameState.game_id, question_ref: `q-paper-${ri}`,
         round_number: ri, answer_text: String(pts), stake: pts, is_correct: true,
         updated_at: new Date().toISOString(),
-      }]))
+      }], { expected: originals.current.get(teamId) ?? null }))
     } catch (err) {
       if (turn !== generation.current) return
+      if (err instanceof ScoreConflict) {
+        originals.current.delete(teamId)
+        setVals(v => { const next = { ...v }; delete next[teamId]; return next })
+        return hint.show(err.message)
+      }
       // молчать нельзя: на бумаге это единственный источник баллов
       return hint.show(`Балл НЕ сохранён: ${(err as Error).message}. Проверь связь и нажми ещё раз.`)
     } finally {
@@ -137,6 +145,7 @@ export function PaperScores({ pack, gameState, teams }: {
     }
     if (turn !== generation.current) return
     hint.clear()
+    originals.current.delete(teamId)
     const entry = { points: pts, snapshot: latest.current }
     setSaved(v => ({ ...v, [teamId]: entry }))
     setVals(v => {
@@ -193,7 +202,12 @@ export function PaperScores({ pack, gameState, teams }: {
               style={{ width: 80, textAlign: 'center' }}
               value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
               placeholder={auto != null ? String(auto) : '—'}
-              onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
+              onChange={e => {
+                if (!originals.current.has(t.id)) originals.current.set(t.id,
+                  answers.find(a => a.team_id === t.id && a.question_ref === `q-paper-${ri}`) ?? null)
+                const value = e.target.value
+                setVals(v => ({ ...v, [t.id]: value }))
+              }} />
             <button className={`adm-btn ok${confirmed ? ' flash' : ''}`}
               style={{ flex: '0 0 auto', padding: '8px 14px' }}
               disabled={busy || !vals[t.id]?.trim()} onClick={() => void save(t.id)}>{confirmed ? '✔' : '✓'}</button>

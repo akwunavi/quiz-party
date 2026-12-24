@@ -12,10 +12,13 @@
 // такой же вызов может понадобиться вне компонента (следующие шаги плана
 // офлайн-устойчивости).
 
+import { SCORE_CHANGED } from './transport/scoreConflict'
+
 export const STALE_CLICK = 'Экран уже перешёл дальше — кнопка устарела'
 
 /** Короткий текст на телефоне. Подробности остаются в title. */
 export function actionNotice(message: string): string {
+  if (message.endsWith(SCORE_CHANGED)) return 'Сверьте оценку'
   if (message.endsWith(STALE_CLICK)) return 'Сверьте этап на экране'
   if (message.endsWith(': нет связи')) return 'Нет связи — проверьте экран'
   return 'Не удалось выполнить действие'

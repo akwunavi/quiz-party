@@ -1,3 +1,4 @@
+import { quietStale } from '../../lib/navGuard'
 import { SecretAnswer } from '../../components/SecretAnswer'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
@@ -69,9 +70,9 @@ export function JeopardyControls({ round, gameState, onBack, onFinish }: {
                   сравнивать не с чем), поэтому предустановки тут нет тоже. */}
               <span className="adm-tile-ans">{answerShown ? (a.answer_text || '—') : '• • •'}</span>
               <button className={`adm-grade ok${a.is_correct === true ? ' on' : ''}`}
-                onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: true }))}>✓</button>
+                onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: true }, { expected: a })).catch(quietStale)}>✓</button>
               <button className={`adm-grade no${a.is_correct === false ? ' on' : ''}`}
-                onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: false }))}>✗</button>
+                onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: false }, { expected: a })).catch(quietStale)}>✗</button>
             </div>
           )
         })}

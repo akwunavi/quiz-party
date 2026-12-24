@@ -59,11 +59,12 @@ def check(browser, origin, pin, api):
         form.locator('input').first.fill(points)
         form.get_by_text('Сохранить').tap()
         expect(form.locator('input').first).to_have_value('')
+        expect(admin.locator('.adm-adjust-plus')).to_have_text('+' + points, timeout=10000)
     expect(admin.locator('.adm-adjust-row')).to_have_count(1, timeout=10000)
     assert len(api('answers')) == 16
 
     def reject(route):
-        if route.request.method == 'POST':
+        if route.request.method == 'PUT':
             route.fulfill(status=503, json={'error': 'Тестовый сбой'})
         else:
             route.continue_()
@@ -124,7 +125,7 @@ def paper(browser, origin, pin, api):
     field = row.locator('input')
     save = row.locator('button')
     held = []
-    admin.route('**/api/answers', lambda r: held.append(r) if r.request.method == 'POST' else r.continue_())
+    admin.route('**/api/answers', lambda r: held.append(r) if r.request.method == 'PUT' else r.continue_())
     field.fill('2,5')
     save.tap()
     expect(save).to_be_disabled()

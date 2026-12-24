@@ -1,3 +1,4 @@
+import { quietStale } from '../../lib/navGuard'
 import { useEffect, useState } from 'react'
 import { TeamName } from '../../components/TeamName'
 import type { useGameState } from '../../hooks/useGameState'
@@ -89,9 +90,9 @@ export function AnagramControls({ pack, round, gameState, teams, answers }: {
                     {winner === a.team_id && <b className="adm-an-win"> ← балл</b>}</div>
                   <div className="adm-an-btns">
                     <button className={`adm-grade ok${verdict === true ? ' on' : ''}`}
-                      onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: true }))}>✓</button>
+                      onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: true }, { expected: a })).catch(quietStale)}>✓</button>
                     <button className={`adm-grade no${verdict === false ? ' on' : ''}`}
-                      onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: false }))}>✗</button>
+                      onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: false }, { expected: a })).catch(quietStale)}>✗</button>
                   </div>
                 </div>
               )

@@ -105,9 +105,10 @@ export interface RoomTransport {
   listAnswers(gameId: string, roundNumber?: number, teamId?: string): Promise<Answer[]>
   /** Один ответ игрока. false означает, что подтверждающей строки нет. */
   submitAnswer(row: AnswerUpsert): Promise<boolean>
-  upsertAnswers(rows: AnswerUpsert[]): Promise<void>
-  /** Только автопроверка разбора использует условную запись. Ручная оценка всегда имеет приоритет. */
-  patchAnswer(id: string, patch: AnswerPatch, options?: { onlyUngraded: boolean }): Promise<void>
+  /** Для одной ручной правки expected задаёт исходную строку, null означает первый ввод. */
+  upsertAnswers(rows: AnswerUpsert[], guard?: { expected: Answer | null }): Promise<void>
+  /** Автопроверка заполняет пустой вердикт, ручная правка сверяет снимок пульта. */
+  patchAnswer(id: string, patch: AnswerPatch, options?: { onlyUngraded?: boolean; expected?: Answer }): Promise<void>
   /** Число оставшихся строк после удаления с учётом RLS. */
   deleteAnswers(by: DeleteAnswersBy): Promise<number>
 

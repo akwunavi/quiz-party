@@ -81,7 +81,7 @@ function hostOnly(method, seg) {
   if (s0 === 'arm' || s0 === 'disarm') return true
   if (s0 === 'session' && method === 'PATCH') return true
   if (s0 === 'teams' && method === 'DELETE') return true
-  if (s0 === 'answers' && (method === 'PATCH' || method === 'DELETE')) return true
+  if (s0 === 'answers' && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) return true
   if (s0 === 'blitz' && method === 'PUT') return true
   if (s0 === 'pack' && (method === 'POST' || seg.length === 1)) return true
   if (s0 === 'export') return true
@@ -395,6 +395,15 @@ function serveMedia(req, res, relPath, mediaDir) {
 
 // ═══ API ═══
 
+// Проверяем снимок после чтения тела, без await до изменения хранилища.
+// Для самой первой записи ожидается отсутствие строки.
+function sameScore(row, expected) {
+  if (!row) return expected === null
+  return !!expected && ['id', 'game_id', 'team_id', 'round_number', 'question_ref',
+    'answer_text', 'accepted_at', 'updated_at', 'stake', 'is_correct'].every(key =>
+    (row[key] ?? null) === (expected[key] ?? null))
+}
+
 function createApiHandler(store, pin) {
   const WRITE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE'])
 
@@ -571,9 +580,20 @@ function createApiHandler(store, pin) {
           sendJson(res, 200, rows, { 'X-Rev': String(st.rev) })
           return
         }
-        if (method === 'POST') {
-          const rows = await readJsonBody(req)
+        if (method === 'POST' || method === 'PUT') {
+          const body = await readJsonBody(req)
+          const rows = method === 'PUT' ? body?.rows : body
           if (!Array.isArray(rows)) { sendError(res, 400, 'ожидается массив ответов'); return }
+          if (method === 'PUT') {
+            const row = rows[0]
+            const existing = st.answers.find(a => a.team_id === row?.team_id && a.question_ref === row?.question_ref)
+            if (rows.length !== 1 || !row || row.game_id !== st.session.game_id ||
+              !sameScore(existing, body.expected) || (existing &&
+                (existing.game_id !== row.game_id || existing.round_number !== row.round_number))) {
+              sendError(res, 412, 'Данные изменились')
+              return
+            }
+          }
           if (!isHost && rows.some(row => sprintClosed(st, row))) {
             sendError(res, 410, 'Время на ответ истекло')
             return
@@ -641,9 +661,14 @@ function createApiHandler(store, pin) {
       }
       if (seg[0] === 'answers' && seg.length === 2) {
         const id = seg[1]
-        if (method === 'PATCH') {
-          const patch = await readJsonBody(req)
+        if (method === 'PATCH' || method === 'PUT') {
+          const body = await readJsonBody(req)
+          const patch = method === 'PUT' ? body?.patch : body
           const found = st.answers.find(a => a.id === id)
+          if (method === 'PUT' && (!found || found.game_id !== st.session.game_id || !sameScore(found, body.expected))) {
+            sendError(res, 412, 'Данные изменились')
+            return
+          }
           if (!found) { sendError(res, 404, 'ответ не найден'); return }
           // Проверяем после чтения тела и без await до записи, иначе можно затереть оценку ведущего.
           if (url.searchParams.get('onlyUngraded') === '1' && found.is_correct != null) {

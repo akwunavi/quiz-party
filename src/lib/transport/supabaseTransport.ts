@@ -18,6 +18,7 @@
 // раньше сами оборачивают вызов в `runAction` на своей стороне — это не
 // менялось. `callTransport` в net.ts остаётся точкой, через которую можно
 // подключить статус-бар точечно для новых write-путей в будущем.
+import { ScoreConflict } from './scoreConflict'
 import { supabase } from '../supabase'
 import { withNetResilience } from './net'
 import { device } from './teamDevice'
@@ -188,7 +189,24 @@ export const supabaseTransport: RoomTransport = {
     })
   },
 
-  async upsertAnswers(rows: AnswerUpsert[]) {
+  async upsertAnswers(rows: AnswerUpsert[], guard) {
+    if (guard) {
+      const row = rows[0]
+      if (rows.length !== 1) throw new ScoreConflict()
+      const a = guard.expected
+      if (a) {
+        if (row.game_id !== a.game_id || row.team_id !== a.team_id || row.round_number !== a.round_number
+          || row.question_ref !== a.question_ref) throw new ScoreConflict()
+        const { answer_text, stake, is_correct, updated_at } = row
+        return supabaseTransport.patchAnswer(a.id, { answer_text, stake, is_correct, updated_at }, { expected: a })
+      }
+      // Первый ввод. Уникальный индекс не даст затереть параллельную вставку.
+      return withNetResilience(async signal => {
+        const { error } = await supabase.from('answers').insert(row as never).abortSignal(signal)
+        if (error?.code === '23505') throw new ScoreConflict()
+        if (error) throw error
+      })
+    }
     await withNetResilience(async signal => {
       const { error } = await supabase.from('answers')
         .upsert(rows as never, { onConflict: 'team_id,question_ref' }).abortSignal(signal)
@@ -200,6 +218,22 @@ export const supabaseTransport: RoomTransport = {
   async patchAnswer(id, patch: AnswerPatch, options) {
     await withNetResilience(async signal => {
       const update = supabase.from('answers').update(patch as never).eq('id', id)
+      const a = options?.expected
+      if (a) {
+        if (a.id !== id) throw new ScoreConflict()
+        update.eq('game_id', a.game_id).eq('team_id', a.team_id).eq('question_ref', a.question_ref)
+          .eq('round_number', a.round_number)
+        // accepted_at меняется вместе с текстом. Не отправляем текст ответа в URL.
+        for (const key of ['updated_at', 'accepted_at', 'is_correct', 'stake'] as const) {
+          const value = a[key]
+          if (value == null) update.is(key, null)
+          else update.eq(key, value)
+        }
+        const { data, error } = await update.select('id').abortSignal(signal)
+        if (error) throw error
+        if (data?.length !== 1) throw new ScoreConflict()
+        return
+      }
       if (options?.onlyUngraded) update.is('is_correct', null)
       const { error } = await update.abortSignal(signal)
       if (error) throw error
