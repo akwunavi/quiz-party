@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 CASES = {
+    'Обновление двух вкладок и запуск без сети': ['sw-upgrade'],
     'Сверка часов после потери первого ответа': ['clock-recovery', '--drop-first'],
     'Сверка часов после задержки сети': ['clock-recovery'],
     'Ставки и пауза у пяти команд': ['paired-bids', '--five', '--pause'],

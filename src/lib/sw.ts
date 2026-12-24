@@ -1,3 +1,5 @@
+import { classifyRequest } from './swStrategy'
+
 // ═══ Клиентская сторона Service Worker'а (офлайн-устойчивость, шаг 8) ═══
 // Сам SW — `public/sw.js` (стратегия объяснена там и в `swStrategy.ts`).
 // Этот файл — то, что зовёт браузер: регистрация и «прогрев» кеша по
@@ -41,7 +43,8 @@ export async function warmServiceWorker(): Promise<void> {
   const urls = Array.from(new Set(
     performance.getEntriesByType('resource')
       .map(e => e.name)
-      .filter(u => u.startsWith(location.origin)),
+      .filter(u => classifyRequest(u, location.origin, import.meta.env.BASE_URL) === 'cache-first'
+        && new URL(u).pathname.startsWith(import.meta.env.BASE_URL)),
   ))
   if (urls.length === 0) return
   controller.postMessage({ type: 'warm', urls })
