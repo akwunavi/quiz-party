@@ -38,6 +38,7 @@ import { mediaUrl } from '../../lib/media'
 // разошёлся бы с проектором.
 import { updateMelody, melodyClick, gradeMelody, passMelody } from '../../lib/melodyActions'
 import { useMelodyAutoJudge } from '../../hooks/useMelodyAutoJudge'
+import { judgeAnswerLate } from '../../lib/melodyJudge'
 import { autoMissOf, currentJudge, judgeScopeOf } from '../../lib/melodyJudgeFlow'
 import {
   melodySpin, melodyPick, melodyPlaySnippetIfFresh, melodyAcceptAnswer, melodyRevealMiss, melodyPass, melodySpinPath, melodySpinAt, melodySpinSeed,
@@ -201,6 +202,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   // 10.91: разбор ставок — `applyAuction` (топ-ставки, гашение одинаковых, скорость); пересборка идемпотентна.
   // игра в баре на бумаге: ставок с телефонов нет — правила ставок не действуют (10.91)
   const paper = pack.settings?.play_mode === 'paper'
+  const autoJudgeOn = !paper && !!s.autoJudge
   const currentTeams = teams, currentBids = bids
   const auctionCtx = (teams = currentTeams, bids = currentBids): AuctionCtx => ({
     bids, teamIds: teams.map(t => t.id), round: gameState.round_number, game: gameState.game_id,
@@ -343,7 +345,10 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
         if (document.hidden) { skipped.current.add('expired'); return }
         const answer = rows.find(a => a.team_id === team && a.question_ref === `q-mel-${key}`)
         if (answer?.is_correct != null) return
-        const submitted = !!answer?.answer_text?.trim()
+        // После обрыва проектор может впервые увидеть ответ уже за пределами
+        // окна автопроверки. Сброс срока сделал бы его допустимым при перезагрузке.
+        const submitted = !!answer?.answer_text?.trim() &&
+          (!autoJudgeOn || !judgeAnswerLate(answer.accepted_at, deadline))
         if (!submitted) stopShared()
         await updateMelody(gameState, guardMelody({ key, stage: checkedStage, turn }, cur => {
           if (cur.deadline !== deadline || cur.order?.[turn] !== team) return null
@@ -356,7 +361,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     void check()
     return () => { cancelled = true; clearTimeout(retry) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, expired, gameState.game_id, gameState.round_number, m.stage, m.key, m.turn, m.order?.[m.turn ?? 0], m.deadline, vt.expired])
+  }, [preview, expired, gameState.game_id, gameState.round_number, m.stage, m.key, m.turn, m.order?.[m.turn ?? 0], m.deadline, autoJudgeOn, vt.expired])
 
   const loudPick = useRef<{ key?: string; start: number | null } | null>(null)
   const cueSeen = useRef<{ id: string; at: number } | null>(null)
@@ -618,7 +623,6 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     await gradeMelody(gameState, ans, correct, bidSec)
   }
   // Автопроверка ответов с телефонов (10.114): по умолчанию выключена, на бумаге не бывает. Эффекты — в хуке (общий с пультом).
-  const autoJudgeOn = !paper && !!s.autoJudge
   useMelodyAutoJudge({ gameState, settings: s, track, answers, enabled: !preview && autoJudgeOn, who: 'projector' })
   // вердикт по ТЕКУЩЕМУ ответу рисуется и в предпросмотре (там он фиктивный): «проверяем» (maybe) и явный промах
   // (ещё до того, как ход ушёл), только пока ведущий сам не оценил

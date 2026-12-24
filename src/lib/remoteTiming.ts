@@ -98,7 +98,7 @@ export function timingPatch(gs: GameState, round: LoadedRound, index: number, dr
   return next
 }
 
-function sameStart(a: string, b: string | null) {
+export function sameStart(a: string, b: string | null) {
   return a === b || (b != null && Date.parse(a) === Date.parse(b))
 }
 

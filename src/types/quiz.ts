@@ -469,6 +469,8 @@ export interface Question {
 
 // ── Игра ───────────────────────────────────────────────
 export interface MelodyState {
+  /** К какому запуску спринта относится сдвиг ±5 с. Обе метки исключают паузы. */
+  sprintShift?: { game: string; round: number; origin: number; adjusted: number }
   /** Только для текущей игры. hold фиксирует длительность уже начатого отсчёта. */
   remoteTiming?: {
     game: string

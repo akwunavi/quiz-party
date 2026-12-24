@@ -1,3 +1,4 @@
+import { sprintClock } from '../lib/sprintClock'
 import { syncQueueClock } from '../lib/answerQueue'
 import { syncPlayerClock } from '../lib/playerClock'
 import { useEffect, useState } from 'react'
@@ -38,7 +39,7 @@ export function useGameState(player = false) {
       data => {
         if (player) {
           syncPlayerClock(data?.paused_at)
-          syncQueueClock(data?.game_id, data?.round_number, data?.pause_ms)
+          syncQueueClock(data?.game_id, data?.round_number, data?.pause_ms, sprintClock(data))
         }
         setGameState(data)
         setLoading(false)

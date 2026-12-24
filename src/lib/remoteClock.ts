@@ -4,6 +4,8 @@ import type { LoadedPack, LoadedRound } from './roundMeta'
 import { navFrom, navMatches } from './navGuard'
 import { getRoomId } from './room'
 import { serverNow } from './serverClock'
+import { sprintClock } from './sprintClock'
+import { sameStart } from './remoteTiming'
 import { room } from './transport'
 
 export interface RemoteClockProps {
@@ -68,11 +70,19 @@ export async function shiftClock(props: RemoteClockProps, delta: 5 | -5) {
   const started = new Date(clock.start + delta * 1000).toISOString()
   const timing = current.melody?.remoteTiming
   const hold = timing?.hold
+  const moveHold = timing && timing.game === current.game_id && hold?.id === props.round.id && sameStart(hold.started, current.timer_started_at)
+  const sprint = props.round.mechanic === 'sprint' ? sprintClock(current) : undefined
+  const melody = { ...current.melody }
+  if (moveHold) melody.remoteTiming = { ...timing, hold: { ...hold, started } }
+  if (sprint) {
+    melody.sprintShift = {
+      game: current.game_id, round: current.round_number,
+      origin: sprint.origin, adjusted: Date.parse(started) - (current.pause_ms ?? 0),
+    }
+  }
   const result = await room.casSession(id, current.state_rev, {
     timer_started_at: started,
-    ...(timing && timing.game === current.game_id && hold?.id === props.round.id && hold.started === current.timer_started_at
-      ? { melody: { ...current.melody, remoteTiming: { ...timing, hold: { ...hold, started } } } }
-      : {}),
+    ...(moveHold || sprint ? { melody } : {}),
   })
   if (!result.ok) throw new Error(conflict)
 }

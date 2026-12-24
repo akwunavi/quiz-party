@@ -9,6 +9,7 @@ import { lettersFromAnswers } from '../../components/CrosswordView'
 import { PlayerCrossword } from '../../components/PlayerCrossword'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
+import { sprintClock } from '../../lib/sprintClock'
 import { enqueueAnswer, withStake, hasPending, bindSprintDeadline, subscribeQueue, volatileQueue } from '../../lib/answerQueue'
 import { pickWordAt } from '../../lib/crosswordFit'
 import { isComplete, spendsEdit } from '../../lib/edits'
@@ -162,7 +163,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     void enqueueAnswer(withStake({
       team_id: team.id, game_id: gameState.game_id,
       question_ref: `q-${q.id}`, round_number: gameState.round_number,
-      answer_text: text, ...(deadline != null && { expiresAt: deadline }),
+      answer_text: text, ...(deadline != null && { expiresAt: deadline, sprint: sprintClock(gameState) }),
     }, st))
   }
   const setAnswer = (i: number, text: string) => {

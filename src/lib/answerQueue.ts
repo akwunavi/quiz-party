@@ -4,6 +4,7 @@
 import { clockSynced, serverIso } from './serverClock'
 import { playerNow } from './playerClock'
 import { matchesReceipt } from './transport/answerReceipt'
+import type { sprintClock } from './sprintClock'
 import { room } from './transport'
 
 export interface PendingAnswer {
@@ -14,6 +15,7 @@ export interface PendingAnswer {
   answer_text: string
   stake?: number | null
   expiresAt?: number
+  sprint?: ReturnType<typeof sprintClock>
   pauseMs?: number
   verifyOnly?: boolean
 }
@@ -101,11 +103,15 @@ function write(q: PendingAnswer[]) {
 
 // A persisted answer can outlive a pause or even a full page reload.
 // Bind the deadline to the cumulative pause duration on the same game.
-let snapshot: { game: string; round: number; pauseMs: number; at: number } | undefined
-export function syncQueueClock(game?: string, round = 0, pauseMs?: number) {
+let snapshot: { game: string; round: number; pauseMs: number; at: number; sprint?: PendingAnswer['sprint'] } | undefined
+let waitingForSession = false
+export function syncQueueClock(game?: string, round = 0, pauseMs?: number, sprint?: PendingAnswer['sprint']) {
   const prior = snapshot
-  snapshot = game && pauseMs != null ? { game, round, pauseMs, at: playerNow() } : undefined
-  if (snapshot && (prior?.game !== game || prior?.pauseMs !== pauseMs) && read().length) void flush()
+  snapshot = game && pauseMs != null ? { game, round, pauseMs, at: playerNow(), sprint } : undefined
+  const changed = waitingForSession || prior?.game !== game || prior?.pauseMs !== pauseMs ||
+    prior?.sprint?.started !== sprint?.started || prior?.round !== round
+  waitingForSession = false
+  if (snapshot && changed && read().length) void flush()
 }
 function pauseBase(game: string, round: number) {
   return snapshot?.game === game && snapshot.round === round ? snapshot.pauseMs : undefined
@@ -119,6 +125,7 @@ export function bindSprintDeadline(game: string, team: string, round: number, de
     if (row.game_id !== game || row.team_id !== team || row.round_number !== round || row.expiresAt != null) continue
     row.expiresAt = deadline
     row.pauseMs = pauseBase(game, round)
+    if (row.pauseMs != null) row.sprint = snapshot?.sprint
     changed = true
   }
   if (changed) { write(rows); notify() }
@@ -187,19 +194,30 @@ export async function flush() {
         x.team_id === a.team_id && x.question_ref === a.question_ref
         && x.game_id === a.game_id && x.round_number === a.round_number
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
-      const { expiresAt, verifyOnly, pauseMs, ...row } = a
+      const { expiresAt, verifyOnly, pauseMs, sprint, ...row } = a
+      if (sprint && waitingForSession) {
+        rejected.add(key(a))
+        if (!retries.has(key(a))) { retries.add(key(a)); notify(true) }
+        continue
+      }
       if (pauseMs != null && !snapshot) { rejected.add(key(a)); continue }
       const total = pauseBase(row.game_id, row.round_number)
-      const shifted = expiresAt == null ? null : expiresAt + (pauseMs != null && total != null ? Math.max(0, total - pauseMs) : 0)
+      // Старт в сессии уже включает и паузу, и все правки ±5. Второй
+      // раз прибавлять pause_ms к такому сроку нельзя.
+      const current = total != null ? snapshot?.sprint : undefined
+      const replaced = !!sprint && current?.origin !== sprint.origin
+      const shift = sprint && current && !replaced ? current.started - sprint.started
+        : pauseMs != null && total != null ? Math.max(0, total - pauseMs) : 0
+      const shifted = expiresAt == null ? null : expiresAt + shift
       // On reconnect the first retry can precede the session poll. Wait for
       // confirmation of expiry instead of discarding a still valid answer.
-      if (pauseMs != null && total != null && shifted != null && playerNow() >= shifted &&
+      if (!replaced && pauseMs != null && total != null && shifted != null && playerNow() >= shifted &&
           snapshot && (!clockSynced() || snapshot.at < shifted) && !verifyOnly) {
         rejected.add(key(a))
         continue
       }
       const request = { ...row, updated_at: serverIso() }
-      let closed = shifted != null && (playerNow() >= shifted || (pauseMs != null && total == null))
+      let closed = replaced || shifted != null && (playerNow() >= shifted || (pauseMs != null && total == null))
       let confirmed = false
       let checking = !!verifyOnly
       try {
@@ -269,5 +287,7 @@ if (typeof window !== 'undefined') {
   setInterval(() => { void flush() }, 3000)
   // После восстановления сети не расходуем на ожидание тика весь запас фазы.
   window.addEventListener('qp-clock-sync', () => { void flush() })
+  // После обрыва сначала сверяем запуск спринта. Другие раунды не ждут.
+  window.addEventListener('offline', () => { waitingForSession = true })
   window.addEventListener('online', () => { void flush() })
 }

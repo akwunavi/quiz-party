@@ -662,7 +662,7 @@ function createApiHandler(store, pin) {
               return
             }
           }
-          if (!isHost && rows.some(row => sprintClosed(st, row))) {
+          if (!isHost && rows.some(row => timedAnswerClosed(st, row))) {
             sendError(res, 410, 'Время на ответ истекло')
             return
           }
@@ -843,11 +843,15 @@ function createApiHandler(store, pin) {
 
 // Та же заморозка действующего таймера, что в remoteTiming.effective.
 // После нуля вопрос ещё несколько секунд виден до автоматического разбора.
-function sprintClosed(state, row) {
+function timedAnswerClosed(state, row) {
   const s = state.session
   const round = state.packs[s.pack_id]?.rounds?.[row.round_number]
-  if (round?.mechanic !== 'sprint' || !row.question_ref?.startsWith('q-')) return false
+  if (!['sprint', 'anagram'].includes(round?.mechanic) || !row.question_ref?.startsWith('q-')) return false
   if (row.game_id !== s.game_id || row.round_number !== s.round_number || s.phase !== 'question') return true
+  if (round.mechanic === 'anagram') {
+    const question = round.questions?.[s.question_index]
+    if (!question || row.question_ref !== 'q-' + question.id || s.reveal || !s.timer_started_at) return true
+  }
   if (!s.timer_started_at) return false
   const remote = s.melody?.remoteTiming
   const timing = remote?.game === s.game_id ? remote : null

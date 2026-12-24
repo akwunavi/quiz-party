@@ -13,7 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
-  [[ $f == */0026_* || $f == */0027_* || $f == */0028_* || $f == */0029_* ]] && continue
+  [[ $f == */0026_* || $f == */0027_* || $f == */0028_* || $f == */0029_* || $f == */0030_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -91,3 +91,13 @@ for db in postgres legacy restored; do
   diff -u "$lab/reveal-postgres" "$lab/reveal-$db"
 done
 bash ops/audit/reveal-retry.sh
+
+for db in postgres legacy restored; do
+  sql -d "$db" -f supabase/migrations/0030_anagram_deadline.sql
+  sql -d "$db" -f ops/audit/anagram.sql
+  sql -d "$db" -f ops/audit/reveal.sql
+  sql -d "$db" -f ops/audit/pause.sql
+  sql -d "$db" -f ops/audit/access.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/anagram-$db"
+  diff -u "$lab/anagram-postgres" "$lab/anagram-$db"
+done

@@ -149,12 +149,27 @@ def paper(browser, origin, pin, api):
             break
         admin.wait_for_timeout(100)
     assert len(held) == 1
+    # Успешная запись уже вернулась, но пока нет новой версии строки.
+    def drop_reads(route):
+        route.abort()
+    admin.route('**/api/answers?*', drop_reads)
     held[0].continue_()
-    expect(field).to_be_enabled()
+    expect(field).to_have_value('2.5')
+    expect(field).to_be_disabled()
+    admin.unroute('**/api/answers?*', drop_reads)
+    admin.unroute('**/api/answers')
+    expect(field).to_be_enabled(timeout=15000)
     expect(field).to_have_value('2.5')
     expect(save).to_be_disabled()
     result, = api('answers')
     assert result['stake'] == 2.5 and result['team_id'] == team['id']
+    field.fill('3')
+    with admin.expect_response(lambda r: r.request.method == 'PUT' and '/api/answers' in r.url) as correction:
+        save.tap()
+    assert correction.value.status == 200 and correction.value.request.post_data_json['expected'] == result
+    expect(field).to_be_enabled(timeout=15000)
+    result, = api('answers')
+    assert result['stake'] == 3
     api('answers', [{**result, 'stake': 4, 'answer_text': '4'}])
     expect(field).to_have_value('4', timeout=10000)
     print('paper decimal, double tap protection, remote correction OK')

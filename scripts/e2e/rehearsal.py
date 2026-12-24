@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 CASES = {
+    'Ответ без сети и два продления спринта с пульта': ['sprint-extension'],
     'Связь после паузы, черновик и поздняя правка': ['game-pause', '/report/reconnect', '--reconnect'],
     'Три перезапуска сервера и обрыв связи у всех семи экранов': ['game-restart'],
     'Пульт, табло, финал и файл ответов': ['admin-results', '/report/results'],

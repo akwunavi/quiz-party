@@ -129,3 +129,26 @@ it('смена трека отменяет повтор после сбоя', as
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   expect(io.update).toHaveBeenCalledTimes(1)
 })
+
+it.each([
+  { autoJudge: true, delay: 2000, turn: 0, expected: 'answering' },
+  { autoJudge: true, delay: 2001, turn: 0, expected: 'passed' },
+  { autoJudge: true, delay: 2001, turn: 1, expected: 'reveal' },
+  { autoJudge: false, delay: 2001, turn: 0, expected: 'answering' },
+])('восстановление проектора через 5 с, автопроверка $autoJudge, задержка $delay мс, ход $turn', async ({ autoJudge, delay, turn, expected }) => {
+  const view = mount()
+  const end = Date.now() - 5000
+  const m: MelodyState = { stage: turn === 0 ? 'answering' : 'passed', key: '0-0', order: ['a', 'b'], turn,
+    deadline: new Date(end).toISOString() }
+  const p = props(m)
+  Object.assign(p.round.settings, { autoJudge })
+  io.list.mockResolvedValue([{ team_id: turn === 0 ? 'a' : 'b', question_ref: 'q-mel-0-0', answer_text: 'Рим',
+    accepted_at: new Date(end + delay).toISOString() }])
+  await view.render(<MelodyBoard {...p} />)
+  const writes = io.update.mock.calls.map(([, fn]) => fn(m)).filter(Boolean)
+  expect(writes).toHaveLength(1)
+  expect(writes[0].stage).toBe(expected)
+  expect(writes[0].deadline).toBeUndefined()
+  if (expected === 'passed') expect(writes[0].turn).toBe(1)
+  if (expected === 'reveal') expect(writes[0].wonTeam).toBeUndefined()
+})

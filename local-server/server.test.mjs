@@ -782,3 +782,22 @@ it('две игры подряд разделяют экспорт, ставки
   expect((await api('blitz?round=1&game=first', { method: 'PUT', body: '{}' })).status).toBe(409)
   expect((await api('blitz?round=1')).body.order).toEqual(['second'])
 })
+
+it('Скрэмбл не заменяет принятый ответ после окончания времени, раскрытия и смены вопроса', async () => {
+  const post = body => ({ method:'POST', body: JSON.stringify(body) })
+  await api('arm', post({}))
+  await api('pack/p', post({ id:'p', rounds:[{ mechanic:'anagram', id:'r', timer_seconds:30,
+    questions:[{ id:'one' }, { id:'two' }] }] }))
+  const start = new Date().toISOString()
+  const change = patch => api('session', { ...post(patch), method:'PATCH' })
+  await change({ game_id:'g', pack_id:'p', phase:'question', round_number:0, question_index:0, timer_started_at:start })
+  const send = answer_text => guest('answers', post([{ team_id:'a', round_number:0, game_id:'g', question_ref:'q-one', answer_text }]))
+  expect((await send('Первый')).status).toBe(200)
+  await change({ timer_started_at:new Date(Date.now()-35000).toISOString() })
+  expect((await send('Поздний')).status).toBe(410)
+  await change({ timer_started_at:start, reveal:true })
+  expect((await send('Подсмотрели')).status).toBe(410)
+  await change({ reveal:false, question_index:1 })
+  expect((await send('Предыдущий')).status).toBe(410)
+  expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['Первый'])
+})

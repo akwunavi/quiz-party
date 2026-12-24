@@ -265,22 +265,25 @@ export async function heartbeat(teamId: string) {
 /** Полный сброс игры: активный пакет возвращается в ready, состояние — в лобби без пакета. */
 export async function resetGame(expectedGame?: string) {
   const roomId = getRoomId()
+  const current = await room.readSession(roomId)
+  if (!roomId || !current || current.state_rev == null ||
+      (expectedGame !== undefined && expectedGame !== current.game_id)) throw new StaleNavError()
   if (!isLocalMode()) {
-    const current = await room.readSession(roomId)
-    if (!roomId || !current?.game_id || (expectedGame && expectedGame !== current.game_id) || current.state_rev == null) throw new StaleNavError()
+    if (!current.game_id) throw new StaleNavError()
     const { data, error } = await supabase.rpc('new_room_game', {
       p_room: roomId, p_game: current.game_id, p_rev: current.state_rev,
     })
     if (error || data !== true) throw Error(error?.message || 'Сброс не подтверждён')
     return
   }
-  await room.patchSession(roomId, {
+  const result = await room.casSession(roomId, current.state_rev, {
     game_id: uuid(), pack_id: null, phase: 'lobby',
     round_number: 0, question_index: 0,
     timer_started_at: null, reveal: false, completed_rounds: [],
     // разбивка команд показывается ОДИН раз: на следующей игре она не нужна
     random_groups: [], jeopardy_opened: [], melody: {},
   })
+  if (!result.ok) throw new StaleNavError()
 }
 
 /** Удалить команду вместе с её ответами (ведущий ошибся при вводе). */
