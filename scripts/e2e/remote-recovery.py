@@ -19,9 +19,11 @@ def hold_write(page, name):
         window.fetch = async (...args) => {
             if (args[1]?.method !== 'PATCH' || !String(args[0]).includes('/api/session?ifStateRev='))
                 return send(...args)
-            window.fetch = send
-            await new Promise(resolve => race.release = resolve)
+            // Если за время ожидания второго пульта истёк таймаут транспорта,
+            // наблюдаем ответ штатного повтора, не создавая нового запроса.
+            if (!race.release) await new Promise(resolve => race.release = resolve)
             const result = await send(...args)
+            window.fetch = send
             race.status = result.status
             return result
         }
