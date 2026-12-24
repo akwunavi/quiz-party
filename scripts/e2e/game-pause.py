@@ -17,6 +17,10 @@ def check(browser, mode, origin, pin, api):
                     answer=dict(mode='free_text', correct='Париж'))
     rnd = dict(id='r', mechanic='sprint' if mode=='phones' else 'standard', title_lines=['Города'], settings={}, rules=[],
                timer_seconds=120, questions=[question])
+    # Оставляем время для сверки очереди при сетевом откате опроса до 10 с.
+    # Меняем только интервал до разбора в тестовом пакете, не срок приёма.
+    if reconnect:
+        rnd['settings']['afterTimerSec'] = 20
     api('pack/p', dict(id='p', name='Тест', theme='classic', rounds=[rnd], settings=dict(play_mode=mode)))
     # Как у Date.toISOString в пульте, точность до миллисекунд.
     start = datetime.now(timezone.utc).isoformat(timespec='milliseconds')
@@ -208,7 +212,7 @@ def check(browser, mode, origin, pin, api):
             late.context.set_offline(False)
             late.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0", timeout=12000)
             actual = {r['team_id']: r['answer_text'] for r in api('answers')}
-            print('late edit after queue', actual.get(teams[2]['id']), late.locator('body').inner_text()[:350])
+            print('saved before review', actual[teams[2]['id']])
             assert actual == expected
             expect(late.locator('.pl-receipt[data-confirmed=false]')).to_contain_text('Время вышло')
             print('late edit', late.locator('.pl-receipt').inner_text())
@@ -226,6 +230,17 @@ def check(browser, mode, origin, pin, api):
     new_timer = datetime.fromisoformat(state['timer_started_at'].replace('Z', '+00:00'))
     assert elapsed > 0 and new_timer - old_timer == timedelta(milliseconds=elapsed), (old_timer, new_timer, elapsed)
     print('timer shift ms', elapsed)
+    if reconnect:
+        # После автоперехода форма с квитанцией исчезает. На разборе должна
+        # остаться именно принятая версия, даже после перезагрузки телефона.
+        review = late.locator('.pl-review-row .txt')
+        expect(review).to_have_text(names[2], timeout=30000)
+        reviewed = api('session')
+        assert reviewed['phase'] == 'show_answers' and reviewed['state_rev'] == state['state_rev'] + 1
+        late.reload(wait_until='commit')
+        expect(review).to_have_text(names[2], timeout=20000)
+        assert {r['team_id']: r['answer_text'] for r in api('answers')} == expected
+        print('review after late edit and reload OK')
     assert pause_result['errors'] == resume_result['errors'] == 0
     assert not errors, errors
     for page in pages:
