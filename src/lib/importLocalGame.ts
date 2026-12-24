@@ -188,7 +188,7 @@ export function summaryText(s: ImportSummary): string {
 
 /** Собственно заливка. Порядок важен: команды первыми (нужна карта id),
  *  затем ответы одним upsertAnswers, затем блиц, затем сессия — чтобы
- *  обновление комнаты не указывал на игру, для которой ещё нет ни команд, ни
+ *  обновление комнаты не указывало на игру, для которой ещё нет ни команд, ни
  *  ответов, если что-то из середины упадёт. */
 let importing = false
 
@@ -206,16 +206,25 @@ export async function importLocalGame(data: LocalExport, target: ImportTarget): 
   }
 }
 
+// Ответ на запись может потеряться уже после её выполнения.
+async function sendPart<T>(roomId: string, part: string, send: () => Promise<T>): Promise<T> {
+  assertRoom(roomId)
+  try {
+    return await send()
+  } catch {
+    throw new Error(`Нет подтверждения на этапе «${part}». Часть данных могла сохраниться. Перед повтором проверьте игру в облаке.`)
+  }
+}
+
 async function writeImport(data: LocalExport, { roomId, rev, gameId }: ImportTarget) {
   assertRoom(roomId)
 
   const teamIdMap = new Map<string, string>()
   for (const t of data.teams) {
-    assertRoom(roomId)
-    const cloud = await room.upsertTeam({
+    const cloud = await sendPart(roomId, 'Команды', () => room.upsertTeam({
       id: t.id, name: t.name, color: t.color, icon: t.icon ?? null,
       game_id: gameId, last_seen_at: t.last_seen_at ?? null,
-    })
+    }))
     teamIdMap.set(t.id, cloud.id)
   }
 
@@ -231,12 +240,10 @@ async function writeImport(data: LocalExport, { roomId, rev, gameId }: ImportTar
       updated_at: a.updated_at ?? new Date().toISOString(),
     }
   })
-  assertRoom(roomId)
-  if (answerRows.length > 0) await room.upsertAnswers(answerRows)
+  if (answerRows.length > 0) await sendPart(roomId, 'Ответы', () => room.upsertAnswers(answerRows))
 
   for (const b of data.blitz) {
-    assertRoom(roomId)
-    await room.writeBlitz(gameId, b.round_number, b.state)
+    await sendPart(roomId, 'Блиц', () => room.writeBlitz(gameId, b.round_number, b.state))
   }
 
   // id — идентичность строки game_sessions в облаке (роль/номер комнаты),
@@ -245,7 +252,7 @@ async function writeImport(data: LocalExport, { roomId, rev, gameId }: ImportTar
   // триггером БД; чужая версия с локального сервера сюда не переносится.
   const { id: _id, updated_at: _updatedAt, state_rev: _stateRev, ...sessionPatch } = data.session
   void _id; void _updatedAt; void _stateRev
-  assertRoom(roomId)
-  const result = await room.casSession(roomId, rev, { ...sessionPatch, game_id: gameId })
-  if (!result.ok) throw new Error('Команды и ответы отправлены. Проверьте текущую игру в комнате перед повтором.')
+  const result = await sendPart(roomId, 'Переключение игры', () =>
+    room.casSession(roomId, rev, { ...sessionPatch, game_id: gameId }))
+  if (!result.ok) throw new Error('Комната изменилась или запись недоступна. Проверьте игру и загруженные данные перед повтором.')
 }

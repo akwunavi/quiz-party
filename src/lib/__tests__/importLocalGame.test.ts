@@ -219,9 +219,32 @@ describe('защита импорта', () => {
     roomMock.upsertAnswers.mockRejectedValueOnce(new Error('offline'))
     const first = importLocalGame(exportFixture, target)
     await expect(importLocalGame(exportFixture, target)).rejects.toThrow(/уже идёт/)
-    await expect(first).rejects.toThrow('offline')
+    await expect(first).rejects.toThrow(/Ответы.*могла сохраниться/)
     expect(roomMock.casSession).not.toHaveBeenCalled()
     await importLocalGame(exportFixture, target)
     expect(roomMock.casSession).toHaveBeenCalledTimes(1)
   })
+})
+
+it.each([
+  ['upsertTeam', 'Команды'],
+  ['writeBlitz', 'Блиц'],
+  ['casSession', 'Переключение игры'],
+] as const)('при потере подтверждения %s сообщает этап без вывода данных сервера', async (method, label) => {
+  roomMock[method].mockRejectedValueOnce({ message: 'server details' })
+  await expect(importLocalGame(exportFixture, target)).rejects.toThrow(
+    `Нет подтверждения на этапе «${label}». Часть данных могла сохраниться. Перед повтором проверьте игру в облаке.`,
+  )
+  if (method !== 'casSession') expect(roomMock.casSession).not.toHaveBeenCalled()
+})
+
+it('не отправляет другой файл с подтверждением от первой игры', async () => {
+  await expect(importLocalGame(exportFixture, { ...target, gameId: 'other' })).rejects.toThrow(/заново/)
+  expect(roomMock.upsertTeam).not.toHaveBeenCalled()
+})
+
+it('не принимает отсутствие версии комнаты за нулевую ревизию', async () => {
+  roomMock.readSession.mockResolvedValue({})
+  await expect(summarizeLocalImport(exportFixture)).rejects.toThrow(/версию комнаты/)
+  expect(roomMock.listAnswers).not.toHaveBeenCalled()
 })
