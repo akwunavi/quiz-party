@@ -1,3 +1,4 @@
+import { csvCell, matchLines } from './exportCells'
 import { displayRoundNumber, type LoadedPack } from './roundMeta'
 import type { Answer, Team } from '../types/quiz'
 
@@ -15,10 +16,14 @@ import type { Answer, Team } from '../types/quiz'
 // баллов), просто с читаемой пометкой вместо текста вопроса.
 
 function correctAnswerText(q: LoadedPack['rounds'][number]['questions'][number]): string {
-  const a = q.answer as unknown as Record<string, unknown>
-  const d = a.display ?? a.correct ?? a.word ?? a.phrase ?? a.correct_choice ?? a.correct_order
-    ?? (Array.isArray(a.correct_pairs) ? (a.correct_pairs as string[]).join(' ') : '—')
-  return Array.isArray(d) ? d.join(' · ') : String(d)
+  const a = q.answer
+  if (a.mode === 'match') return matchLines(a).join(' · ')
+  if (a.mode === 'order') return a.display?.join(' · ').trim() || a.correct_order
+  if (a.mode === 'free_text') return (Array.isArray(a.display) ? a.display.join(' · ') : a.display)?.trim() || a.correct
+  if (a.mode === 'choice') return a.display?.trim() || a.correct_choice
+  if (a.mode === 'crossword_word') return a.word
+  if (a.mode === 'anagram') return a.phrase
+  return a.display || '—'
 }
 
 function describeSpecialRef(ref: string, text?: string | null): string {
@@ -55,7 +60,6 @@ function verdictText(v: boolean | null): string {
 export function exportAnswersCsv(
   pack: LoadedPack, teams: Team[], answers: Answer[], shownAt?: Map<string, string>,
 ): string {
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const teamName = new Map(teams.map(t => [t.id, t.name]))
 
   const roundNumber = (index: number) => pack.rounds[index] ? displayRoundNumber(pack, index) : String(index + 1)
@@ -110,5 +114,5 @@ export function exportAnswersCsv(
     ])
   }
   // разделитель «;» — Excel с русской локалью ждёт именно его
-  return '\uFEFF' + rows.map(r => r.map(esc).join(';')).join('\r\n')
+  return '\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n')
 }

@@ -51,7 +51,10 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   onBack: () => void; onChanged: () => void
 }) {
   const round = pack.rounds[roundIdx]
-  const [openQIdx, setOpenQIdx] = useState<number | null>(null)
+  const [openQId, setOpenQId] = useState<string | null>(null)
+  const openQIdx = round.questions.findIndex(q => q.id === openQId)
+  const adding = useRef(false)
+  const [addError, setAddError] = useState('')
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
   const [bankOpen, setBankOpen] = useState(false)
   const [view, setView] = useState<'questions' | 'rules'>('questions')   // вкладки тулбара: «Вопросы» / «Правила» (10.109)
@@ -91,9 +94,16 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   }
 
   const addQuestion = async () => {
-    await createQuestion(round.id, defaultModeFor(round.mechanic))
-    onChanged()
-    if (!ownTracks) setOpenQIdx(round.questions.length)
+    if (adding.current || locked) return
+    adding.current = true
+    setAddError('')
+    try {
+      const created = await createQuestion(round.id, defaultModeFor(round.mechanic))
+      if (!ownTracks) setOpenQId(created.id)
+      await onChanged()
+    } catch {
+      setAddError('Создание вопроса не подтверждено. Обновите пакет перед повтором.')
+    } finally { adding.current = false }
   }
   const canPreview = noQuestions || round.questions.length > 0
   // штраф за ставки: предупреждение видно сразу при открытии раунда, а не в свёрнутых настройках (10.108)
@@ -120,18 +130,23 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
 
   return (
     <div className="ed-round-page">
-      {openQIdx !== null && round.questions[openQIdx] && (
+      {addError && <div className="qm-alert" role="alert">{addError}</div>}
+      {openQIdx >= 0 && round.questions[openQIdx] && (
         <div className="qm-backdrop"
           onMouseDown={e => { backdropDown.current = e.target === e.currentTarget }}
           onClick={e => {
             // закрываем только если и нажатие, и отпускание были на фоне
             // (иначе выделение текста, закончившееся на фоне, закрывало модалку)
-            if (e.target === e.currentTarget && backdropDown.current) setOpenQIdx(null)
+            if (e.target === e.currentTarget && backdropDown.current) {
+              const form = e.currentTarget.querySelector<HTMLElement>('[data-question-busy]')
+              if (form?.dataset.questionBusy !== 'true' &&
+                (form?.dataset.questionDirty !== 'true' || confirm('Закрыть без сохранения?'))) setOpenQId(null)
+            }
             backdropDown.current = false
           }}>
           <div className="qm-window">
-            <QuestionForm pack={pack} round={round} qIdx={openQIdx}
-              onBack={() => { setOpenQIdx(null); onChanged() }} onChanged={onChanged}
+            <QuestionForm key={openQId} readOnly={locked} pack={pack} round={round} qIdx={openQIdx}
+              onBack={() => { setOpenQId(null); onChanged() }} onChanged={onChanged}
               onPreview={() => { setPreviewIdx(openQIdx); }} />
           </div>
         </div>
@@ -343,7 +358,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         {round.questions.map((q, i) => (
           <div key={q.id} className={`ed-qrow${q.hidden ? ' dim' : ''}`}>
             <button type="button" className="ed-row-open ed-q-open" disabled={q.hidden} aria-label={`Редактировать вопрос ${i + 1}`}
-              onClick={() => setOpenQIdx(i)}>
+              onClick={() => setOpenQId(q.id)}>
               <span className="ed-no">{i + 1}</span>
               <span className="ed-rowm">
                 {round.mechanic==='wager'&&<b>{q.service?.topic || 'Без темы'} · </b>}<span className="ed-tx">{q.question_text || <i className="mut">(текст не задан — только медиа)</i>}</span>
@@ -359,7 +374,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               </span>
             </button>
             <span className="ed-rowacts">
-              {!q.hidden && <button className="ed-btn ed-show-m" type="button" onClick={() => setOpenQIdx(i)}>{locked ? 'Открыть' : 'Изменить'}</button>}
+              {!q.hidden && <button className="ed-btn ed-show-m" type="button" onClick={() => setOpenQId(q.id)}>{locked ? 'Открыть' : 'Изменить'}</button>}
               <IconBtn icon="eye" label="Предпросмотр" className="hide-m" onClick={() => setPreviewIdx(i)} />
               {!locked && <>
                 <IconBtn icon="up" label="Выше" disabled={i === 0}

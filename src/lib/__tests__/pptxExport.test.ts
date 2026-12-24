@@ -361,3 +361,12 @@ describe('buildSlidePlan', () => {
     })
   })
 })
+
+it('не раскрывает видео в режиме только звука и сохраняет ответ при пустой подписи', () => {
+  const plan = buildSlidePlan(pack([round({ questions: [q({
+    answer: { mode: 'free_text', correct: 'Ответ', display: '' },
+    media: { question: ['hidden.mp4'], hidden: true },
+  })] })]))
+  expect(plan.mediaPaths).not.toContain('hidden.mp4')
+  expect(plan.slides.find(s => s.kind === 'answer')?.body).toBe('Ответ')
+})

@@ -39,13 +39,26 @@ const MODE_HINTS: Record<AnswerSpec['mode'], string> = {
   anagram: 'Фраза-ответ, буквы перемешиваются; проверка точная (без допуска на опечатки).',
 }
 
-export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }: {
+export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview, readOnly = false }: {
   pack: LoadedPack; round: LoadedRound; qIdx: number
+  readOnly?: boolean
   onBack: () => void; onChanged: () => void; onPreview?: () => void
 }) {
   const original = round.questions[qIdx]
   const [q, setQ] = useState<Question>(original)
   const [saving, setSaving] = useState(false)
+  const savingNow = useRef(false)
+  const [saveError, setSaveError] = useState('')
+  const [uploads, setUploads] = useState(0)
+  const [dirty, setDirty] = useState(false)
+  const onBusy = (busy: boolean) => setUploads(n => Math.max(0, n + (busy ? 1 : -1)))
+  const blocked = saving || uploads > 0
+  useEffect(() => {
+    if (!dirty && !blocked) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, blocked])
   const [errors, setErrors] = useState<string[]>([])
 
   // Перезагрузка пакета (в т.ч. после сохранения компоновки из предпросмотра) меняет identity original. Несохранённый буфер формы терять нельзя:
@@ -54,8 +67,18 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
 
   // Локальный буфер: НИЧЕГО не уходит в БД до кнопки «Сохранить».
   // Исключение: загрузка медиа-файлов сохраняется сразу (файл уже в Storage).
-  const save = (patch: Partial<Question>) => setQ(prev => ({ ...prev, ...patch }))
+  const save = (patch: Partial<Question>) => {
+    setDirty(true)
+    setQ(prev => ({ ...prev, ...patch }))
+  }
+  const saveMedia = (patch: Partial<Question['media']>) => {
+    setDirty(true)
+    setQ(prev => ({ ...prev, media: { ...prev.media, ...patch } }))
+  }
   const persistAll = async (close: boolean) => {
+    if (readOnly || savingNow.current || blocked) return
+    savingNow.current = true
+    setSaveError('')
     setSaving(true)
     try {
       const errs = questionErrors(q)
@@ -65,9 +88,12 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
       fields.service = await serviceForFormSave(q.id, fields.service)
       await updateQuestion(q.id, fields)
       setErrors(errs)
-      onChanged()
-      if (close && errs.length === 0) onBack()   // с ошибками остаёмся: видно, что дозаполнить
-    } finally { setSaving(false) }
+      setDirty(false)
+      if (close && errs.length === 0) onBack()
+      else onChanged()
+    } catch {
+      setSaveError('Сохранение не подтверждено. Правки остались в форме. Проверьте связь и права на пакет.')
+    } finally { savingNow.current = false; setSaving(false) }
   }
 
   const setAnswer = (answer: AnswerSpec) => save({ answer })
@@ -81,14 +107,15 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
           mediaLabel, mediaMax, mediaAccept } = questionFields(mech, q.answer.mode)
 
   return (
-    <div>
+    <div data-question-busy={blocked} data-question-dirty={dirty}>
+      <fieldset disabled={saving || readOnly} style={{ display: 'contents' }}>
       <div className="qm-head">
         <div>
           <div className="ed-h">Вопрос {qIdx + 1}</div>
           <div className="ed-sub">{round.title_lines.join(' ')}</div>
         </div>
         {onPreview && <button className="ico" aria-label="Предпросмотр на весь экран"
-          onClick={onPreview}>👁‍🗨</button>}
+          disabled={blocked} onClick={onPreview}>👁‍🗨</button>}
       </div>
       {errors.length > 0 && (
         <div className="qm-alert">Не заполнено: {errors.join('; ')} — сохранено как черновик.</div>
@@ -106,9 +133,9 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
             onChange={e => save({ question_text: e.target.value })} /></div>
 
           {questionMedia && (
-            <MediaSlot label={mediaLabel} packId={pack.id}
+            <MediaSlot onBusy={onBusy} label={mediaLabel} packId={pack.id}
               paths={media.question ?? []} max={mediaMax} accept={mediaAccept}
-              onChange={paths => save({ media: { ...media, question: paths } })} />
+              onChange={paths => saveMedia({ question: paths })} />
           )}
           {(media.question ?? []).some(m => /\.(mp4|webm|mp3|wav)$/i.test(m)) && (
             <label className="ed-check" style={{ display: 'block', margin: '4px 0' }}>
@@ -132,12 +159,12 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
           {layoutStatus(q.service, 'question', (media.question ?? []).filter(isPackPicture), pack.theme, tileCount(q, (media.question ?? []).filter(isPackPicture).length)) === 'stale' && (
             <div className="ed-note" role="status">Ручная раскладка этого вопроса сброшена в авто: картинки или их порядок изменились. Настроить заново — в предпросмотре, кнопка «Компоновка».</div>
           )}
-          {showVoice && <MediaSlot label="Озвучка вопроса (mp3)" packId={pack.id}
+          {showVoice && <MediaSlot onBusy={onBusy} label="Озвучка вопроса (mp3)" packId={pack.id}
             paths={media.voice ? [media.voice] : []} max={1} accept="audio/*"
-            onChange={paths => save({ media: { ...media, voice: paths[0] ?? null } })} />}
-          <MediaSlot label="Медиа ответа" packId={pack.id}
+            onChange={paths => saveMedia({ voice: paths[0] ?? null })} />}
+          <MediaSlot onBusy={onBusy} label="Медиа ответа" packId={pack.id}
             paths={media.answer ?? []} max={4}
-            onChange={paths => save({ media: { ...media, answer: paths } })} />
+            onChange={paths => saveMedia({ answer: paths })} />
 
           <div className="ed-field"><label>Пояснение к ответу</label>
           <input value={q.answer_note ?? ''} style={{ width: '100%', padding: 6 }}
@@ -176,9 +203,11 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
         </div>
       </div>
       <AiQuestionReview q={q} timerSeconds={round.timer_seconds} />
+      </fieldset>
+      {saveError && <div role="alert" className="qm-alert">{saveError}</div>}
       <div className="qm-foot">
-        <button onClick={onBack}>Закрыть без сохранения</button>
-        <button className="save" disabled={saving} onClick={() => void persistAll(true)}>Сохранить</button>
+        <button disabled={blocked} onClick={onBack}>Закрыть без сохранения</button>
+        <button className="save" disabled={blocked || readOnly} onClick={() => void persistAll(true)}>Сохранить</button>
       </div>
 
     </div>

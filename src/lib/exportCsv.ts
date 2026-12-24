@@ -1,3 +1,4 @@
+import { csvCell, matchLines } from './exportCells'
 import type { LoadedPack } from './packLoader'
 import type { Answer, Team, PackPlay } from '../types/quiz'
 
@@ -47,10 +48,6 @@ export function exportPackCsv(
    *  когда игр больше одной, и для колонки «Отыгрышей в статистике». */
   gameData?: { answers: Answer[]; teams?: Team[]; shownAt?: Map<string, string>; plays?: PackPlay[] },
 ): string {
-  const esc = (v: unknown) => {
-    const t = String(v ?? '').replace(/"/g, '""')
-    return `"${t}"`
-  }
   const answerText = (q: LoadedPack['rounds'][number]['questions'][number]) => {
     const a = q.answer as unknown as Record<string, unknown>
     if (a.mode === 'choice') {
@@ -58,10 +55,12 @@ export function exportPackCsv(
       return ch.map(c => `${c.key}) ${c.text}`).join(' | ')
         + ` → верный: ${String(a.correct_choice ?? '')}`
     }
-    if (a.mode === 'match') {
-      const l = (a.left ?? []) as string[], r = (a.right_labels ?? []) as string[]
-      return l.map((x, i) => `${i + 1}. ${x} → ${r[i] ?? ''}`).join(' | ')
+    if (q.answer.mode === 'match') return matchLines(q.answer).join(' | ')
+    if (q.answer.mode === 'order') {
+      const byKey = new Map(q.answer.choices.map(c => [c.key, c.text]))
+      return [...q.answer.correct_order].map(key => byKey.get(key) || key).join(' → ')
     }
+    if (q.answer.mode === 'none') return q.answer.display
     // режим называется free_text; из-за 'free' ответ выгружался пустым
     if (a.mode === 'free_text') return String(a.correct ?? '')
     if (a.mode === 'crossword_word') return String(a.word ?? '')
@@ -80,7 +79,7 @@ export function exportPackCsv(
   // сколько отыгрышей вошло в статистику: если plays передан явно — берём
   // его длину (может быть сужен выбором одной игры в PackExport), иначе
   // считаем по числу различных game_id среди самих ответов
-  const playCount = gameData?.plays
+  const playCount = gameData?.plays?.length
     ? gameData.plays.length
     : new Set((gameData?.answers ?? []).map(a => a.game_id)).size
   // дата отыгрыша по game_id — для префикса сырого ответа
@@ -162,5 +161,5 @@ export function exportPackCsv(
     })
   })
   // разделитель «;» — Excel с русской локалью ждёт именно его
-  return '\uFEFF' + rows.map(r => r.map(esc).join(';')).join('\r\n')
+  return '\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n')
 }

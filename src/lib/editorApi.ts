@@ -2,6 +2,7 @@
 import { supabase } from './supabase'
 import type { Pack, RoundBase, Question, MechanicKey, Answer, Team, PackPlay } from '../types/quiz'
 import type { LoadedPack } from './packLoader'
+import { historyByIds, historyPages } from './historyPages'
 import { shownKey } from './exportCsv'
 import { DUEL_ROUND_DEFAULTS } from './duelEditor'
 import { MAZE_ROUND_DEFAULTS } from './mazeEditor'
@@ -189,9 +190,10 @@ export function defaultModeFor(mechanic: string): NewQuestionMode {
 
 export async function createQuestion(round_id: string, mode: NewQuestionMode = 'free_text') {
   // позиция: max по всем (включая скрытые) + 1 — иначе конфликт unique(round_id, position)
-  const { data: maxRow } = await supabase.from('pack_questions')
+  const { data: maxRow, error: maxError } = await supabase.from('pack_questions')
     .select('position').eq('round_id', round_id)
     .order('position', { ascending: false }).limit(1).maybeSingle()
+  if (maxError) throw maxError
   const position = (maxRow?.position ?? -1) + 1
   const answer = mode === 'crossword_word'
     ? { mode, word: '' }
@@ -215,7 +217,7 @@ export async function deleteQuestion(id: string) {  // только owner (RLS)
 }
 
 export async function updateQuestion(id: string, patch: Partial<Question>) {
-  const { error } = await supabase.from('pack_questions').update(patch).eq('id', id)
+  const { error } = await supabase.from('pack_questions').update(patch).eq('id', id).select('id').single()
   if (error) throw error
   void log('question', id, 'update', { fields: Object.keys(patch) })
 }
@@ -298,9 +300,9 @@ export { exportPackCsv } from './exportCsv'
 /** История отыгрышей пакета (миграция 0013), новые сверху. Разовый фетч,
  *  как и остальной экспорт редактора — не живой экран, полинг не нужен. */
 export async function listPackPlays(packId: string): Promise<PackPlay[]> {
-  const { data } = await supabase.from('pack_plays')
-    .select('*').eq('pack_id', packId).order('played_at', { ascending: false })
-  return (data ?? []) as PackPlay[]
+  return historyPages<PackPlay>((from, to) => supabase.from('pack_plays')
+    .select('*', { count: 'exact' }).eq('pack_id', packId)
+    .order('played_at', { ascending: false }).order('id').range(from, to))
 }
 
 /** Ответы и тайминг игр пакета (issue #3, расширено миграцией 0013).
@@ -327,24 +329,25 @@ export async function fetchPackGameData(
       shownAt: new Map<string, string>(), plays,
     }
   }
-  const [{ data: answers }, { data: shown }] = await Promise.all([
-    supabase.from('answers').select('*').in('game_id', ids),
-    supabase.from('question_shown').select('game_id, question_ref, shown_at').in('game_id', ids),
+  type Shown = { game_id: string; question_ref: string; shown_at: string }
+  const [answers, shown] = await Promise.all([
+    historyByIds(ids, batch => historyPages<Answer>((from, to) => supabase.from('answers')
+      .select('*', { count: 'exact' }).in('game_id', batch).order('id').range(from, to))),
+    historyByIds(ids, batch => historyPages<Shown>((from, to) => supabase.from('question_shown')
+      .select('game_id, question_ref, shown_at', { count: 'exact' }).in('game_id', batch)
+      .order('game_id').order('question_ref').range(from, to))),
   ])
   // teams НЕ тянем по game_id: в строках, созданных ДО 10.80 (когда
   // upsertTeam шёл по имени), одна строка команды переиспользовалась между
   // играми и её game_id перезаписывался последней игрой — выборка по game_id
   // для старых отыгрышей вернёт пусто → «?» вместо имени в CSV. Тянем по id
   // из уникальных team_id, реально встретившихся в ответах.
-  const teamIds = [...new Set((answers ?? []).map(a => a.team_id as string))]
-  const { data: teams } = teamIds.length
-    ? await supabase.from('teams').select('*').in('id', teamIds)
-    : { data: [] as Team[] }
+  const teams = await historyByIds(answers.map(a => a.team_id), batch =>
+    historyPages<Team>((from, to) => supabase.from('teams')
+      .select('*', { count: 'exact' }).in('id', batch).order('id').range(from, to)))
   return {
-    answers: (answers ?? []) as Answer[],
-    teams: (teams ?? []) as Team[],
-    shownAt: new Map((shown ?? [])
-      .map(r => [shownKey(r.game_id as string, r.question_ref as string), r.shown_at as string])),
+    answers, teams,
+    shownAt: new Map(shown.map(r => [shownKey(r.game_id, r.question_ref), r.shown_at])),
     plays,
   }
 }
@@ -353,12 +356,15 @@ export async function fetchPackGameData(
 export function exportPackJson(pack: LoadedPack) {
   return JSON.stringify({
     exported_at: new Date().toISOString(),
-    pack: { name: pack.name, theme: pack.theme, settings: pack.settings },
+    pack: { id: pack.id, status: pack.status, is_private: pack.is_private, name: pack.name, theme: pack.theme, settings: pack.settings },
     rounds: pack.rounds.map(r => ({
+      id: r.id, position: r.position, title_lines: r.title_lines, rules_audio: r.rules_audio,
+      answers_reveal: r.answers_reveal, meta_line_override: r.meta_line_override, status: r.status,
       title: r.title_lines.join(' '), mechanic: r.mechanic,
       timer_seconds: r.timer_seconds, off_scoreboard: r.off_scoreboard,
       rules: r.rules, settings: r.settings,
       questions: r.questions.map(q => ({
+        id: q.id, service: q.service, status: q.status, is_final_question: q.is_final_question,
         position: q.position, text: q.question_text, answer: q.answer,
         note: q.answer_note, media: q.media, hidden: q.hidden,
         played_at: q.played_at,

@@ -1,3 +1,4 @@
+import { historyPages, historyByIds } from './historyPages'
 import { supabase } from './supabase'
 
 // ═══ ОЦЕНКИ ВОПРОСОВ И КОММЕНТАРИИ К РАУНДУ ═══
@@ -43,11 +44,9 @@ export function saveRoundComment(args: Feedback & { comment: string }) {
 
 /** Все оценки игры — для админки и выгрузки. */
 export async function loadRatings(gameId: string): Promise<RatingRow[]> {
-  const { data, error } = await supabase.from('question_ratings')
-    .select('team_id, game_id, round_number, question_ref, rating, comment')
-    .eq('game_id', gameId)
-  if (error) throw error
-  return (data ?? []) as RatingRow[]
+  return historyPages<RatingRow>((from, to) => supabase.from('question_ratings')
+    .select('team_id, game_id, round_number, question_ref, rating, comment', { count: 'exact' })
+    .eq('game_id', gameId).order('team_id').order('question_ref').range(from, to))
 }
 
 export type RoundSummary = {
@@ -91,12 +90,17 @@ export function summarize(rows: RatingRow[]): Map<number, RoundSummary> {
 /** Средние оценки по вопросам за ВСЕ игры — для выгрузки пакета.
  *  Смысл именно в накоплении: одна вечеринка ничего не доказывает, а вот
  *  вопрос, который стабильно получает четвёрки, стоит переписать. */
-export async function ratingsByQuestion(): Promise<Map<string, { avg: number; votes: number }>> {
-  const { data } = await supabase.from('question_ratings')
-    .select('question_ref, rating')
-    .not('rating', 'is', null)
+export async function ratingsByQuestion(refs?: string[]): Promise<Map<string, { avg: number; votes: number }>> {
+  type Vote = { question_ref: string; rating: number }
+  const read = (batch?: string[]) => historyPages<Vote>((from, to) => {
+    let query = supabase.from('question_ratings')
+      .select('question_ref, rating', { count: 'exact' }).not('rating', 'is', null)
+    if (batch) query = query.in('question_ref', batch)
+    return query.order('question_ref').order('team_id').range(from, to)
+  })
+  const data = refs ? await historyByIds(refs, read) : await read()
   const out = new Map<string, { avg: number; votes: number }>()
-  for (const r of (data ?? []) as { question_ref: string; rating: number }[]) {
+  for (const r of data) {
     const cur = out.get(r.question_ref) ?? { avg: 0, votes: 0 }
     cur.avg = (cur.avg * cur.votes + r.rating) / (cur.votes + 1)
     cur.votes++

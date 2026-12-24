@@ -97,10 +97,15 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
   const [busy, setBusy] = useState(false)
   const [plays, setPlays] = useState<PackPlay[]>([])
   const [gameSel, setGameSel] = useState('all')
+  const [historyError, setHistoryError] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [loadingHistory, setLoadingHistory] = useState(true)
 
   useEffect(() => {
     let cancelled = false
-    listPackPlays(pack.id).then(p => { if (!cancelled) setPlays(p) }).catch(() => {})
+    listPackPlays(pack.id).then(p => { if (!cancelled) setPlays(p) })
+      .catch(() => { if (!cancelled) setHistoryError(true) })
+      .finally(() => { if (!cancelled) setLoadingHistory(false) })
     return () => { cancelled = true }
   }, [pack.id])
 
@@ -108,11 +113,12 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
     const url = URL.createObjectURL(new Blob([text], { type }))
     const a = document.createElement('a')
     a.href = url; a.download = name; a.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
   }
 
   const exportAll = async () => {
     setBusy(true)
+    setExportError('')
     try {
       const stamp = new Date().toISOString().slice(0, 10)
       const safe = pack.name.replace(/[^\wА-Яа-яЁё-]+/g, '_').slice(0, 40)
@@ -126,24 +132,29 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
       // тайминг — по выбору ведущего: вся история пакета (по умолчанию)
       // или один конкретный вечер (issue #3 + история 0013).
       const [rated, gameData] = await Promise.all([
-        ratingsByQuestion(), fetchPackGameData(pack, selected),
+        ratingsByQuestion(pack.rounds.flatMap(r => r.questions.map(q => 'q-' + q.id))), fetchPackGameData(pack, selected),
       ])
-      const selPlays = gameSel === 'all' ? plays : plays.filter(p => p.game_id === gameSel)
-      const suffix = plays.length < 2 ? ''
+      if (!selected) { setPlays(gameData.plays); setHistoryError(false) }
+      const selPlays = gameSel === 'all' ? gameData.plays : plays.filter(p => p.game_id === gameSel)
+      const suffix = (selected ? plays : selPlays).length < 2 ? ''
         : gameSel === 'all' ? '_все-игры'
         : `_${(selPlays[0]?.played_at ?? '').slice(0, 10) || gameSel.slice(0, 6)}`
       download(`${safe}_${stamp}${suffix}.csv`,
         exportPackCsv(pack, map, rated, { ...gameData, plays: selPlays }), 'text/csv;charset=utf-8')
       // резервный слепок: из него можно восстановить структуру целиком
       download(`${safe}_${stamp}_резерв.json`, exportPackJson(pack))
+    } catch {
+      setExportError('Не удалось собрать выгрузку полностью. Проверьте связь и повторите.')
     } finally { setBusy(false) }
   }
 
   return (
     <>
+      {historyError && <div className="ed-tool-note err" role="alert">История недоступна. При выгрузке повторим запрос всех игр.</div>}
+      {exportError && <div className="ed-tool-note err" role="alert">{exportError}</div>}
       {plays.length >= 2 && (
         <Field label="Какие отыгрыши включить" wide help="Для статистики в Excel: какие сыгранные игры включить в выгрузку.">
-          <select className="pack-export-select" value={gameSel} aria-label="Какие отыгрыши включить в статистику ответов"
+          <select className="pack-export-select" disabled={busy} value={gameSel} aria-label="Какие отыгрыши включить в статистику ответов"
             onChange={e => setGameSel(e.target.value)}
             title="Какие отыгрыши включить в статистику ответов">
             <option value="all">все отыгрыши ({plays.length})</option>
@@ -154,7 +165,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
         </Field>
       )}
       <div className="ed-expo wide">
-        <ToolBtn icon="download" disabled={busy} onClick={() => void exportAll()}
+        <ToolBtn icon="download" disabled={busy || loadingHistory} onClick={() => void exportAll()}
           title="Таблица CSV для Excel: вопросы, ответы, оценки и статистика игр пакета">
           {busy ? 'Готовлю…' : 'Excel + резервный JSON'}
         </ToolBtn>
@@ -180,13 +191,14 @@ function PptxExportButton({ pack }: { pack: LoadedPack }) {
     setBusy(true); setErr(''); setProgress(null)
     try {
       const { renderBackupPptx } = await import('../../lib/pptxExport')
-      const blob = await renderBackupPptx(pack, (done, total) => setProgress({ done, total }))
+      const blob = await renderBackupPptx(pack, (done, total) => setProgress({ done, total }),
+        n => setErr(`В презентации пропущено медиафайлов — ${n}. Проверьте слайды перед игрой.`))
       const stamp = new Date().toISOString().slice(0, 10)
       const safe = pack.name.replace(/[^\wА-Яа-яЁё-]+/g, '_').slice(0, 40)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url; a.download = `${safe}_${stamp}_резерв.pptx`; a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'не удалось собрать презентацию')
     } finally {
@@ -482,7 +494,9 @@ function PackScreen({ packId, user, onBack }: {
   packId: string; user: EditorUser; onBack: () => void
 }) {
   const [pack, setPack] = useState<LoadedPack | null>(null)
-  const [openRoundIdx, setOpenRoundIdx] = useState<number | null>(null)
+  const [openRoundId, setOpenRoundId] = useState<string | null>(null)
+  const openRoundIdx = pack?.rounds.findIndex(r => r.id === openRoundId) ?? -1
+  const setOpenRoundIdx = (idx: number | null) => setOpenRoundId(idx === null ? null : pack?.rounds[idx]?.id ?? null)
   const [problems, setProblems] = useState<Problem[] | null>(null)
   const [adding, setAdding] = useState(false)
   const [slidesOpen, setSlidesOpen] = useState(false)
@@ -545,9 +559,9 @@ function PackScreen({ packId, user, onBack }: {
   // банк — хранилище, а не игра: игровые настройки в нём бессмысленны
   const isBank = pack.status === 'bank'
 
-  if (openRoundIdx !== null && pack.rounds[openRoundIdx]) {
-    return <RoundScreen pack={pack} roundIdx={openRoundIdx} user={user}
-      onBack={() => { setOpenRoundIdx(null); reload() }} onChanged={reload} />
+  if (openRoundIdx >= 0 && pack.rounds[openRoundIdx]) {
+    return <RoundScreen key={openRoundId} pack={pack} roundIdx={openRoundIdx} user={user}
+      onBack={() => { setOpenRoundIdx(null); reload() }} onChanged={reloadP} />
   }
 
   const saveOption = async (write: () => Promise<unknown>) => {
@@ -749,7 +763,7 @@ function PackScreen({ packId, user, onBack }: {
             </Group>
 
             <Group title="Выгрузка">
-              <PackExport pack={pack}><PptxExportButton pack={pack} /></PackExport>
+              <PackExport key={pack.id} pack={pack}><PptxExportButton pack={pack} /></PackExport>
             </Group>
 
             <Group title="Хранилище">

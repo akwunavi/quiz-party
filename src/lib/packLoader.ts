@@ -1,3 +1,4 @@
+import { historyByIds, historyPages } from './historyPages'
 // ═══ Загрузчик пакетов: Supabase → игровой конфиг ═══
 // Тянет пакет один раз при старте, кеширует в память и IndexedDB (страховка
 // от мигания сети во время игры и офлайн-старт — шаг 5 плана
@@ -51,6 +52,12 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
     if (forPlayer && !includeHidden && roundIds.length) {
       const { data: rpcData, error: rpcErr } = await supabase.rpc('player_pack_questions', { p_pack_id: packId })
       if (!rpcErr && Array.isArray(rpcData)) questions = rpcData
+    }
+    if (includeHidden) {
+      // В редакторе нужен и большой банк целиком, иначе пропадут вопросы из резерва.
+      questions = await historyByIds(roundIds, batch => historyPages<Question>((from, to) => supabase
+        .from('pack_questions').select('*', { count: 'exact' }).in('round_id', batch)
+        .order('round_id').order('position').order('id').range(from, to)))
     }
     if (questions === null) {
       let qQuery = supabase.from('pack_questions').select('*')
