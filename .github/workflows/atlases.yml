@@ -1,0 +1,20 @@
+name: Night race assets
+on:
+  push:
+    branches: [qa/race-atlases-01]
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            public/bulldog
+            docs-dev/night-grand-prix
+      - run: |
+          git ls-tree -l HEAD public/bulldog/frenk/race/frenk_run.webp public/bulldog/zefir/race/dog2_run28-100.webp public/bulldog/rocky/race/run.webp public/bulldog/pups/race/run.webp public/bulldog/luna/race/luna_run.webp docs-dev/night-grand-prix/race.jpg
+          convert docs-dev/night-grand-prix/race.jpg -resize 800x450 /tmp/view.jpg
+          base64 -w 2048 /tmp/view.jpg | sed 's/^/VIEW:/'
