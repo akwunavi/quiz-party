@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quiz Party · Репетиция и выпуск 10.202</title>
+<title>Quiz Party · Репетиция и выпуск 10.203</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#edf2f2;color:#132b3b;font:16px/1.44 Arial,sans-serif}
 main,nav{max-width:830px;margin:auto}nav{background:#122c3e;color:white;display:flex;align-items:center;gap:12px;padding:14px 20px;flex-wrap:wrap}
@@ -30,7 +30,7 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 <p>Одна встреча между играми. Подготовьте пульт, проектор, два телефона и ещё один браузер для переноса команды. Оставьте время на две паузы по 10 минут, установку и публикацию.</p>
 <aside><b>Сначала тестовая комната.</b> Подключитесь через обычную сеть площадки. Все отметки ручные. Чек-лист не подключается к серверу и не даёт разрешения на выпуск.</aside>
 <h2>Перед началом</h2>
-<label><input type="checkbox"><span><b>Ответственный за выпуск.</b> Сверить текущую ветку main и публикацию 10.197.6, получить <code>VERIFIED</code> от <code>check-0026</code>. Проверить свежую копию БД и доступность файлов Storage. Подготовить сборку 10.202, сверить исходники, SQL, тесты и установщик.</span></label>
+<label><input type="checkbox"><span><b>Ответственный за выпуск.</b> Сверить текущую ветку main и публикацию 10.197.6, получить <code>VERIFIED</code> от <code>check-0026</code>. Проверить свежую копию БД и доступность файлов Storage. Подготовить сборку 10.203, сверить исходники, SQL, тесты и установщик.</span></label>
 <label><input type="checkbox"><span><b>Ведущий.</b> Сверить 10.197.6 на всех устройствах, включая ярлыки с домашнего экрана. На пульте и проекторе войти с правами редактора. Зарегистрировать две разные команды.</span></label>
 <h2>Проверить вместе с командами</h2>
 <label><input type="checkbox"><span><b>«3 попытки».</b> Отправить разные ответы, один ближе к закрытию. Сверить время, фазу и обе записи на пульте. Обновить страницу и убедиться, что ответы сохранились.</span></label>
@@ -50,7 +50,7 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 <label><input type="checkbox"><span>Из main запустить <code>plan-0027</code>. После <code>REHEARSED</code>, успешной проверки устройств и разрешения владельца выполнить <code>apply-0027</code> с <code>PHONES-UPDATED-0027</code>. Повторный <code>plan-0027</code> должен вернуть <code>VERIFIED</code>.</span></label>
 <label><input type="checkbox"><span><b>Короткий тест после 0027.</b> Две команды отправляют разные ответы. На пульте видны оба, на телефонах нет чужих ответов до раскрытия. Сверить отображение на проекторе и повторить после обновления страницы.</span></label>
 <h2>Второй перерыв · один вход в Timeweb</h2>
-<label><input type="checkbox"><span>Завершить игру и снова выдержать <b>минимум 10 минут</b> без активности. Сверить копию. После согласования подготовить в main проверенные изменения 10.202 с операциями 0028 и последней версией docs. До проверки БД публикация заблокирована.</span></label>
+<label><input type="checkbox"><span>Завершить игру и снова выдержать <b>минимум 10 минут</b> без активности. Сверить копию. После согласования подготовить в main проверенные изменения 10.203 с операциями 0028 и последней версией docs. До проверки БД публикация заблокирована.</span></label>
 <label><input type="checkbox"><span><b>Консоль администратора.</b> После разрешения передать проверенный <code>install-0028.py</code> в <code>/root</code>, сверить SHA-256 по независимому каналу. Запускать через <code>/usr/bin/python3 -I</code>. Сначала <code>stage</code> до <code>STAGED 0028</code>, затем <code>enable</code> до <code>REHEARSED ENABLED 0028</code>. После переключения команды 0027 недоступны.</span></label>
 <label><input type="checkbox"><span><b>GitHub Actions.</b> Запустить <code>plan-0028</code>. После <code>REHEARSED</code> и отдельного разрешения на изменение БД запустить <code>apply-0028</code> с <code>APPLY-0028</code>. Дождаться <code>VERIFIED</code> от <code>check-0028</code>.</span></label>
 <label><input type="checkbox"><span><b>Публикация.</b> После разрешения запустить <code>deploy</code> из main, проверив в файле workflow <code>DB_TARGET = 0028</code>. Дождаться Pages и успешной проверки <code>verify-198.yml</code> на коммите с новыми docs. Обновить все устройства.</span></label>
@@ -58,9 +58,9 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 <footer>Файлы Storage хранятся отдельно от дампа БД. Миграции 0029–0030 и подписанные пакеты остаются на стенде.</footer>
 </article>
 <article>
-<header><span>Quiz Party · 10.202</span><span>03 / 03</span></header>
+<header><span>Quiz Party · 10.203</span><span>03 / 03</span></header>
 <h1>Проверить паузу в игре</h1>
-<p>Убедитесь, что на всех экранах версия 10.202. В отдельной комнате загрузите пакет и выйдите из лобби. Кнопка «Пауза» появится внизу пульта.</p>
+<p>Убедитесь, что на всех экранах версия 10.203. В отдельной комнате загрузите пакет и выйдите из лобби. Кнопка «Пауза» появится внизу пульта.</p>
 <aside><b>Ожидаемое поведение.</b> Время и медиа останавливаются. Открытые ответы и ставки принимаются по правилам раунда. Закрытая форма не открывается повторно.</aside>
 <h2>Два телефона и проектор</h2>
 <label><input type="checkbox"><span><b>«120 секунд».</b> Оставить черновик. На пяти оставшихся секундах нажать «Пауза», подождать десять секунд. После синхронизации часы стоят, текст не потерян. Отправить ответ во время паузы. Нажать «Продолжить игру», проверить оставшееся время и одну запись на пульте.</span></label>
@@ -76,7 +76,7 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 </article>
 </main>
 <script>
-const boxes=[...document.querySelectorAll('input')], notes=document.querySelector('textarea'), key='qp-rollout-202-v1'
+const boxes=[...document.querySelectorAll('input')], notes=document.querySelector('textarea'), key='qp-rollout-203-v1'
 const output=document.querySelector('output'), hint=document.querySelector('#hint')
 function update(){
  const done=boxes.filter(b=>b.checked).length
@@ -89,12 +89,12 @@ try{const [state,text]=JSON.parse(localStorage.getItem(key));boxes.forEach((b,i)
 document.addEventListener('input',update);update()
 document.querySelector('#next').onclick=()=>{const el=boxes.find(b=>!b.checked)||notes;el.focus();el.scrollIntoView({block:'center'})}
 document.querySelector('#save').onclick=()=>{
- const lines=['Quiz Party · 10.197.6 → 10.202', new Date().toLocaleString('ru-RU'),output.textContent]
+ const lines=['Quiz Party · 10.197.6 → 10.203', new Date().toLocaleString('ru-RU'),output.textContent]
  for(const article of document.querySelectorAll('article')){
  lines.push('',article.querySelector('h1').textContent)
  for(const label of article.querySelectorAll('label'))lines.push((label.firstChild.checked?'[x] ':'[ ] ')+label.textContent)
  }
  lines.push('','Наблюдения',notes.value)
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='Quiz-Party-10.202.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='Quiz-Party-10.203.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 </script></html>

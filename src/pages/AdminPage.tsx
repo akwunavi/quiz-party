@@ -137,6 +137,16 @@ export function AdminPage() {
   const focus=pack?.rounds[preview.r]
   const item=(phase==='show_answers' && preview.r===rn?focus?.questions.filter(q=>!q.hidden):focus?.questions)?.[preview.q]
   const previewAt=(r:number,q:number)=>{setPreview({r,q});setPanel('Ход игры')}
+  const canStartRound=(i:number)=>!!pack?.rounds[i] &&
+    !(pack.settings?.play_mode==='paper' && ['melody','jeopardy'].includes(pack.rounds[i].mechanic))
+  const confirmRound=(i:number)=>{
+    if (!pack || !canStartRound(i)) return
+    const title=pack.rounds[i].title_lines.join(' ')
+    if (!confirm('Начать раунд «' + title + '» на проекторе? Текущий показ прервётся.')) return
+    close()
+    runNavigation('переход к раунду',()=>gotoRound(i,
+      slideForRound(pack.settings?.info_slides,i)??undefined,navFrom(gameState)))
+  }
   const browse=(dir:number)=>{
     const target=idx+dir
     if(visible && round?.questions[target])previewAt(rn,target)
@@ -236,7 +246,7 @@ export function AdminPage() {
           <RemoteTiming {...{pack,round,gameState}} onClose={close}/>
         </>}
         {panel==='Звук'&&<RemoteAudio gameState={gameState} mechanic={round?.mechanic}/>}
-        {panel==='Выбрать раунд' && pack && <RoundPicker pack={pack} gameState={gameState} />}
+        {panel==='Выбрать раунд' && pack && <RoundPicker pack={pack} current={rn} canStart={canStartRound} onPick={confirmRound} />}
         {panel==='Управление'&&<>
           {pack && round && <>
             <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>
@@ -265,9 +275,9 @@ export function AdminPage() {
             {!!focus.questions.length&&<div className="remote-numbers">{focus.questions.filter(q=>phase!=='show_answers'||preview.r!==rn||!q.hidden).map((q,j)=><button className={'adm-btn'+(j===preview.q?' primary':'')} key={q.id} onClick={()=>previewAt(preview.r,j)}>{j+1}</button>)}</div>}
             {item&&rn===preview.r&&visible&&phase==='question'&&idx!==preview.q&&round.mechanic!=='four_pics'&&round.mechanic!=='anagram'&&
               <button className="adm-btn" onClick={()=>{if(confirm('Перейти к вопросу '+(preview.q+1)+' и запустить его заново?')){close();runNavigation('перейти к вопросу',()=>gotoQuestion(preview.q,navFrom(gameState)))}}}>Перейти к вопросу {preview.q+1}</button>}
-            {!(pack.settings?.play_mode==='paper'&&['melody','jeopardy'].includes(focus.mechanic))&&<button className="adm-btn" onClick={()=>{if(confirm('Открыть заставку раунда «'+focus.title_lines.join(' ')+'» на проекторе?')){close();runNavigation('перейти к раунду',()=>gotoRound(preview.r,slideForRound(pack.settings?.info_slides,preview.r)??undefined,navFrom(gameState)))}}}>К началу раунда</button>}
+            {canStartRound(preview.r)&&<button className="adm-btn" onClick={()=>confirmRound(preview.r)}>К началу раунда</button>}
           </div>}
-          {pack.rounds.map((r,j)=><button key={r.id} className="adm-btn" onClick={()=>previewAt(j,-1)}>{j===rn?'● ':''}Р{displayRoundNumber(pack,j)} · {r.title_lines.join(' ')}</button>)}
+          {pack.rounds.map((r,j)=><button key={r.id} className="adm-btn" onClick={()=>j===rn || !canStartRound(j) ? previewAt(j,-1) : confirmRound(j)}>{j===rn?'● ':''}Р{displayRoundNumber(pack,j)} · {r.title_lines.join(' ')}</button>)}
         </>}
       </AdmOverlay>}
     </div>
@@ -394,21 +404,17 @@ function TeamRandomizer({ lobby, draw }: { lobby?: { game: string; teams: Team[]
   )
 }
 
-function RoundPicker({ pack, gameState }: { pack: LoadedPack; gameState: NonNullable<ReturnType<typeof useGameState>['gameState']> }) {
-  const current = gameState.round_number
+function RoundPicker({ pack, current, canStart, onPick }: {
+  pack: LoadedPack; current: number; canStart: (i:number)=>boolean; onPick: (i:number)=>void
+}) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="adm-dim">После подтверждения раунд откроется на проекторе с самого начала.</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         {pack.rounds.map((r, i) => (
-          pack.settings?.play_mode === 'paper'
-            && (r.mechanic === 'melody' || r.mechanic === 'jeopardy') ? null :
+          !canStart(i) ? null :
           <button key={r.id} className={`adm-round${current === i ? ' active' : ''}`}
-            onClick={() => {
-              if (!confirm('Начать раунд «' + r.title_lines.join(' ') + '» на проекторе? Текущий показ прервётся.')) return
-              void runAction('переход к раунду', () => gotoRound(i,
-                slideForRound(pack.settings?.info_slides, i) ?? undefined, navFrom(gameState))).catch(quietStale)
-            }}>
+            onClick={() => onPick(i)}>
             Р{displayRoundNumber(pack, i)} {r.title_lines.join(' ')}
           </button>
         ))}

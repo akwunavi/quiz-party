@@ -338,6 +338,46 @@ def host():
         text(p, "Пакет и офлайн").tap()
         shot(p, "offline")
         p.locator(".adm-ov-close").first.click()
+        # Обзор не должен требовать второго нажатия выше области прокрутки.
+        p.set_viewport_size(dict(width=375, height=610))
+        dialogs = []
+
+        def confirm_round(dialog):
+            dialogs.append(dialog.message)
+            if len(dialogs) == 1:
+                dialog.dismiss()
+            else:
+                dialog.accept()
+
+        p.on("dialog", confirm_round)
+        p.get_by_label("Ход игры", exact=True).first.tap()
+        panel = p.locator(".adm-ov-panel")
+        panel.get_by_role("button", name="Разминка").tap()
+        assert not dialogs
+        target = panel.get_by_role("button", name="Блиц")
+        target.tap()
+        assert len(dialogs) == 1 and "Блиц" in dialogs[0]
+        assert panel.is_visible() and api("session")["phase"] == "lobby"
+        target.tap()
+        assert len(dialogs) == 2 and dialogs[0] == dialogs[1]
+        panel.wait_for(state="hidden")
+
+        def wait_intro(number):
+            for _ in range(60):
+                session = api("session")
+                if session["phase"] == "round_intro" and session["round_number"] == number:
+                    return
+                p.wait_for_timeout(100)
+            raise AssertionError((session["phase"], session["round_number"]))
+
+        wait_intro(4)
+        p.get_by_label("Ещё", exact=True).first.tap()
+        text(p, "Выбрать раунд").tap()
+        p.locator(".adm-round").nth(1).tap()
+        assert len(dialogs) == 3 and "Три попытки" in dialogs[-1]
+        wait_intro(1)
+        p.remove_listener("dialog", confirm_round)
+        print("Round confirmation OK")
         for i in [0, 1, 2, 4]:
             api(
                 "session",
