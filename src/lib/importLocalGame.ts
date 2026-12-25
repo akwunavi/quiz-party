@@ -195,7 +195,7 @@ export function summaryText(s: ImportSummary): string {
  *  обновление комнаты не указывало на игру, для которой ещё нет ни команд, ни
  *  ответов, если что-то из середины упадёт. */
 function orderedAnswers(rows: LocalExportAnswer[]) {
-  return rows.map(a => ({ ...a, updated_at: a.updated_at ?? a.accepted_at ?? '' }))
+  return rows.map(a => ({ ...a, accepted_at: a.accepted_at ?? undefined, updated_at: a.updated_at ?? a.accepted_at ?? '' }))
     .sort(compareAcceptance)
 }
 

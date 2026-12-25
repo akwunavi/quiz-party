@@ -270,3 +270,11 @@ it('после исправления первого ответа перенос
   await expect(importLocalGame({ ...exportFixture, answers }, target)).rejects.toThrow(/порядок/)
   expect(roomMock.upsertTeam).not.toHaveBeenCalled()
 })
+
+it('импортирует прежний формат с пустой серверной меткой по updated_at', async () => {
+  const answers = exportFixture.answers.map((a, i) => ({
+    ...a, accepted_at: null, updated_at: '2026-01-01T10:00:0' + (2 - i) + 'Z',
+  }))
+  await importLocalGame({ ...exportFixture, answers }, target)
+  expect(roomMock.upsertAnswers.mock.calls[0][0][0].team_id).toBe('cloud-Совы')
+})
