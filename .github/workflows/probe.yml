@@ -1,0 +1,36 @@
+name: Choice confirmation
+on:
+  push:
+    branches: [qa/round-checks-203]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx vite build
+        env:
+          VITE_SUPABASE_URL: https://fixture.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+      - run: |
+          docker build -t mobile - < scripts/e2e/rehearsal.Dockerfile
+          mkdir -m 777 report
+          docker run --rm --network=none --entrypoint python3 -v "$PWD:/repo:ro" -v "$PWD/report:/report" mobile -B -u scripts/e2e/probe.py dist /report
+          for theme in ny_book classic; do
+            sed "s/theme='classic'/theme='$theme'/" scripts/e2e/player-answers.py > "scripts/e2e/qa-$theme.py"
+            docker run --rm --network=none --entrypoint python3 -v "$PWD:/repo:ro" -v "$PWD/report:/report" mobile -B -u "scripts/e2e/qa-$theme.py" dist "/report/$theme"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile
+          path: report
+          retention-days: 7
