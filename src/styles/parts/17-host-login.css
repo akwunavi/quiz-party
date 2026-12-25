@@ -58,6 +58,14 @@
 /* Регистрация команды: во всех темах пристойно, в ГП — пергамент */
 .pl-register { min-height: 100vh; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 20px; padding: 24px; }
+.pl-register > button.pl-transfer-link {
+  min-height: 44px; width: auto; min-width: 0; padding: 0 8px;
+  background: transparent; border: 0; box-shadow: none; clip-path: none;
+  color: var(--fg); font: 500 14px/1.3 system-ui, sans-serif;
+  letter-spacing: normal; text-transform: none; text-shadow: none;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.pl-register > button.pl-transfer-link:focus-visible { outline: 2px solid currentColor; }
 .pl-register h1 { font-family: var(--font-display); color: var(--fg);
   font-size: clamp(26px, 7vw, 40px); text-shadow: var(--glow); }
 .pl-register input { width: min(420px, 88vw); font-size: 19px; padding: 15px 16px;
