@@ -21,7 +21,7 @@ beforeEach(() => {
   io.rows.mockImplementation((table: string) => {
     if (table === 'packs') return [{ settings: { lobby_music: 'pack-a/f0.jpg' } }]
     if (table === 'pack_rounds') return [{ rules_audio: 'pack-a/f1.jpg' }]
-    return [{ media: { answer: ['pack-a/f2.jpg', 'https://example.test/storage/v1/object/public/quiz-media/pack-a/f3.jpg'] } }]
+    return [{ media: { answer: ['pack-a/f2.jpg', 'https://example.test/storage/v1/object/public/quiz-media/pack-a/%663.jpg?v=2#fragment'] } }]
   })
 })
 
@@ -43,4 +43,9 @@ it('при отказе хранилища не объявляет файлы п
 it('при обрыве чтения ссылок не предлагает удаление', async () => {
   io.rows.mockImplementationOnce(() => { throw new Error('offline') })
   await expect(findOrphans(pack)).rejects.toThrow('offline')
+})
+
+it('сохраняет медиа при наличии параметров ссылки в открытой форме', async () => {
+  const refs = { id: 'a', rounds: [{ questions: [{ media: { answer: ['pack-a/f17.jpg?v=3'] } }] }] }
+  expect((await findOrphans(refs)).some(file => file.path === 'pack-a/f17.jpg')).toBe(false)
 })

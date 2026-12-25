@@ -145,7 +145,28 @@ def restore_check(path):
                 require(digest(f) == expected)
 
 
-def snapshot(source, backups, day, prune=False):
+def require_daily(db, day):
+    now = datetime.now()
+    info = db.lstat()
+    require(stat.S_ISREG(info.st_mode) and datetime.fromtimestamp(info.st_mtime).date() == day
+            and info.st_mtime <= now.timestamp() and now.date() == day)
+
+
+def rotate(target, db, day, daily):
+    root = target.parent
+    owned = sorted((p for p in root.iterdir() if re.fullmatch(
+        r'media-\d{4}-\d{2}-\d{2}\.zip', p.name) and p.name <= target.name), reverse=True)
+    if len(owned) > 14:
+        for old in owned:
+            verify(old)
+        if daily:
+            require_daily(db, day)
+            require_daily(target, day)
+        for old in owned[14:]:
+            old.unlink()
+
+
+def snapshot(source, backups, day, prune=False, daily=False):
     key = day.isoformat()
     db = backups / f'db-{key}.sql.gz'
     root = backups / 'quiz-media'
@@ -156,8 +177,14 @@ def snapshot(source, backups, day, prune=False):
     target = root / f'media-{key}.zip'
     with os.fdopen(os.open(root / '.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), 'r+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if daily:
+            require_daily(db, day)
         if target.exists():
             restore_check(target)
+            if daily:
+                require_daily(target, day)
+            if prune:
+                rotate(target, db, day, daily)
             return
         require(stat.S_ISREG(db.lstat().st_mode))
         with db.open('rb') as f:
@@ -192,13 +219,7 @@ def snapshot(source, backups, day, prune=False):
                 os.close(fd)
         if prune:
             restore_check(target)
-            owned = sorted((p for p in root.iterdir() if re.fullmatch(
-                r'media-\d{4}-\d{2}-\d{2}\.zip', p.name) and p.name <= target.name), reverse=True)
-            if len(owned) > 14:
-                for old in owned:
-                    verify(old)
-                for old in owned[14:]:
-                    old.unlink()
+            rotate(target, db, day, daily)
 
 
 if __name__ == '__main__':
@@ -214,7 +235,7 @@ if __name__ == '__main__':
     base = Path('/backups')
     try:
         if args.mode == 'save':
-            snapshot(Path('/root/supabase/docker/volumes/storage'), base, day, args.prune)
+            snapshot(Path('/root/supabase/docker/volumes/storage'), base, day, args.prune, daily=args.day is None)
         elif args.mode == 'status':
             day = freshness(base, datetime.now())
         else:

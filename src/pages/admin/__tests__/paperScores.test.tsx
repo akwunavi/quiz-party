@@ -2,10 +2,12 @@
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
-import { PaperScores } from '../PaperScores'
+import { TeamsPanel, PaperScores } from '../PaperScores'
 import type { LoadedPack } from '../../../lib/packLoader'
 import type { Team, GameState } from '../../../types/quiz'
 
+const register = vi.hoisted(() => vi.fn())
+vi.mock('../../../lib/gameActions', () => ({ registerTeam: register }))
 const save = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/transport', () => ({ room: { upsertAnswers: save } }))
 let stored: {team_id:string; question_ref:string; stake:number}[] = []
@@ -70,4 +72,38 @@ it('вторая запись той же команды ждёт первую, 
   stored = [{...stored[0], stake:4}]
   await render(screen())
   expect(input.value).toBe('4')
+})
+
+it('повтор после обрыва сохраняет id только для той же команды и игры', async () => {
+  const { el, render } = mount()
+  register.mockRejectedValue(new Error('offline'))
+  const send = async (name: string) => {
+    const input = el.querySelector('input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, name)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => { el.querySelector('button')!.click() })
+  }
+  await render(<TeamsPanel gameId="one" teams={[]} />)
+  await send('А')
+  expect(el.textContent).toContain('Регистрация не подтверждена')
+  await send('А')
+  await send('Б')
+  await render(<TeamsPanel gameId="two" teams={[]} />)
+  await send('Б')
+  const ids = register.mock.calls.map(row => row[4])
+  expect(ids).toHaveLength(4)
+  expect(ids[0]).toBe(ids[1])
+  expect(new Set(ids).size).toBe(3)
+})
+
+it('пропускает вводный раунд и не предлагает ввод без зачётных раундов', async () => {
+  const { el, render } = mount()
+  const pack = { rounds: [{ id: 'r0', off_scoreboard: true }, { id: 'r1', off_scoreboard: false }] } as LoadedPack
+  const props = { gameState: { game_id: 'p', round_number: 0 } as GameState, teams: [{ id: 'a', name: 'Тест' } as Team] }
+  await render(<PaperScores {...props} pack={pack} />)
+  expect(el.querySelector('.adm-round.active')?.textContent).toBe('Р1')
+  await render(<PaperScores {...props} pack={{ ...pack, rounds: pack.rounds.slice(0, 1) }} />)
+  expect(el.querySelector('input')).toBeNull()
 })

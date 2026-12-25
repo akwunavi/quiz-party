@@ -377,3 +377,14 @@ it('не раскрывает скрытое видео и обратный зв
   })] })]))
   expect(plan.mediaPaths).toEqual(['img.png'])
 })
+
+it('не теряет буквы правильных вариантов с картинками в заметках', () => {
+  const choices = [{ key: 'А', text: '' }, { key: 'Б', text: '' }]
+  const plan = buildSlidePlan(pack([round({ answers_reveal: 'never', questions: [
+    q({ answer: { mode: 'choice', choices, correct_choice: 'Б', display: '' } }),
+    q({ id: 'other', answer: { mode: 'order', choices, correct_order: 'БА', display: [] } }),
+  ] })]))
+  const notes = plan.slides.map(s => s.notes).join(' ')
+  expect(notes).toContain('1. Б')
+  expect(notes).toContain('2. Б → А')
+})

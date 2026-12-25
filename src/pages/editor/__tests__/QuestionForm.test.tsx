@@ -14,7 +14,7 @@ vi.mock('../AiReview', () => ({ AiQuestionReview: () => null }))
 
 const pack = { id: 'p', theme: 'classic', rounds: [{
   id: 'r', title_lines: ['Города'], mechanic: 'standard', settings: {}, timer_seconds: 30,
-  questions: [{ id: 'q', question_text: 'Город', answer: { mode: 'free_text', correct: 'Париж', display: 'Париж' },
+  questions: [{ id: 'q', hidden: false, played_at: null, question_text: 'Город', answer: { mode: 'free_text', correct: 'Париж', display: 'Париж' },
     media: {}, service: {}, status: 'ready' }],
 }] } as unknown as LoadedPack
 const back = vi.fn()
@@ -52,7 +52,7 @@ it('сбой записи оставляет текст и позволяет п
   expect(back).not.toHaveBeenCalled()
   expect(input.value).toBe('Столица Франции?')
   await act(async () => { save.click() })
-  expect(mocks.update).toHaveBeenLastCalledWith('q', expect.objectContaining({ question_text: 'Столица Франции?' }))
+  expect(mocks.update).toHaveBeenLastCalledWith('q', { question_text: 'Столица Франции?', status: 'ready' })
   expect(back).toHaveBeenCalledOnce()
 })
 

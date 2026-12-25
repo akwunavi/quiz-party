@@ -51,6 +51,7 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview, 
   const [saveError, setSaveError] = useState('')
   const [uploads, setUploads] = useState(0)
   const [dirty, setDirty] = useState(false)
+  const changed = useRef(new Set<string>())
   const onBusy = (busy: boolean) => setUploads(n => Math.max(0, n + (busy ? 1 : -1)))
   const blocked = saving || uploads > 0
   useEffect(() => {
@@ -68,10 +69,12 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview, 
   // Локальный буфер: НИЧЕГО не уходит в БД до кнопки «Сохранить».
   // Исключение: загрузка медиа-файлов сохраняется сразу (файл уже в Storage).
   const save = (patch: Partial<Question>) => {
+    Object.keys(patch).forEach(key => changed.current.add(key))
     setDirty(true)
     setQ(prev => ({ ...prev, ...patch }))
   }
   const saveMedia = (patch: Partial<Question['media']>) => {
+    changed.current.add('media')
     setDirty(true)
     setQ(prev => ({ ...prev, media: { ...prev.media, ...patch } }))
   }
@@ -83,10 +86,13 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview, 
     try {
       const errs = questionErrors(q)
       const status = errs.length === 0 ? 'ready' as const : 'draft' as const
-      const { id: _id, round_id: _r, position: _p, ...fields } = { ...q, status }
-      // layout (ручная компоновка) живёт в service, но пишется отдельно из предпросмотра: берём его из базы, а не из устаревшего снимка формы
-      fields.service = await serviceForFormSave(q.id, fields.service)
+      const fields: Partial<Question> = { status }
+      for (const key of ['question_text', 'answer', 'media', 'answer_note', 'is_final_question'] as const) {
+        if (changed.current.has(key)) Object.assign(fields, { [key]: q[key] })
+      }
+      if (changed.current.has('service')) fields.service = await serviceForFormSave(q.id, q.service)
       await updateQuestion(q.id, fields)
+      changed.current.clear()
       setErrors(errs)
       setDirty(false)
       if (close && errs.length === 0) onBack()
@@ -108,7 +114,6 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview, 
 
   return (
     <div data-question-busy={blocked} data-question-dirty={dirty}>
-      <fieldset disabled={saving || readOnly} style={{ display: 'contents' }}>
       <div className="qm-head">
         <div>
           <div className="ed-h">Вопрос {qIdx + 1}</div>
@@ -117,6 +122,7 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview, 
         {onPreview && <button className="ico" aria-label="Предпросмотр на весь экран"
           disabled={blocked} onClick={onPreview}>👁‍🗨</button>}
       </div>
+      <fieldset disabled={saving || readOnly} style={{ display: 'contents' }}>
       {errors.length > 0 && (
         <div className="qm-alert">Не заполнено: {errors.join('; ')} — сохранено как черновик.</div>
       )}

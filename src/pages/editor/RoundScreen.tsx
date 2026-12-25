@@ -105,6 +105,17 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
       setAddError('Создание вопроса не подтверждено. Обновите пакет перед повтором.')
     } finally { adding.current = false }
   }
+  const moving = useRef(false)
+  const moveQuestion = async (from: number, to: number) => {
+    if (moving.current || locked) return
+    moving.current = true
+    setAddError('')
+    try { await swapQuestions(round.questions[from], round.questions[to]) }
+    catch { setAddError('Не удалось подтвердить порядок вопросов. Проверьте список.') }
+    finally {
+      try { await onChanged() } finally { moving.current = false }
+    }
+  }
   const canPreview = noQuestions || round.questions.length > 0
   // штраф за ставки: предупреждение видно сразу при открытии раунда, а не в свёрнутых настройках (10.108)
   const stakesWarn = round.mechanic === 'stakes_unique'
@@ -378,9 +389,9 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               <IconBtn icon="eye" label="Предпросмотр" className="hide-m" onClick={() => setPreviewIdx(i)} />
               {!locked && <>
                 <IconBtn icon="up" label="Выше" disabled={i === 0}
-                  onClick={async () => { await swapQuestions(q, round.questions[i - 1]); onChanged() }} />
+                  onClick={() => void moveQuestion(i, i - 1)} />
                 <IconBtn icon="down" label="Ниже" disabled={i === round.questions.length - 1}
-                  onClick={async () => { await swapQuestions(q, round.questions[i + 1]); onChanged() }} />
+                  onClick={() => void moveQuestion(i, i + 1)} />
               </>}
               <RowMenu caption="Действия" label="Ещё: просмотр, скрыть, в банк, удалить" items={[
                 // на телефоне «глаз» в ряду скрыт (тесно) — там просмотр живёт только здесь; на широком экране он на виду, дубль не нужен

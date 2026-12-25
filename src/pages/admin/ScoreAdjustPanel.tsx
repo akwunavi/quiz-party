@@ -22,7 +22,8 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers, refresh, refres
   useEffect(() => {
     if (!teamId && teams.length) setTeamId(teams[0].id)
   }, [teams, teamId])
-  const [ri, setRi] = useState(0)
+  const [ri, setRi] = useState(() => pack.rounds.findIndex(r => !r.off_scoreboard))
+  const scored = !!pack.rounds[ri] && !pack.rounds[ri].off_scoreboard
   const [delta, setDelta] = useState('')
   const [note, setNote] = useState('')
   const [saving, setBusy] = useState(false)
@@ -60,6 +61,7 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers, refresh, refres
 
   const save = async () => {
     if (busy) return
+    if (!scored) return hint.show('Выберите зачётный раунд.')
     const n = Number(delta)
     if (!teams.some(t => t.id === teamId)) return hint.show('Выбери команду.')
     if (delta.trim() === '' || !Number.isFinite(n) || n === 0) {
@@ -104,14 +106,14 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers, refresh, refres
         </select>
         <select disabled={busy} value={ri} onChange={e => { setRi(Number(e.target.value)); setBase(snapshot(teamId, Number(e.target.value))) }}>
           {pack.rounds.map((r, i) => (
-            <option key={r.id} value={i}>{roundLabel(i)} · {(r.title_lines ?? []).join(' ') || '—'}</option>
+            <option key={r.id} disabled={r.off_scoreboard} value={i}>{roundLabel(i)} · {(r.title_lines ?? []).join(' ') || '—'}</option>
           ))}
         </select>
         <input disabled={busy} type="number" placeholder="+5 или -3" value={delta}
           onChange={e => { begin(); setDelta(e.target.value) }} />
         <input disabled={busy} type="text" placeholder="комментарий (необязательно)" value={note}
           onChange={e => { begin(); setNote(e.target.value) }} />
-        <button className="adm-btn" disabled={busy} onClick={() => void save()}>Сохранить</button>
+        <button className="adm-btn" disabled={busy || !scored} onClick={() => void save()}>Сохранить</button>
       </div>
       <Hint text={hint.text} />
       {existing.length > 0 && (

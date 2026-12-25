@@ -95,6 +95,25 @@ class Backup(unittest.TestCase):
             self.save()
         self.assertFalse(self.path.exists())
 
+    def test_retry_rotation(self):
+        for day in range(1, 16):
+            path = self.backups / f'db-2026-01-{day:02d}.sql.gz'
+            path.write_bytes(self.db.read_bytes())
+            self.save(day)
+        self.save(15, True)
+        self.assertEqual(len(list(self.root.glob('media-*.zip'))), 14)
+        self.assertEqual(len(list(self.backups.glob('db-*.sql.gz'))), 15)
+        self.assertFalse(self.path.exists())
+
+    def test_daily_stale_dump(self):
+        today = date.today()
+        db = self.backups / f'db-{today.isoformat()}.sql.gz'
+        db.write_bytes(self.db.read_bytes())
+        os.utime(db, (1, 1))
+        with self.assertRaises(ValueError):
+            s.snapshot(self.store, self.backups, today, True, daily=True)
+        self.assertEqual(list(self.root.glob('media-*.zip')), [])
+
     def test_retention(self):
         self.save()
         for day in range(2,16):

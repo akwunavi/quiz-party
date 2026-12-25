@@ -19,14 +19,15 @@ import { TeamName } from '../../components/TeamName'
 export function TeamsPanel({ gameId, teams }: { gameId: string; teams: Team[] }) {
 
   const [name, setName] = useState('')
-  const addIdRef = useRef(uuid())
+  const attempts = useRef(new Map<string, string>())
+  const sending = useRef(false)
   const [busy, setBusy] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const hint = useHint()
 
   const add = async () => {
     const n = name.trim()
-    if (busy) return
+    if (busy || sending.current) return
     // Пустое поле — не молчаливый отказ, а объяснение: на бумажной игре
     // команды заводит ведущий руками, и «ничего не произошло» здесь особенно
     // сбивает с толку.
@@ -34,14 +35,20 @@ export function TeamsPanel({ gameId, teams }: { gameId: string; teams: Team[] })
     if (teams.some(t => t.name.toLowerCase() === n.toLowerCase()))
       return hint.show(`Команда «${n}» уже есть. Придумай другое название, иначе на табло их не различить.`, inputRef.current)
     hint.clear()
+    sending.current = true
+    const key = JSON.stringify([gameId, n])
+    const id = attempts.current.get(key) ?? uuid()
+    attempts.current.set(key, id)
     setBusy(true)
     try {
       // id попытки: если ответ потерялся и ведущий жмёт снова — это та же
       // команда, а не вторая «Ёжики» (с 10.80 имя больше не уникально в базе)
-      await registerTeam(n, nextFreeColor(teams.map(t => t.color)), gameId, null, addIdRef.current)
-      addIdRef.current = uuid()
+      await registerTeam(n, nextFreeColor(teams.map(t => t.color)), gameId, null, id)
+      attempts.current.delete(key)
       setName('')
-    } finally { setBusy(false) }
+    } catch {
+      hint.show('Регистрация не подтверждена. Проверьте список команд перед повтором.')
+    } finally { sending.current = false; setBusy(false) }
   }
 
   return (
@@ -52,15 +59,15 @@ export function TeamsPanel({ gameId, teams }: { gameId: string; teams: Team[] })
       {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => (
         <div key={t.id} className="paper-row">
           <span className="team-dot" style={{ background: t.color }} />
-          <input defaultValue={t.name} style={{ flex: 1, minWidth: 0 }}
+          <input key={t.name} defaultValue={t.name} style={{ flex: 1, minWidth: 0 }}
             onBlur={e => { const v = e.target.value.trim()
-              if (v && v !== t.name) void renameTeam(t.id, v) }} />
+              if (v && v !== t.name) void renameTeam(t.id, v).catch(() => hint.show('Переименование не подтверждено. Проверьте список команд.')) }} />
           <button className="adm-btn danger" style={{ flex: '0 0 auto', padding: '8px 12px' }}
             onClick={() => { if (confirm(`Удалить «${t.name}» вместе с её баллами?`)) void deleteTeam(t.id) }}>✕</button>
         </div>
       ))}
       <div className="paper-row">
-        <input ref={inputRef} placeholder="Название команды" value={name} style={{ flex: 1, minWidth: 0 }}
+        <input ref={inputRef} disabled={busy} placeholder="Название команды" value={name} style={{ flex: 1, minWidth: 0 }}
           onChange={e => setName(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') void add() }} />
         <button className="adm-btn primary" style={{ flex: '0 0 auto' }}
@@ -78,8 +85,10 @@ export function PaperScores({ pack, gameState, teams }: {
   const { rows: answers, refresh, refreshing } = useAnswerSheet(gameState.game_id, undefined, 2000)
   // раунд, который правим: по умолчанию текущий, но можно вернуться к прошлым —
   // на бумаге ошибки в подсчёте всплывают уже после того, как раунд закрыт
-  const [ri, setRi] = useState(gameState.round_number)
-  useEffect(() => { setRi(gameState.round_number) }, [gameState.round_number])
+  const initialRound = pack.rounds[gameState.round_number] && !pack.rounds[gameState.round_number].off_scoreboard
+    ? gameState.round_number : pack.rounds.findIndex(r => !r.off_scoreboard)
+  const [ri, setRi] = useState(initialRound)
+  useEffect(() => { setRi(initialRound) }, [initialRound, gameState.game_id, gameState.round_number])
   const [vals, setVals] = useState<Record<string, string>>({})
   const [pending, setPending] = useState<Record<string, 'saving' | 'reading'>>({})
   // После записи нужна серверная версия строки для следующей правки.
@@ -119,7 +128,7 @@ export function PaperScores({ pack, gameState, teams }: {
 
   const save = async (teamId: string) => {
     const key = JSON.stringify([gameState.game_id, ri, teamId])
-    if (pending[key]) return
+    if (pending[key] || !pack.rounds[ri] || pack.rounds[ri].off_scoreboard) return
     const turn = generation.current
     const raw = vals[teamId]?.trim()
     if (!raw) return
@@ -179,6 +188,7 @@ export function PaperScores({ pack, gameState, teams }: {
     const typed = raw ? Number(raw.replace(',', '.')) : NaN
     return Number.isFinite(typed) ? typed : stored.get(id) ?? duelAuto.get(id)?.[ri]
   }
+  if (!scored.length) return <div className="adm-dim">В пакете нет зачётных раундов.</div>
   const sum = teams.reduce((acc, t) => acc + (score(t.id) ?? 0), 0)
 
   return (
@@ -192,7 +202,7 @@ export function PaperScores({ pack, gameState, teams }: {
         ))}
       </div>
       {ri !== gameState.round_number &&
-        <div className="adm-warn">правишь ПРОШЛЫЙ раунд Р{displayRoundNumber(pack, ri)}</div>}
+        <div className="adm-warn">{ri < gameState.round_number ? 'правишь ПРОШЛЫЙ раунд' : 'Выбран раунд'} Р{displayRoundNumber(pack, ri)}</div>}
       {/* на бумаге ставок в базе нет — штраф за непоставленные не считается сам */}
       {(pack.rounds[ri]?.settings as { penalizeMissingStakes?: boolean } | undefined)?.penalizeMissingStakes
         && pack.rounds[ri]?.mechanic === 'stakes_unique' &&

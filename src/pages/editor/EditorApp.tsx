@@ -707,8 +707,8 @@ function PackScreen({ packId, user, onBack }: {
                 </select>
               </Field>
               <Field label="Как играем" help="Бумага: блок «ответы команд» скрыт, баллы вводит ведущий вручную в админке; раунды «Своя игра» и «Угадай мелодию» в этом режиме пропускаются (им нужны телефоны).">
-                <select value={pack.settings?.play_mode ?? 'phones'} aria-label="Как играем"
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), play_mode: ev.target.value as never }))}>
+                <select disabled={locked} value={pack.settings?.play_mode ?? 'phones'} aria-label="Как играем"
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { play_mode: ev.target.value as never }))}>
                   <option value="phones">на телефонах</option>
                   <option value="paper">на бумаге</option>
                 </select>
@@ -718,16 +718,16 @@ function PackScreen({ packId, user, onBack }: {
 
             <Group title="Ответы по умолчанию">
               <Field label="Показ ответов" wide help="Настройка по умолчанию для раундов; в раунде можно переопределить.">
-                <select value={pack.settings?.answers_reveal ?? 'after_round'} aria-label="Показ ответов (по умолчанию)"
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), answers_reveal: ev.target.value as never }))}>
+                <select disabled={locked} value={pack.settings?.answers_reveal ?? 'after_round'} aria-label="Показ ответов (по умолчанию)"
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { answers_reveal: ev.target.value as never }))}>
                   <option value="after_question">сразу после вопроса</option>
                   <option value="after_round">в конце раунда</option>
                   <option value="never">не показывать</option>
                 </select>
               </Field>
               <Field label="Правок ответа" wide help="Сколько раз команда может переписать ответ. Стереть ответ можно всегда.">
-                <select value={pack.settings?.max_edits ?? 2} aria-label="Правок ответа (по умолчанию)"
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), max_edits: Number(ev.target.value) }))}>
+                <select disabled={locked} value={pack.settings?.max_edits ?? 2} aria-label="Правок ответа (по умолчанию)"
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { max_edits: Number(ev.target.value) }))}>
                   <option value={0}>без правок</option><option value={1}>1</option>
                   <option value={2}>2</option><option value={3}>3</option>
                   <option value={-1}>без ограничений</option>
@@ -743,25 +743,28 @@ function PackScreen({ packId, user, onBack }: {
                 ['finale_music', 'Финал / табло', 'Если пусто — играет общая фоновая музыка.'],
               ] as const).map(([key, label, help]) => (
                 <Field key={key} label={label} help={help}>
+                  <fieldset disabled={locked} style={{ display: 'contents' }}>
                   <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} compact
                     paths={pack.settings?.[key] ? [pack.settings[key] as string] : []}
                     onChange={async paths => {
-                      await setPackSettings(pack.id, { ...(pack.settings ?? {}), [key]: paths[0] })
+                      try { await setPackSettings(pack.id, { [key]: paths[0] }) }
+                      catch { alert('Запись музыки не подтверждена. Проверьте настройку пакета.') }
                       reload()
                     }} />
+                  </fieldset>
                 </Field>
               ))}
             </Group>
 
             <Group title="Заставки и слайды">
-              <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_intro}
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_intro: ev.target.checked }))} />
+              <Field plain wide label={<label className="ed-chk"><input type="checkbox" disabled={locked} checked={!!pack.settings?.show_intro}
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { show_intro: ev.target.checked }))} />
                   <span>Интро перед 1-м раундом</span></label>} help="Отсчёт, пролёт по фразам, разлом экрана — киберпанк-заставка на весь экран. Идёт один раз, сразу после лобби и перед слайдом «lobby» (если он есть) или раундом 1." />
-              <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_final_cinematic}
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_final_cinematic: ev.target.checked }))} />
+              <Field plain wide label={<label className="ed-chk"><input type="checkbox" disabled={locked} checked={!!pack.settings?.show_final_cinematic}
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { show_final_cinematic: ev.target.checked }))} />
                   <span>Финальная заставка перед финалом</span></label>} help="Дрон летит через киберпанк-пространство мимо надписей, врезается в последнюю — экран трескается и рассыпается. Идёт один раз, сразу после последнего вопроса, ДО ретроспективы по раундам и показа победителя." />
               <Field label="Слайды-брифинги" wide help="Правила, туториал, реклама. Показываются кнопкой из админки в любой момент игры — к раундам не привязаны.">
-                <button type="button" className="ed-btn wide" onClick={() => setSlidesOpen(true)}>
+                <button type="button" className="ed-btn wide" disabled={locked} onClick={() => setSlidesOpen(true)}>
                   <EdIcon name="slides" /><span>Открыть редактор слайдов · {(pack.settings?.info_slides ?? []).length}</span></button>
               </Field>
               {slidesOpen && (
@@ -776,7 +779,7 @@ function PackScreen({ packId, user, onBack }: {
 
             <Group title="Хранилище">
               <div className="ed-hintline wide"><EdIcon name="help" size={14} />Медиа пакета в хранилище: <b>{mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</b></div>
-              <div className="ed-expo wide"><MediaCleanup key={pack.updated_at} pack={pack} onDone={reload} /></div>
+              <div className="ed-expo wide">{!locked && <MediaCleanup key={pack.updated_at} pack={pack} onDone={reload} />}</div>
             </Group>
           </fieldset>
         </section>

@@ -314,10 +314,7 @@ function cmpTs(a: string | null | undefined, b: string | null | undefined): numb
 export function anagramWinner(rows: readonly RaceRow[], phrase: string): string | null {
   const ok = rows.filter(r => (r.is_correct ?? isAnagramCorrect(r.answer_text, phrase)) === true)
   if (!ok.length) return null
-  const sorted = ok.slice().sort((a, b) =>
-    cmpTs(anagramAcceptedAt(a), anagramAcceptedAt(b))
-    || cmpTs(a.updated_at, b.updated_at)
-    || (a.team_id < b.team_id ? -1 : a.team_id > b.team_id ? 1 : 0))
+  const sorted = ok.slice().sort(compareAcceptance)
   return sorted[0].team_id
 }
 
@@ -678,4 +675,11 @@ export function anagramBookCellPlan(words: AnagramWordSpec[], zoneW = 676, zoneH
     if (rows * BOOK_ASPECT * cw + (rows - 1) * BK_C_ROW_GAP <= zoneH) return { cw, rows, fits: true }
   }
   return { cw: CW_MIN, rows: bookCellRows(words, CW_MIN, zoneW) ?? 1, fits: false }
+}
+
+type Acceptance = Pick<RaceRow, 'team_id' | 'updated_at' | 'accepted_at'>
+export function compareAcceptance(a: Acceptance, b: Acceptance) {
+  return cmpTs(anagramAcceptedAt(a), anagramAcceptedAt(b))
+    || cmpTs(a.updated_at, b.updated_at)
+    || (a.team_id < b.team_id ? -1 : a.team_id > b.team_id ? 1 : 0)
 }

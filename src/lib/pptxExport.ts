@@ -157,7 +157,7 @@ function answerContent(a: AnswerSpec): { body?: string; lines?: string[]; choice
       const byKey = new Map<string, ChoiceOption>(a.choices.map(c => [c.key, c]))
       return {
         choices: a.correct_order.split('').map((k, i) =>
-          ({ key: String(i + 1), text: byKey.get(k)?.text ?? '?', correct: true })),
+          ({ key: String(i + 1), text: byKey.get(k)?.text?.trim() || k, correct: true })),
       }
     }
     case 'match': {
@@ -177,10 +177,10 @@ function answerContent(a: AnswerSpec): { body?: string; lines?: string[]; choice
 function answerPlainText(a: AnswerSpec): string {
   switch (a.mode) {
     case 'free_text': return (Array.isArray(a.display) ? a.display.join(' / ') : a.display)?.trim() || a.correct
-    case 'choice': return a.choices.find(c => c.key === a.correct_choice)?.text ?? a.display
+    case 'choice': return a.choices.find(c => c.key === a.correct_choice)?.text?.trim() || a.display?.trim() || a.correct_choice
     case 'order': {
       const byKey = new Map(a.choices.map(c => [c.key, c.text]))
-      return a.correct_order.split('').map(k => byKey.get(k) ?? '?').join(' → ')
+      return a.correct_order.split('').map(k => byKey.get(k)?.trim() || k).join(' → ')
     }
     case 'match': return answerContent(a).lines?.join('; ') ?? ''
     case 'crossword_word': return a.word

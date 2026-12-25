@@ -248,3 +248,25 @@ it('не принимает отсутствие версии комнаты з�
   await expect(summarizeLocalImport(exportFixture)).rejects.toThrow(/версию комнаты/)
   expect(roomMock.listAnswers).not.toHaveBeenCalled()
 })
+
+it('не записывает команды при паузе в файле или в комнате', async () => {
+  const paused_at = '2026-01-01T10:00:00Z'
+  await expect(importLocalGame({ ...exportFixture, session: { ...exportFixture.session, paused_at } }, target)).rejects.toThrow(/паузу/)
+  roomMock.readSession.mockResolvedValue({ state_rev: 8, paused_at })
+  await expect(importLocalGame(exportFixture, target)).rejects.toThrow(/паузу/)
+  expect(roomMock.upsertTeam).not.toHaveBeenCalled()
+})
+
+it('после исправления первого ответа переносит команды в порядке приёма без подмены времени сервера', async () => {
+  const answers = exportFixture.answers.map((a, i) => ({ ...a, answer_text: '42',
+    accepted_at: '2026-01-01T10:00:00.00000' + (2 - i) + 'Z' }))
+  await importLocalGame({ ...exportFixture, answers }, target)
+  const rows = roomMock.upsertAnswers.mock.calls[0][0]
+  expect(rows[0].team_id).toBe('cloud-Совы')
+  expect(rows[0]).not.toHaveProperty('accepted_at')
+  expect(answers[0].team_id).toBe('local-1')
+  roomMock.listAnswers.mockResolvedValue([answers[0] as Answer])
+  roomMock.upsertTeam.mockClear()
+  await expect(importLocalGame({ ...exportFixture, answers }, target)).rejects.toThrow(/порядок/)
+  expect(roomMock.upsertTeam).not.toHaveBeenCalled()
+})

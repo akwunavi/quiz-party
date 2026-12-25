@@ -1,4 +1,4 @@
-name: Verify published Quiz Party 10.198
+name: Verify published Quiz Party
 on: workflow_dispatch
 permissions:
   contents: read
@@ -17,23 +17,26 @@ jobs:
             docs/shell.json
             docs/sw.js
             public/sw.js
+            src/version.ts
           sparse-checkout-cone-mode: false
       - name: Compare live HTML, service worker and JavaScript with this commit
         shell: bash
         run: |
           set -euo pipefail
           base=https://akwunavi.github.io/quiz-party
-          grep -Fq "const VERSION = '10.198'" docs/sw.js
+          version=$(sed -nE "s/^export const VERSION = '([0-9]+[.][0-9]+)'$/\\1/p" src/version.ts)
+          test -n "$version"
+          grep -Fq "const VERSION = '$version'" docs/sw.js
           cmp public/sw.js docs/sw.js
           entry=$(grep -oE '/quiz-party/assets/index-[a-zA-Z0-9_-]+\.js' docs/index.html | head -1)
-          grep -Fq '10.198' "docs/${entry#/quiz-party/}"
+          grep -Fq "$version" "docs/${entry#/quiz-party/}"
           matches() {
             curl -fsS --max-time 15 "$base/$1?v=$GITHUB_SHA" -o "$RUNNER_TEMP/live" &&
               cmp -s "$RUNNER_TEMP/live" "docs/${1:-index.html}"
           }
           for attempt in {1..16}; do
             if matches sw.js && matches shell.json && matches '' && matches "${entry#/quiz-party/}"; then
-              echo "Published 10.198 $entry"
+              echo "Published $version $entry"
               exit 0
             fi
             sleep 8

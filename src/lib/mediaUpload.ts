@@ -105,6 +105,7 @@ export async function findOrphans(pack: PackLike) {
   const remember = (row: PackLike) => {
     for (const path of collectUsedPaths(row)) {
       shared.add(path)
+      if (path.startsWith('pack-')) shared.add(decodeURIComponent(path.split(/[?#]/)[0]))
       const marker = '/storage/v1/object/public/quiz-media/'
       if (path.includes(marker)) {
         const relative = path.slice(path.indexOf(marker) + marker.length).split(/[?#]/)[0]
@@ -112,6 +113,7 @@ export async function findOrphans(pack: PackLike) {
       }
     }
   }
+  remember(pack)
   for (const row of packs) remember({ id: pack.id, settings: row.settings, rounds: [] })
   remember({ id: pack.id, rounds: [...rounds.map(r => ({ ...r, questions: [] })), { questions }] })
   return orphans.filter(file => !shared.has(file.path))

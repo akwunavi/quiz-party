@@ -1,3 +1,4 @@
+import { compareAcceptance, isoMicros } from './anagram'
 // ═══ Заливка локальной игры (шаг 6/Part B) обратно в облако ═══
 //
 // Шаг 7 плана офлайн-устойчивости (issue #4/#5). Локальный сервер бара
@@ -37,6 +38,7 @@ export type LocalExportAnswer = {
   answer_text: string
   stake?: number | null
   is_correct?: boolean | null
+  accepted_at?: string | null
   updated_at?: string
 }
 
@@ -86,6 +88,7 @@ export function parseLocalExport(text: string): LocalExport {
 // Сначала проверяем весь файл. Запросы к облаку идут по очереди без общей транзакции.
 function validateExport(data: LocalExport): LocalExport {
   const valid = (value: unknown) => typeof value === 'string' && value.trim().length > 0
+  if (data.session.paused_at) throw new Error('Снимите паузу в локальной игре и выгрузите файл заново.')
   const game = data.session.game_id
   if (!valid(game)) throw new Error('Нет номера игры.')
   const checkGame = (id?: string | null) => {
@@ -127,6 +130,7 @@ async function readTarget(roomId: string | null, gameId: string): Promise<Import
   assertRoom(roomId)
   const session = await room.readSession(roomId)
   assertRoom(roomId)
+  if (session?.paused_at) throw new Error('Сначала снимите паузу в облачной комнате.')
   const rev = session?.state_rev
   if (typeof rev !== 'number' || !Number.isSafeInteger(rev)) throw new Error('Не удалось проверить версию комнаты.')
   return { roomId, rev, gameId }
@@ -190,6 +194,31 @@ export function summaryText(s: ImportSummary): string {
  *  затем ответы одним upsertAnswers, затем блиц, затем сессия — чтобы
  *  обновление комнаты не указывало на игру, для которой ещё нет ни команд, ни
  *  ответов, если что-то из середины упадёт. */
+function orderedAnswers(rows: LocalExportAnswer[]) {
+  return rows.map(a => ({ ...a, updated_at: a.updated_at ?? a.accepted_at ?? '' }))
+    .sort(compareAcceptance)
+}
+
+// 0015 сохраняет метку старых неизменённых ответов и назначает новые
+// всем остальным. Повтор безопасен, когда сохранённые идут первыми.
+function checkPriorOrder(rows: ReturnType<typeof orderedAnswers>, existing: Answer[]) {
+  const prior = new Map(existing.map(a => [JSON.stringify([a.team_id, a.question_ref]), a]))
+  const last = new Map<string, Answer | null>()
+  for (const row of rows) {
+    if (!row.accepted_at) continue
+    if (!Number.isFinite(isoMicros(row.accepted_at))) throw new Error('Повреждено время приёма ответа.')
+    const ref = row.question_ref
+    const saved = prior.get(JSON.stringify([row.team_id, ref]))
+    const previous = last.get(ref)
+    if (saved && saved.answer_text === row.answer_text) {
+      if (previous === null || (previous && compareAcceptance(previous, saved) > 0)) {
+        throw new Error('В облаке другой порядок приёма ответов. Проверьте результаты перед переносом.')
+      }
+      last.set(ref, saved)
+    } else last.set(ref, null)
+  }
+}
+
 let importing = false
 
 export async function importLocalGame(data: LocalExport, target: ImportTarget): Promise<void> {
@@ -198,9 +227,14 @@ export async function importLocalGame(data: LocalExport, target: ImportTarget): 
   if (gameId !== target.gameId) throw new Error('Выберите файл заново.')
   importing = true
   try {
+    assertRoom(target.roomId)
+    const ordered = orderedAnswers(data.answers)
+    if (ordered.some(a => a.accepted_at)) {
+      checkPriorOrder(ordered, await room.listAnswers(gameId))
+    }
     const current = await readTarget(target.roomId, gameId)
     if (current.rev !== target.rev) throw new Error('Комната изменилась. Выберите файл заново.')
-    await writeImport(data, target)
+    await writeImport({ ...data, answers: ordered }, target)
   } finally {
     importing = false
   }
@@ -237,7 +271,7 @@ async function writeImport(data: LocalExport, { roomId, rev, gameId }: ImportTar
       team_id: cloudTeamId, game_id: gameId,
       question_ref: a.question_ref, round_number: a.round_number,
       answer_text: a.answer_text, stake: a.stake ?? null, is_correct: a.is_correct ?? null,
-      updated_at: a.updated_at ?? new Date().toISOString(),
+      updated_at: a.updated_at || new Date().toISOString(),
     }
   })
   if (answerRows.length > 0) await sendPart(roomId, 'Ответы', () => room.upsertAnswers(answerRows))

@@ -73,10 +73,28 @@ export async function setPackStatus(id: string, status: Pack['status']) {
   void log('pack', id, 'status', { status })
 }
 
-export async function setPackSettings(id: string, settings: Record<string, unknown>) {
-  const { error } = await supabase.from('packs').update({ settings }).eq('id', id)
-  if (error) throw error
-  void log('pack', id, 'update', { settings: Object.keys(settings) })
+// Разные поля могут сохраняться одновременно (например, две загрузки).
+// Читаем настройки заново при конфликте, меняем только переданные ключи.
+const writes = new Map<string, Promise<void>>()
+export async function setPackSettings(id: string, patch: Record<string, unknown>) {
+  const prior = writes.get(id) ?? Promise.resolve()
+  const write = prior.catch(() => undefined).then(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const current = await supabase.from('packs').select('settings,updated_at').eq('id', id).single()
+      if (current.error || !current.data?.updated_at) throw new Error('Не удалось прочитать настройки.')
+      const settings = { ...(current.data.settings ?? {}), ...patch }
+      const result = await supabase.from('packs').update({ settings }).eq('id', id)
+        .eq('updated_at', current.data.updated_at).select('id').maybeSingle()
+      if (result.error) throw result.error
+      if (result.data) {
+        void log('pack', id, 'update', { settings: Object.keys(patch) })
+        return
+      }
+    }
+    throw new Error('Запись настроек не подтверждена. Обновите пакет.')
+  })
+  writes.set(id, write)
+  try { await write } finally { if (writes.get(id) === write) writes.delete(id) }
 }
 
 export async function setPackTheme(id: string, theme: string) {
@@ -175,16 +193,45 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
 }
 
 export async function updateRound(id: string, patch: Partial<RoundBase>) {
-  const { error } = await supabase.from('pack_rounds').update(patch).eq('id', id)
+  const { error } = await supabase.from('pack_rounds').update(patch).eq('id', id).select('id').single()
   if (error) throw error
   void log('round', id, 'update', patch)
 }
 
+type Position = { id: string; position: number }
+
+// Обновляем только ещё не перемещённые строки. При обрыве проверяем,
+// на каком шаге остановились, и выводим строку с временной позиции.
+async function swapPositions(table: 'pack_questions' | 'pack_rounds', a: Position, b: Position) {
+  if (a.id === b.id || a.position === b.position) return
+  const temp = Math.min(-1, a.position - 1, b.position - 1)
+  const move = async (id: string, from: number, position: number) => {
+    const { error } = await supabase.from(table).update({ position })
+      .eq('id', id).eq('position', from).select('id').single()
+    if (error) throw error
+  }
+  try {
+    await move(a.id, a.position, temp)
+    await move(b.id, b.position, a.position)
+    await move(a.id, temp, b.position)
+  } catch (error) {
+    try {
+      const current = await supabase.from(table).select('id,position').in('id', [a.id, b.id])
+      if (current.error) throw current.error
+      const first = current.data?.find(row => row.id === a.id)
+      const second = current.data?.find(row => row.id === b.id)
+      if (first?.position === temp && second?.position === b.position) await move(a.id, temp, a.position)
+      if (first?.position === temp && second?.position === a.position) await move(a.id, temp, b.position)
+    } catch { /* при недоступности базы не перезаписываем позиции вслепую */ }
+    throw error
+  }
+  const kind = table === 'pack_questions' ? 'question' : 'round'
+  void log(kind, a.id, 'update', { position: b.position })
+  void log(kind, b.id, 'update', { position: a.position })
+}
+
 export async function swapRounds(a: RoundBase, b: RoundBase) {
-  // unique(pack_id, position): через временную позицию
-  await updateRound(a.id, { position: -1 })
-  await updateRound(b.id, { position: a.position })
-  await updateRound(a.id, { position: b.position })
+  await swapPositions('pack_rounds', a, b)
 }
 
 export async function deleteRound(id: string) {  // только owner (RLS)
@@ -302,9 +349,7 @@ export async function moveQuestionToBank(
 export async function swapQuestions(
   a: { id: string; position: number }, b: { id: string; position: number },
 ) {
-  await updateQuestion(a.id, { position: -1 } as never)
-  await updateQuestion(b.id, { position: a.position } as never)
-  await updateQuestion(a.id, { position: b.position } as never)
+  await swapPositions('pack_questions', a, b)
 }
 
 /** Выгрузка пакета в CSV для Excel.

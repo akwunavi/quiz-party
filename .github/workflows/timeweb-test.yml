@@ -4,7 +4,7 @@ on:
   push:
     branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/test-198, ops/test-package-198]
   pull_request:
-    paths: ['.github/workflows/1-deploy.yaml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/packages/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
+    paths: ['.github/workflows/1-deploy.yaml', '.github/workflows/verify-198.yml', '.github/workflows/game-rehearsal.yml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/packages/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
