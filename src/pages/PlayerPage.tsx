@@ -249,7 +249,7 @@ function Register({ onDone, gameId, wager, reconnect }: {reconnect: boolean; wag
             err instanceof Error ? err.message : String(err)}. Проверь связь и нажми ещё раз.`)
         } finally { setBusy(false) }
       }}>Играть!</button>
-      {!isLocalMode() && <button disabled={busy} onClick={() => { setRecover(true); hint.clear() }}>Сменить телефон</button>}
+      {!isLocalMode() && <button type="button" className="pl-transfer-link" disabled={busy} onClick={() => { setRecover(true); hint.clear() }}>Сменить телефон</button>}
       <Hint text={hint.text} />
 
       {sheet === 'color' && (

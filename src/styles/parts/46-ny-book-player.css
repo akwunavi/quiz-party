@@ -69,7 +69,7 @@
 .theme-ny_book .pl-review-row .txt, .theme-ny_book .pl-preview { font-family: var(--bk-serif); }
 .theme-ny_book .pl-send:disabled, .theme-ny_book .pl-bz-send:disabled { opacity: .7; }
 .theme-ny_book .pl-send { font-family: var(--bk-display); font-weight: 700; font-size: 18px; letter-spacing: .04em; min-height: 48px; }
-.theme-ny_book .pl-register > button:not(.pl-pick) {
+.theme-ny_book .pl-register > button:not(.pl-pick, .pl-transfer-link) {
   min-height: 52px; padding: 0 36px; font: 700 22px / 1 var(--bk-display); letter-spacing: .06em; clip-path: none; border: 0; border-radius: 3px;
   background: var(--bk-red); color: #fbf3e2; box-shadow: 0 4px 0 var(--bk-red-3);
 }
