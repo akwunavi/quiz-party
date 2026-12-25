@@ -1,0 +1,35 @@
+name: Mobile registration
+on:
+  push:
+    branches: [qa/registration-202]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx vite build
+        env:
+          VITE_SUPABASE_URL: https://test.supabase.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+      - run: |
+          docker build -t mobile - < scripts/e2e/rehearsal.Dockerfile
+          mkdir -m 777 report
+          for theme in ny_book classic; do
+            sed "s/theme='classic'/theme='$theme'/;s/width=393/width=375/" scripts/e2e/player-feedback.py > "test-$theme.py"
+            docker run --rm --network=none --entrypoint python3 -v "$PWD:/repo:ro" -v "$PWD/report:/report" mobile -B -u "test-$theme.py" dist "/report/$theme"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: registration
+          path: report
+          retention-days: 7
