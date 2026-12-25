@@ -3,7 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [qa/rehearsal-198]
+    branches: [qa/control-201]
 permissions:
   contents: read
 
@@ -41,3 +41,19 @@ jobs:
           name: rehearsal
           path: ${{ runner.temp }}/qp-report
           retention-days: 7
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts playwright-core@1.58.0
+      - run: |
+          export QP_PLAYWRIGHT="$RUNNER_TEMP/qa/node_modules/playwright-core"
+          export QP_CHROME="$(command -v google-chrome)"
+          node e2e/editor/export-check.mjs
