@@ -103,11 +103,21 @@ function prize(t=1280){
  glow(956,984,1030,108,'#3f1015e0')
  const pw=1810,ph=pw*stone.height/stone.width,left=(W-pw)/2,top=1000-ph*.94
  c.drawImage(stone,left,top,pw,ph)
- for(let [place,x,y] of [[1,.255,.545],[2,.742,.57],[0,.5,.377]]){
-  let pic=pics[order[place]*2+1],ht=k*(place?327:393),w=ht*pic.width/pic.height,cx=left+pw*x,foot=top+ph*y
-  glow(cx,foot-2,w*.56,18,'#471c12cb')
-  c.save();c.shadowColor='#ffedb9aa';c.shadowBlur=9;c.shadowOffsetY=-4
-  c.drawImage(pic,cx-w/2,foot-ht,w,ht);c.restore()
+ // Coordinates on the 1920 × 1080 stage. Anchor visible toes, excluding transparent sprite padding.
+ const podiumSpots=[
+  {place:1,x:.255,y:713,pad:12,paws:[[-102,-21],[-34,0],[43,-4]]},
+  {place:2,x:.742,y:733,pad:13,paws:[[-67,-6],[-7,-18],[18,0],[87,-19]]},
+  {place:0,x:.5,y:591,pad:16,paws:[[-67,-5],[22,-33],[53,0],[134,-23]]}
+ ]
+ for(const {place,x,y,pad,paws} of podiumSpots){
+  const pic=pics[order[place]*2+1],ht=k*(place?327:393),w=ht*pic.width/pic.height,cx=left+pw*x,scale=k/1.1
+  glow(cx,y-10,place?145:185,16,'#55241096')
+  for(const [dx,dy] of paws){
+   const px=cx+dx*scale,py=y+dy*scale
+   glow(px,py-1,36*scale,8,'#502313ac')
+   glow(px,py-1,19*scale,4,'#29170eed')
+  }
+  c.drawImage(pic,cx-w/2,y+pad*scale-ht,w,ht)
  }
  for(let j=0;j<98;j++){
   const x=u()*W+25*Math.sin(j+t*.002),y=(u()*1120+t*(.07+.05*u()))%1120
