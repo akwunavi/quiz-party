@@ -1,0 +1,30 @@
+name: Two browser transfer
+on:
+  push:
+    branches: [qa/two-engines-host]
+permissions:
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ada768148f66b66e48d36848d9194517b22df708
+          path: live
+          sparse-checkout: docs
+          persist-credentials: false
+      - run: |
+          grep -F "const VERSION = '10.197.7'" live/docs/sw.js
+          docker build -t two-engines - < scripts/e2e/engines.Dockerfile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm ci
+          npx esbuild qa-panel.tsx --bundle --jsx=automatic --define:import.meta.env.VITE_SUPABASE_URL='"https://fixture.invalid"' --define:import.meta.env.VITE_SUPABASE_ANON_KEY='"fixture"' --outfile=qa-panel.js
+          docker run --rm --shm-size=1g --network=none --entrypoint python3 -v "$PWD:/repo:ro" two-engines -Bu scripts/e2e/engines.py live/docs --five
