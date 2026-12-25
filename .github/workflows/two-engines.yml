@@ -1,0 +1,38 @@
+name: Two browser transfer
+on:
+  push:
+    branches: [qa/two-engines-1977b]
+permissions:
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ada768148f66b66e48d36848d9194517b22df708
+          path: live
+          sparse-checkout: docs
+          persist-credentials: false
+      - run: |
+          grep -F "const VERSION = '10.197.7'" live/docs/sw.js
+          docker build -t two-engines - < scripts/e2e/engines.Dockerfile
+      - run: |
+          docker run --rm --shm-size=1g --network=none --entrypoint python3 -v "$PWD:/repo:ro" two-engines -Bu scripts/e2e/engines.py live/docs --five
+      - if: always()
+        run: docker run --rm --shm-size=1g --network=none --entrypoint python3 -v "$PWD:/repo:ro" two-engines -Bu scripts/e2e/engines.py live/docs --five --reverse
+      - uses: actions/setup-node@v4
+        if: always()
+        with:
+          node-version: 22
+      - if: always()
+        run: npm ci && npx vite build
+        env:
+          VITE_SUPABASE_URL: https://fixture.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+      - if: always()
+        run: docker run --rm --shm-size=1g --network=none --entrypoint python3 -v "$PWD:/repo:ro" two-engines -Bu scripts/e2e/engines.py dist --five --through-28
