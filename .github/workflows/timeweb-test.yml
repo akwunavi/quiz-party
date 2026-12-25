@@ -2,7 +2,7 @@ name: Timeweb isolated database tests
 on:
   workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/test-198, ops/test-package-198]
+    branches: [qa/release-201]
   pull_request:
     paths: ['.github/workflows/1-deploy.yaml', '.github/workflows/verify-198.yml', '.github/workflows/game-rehearsal.yml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/packages/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
@@ -65,6 +65,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sha256sum ops/release27/install-0027.py ops/release28/install-0028.py
           command -v setfacl || sudo apt-get install -y acl
           # Hosted Ubuntu ships this file as 0644. Match visudo requirements in this disposable VM.
           if sudo test -f /etc/sudoers.d/runner; then sudo chmod 0440 /etc/sudoers.d/runner; fi
@@ -138,3 +139,62 @@ jobs:
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0025/gate
           sudo python3 -I "$RUNNER_TEMP/install25.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0024/gate
+
+  pages_baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 88848149b74b4049afc3767acc2bd6df8de338b1
+      - run: |
+          set -euo pipefail
+          echo "f579c515c00984eb776c1c3d91f5cc27f24d8ec82753cbc80d4f631a06734619  docs/sw.js" | sha256sum -c -
+          entry=$(grep -oE '/quiz-party/assets/index-[a-zA-Z0-9_-]+\.js' docs/index.html | head -1)
+          for f in sw.js index.html "${entry#/quiz-party/}"; do
+            curl -fsS --retry 2 --max-time 25 "https://akwunavi.github.io/quiz-party/$f?v=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/live"
+            cmp "docs/$f" "$RUNNER_TEMP/live"
+            echo "OK $f"
+          done
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx vite build
+        env:
+          VITE_SUPABASE_URL: https://test.supabase.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+      - run: |
+          /usr/bin/python3 - <<'PY'
+          import yaml, os, subprocess, threading, functools, json
+          from pathlib import Path
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          def steps(file,job):
+              return yaml.safe_load(Path('.github/workflows/'+file).read_text())['jobs'][job]['steps']
+          guard=next(s['run'] for s in steps('1-deploy.yaml','deploy') if s.get('name')=='Проверка версии в сборке')
+          subprocess.run(['bash','-ec',guard],check=True)
+          manifest=Path('dist/shell.json')
+          raw=manifest.read_text()
+          for change in [dict(version='10.100'),dict(entry='assets/wrong.js'),dict(assets=json.loads(raw)['assets']+['assets/missing.js'])]:
+              manifest.write_text(json.dumps({**json.loads(raw),**change}))
+              assert subprocess.run(['bash','-ec',guard],stderr=subprocess.PIPE).returncode
+              print('Rejected',list(change))
+          manifest.write_text(raw)
+          site=Path(os.environ['RUNNER_TEMP'])/'site'
+          site.mkdir()
+          for name,target in [('quiz-party','dist'),('docs','dist'),('src','src'),('public','public')]:
+              (site/name).symlink_to(Path(target).resolve())
+          with ThreadingHTTPServer(('127.0.0.1',0),functools.partial(SimpleHTTPRequestHandler,directory=str(site))) as server:
+              threading.Thread(target=server.serve_forever,daemon=True).start()
+              script=steps('verify-198.yml','site')[-1]['run'].replace('https://akwunavi.github.io',f'http://127.0.0.1:{server.server_port}')
+              assert '127.0.0.1' in script
+              subprocess.run(['bash','-ec',script],cwd=site,check=True)
+          PY
