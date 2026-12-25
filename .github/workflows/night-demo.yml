@@ -1,0 +1,21 @@
+name: Night Grand Prix offline demo
+on:
+  push:
+    branches: [design/night-gp-motion]
+    paths: ['docs-dev/night-grand-prix/sprint.in.html']
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install playwright==1.58.0
+      - run: python docs-dev/night-grand-prix/render.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs-dev/night-grand-prix/sprint.html
+          git commit -m 'Собрать проверенный автономный макет пяти дорожек'
+          git push origin HEAD:refs/heads/design/night-gp-motion
