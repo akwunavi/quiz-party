@@ -18,6 +18,7 @@
 //    маленький локальный кеш «последнее известное значение»: если сервер
 //    ответил 204 (rev не изменился), отдаём то, что уже знаем — экономим
 //    трафик на LAN, хотя выигрыш здесь и так небольшой.
+import { ScoreConflict } from './scoreConflict'
 import { countsByDog, raceRef } from '../bulldog/bets'
 import type { LoadedPack } from '../roundMeta'
 import type { Answer, GameState, Pack, Team } from '../../types/quiz'
@@ -73,6 +74,7 @@ async function errorMessage(res: Response): Promise<string> {
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T | undefined> {
   const res = await request(path, init)
   if (res.status === 204) return undefined
+  if (res.status === 412 && init?.method === 'PUT' && path.startsWith('/api/answers')) throw new ScoreConflict()
   if (res.status === 410 && path === '/api/answers') {
     throw Object.assign(new Error(await errorMessage(res)), { name: 'SprintClosed' })
   }
@@ -141,8 +143,9 @@ export const localTransport: RoomTransport = {
     return { ok: true, stateRev: body.state_rev ?? expectedRev + 1 }
   },
 
-  async listTeams(_gameId) {
-    return (await requestJson<Team[]>('/api/teams')) ?? []
+  async listTeams(gameId) {
+    const rows = (await requestJson<Team[]>('/api/teams')) ?? []
+    return rows.filter(t => t.game_id == null || t.game_id === gameId)
   },
 
   async upsertTeam(row: TeamUpsert) {
@@ -188,11 +191,21 @@ export const localTransport: RoomTransport = {
     return false // Очередь выполнит сверку через listAnswers.
   },
 
-  async upsertAnswers(rows: AnswerUpsert[]) {
+  async upsertAnswers(rows: AnswerUpsert[], guard) {
+    if (guard) {
+      await requestJson('/api/answers', { method: 'PUT', body: JSON.stringify({ rows, expected: guard.expected }) })
+      return
+    }
     await requestJson('/api/answers', { method: 'POST', body: JSON.stringify(rows) })
   },
 
   async patchAnswer(id, patch: AnswerPatch, options) {
+    if (options?.expected) {
+      await requestJson(`/api/answers/${encodeURIComponent(id)}`, {
+        method: 'PUT', body: JSON.stringify({ patch, expected: options.expected }),
+      })
+      return
+    }
     const condition = options?.onlyUngraded ? '?onlyUngraded=1' : ''
     await requestJson(`/api/answers/${encodeURIComponent(id)}${condition}`, { method: 'PATCH', body: JSON.stringify(patch) })
   },
@@ -203,13 +216,13 @@ export const localTransport: RoomTransport = {
     throw new Error('локальный сервер: пакетное удаление ответов пока не поддержано')
   },
 
-  async readBlitz(_gameId, roundNumber) {
-    const st = await requestJson<BlitzState | null>(`/api/blitz?round=${roundNumber}`)
+  async readBlitz(gameId, roundNumber) {
+    const st = await requestJson<BlitzState | null>(`/api/blitz?round=${roundNumber}&game=${encodeURIComponent(gameId)}`)
     return st && Array.isArray(st.order) ? st : null
   },
 
-  async writeBlitz(_gameId, roundNumber, state) {
-    await requestJson(`/api/blitz?round=${roundNumber}`, { method: 'PUT', body: JSON.stringify(state) })
+  async writeBlitz(gameId, roundNumber, state, createOnly) {
+    await requestJson(`/api/blitz?round=${roundNumber}&game=${encodeURIComponent(gameId)}${createOnly ? '&init=1' : ''}`, { method: 'PUT', body: JSON.stringify(state) })
   },
 
   async markQuestionShown(row) {

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { LoadedPack } from '../../lib/roundMeta'
 import type { Problem } from '../../lib/validate'
-import { swapRounds, updateRound } from '../../lib/editorApi'
+import { swapRounds } from '../../lib/editorApi'
 import { EdIcon, IconBtn } from './EdUi'
 import { DRAG_HOLD_MS, autoScrollStep, dropIndex, dropSide, movedPastSlop, roundCols, roundRows, roundTileInfo, swapChain, type Box } from './roundTile'
 
@@ -59,7 +59,10 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
       // пакет уже в состоянии; ждём кадр, чтобы React успел переставить плитки, и только потом возвращаем фокус
       await new Promise<void>(res => requestAnimationFrame(() => res()))
       restoreFocus(id, act)
-    } catch { /* перемещение не записалось — порядок прежний, кнопки снова живые */ }
+    } catch {
+      setErr('Не удалось подтвердить порядок раундов. Проверьте список.')
+      await onChanged()
+    }
     finally { busy.current = false }
   }
 
@@ -87,12 +90,7 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
         // копии со СВОИМИ позициями: swapRounds читает position из объектов, а после шага они поменялись
         const arr = pk.rounds.map(r => ({ ...r }))
         for (const [a, b] of swapChain(from, to)) {
-          try { await swapRounds(arr[a], arr[b]) } catch (e) {
-            // сбой посреди обмена: раунд a мог застрять на временной позиции -1 — вернуть его на свободное место
-            const pa0 = arr[a].position, pb0 = arr[b].position
-            try { await updateRound(arr[a].id, { position: pb0 }) } catch { try { await updateRound(arr[a].id, { position: pa0 }) } catch { /* связи нет совсем */ } }
-            throw e
-          }
+          await swapRounds(arr[a], arr[b])
           const pa = arr[a].position; arr[a].position = arr[b].position; arr[b].position = pa
           ;[arr[a], arr[b]] = [arr[b], arr[a]]
         }

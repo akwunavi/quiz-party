@@ -2,7 +2,7 @@ import { TransferPhone } from './TransferPhone'
 import { isLocalMode } from '../../lib/transport/mode'
 import { useEffect, useRef, useState } from 'react'
 import type { useGameState } from '../../hooks/useGameState'
-import { useAnswers } from '../../hooks/useAnswers'
+import { useAnswerSheet } from '../../hooks/useAnswers'
 import { useQuestionShown } from '../../hooks/useQuestionShown'
 import type { LoadedPack } from '../../lib/packLoader'
 import { standings } from '../../lib/standings'
@@ -24,7 +24,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
   teams: Team[]
 }) {
   const gameId = gameState.game_id
-  const answers = useAnswers(gameId)
+  const { rows: answers, refresh, refreshing } = useAnswerSheet(gameId, undefined, 2000)
   const shownAt = useQuestionShown(gameId)
   const paperMode = pack.settings?.play_mode === 'paper'
   const [open, setOpen] = useState<'roster' | 'results' | 'adjust' | 'ratings' | null>(null)
@@ -111,7 +111,7 @@ export function ResultsPanel({ pack, gameState, teams, initiallyOpen=false }: {
           onClose={() => setOpen(null)}>
           {paperMode
             ? <PaperScores pack={pack} gameState={gameState} teams={teams} />
-            : <ScoreAdjustPanel pack={pack} gameId={gameId} teams={teams} answers={answers} />}
+            : <ScoreAdjustPanel refresh={refresh} refreshing={refreshing} pack={pack} gameId={gameId} teams={teams} answers={answers} />}
         </AdmOverlay>
       )}
 

@@ -24,6 +24,7 @@
 // Хранилище: `local-server/data/state.json` (атомарная запись — во
 // временный файл + rename) + журнал `local-server/data/game-<gameId>.jsonl`
 // (дописывание на каждую мутацию — на случай, если state.json побился).
+import { pausePatch } from './gamePause.mjs'
 import { topicAction, publishTopics } from './topic.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -80,7 +81,7 @@ function hostOnly(method, seg) {
   if (s0 === 'arm' || s0 === 'disarm') return true
   if (s0 === 'session' && method === 'PATCH') return true
   if (s0 === 'teams' && method === 'DELETE') return true
-  if (s0 === 'answers' && (method === 'PATCH' || method === 'DELETE')) return true
+  if (s0 === 'answers' && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) return true
   if (s0 === 'blitz' && method === 'PUT') return true
   if (s0 === 'pack' && (method === 'POST' || seg.length === 1)) return true
   if (s0 === 'export') return true
@@ -115,7 +116,7 @@ function defaultState() {
     rev: 0,
     session: {
       id: 1, game_id: '', pack_id: null, phase: 'lobby', round_number: 0,
-      question_index: 0, timer_started_at: null, reveal: false,
+      question_index: 0, timer_started_at: null, paused_at: null, pause_ms: 0, reveal: false,
       completed_rounds: [], melody: {}, updated_at: now, state_rev: 0,
     },
     teams: [],
@@ -136,7 +137,12 @@ function parseState(bytes) {
       || !record(state.blitz) || !record(state.packs)) {
     throw new Error('неверная структура игры')
   }
+  for (const entry of Object.values(state.blitz)) {
+    if (record(entry)) entry.game_id ??= state.session.game_id
+  }
   // Совместимость с сохранениями до миграций 0014 и 0015.
+  state.session.paused_at ??= null
+  state.session.pause_ms ??= 0
   if (typeof state.session.state_rev !== 'number') state.session.state_rev = 0
   for (const a of state.answers) {
     if (a.accepted_at == null) a.accepted_at = a.updated_at ?? a.created_at ?? null
@@ -146,11 +152,31 @@ function parseState(bytes) {
 
 function writeSnapshot(file, bytes) {
   const tmp = file + '.tmp'
-  fs.writeFileSync(tmp, bytes)
+  fs.writeFileSync(tmp, bytes, { flush: true })
   fs.renameSync(tmp, file)
 }
 
 const checksum = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
+
+// Для сверки нужен только хвост журнала, даже после длинного вечера.
+function lastRecord(file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    let end = fs.fstatSync(fd).size
+    const chunks = []
+    while (end > 0) {
+      const length = Math.min(end, 65536)
+      const block = Buffer.alloc(length)
+      end -= length
+      if (fs.readSync(fd, block, 0, length, end) !== length) throw new Error('журнал оборван')
+      if (!chunks.length && block[length - 1] !== 10) throw new Error('журнал оборван')
+      const boundary = (chunks.length ? block : block.subarray(0, -1)).lastIndexOf(10)
+      chunks.push(block.subarray(boundary + 1))
+      if (boundary >= 0) break
+    }
+    return JSON.parse(Buffer.concat(chunks.reverse()).toString('utf8'))
+  } finally { fs.closeSync(fd) }
+}
 
 // Журнал содержит входные данные, а не все результаты команд (например,
 // при загрузке пакета там только id). Восстанавливаем лишь точный снимок.
@@ -161,9 +187,7 @@ function recoverSnapshot(dataDir, original) {
   if (logs.length !== 1 || logs[0] !== `game-${state.gameId}.jsonl`) {
     throw new Error('нужен единственный журнал той же игры')
   }
-  const log = fs.readFileSync(path.join(dataDir, logs[0]), 'utf8')
-  if (!log.endsWith('\n')) throw new Error('журнал оборван')
-  const last = JSON.parse(log.slice(log.lastIndexOf('\n', log.length - 2) + 1))
+  const last = lastRecord(path.join(dataDir, logs[0]))
   if (last.rev !== state.rev || last.snapshot !== checksum(bytes)) {
     throw new Error('копия не соответствует последней записи журнала')
   }
@@ -186,9 +210,25 @@ function loadState(dataDir, recover) {
     const saved = fs.readdirSync(dataDir).some(name => name.startsWith('state.') || /^game-.*\.jsonl$/.test(name))
     if (!saved && !recover) return defaultState()
   }
+  let parsed
   if (bytes) {
-    try { return parseState(bytes) } catch {
+    try { parsed = parseState(bytes) } catch {
       // Не выводим содержимое файла с ответами и данными команд.
+    }
+  }
+  if (parsed) {
+    let last
+    try { last = lastRecord(path.join(dataDir, `game-${parsed.gameId}.jsonl`)) }
+    catch { /* старые игры и сбой журнала не мешают загрузке основного файла */ }
+    // Если журнал отстал, основной файл новее. Не откатываем его на старую копию.
+    if (!last?.snapshot || last.rev < parsed.rev) return parsed
+    if (last.rev === parsed.rev && last.snapshot === checksum(bytes)) return parsed
+    if (last.rev > parsed.rev) {
+      // Старый сервер писал журнал первым. Незавершённая попытка записи
+      // не отменяет рабочий снимок, если нет подтверждённой новой копии.
+      try {
+        if (checksum(fs.readFileSync(path.join(dataDir, 'state.backup.json'))) !== last.snapshot) return parsed
+      } catch { return parsed }
     }
   }
   if (!recover) {
@@ -209,8 +249,9 @@ export function createStore(dataDir, { recover = false } = {}) {
   fs.mkdirSync(mediaDir, { recursive: true })
   const state = loadState(dataDir, recover)
 
-  function persist(bytes) {
-    writeSnapshot(path.join(dataDir, 'state.json'), bytes)
+  let committed = JSON.stringify(state)
+
+  function backup(bytes) {
     try {
       writeSnapshot(path.join(dataDir, 'state.backup.json'), bytes)
     } catch (err) {
@@ -218,21 +259,40 @@ export function createStore(dataDir, { recover = false } = {}) {
     }
   }
 
+  function commit(fn) {
+    try {
+      fn()
+      const bytes = JSON.stringify(state)
+      writeSnapshot(path.join(dataDir, 'state.json'), bytes)
+      committed = bytes
+    } catch (err) {
+      // Обработчики запросов держат ссылку на state. Возвращаем именно
+      // этот объект к последней успешной записи, включая rev и новые поля.
+      for (const key of Object.keys(state)) delete state[key]
+      Object.assign(state, JSON.parse(committed))
+      throw err
+    }
+  }
+
   function mutate(op, payload, fn) {
-    fn()
-    state.rev++
-    const bytes = JSON.stringify(state)
+    commit(() => {
+      fn()
+      state.rev++
+    })
     try {
       fs.appendFileSync(path.join(dataDir, `game-${state.gameId}.jsonl`), JSON.stringify({
-        ts: new Date().toISOString(), rev: state.rev, op, payload, snapshot: checksum(bytes),
+        ts: new Date().toISOString(), rev: state.rev, op, payload, snapshot: checksum(committed),
       }) + '\n')
     } catch (err) {
       console.warn('ВНИМАНИЕ! Журнал не обновлён. Восстановление копии может быть недоступно.', err.code)
     }
-    persist(bytes)
+    backup(committed)
   }
 
-  return { state: () => state, mediaDir, mutate, persist: () => persist(JSON.stringify(state)) }
+  return { state: () => state, mediaDir, mutate, persist: () => {
+    if (JSON.stringify(state) !== committed) mutate('store.persist', {}, () => {})
+    else { writeSnapshot(path.join(dataDir, 'state.json'), committed); backup(committed) }
+  } }
 }
 
 // ═══ Мелкая утиль HTTP ═══
@@ -392,7 +452,17 @@ function serveMedia(req, res, relPath, mediaDir) {
 
 // ═══ API ═══
 
+// Проверяем снимок после чтения тела, без await до изменения хранилища.
+// Для самой первой записи ожидается отсутствие строки.
+function sameScore(row, expected) {
+  if (!row) return expected === null
+  return !!expected && ['id', 'game_id', 'team_id', 'round_number', 'question_ref',
+    'answer_text', 'accepted_at', 'updated_at', 'stake', 'is_correct'].every(key =>
+    (row[key] ?? null) === (expected[key] ?? null))
+}
+
 function createApiHandler(store, pin) {
+  let armEpoch = 0
   const WRITE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE'])
 
   return async function handleApi(req, res, url) {
@@ -410,9 +480,17 @@ function createApiHandler(store, pin) {
       return
     }
 
+    // Пока передавалось тело запроса, ведущий мог отключить локальную игру.
+    const epoch = armEpoch
+    const readBody = async () => {
+      const body = await readJsonBody(req)
+      if (epoch !== armEpoch || !st.armed) throw new Error('Локальный режим изменился')
+      return body
+    }
+
     try {
       if(seg[0]==='topic' && method==='POST'){
-        const data=await readJsonBody(req)
+        const data=await readBody()
         try { sendJson(res,200,topicAction(store,data,isHost)) }
         catch(e){ sendError(res,409,e.message) }
         return
@@ -437,6 +515,7 @@ function createApiHandler(store, pin) {
       }
       if (seg[0] === 'disarm' && method === 'POST') {
         store.mutate('disarm', {}, () => { st.armed = false })
+        armEpoch++
         sendJson(res, 200, { ok: true, armed: false })
         return
       }
@@ -450,7 +529,7 @@ function createApiHandler(store, pin) {
           return
         }
         if (method === 'PATCH') {
-          const patch = await readJsonBody(req)
+          let patch = await readBody()
           // 9.60 (миграция 0014, HANDOFF §3bw): CAS через ?ifStateRev=<rev> —
           // облачный аналог триггера state_rev. Сравнение и применение
           // патча — в ОДНОМ синхронном блоке (Node однопоточный, между ними
@@ -462,6 +541,16 @@ function createApiHandler(store, pin) {
             return
           }
 
+          const paused = st.session.paused_at
+          if (patch) delete patch.pause_ms
+          if (paused || Object.hasOwn(patch ?? {}, 'paused_at')) {
+            if (ifStateRev == null || (paused ? patch?.paused_at !== null :
+                !Number.isFinite(Date.parse(patch.paused_at)))) {
+              sendError(res, 409, 'Проверьте состояние паузы')
+              return
+            }
+            patch = pausePatch(st.session, Date.now())
+          }
           const strip = s => { const { updated_at, state_rev, ...rest } = s; return JSON.stringify(rest) }
           const next={...st.session,...patch}
           const w=next.melody?.wagers?.[next.round_number]
@@ -474,6 +563,17 @@ function createApiHandler(store, pin) {
           }
           const before = strip(st.session)
           store.mutate('session.patch', patch, () => {
+            if (paused) {
+              const entry = st.blitz[String(st.session.round_number)]
+              const cur = entry?.game_id === st.session.game_id && entry?.state?.current
+              if (cur && Number.isFinite(cur.shownAt)) {
+                // Проверка ответа уже остановила часы команды. Сдвигаем обе
+                // метки, чтобы ведущему осталось столько же времени на правку.
+                const delta = patch.pause_ms - st.session.pause_ms
+                cur.shownAt += delta
+                if (Number.isFinite(cur.pausedAt)) cur.pausedAt += delta
+              }
+            }
             for (const [k, v] of Object.entries(patch ?? {})) {
               // `melody` — общий jsonb-мешок состояний механик (плитка «Своей
               // игры», скачки, мелодия). ПОЛНАЯ ЗАМЕНА объекта — как и в
@@ -501,7 +601,7 @@ function createApiHandler(store, pin) {
       if (seg[0] === 'teams' && seg.length === 1) {
         if (method === 'GET') { sendJson(res, 200, st.teams, { 'X-Rev': String(st.rev) }); return }
         if (method === 'POST') {
-          const row = await readJsonBody(req)
+          const row = await readBody()
           if (!row?.name) { sendError(res, 400, 'нужно имя команды'); return }
           let team
           store.mutate('teams.upsert', row, () => {
@@ -524,7 +624,7 @@ function createApiHandler(store, pin) {
       if (seg[0] === 'teams' && seg.length === 2) {
         const id = seg[1]
         if (method === 'PATCH') {
-          const patch = await readJsonBody(req)
+          const patch = await readBody()
           const found = st.teams.find(t => t.id === id)
           if (!found) { sendError(res, 404, 'команда не найдена'); return }
           store.mutate('teams.patch', { id, patch }, () => { Object.assign(found, patch) })
@@ -548,10 +648,21 @@ function createApiHandler(store, pin) {
           sendJson(res, 200, rows, { 'X-Rev': String(st.rev) })
           return
         }
-        if (method === 'POST') {
-          const rows = await readJsonBody(req)
+        if (method === 'POST' || method === 'PUT') {
+          const body = await readBody()
+          const rows = method === 'PUT' ? body?.rows : body
           if (!Array.isArray(rows)) { sendError(res, 400, 'ожидается массив ответов'); return }
-          if (!isHost && rows.some(row => sprintClosed(st, row))) {
+          if (method === 'PUT') {
+            const row = rows[0]
+            const existing = st.answers.find(a => a.team_id === row?.team_id && a.question_ref === row?.question_ref)
+            if (rows.length !== 1 || !row || row.game_id !== st.session.game_id ||
+              !sameScore(existing, body.expected) || (existing &&
+                (existing.game_id !== row.game_id || existing.round_number !== row.round_number))) {
+              sendError(res, 412, 'Данные изменились')
+              return
+            }
+          }
+          if (!isHost && rows.some(row => timedAnswerClosed(st, row))) {
             sendError(res, 410, 'Время на ответ истекло')
             return
           }
@@ -572,6 +683,26 @@ function createApiHandler(store, pin) {
                 delete clean.is_correct                                                          // верность ответа отмечает только ведущий (зеркало 0012)
               }
               const existing = st.answers.find(a => a.team_id === row.team_id && a.question_ref === row.question_ref)
+              // «3 попытки» (0019). Стоимость задаёт открытая подсказка при получении.
+              if (!isHost && String(row.question_ref).startsWith('q-')) {
+                const session = st.session
+                const rounds = st.packs[session.pack_id]?.rounds ?? []
+                const round = rounds[session.round_number]
+                const rv = session.melody?.rv
+                const matches = q => q?.id != null && 'q-' + q.id === row.question_ref
+                if (rounds.some(r => r?.mechanic === 'four_pics' && r.questions?.some(matches))) {
+                  const phase = Number(rv?.phase)
+                  if (round?.mechanic !== 'four_pics' || session.phase !== 'question'
+                    || row.game_id !== session.game_id || row.round_number !== session.round_number
+                    || !matches(round.questions?.[session.question_index]) || !matches({id:rv?.qid})
+                    || ![1, 2, 3].includes(phase)
+                    || !st.teams.some(t => t.id === row.team_id && (t.game_id == null || t.game_id === row.game_id))) continue
+                  if (existing?.answer_text?.trim() && existing.stake != null && Number(existing.stake) !== phase) continue
+                  delete clean.id
+                  delete clean.created_at
+                  clean.stake = phase
+                }
+              }
               // ставки «Скачек бульдогов» (зеркало миграции 0017): выбор меняется только пока race.stage = 'betting' в ЭТОМ раунде.
               // Здесь нет ролей (локальная сеть бара доверенная), поэтому закрывается именно текст ставки: после старта новая
               // ставка не создаётся, чужая не меняется. Очки (stake/is_correct) проектор пишет и после старта.
@@ -598,9 +729,14 @@ function createApiHandler(store, pin) {
       }
       if (seg[0] === 'answers' && seg.length === 2) {
         const id = seg[1]
-        if (method === 'PATCH') {
-          const patch = await readJsonBody(req)
+        if (method === 'PATCH' || method === 'PUT') {
+          const body = await readBody()
+          const patch = method === 'PUT' ? body?.patch : body
           const found = st.answers.find(a => a.id === id)
+          if (method === 'PUT' && (!found || found.game_id !== st.session.game_id || !sameScore(found, body.expected))) {
+            sendError(res, 412, 'Данные изменились')
+            return
+          }
           if (!found) { sendError(res, 404, 'ответ не найден'); return }
           // Проверяем после чтения тела и без await до записи, иначе можно затереть оценку ведущего.
           if (url.searchParams.get('onlyUngraded') === '1' && found.is_correct != null) {
@@ -626,15 +762,26 @@ function createApiHandler(store, pin) {
       // ── blitz ──
       if (seg[0] === 'blitz' && seg.length === 1) {
         const round = url.searchParams.get('round') ?? '0'
+        const game = url.searchParams.get('game') ?? st.session.game_id
+        const current = () => game === st.session.game_id && st.blitz[round]?.game_id === game
         if (method === 'GET') {
-          const entry = st.blitz[round]
+          const entry = current() && st.blitz[round]
           sendJson(res, 200, entry ? entry.state : null)
           return
         }
         if (method === 'PUT') {
-          const body = await readJsonBody(req)
+          const body = await readBody()
+          if (st.session.paused_at) { sendError(res, 409, 'Игра на паузе'); return }
+          if (game !== st.session.game_id) { sendError(res, 409, 'Игра сменилась'); return }
+          if (body?.__pauseMs != null && body.__pauseMs !== st.session.pause_ms) {
+            sendError(res, 409, 'Проверьте состояние паузы'); return
+          }
+          if (body) delete body.__pauseMs
+          if (url.searchParams.get('init') === '1' && current()) {
+            sendJson(res, 200, { ok: true }); return
+          }
           store.mutate('blitz.write', { round, body }, () => {
-            st.blitz[round] = { state: body, updated_at: new Date().toISOString() }
+            st.blitz[round] = { game_id: game, state: body, updated_at: new Date().toISOString() }
           })
           sendJson(res, 200, { ok: true })
           return
@@ -662,7 +809,7 @@ function createApiHandler(store, pin) {
           return
         }
         if (method === 'POST') {
-          const pack = await readJsonBody(req)
+          const pack = await readBody()
           store.mutate('pack.upload', { id }, () => { st.packs[id] = pack })
           sendJson(res, 200, { ok: true })
           return
@@ -671,11 +818,13 @@ function createApiHandler(store, pin) {
 
       // ── export ──
       if (seg[0] === 'export' && method === 'GET') {
+        const game = st.session.game_id
+        const belongs = row => !game || row.game_id == null || row.game_id === game
         sendJson(res, 200, {
           session: st.session,
-          teams: st.teams,
-          answers: st.answers,
-          blitz: Object.entries(st.blitz).map(([round_number, v]) => ({
+          teams: st.teams.filter(belongs),
+          answers: st.answers.filter(belongs),
+          blitz: Object.entries(st.blitz).filter(([, v]) => v.game_id === game).map(([round_number, v]) => ({
             round_number: Number(round_number), state: v.state, updated_at: v.updated_at,
           })),
         })
@@ -684,6 +833,7 @@ function createApiHandler(store, pin) {
 
       sendError(res, 404, 'нет такого API-пути')
     } catch (err) {
+      if (epoch !== armEpoch) { sendError(res, 409, 'Локальный режим изменился'); return }
       sendError(res, 500, err instanceof Error ? err.message : String(err))
     }
   }
@@ -693,20 +843,24 @@ function createApiHandler(store, pin) {
 
 // Та же заморозка действующего таймера, что в remoteTiming.effective.
 // После нуля вопрос ещё несколько секунд виден до автоматического разбора.
-function sprintClosed(state, row) {
+function timedAnswerClosed(state, row) {
   const s = state.session
   const round = state.packs[s.pack_id]?.rounds?.[row.round_number]
-  if (round?.mechanic !== 'sprint' || !row.question_ref?.startsWith('q-')) return false
+  if (!['sprint', 'anagram'].includes(round?.mechanic) || !row.question_ref?.startsWith('q-')) return false
   if (row.game_id !== s.game_id || row.round_number !== s.round_number || s.phase !== 'question') return true
+  if (round.mechanic === 'anagram') {
+    const question = round.questions?.[s.question_index]
+    if (!question || row.question_ref !== 'q-' + question.id || s.reveal || !s.timer_started_at) return true
+  }
   if (!s.timer_started_at) return false
   const remote = s.melody?.remoteTiming
   const timing = remote?.game === s.game_id ? remote : null
   const hold = timing?.hold
-  const raw = hold && hold.id === round.id && hold.started === s.timer_started_at
+  const raw = hold && hold.id === round.id && Date.parse(hold.started) === Date.parse(s.timer_started_at)
     ? hold.values : timing?.rounds?.[round.id]
   const n = raw?.timer_seconds
   const seconds = Number.isInteger(n) && n >= 5 && n <= 600 ? n : round.timer_seconds
-  return Date.now() >= Date.parse(s.timer_started_at) + seconds * 1000
+  return (s.paused_at ? Date.parse(s.paused_at) : Date.now()) >= Date.parse(s.timer_started_at) + seconds * 1000
 }
 
 export function createServer({ dataDir, appDir, pin, recover = false }) {

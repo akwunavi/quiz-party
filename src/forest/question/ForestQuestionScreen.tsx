@@ -24,7 +24,7 @@ export default function ForestQuestionScreen({ pack, round, roundIdx, q, qIndex,
   const videos = media.filter(m => /\.(mp4|webm)$/i.test(m))
   const ansSound = (q.media.answer ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
   const afterQuestion = (round.answers_reveal ?? 'after_round') === 'after_question'
-  const vid = (hidden: boolean) => <QuestionVideo src={mediaUrl(videos[0])} hidden={hidden} waitFor={!!q.media.voice} go={!!timerStartedAt} />
+  const vid = (hidden: boolean) => <QuestionVideo revealed={reveal} key={q.id} startedAt={timerStartedAt} seconds={round.timer_seconds} src={mediaUrl(videos[0])} hidden={hidden} waitFor={!!q.media.voice} go={!!timerStartedAt} />
   const name = round.title_lines.join(' ').replace(/\s+/g, ' ').trim()
   return (
     <div className="fo-screen">

@@ -30,31 +30,54 @@ export function estimateOffset(samples: { t0: number; t1: number; server: number
 }
 
 export async function syncServerClock(attempts = 3): Promise<boolean> {
+  return (await calibrate(attempts)) !== null
+}
+
+// Возвращаем задержку именно этой серии. Успешная сверка при первом
+// входе не означает, что при пробуждении телефона часы всё ещё точны.
+async function calibrate(attempts: number): Promise<number | null> {
   const samples: { t0: number; t1: number; server: number }[] = []
   for (let i = 0; i < attempts; i++) {
-    const t0 = Date.now()
     try {
       const { room } = await import('./transport')   // лениво: сам модуль чистый, без сети при импорте
+      const t0 = Date.now()
       const server = await room.serverNow()
       samples.push({ t0, t1: Date.now(), server })
     } catch { break }
   }
   const off = estimateOffset(samples)
-  if (off == null) return false
-  const rtt = Math.min(...samples.filter(s => s.t1 >= s.t0).map(s => s.t1 - s.t0))
+  if (off == null) return null
+  const rtt = Math.min(...samples.filter(s => s.t1 >= s.t0 && Number.isFinite(s.server)).map(s => s.t1 - s.t0))
   // принимаем, если замер не заметно хуже прежнего лучшего (запас 300 мс); иначе оставляем прежнюю поправку
-  if (synced && rtt > bestRtt * 2 + 300) return false
+  if (synced && rtt > bestRtt * 2 + 300) return null
+  const changed = !synced || offsetMs !== off
   offsetMs = off
   bestRtt = Math.min(bestRtt * 1.5 + 50, rtt)   // лучший замер «устаревает» плавно, чтобы поправка могла обновляться
   synced = true
-  return true
+  if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event('qp-clock-sync'))
+  return rtt
 }
 
 /** Запустить один раз при старте приложения: замер сейчас, потом раз в 5 минут и при возврате вкладки. */
 export function startServerClock(): void {
   if (started || typeof window === 'undefined') return
   started = true
-  void syncServerClock()
-  window.setInterval(() => { void syncServerClock() }, 5 * 60_000)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void syncServerClock(1) })
+  let busy = false
+  let retry: number | undefined
+  const sample = async (attempts: number, retries = 0) => {
+    if (busy) return
+    window.clearTimeout(retry)
+    busy = true
+    try {
+      const rtt = await calibrate(attempts)
+      if (retries > 0 && (rtt == null || rtt > 200)) {
+        retry = window.setTimeout(() => { if (!document.hidden) void sample(2, retries - 1) }, 1000)
+      }
+    } finally { busy = false }
+  }
+  void sample(3, 2)
+  window.setInterval(() => { void sample(3) }, 5 * 60_000)
+  const wake = () => { if (!document.hidden) void sample(1, 1) }
+  window.addEventListener('online', wake)
+  document.addEventListener('visibilitychange', wake)
 }

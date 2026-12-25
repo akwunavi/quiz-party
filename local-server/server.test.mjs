@@ -570,3 +570,234 @@ it('спринт закрывается по серверным часам с у
   expect((await send('Париж')).status).toBe(410)
   expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['Рим'])
 })
+
+it('общая пауза оставляет ответы открытыми, блокирует смену вопроса и повтор старой команды', async () => {
+  await api('arm', { method: 'POST' })
+  const { body: game } = await api('session')
+  const change = (rev, patch) => api('session?ifStateRev=' + rev, { method: 'PATCH', body: JSON.stringify(patch) })
+  const paused = await change(game.state_rev, { paused_at: new Date().toISOString() })
+  expect(paused.status).toBe(200)
+  expect((await change(game.state_rev, { paused_at: null })).status).toBe(412)
+  expect((await api('session', { method:'PATCH', body:'{"phase":"finale"}' })).status).toBe(409)
+  const answer = () => api('answers', { method:'POST', body:'[]' })
+  expect((await answer()).status).toBe(200)
+  expect((await change(paused.body.state_rev, { paused_at:null })).status).toBe(200)
+  expect((await answer()).status).toBe(200)
+})
+
+it('общая пауза сохраняет остаток проверки в Блице и расход времени команды', async () => {
+  await api('arm', { method: 'POST' })
+  const { body: game } = await api('session')
+  const current = { shownAt: 123, pausedAt: 223, verdict: 'no' }
+  const route = 'blitz?round=' + game.round_number
+  expect((await api(route, { method:'PUT', body:JSON.stringify({current}) })).status).toBe(200)
+  const change = (rev, paused_at) => api('session?ifStateRev=' + rev, {
+    method:'PATCH', body:JSON.stringify({paused_at}),
+  })
+  const paused = await change(game.state_rev, new Date(Date.now() - 6000).toISOString())
+  expect(paused.status).toBe(200)
+  expect((await change(paused.body.state_rev, null)).status).toBe(200)
+  const result = (await api(route)).body.current
+  const resumed = (await api('session')).body
+  expect(result.pausedAt).toBe(223 + resumed.pause_ms)
+  expect(resumed.pause_ms).toBeLessThan(6000)
+  expect(result.pausedAt - result.shownAt).toBe(100)
+  expect(result.verdict).toBe('no')
+})
+
+it('второй проектор и задержанная запись не сбрасывают счёт Блица', async () => {
+  await api('arm', { method:'POST' })
+  const { body:g } = await api('session')
+  const url = 'blitz?round=' + g.round_number
+  const put = (path, data) => api(path, { method:'PUT', body:JSON.stringify(data) })
+  const state = { order:['a','b'], scores:{a:7} }
+  await put(url, state)
+  await put(url+'&init=1', { order:['b','a'], scores:{} })
+  expect((await api(url)).body).toEqual(state)
+  expect((await put(url, { __pauseMs: g.pause_ms + 1 })).status).toBe(409)
+  expect((await api(url)).body).toEqual(state)
+})
+
+describe('Три попытки — фаза ответа на локальном сервере', () => {
+  const post = body => ({ method:'POST', body:JSON.stringify(body) })
+  const phase = (phase, qid = 'one', index = 0) => api('session', { method:'PATCH', body:JSON.stringify({
+    pack_id:'p', game_id:'g', phase:'question', question_index:index, round_number:0,
+    melody:{rv:{qid, phase}},
+  }) })
+  const send = (text, stake = 1, extra = {}) => guest('answers', post([{
+    game_id:'g', team_id:'a', round_number:0, question_ref:'q-one', answer_text:text, stake, ...extra,
+  }]))
+  const rows = async () => (await api('answers')).body
+  beforeEach(async () => {
+    await api('arm', post({}))
+    await api('teams', post({id:'a', name:'Команда', game_id:'g'}))
+    await api('pack/p', post({id:'p', rounds:[{mechanic:'four_pics', questions:[{id:'one'}, {id:'two'}]}]}))
+  })
+
+  it('первая отправка дошла в следующей фазе, редактирование в ней разрешено', async () => {
+    await phase(2)
+    await send('Репа')
+    expect(await rows()).toMatchObject([{stake:2, answer_text:'Репа'}])
+    await send('Морковь', 2)
+    expect(await rows()).toMatchObject([{stake:2, answer_text:'Морковь'}])
+  })
+
+  it('опоздавшая правка не заменяет принятый ответ и оценку ведущего', async () => {
+    await phase(1)
+    await send('Морковь')
+    const original = (await rows())[0]
+    await api('answers/' + original.id, {method:'PATCH',body:'{"is_correct":true}'})
+    await phase(2)
+    await send('Репа', 2)
+    expect(await rows()).toEqual([{...original, is_correct:true}])
+  })
+
+  it('после закрытия и при смене вопроса новые ответы не появляются', async () => {
+    await phase('review')
+    await send('Разбор')
+    expect(await rows()).toEqual([])
+    await phase(1, 'two', 1)
+    await send('Прошлый вопрос')
+    expect(await rows()).toEqual([])
+  })
+
+  it('пауза не закрывает приём ответов', async () => {
+    await phase(3)
+    const s = (await api('session')).body
+    await api('session?ifStateRev='+s.state_rev, {method:'PATCH', body:JSON.stringify({paused_at:new Date().toISOString()})})
+    await send('Морковь', 3)
+    expect(await rows()).toMatchObject([{stake:3, answer_text:'Морковь'}])
+  })
+})
+
+it('два пульта: одна запись из пары, просроченная правка и старый вердикт отклоняются', async () => {
+  const put = body => ({ method:'PUT', body:JSON.stringify(body) })
+  await api('arm', {method:'POST', body:'{}'})
+  await api('session', {method:'PATCH', body:'{"game_id":"g"}'})
+  const input = {game_id:'g',team_id:'a',round_number:0,question_ref:'q-paper-0',answer_text:'',stake:1}
+  const submit = (stake, expected) => api('answers', put({rows:[{...input,stake}], expected}))
+  expect((await guest('answers', put({rows:[input],expected:null}))).status).toBe(403)
+  const statuses = pair => pair.map(r => r.status).sort()
+  expect(statuses(await Promise.all([submit(1,null), submit(4,null)]))).toEqual([200,412])
+  const [a] = (await api('answers')).body
+  expect(statuses(await Promise.all([submit(2,a), submit(3,a)]))).toEqual([200,412])
+  const [b] = (await api('answers')).body
+  const mark = correct => api('answers/'+b.id,put({expected:b,patch:{is_correct:correct}}))
+  expect(statuses(await Promise.all([mark(true),mark(false)]))).toEqual([200,412])
+  expect((await api('answers')).body).toHaveLength(1)
+})
+
+describe('устойчивость сохранения при аварии', () => {
+  const post = (body, method='POST') => ({method, body: JSON.stringify(body)})
+  const file = name => path.join(dataDir, name)
+  beforeEach(async () => {
+    await api('arm', post({}))
+    await api('session', post({game_id:'g',phase:'question'}, 'PATCH'))
+    await api('answers', post([{game_id:'g',team_id:'a',round_number:0,question_ref:'q-one',answer_text:'Принято'}]))
+  })
+
+  it('отказ диска не меняет ни видимую игру, ни журнал, ни последующую запись', async () => {
+    const snapshot = (await api('export')).body
+    const health = (await api('health')).body
+    const log = file('game-'+health.gameId+'.jsonl')
+    const original = fs.readFileSync(log)
+    fs.mkdirSync(file('state.json.tmp'))
+    expect((await api('answers/'+snapshot.answers[0].id,post({is_correct:false},'PATCH'))).status).toBe(500)
+    expect((await api('session',post({phase:'finale'},'PATCH'))).status).toBe(500)
+    expect((await api('export')).body).toEqual(snapshot)
+    expect((await api('health')).body).toEqual(health)
+    expect(fs.readFileSync(log)).toEqual(original)
+    fs.rmdirSync(file('state.json.tmp'))
+    expect((await api('teams',post({name:'Команда'}))).status).toBe(200)
+    const disk = JSON.parse(fs.readFileSync(file('state.json')))
+    expect(disk.answers).toEqual(snapshot.answers)
+    expect(disk.session).toEqual(snapshot.session)
+    expect(disk.rev).toBe(health.rev+1)
+  })
+
+  it('ошибка в конце пакета ответов не публикует его начало', async () => {
+    const before = (await api('answers')).body
+    const res = await api('answers',post([{...before[0],answer_text:'Частичная запись'},null]))
+    expect(res.status).toBeGreaterThanOrEqual(400)
+    expect((await api('answers')).body).toEqual(before)
+  })
+
+  it('синтаксически верный файл с изменённой оценкой не подменяет подтверждённую копию', () => {
+    const before = fs.readFileSync(file('state.json'))
+    const changed = JSON.parse(before)
+    changed.answers[0].is_correct = true
+    fs.writeFileSync(file('state.json'),JSON.stringify(changed))
+    expect(() => createServer({dataDir,appDir})).toThrow('Игра не сброшена')
+    createServer({dataDir,appDir,recover:true})
+    expect(fs.readFileSync(file('state.json'))).toEqual(before)
+  })
+})
+
+it('запись, начатая до отключения локального режима, не проходит после включения', async () => {
+  const { request } = await import('node:http')
+  await api('arm', {method:'POST'})
+  const started = new Promise(resolve => server.once('request', resolve))
+  const req = request(baseUrl+'/api/answers', { method:'POST' })
+  const status = new Promise((resolve, reject) => {
+    req.on('response', res => { res.resume(); resolve(res.statusCode) })
+    req.on('error', reject)
+  })
+  req.write('[')
+  await started
+  await api('disarm', {method:'POST'})
+  await api('arm', {method:'POST'})
+  req.end('{"team_id":"a","question_ref":"q-one","answer_text":"Поздно"}]')
+  expect(await status).toBe(409)
+  expect((await api('answers')).body).toEqual([])
+})
+
+it('после сбоя журнала основной файл новее старой записи и сохраняет длинный ответ', async () => {
+  await api('arm', {method:'POST'})
+  const id = (await api('health')).body.gameId
+  const log = path.join(dataDir, 'game-'+id+'.jsonl')
+  const old = fs.readFileSync(log)
+  const text = 'А'.repeat(40000)
+  await api('answers', {method:'POST',body:JSON.stringify([{team_id:'a',question_ref:'q-one',answer_text:text}])})
+  const read = () => createServer({dataDir,appDir}).store.state()
+  expect(read().answers[0].answer_text).toBe(text)
+  fs.writeFileSync(log,old)
+  expect(read().answers[0].answer_text).toBe(text)
+})
+
+it('две игры подряд разделяют экспорт, ставки блица и запоздалые запросы', async () => {
+  await api('arm', { method: 'POST' })
+  for (const game_id of ['first', 'second']) {
+    const row = { game_id, team_id: game_id, question_ref: 'q-1', round_number: 1, answer_text: game_id }
+    expect((await api('session', { method: 'PATCH', body: JSON.stringify({ game_id }) })).status).toBe(200)
+    await api('teams', { method: 'POST', body: JSON.stringify({ game_id, id: game_id, name: 'Орлы' }) })
+    await api('answers', { method: 'POST', body: JSON.stringify([row]) })
+    const snapshot = (await api('export')).body
+    expect(snapshot.teams.map(t => t.id)).toEqual([game_id])
+    expect(snapshot.answers.map(a => a.answer_text)).toEqual([game_id])
+    expect(snapshot.blitz).toEqual([])
+    expect((await api('blitz?round=1')).body).toBeNull()
+    await api('blitz?round=1&init=1&game=' + game_id, { method: 'PUT', body: JSON.stringify({ order: [game_id] }) })
+    expect((await api('export')).body.blitz[0].state.order).toEqual([game_id])
+  }
+  expect((await api('blitz?round=1&game=first', { method: 'PUT', body: '{}' })).status).toBe(409)
+  expect((await api('blitz?round=1')).body.order).toEqual(['second'])
+})
+
+it('Скрэмбл не заменяет принятый ответ после окончания времени, раскрытия и смены вопроса', async () => {
+  const post = body => ({ method:'POST', body: JSON.stringify(body) })
+  await api('arm', post({}))
+  await api('pack/p', post({ id:'p', rounds:[{ mechanic:'anagram', id:'r', timer_seconds:30,
+    questions:[{ id:'one' }, { id:'two' }] }] }))
+  const start = new Date().toISOString()
+  const change = patch => api('session', { ...post(patch), method:'PATCH' })
+  await change({ game_id:'g', pack_id:'p', phase:'question', round_number:0, question_index:0, timer_started_at:start })
+  const send = answer_text => guest('answers', post([{ team_id:'a', round_number:0, game_id:'g', question_ref:'q-one', answer_text }]))
+  expect((await send('Первый')).status).toBe(200)
+  await change({ timer_started_at:new Date(Date.now()-35000).toISOString() })
+  expect((await send('Поздний')).status).toBe(410)
+  await change({ timer_started_at:start, reveal:true })
+  expect((await send('Подсмотрели')).status).toBe(410)
+  await change({ reveal:false, question_index:1 })
+  expect((await send('Предыдущий')).status).toBe(410)
+  expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['Первый'])
+})

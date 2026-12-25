@@ -1,3 +1,5 @@
+import { textDrafts } from './textDrafts'
+import { serverNow } from '../../lib/serverClock'
 import { ClosingNotice } from './ClosingNotice'
 import { isLocalMode } from '../../lib/transport/mode'
 import { AnswerReceipt } from './AnswerReceipt'
@@ -7,11 +9,12 @@ import { lettersFromAnswers } from '../../components/CrosswordView'
 import { PlayerCrossword } from '../../components/PlayerCrossword'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
+import { sprintClock } from '../../lib/sprintClock'
 import { enqueueAnswer, withStake, hasPending, bindSprintDeadline, subscribeQueue, volatileQueue } from '../../lib/answerQueue'
 import { pickWordAt } from '../../lib/crosswordFit'
 import { isComplete, spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
-import { serverNow } from '../../lib/serverClock'
+import { playerClockPaused, playerNow } from '../../lib/playerClock'
 import { stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../../lib/stakesPenalty'
 import type { Team, CrosswordGrid } from '../../types/quiz'
 import { QuestionRating, RoundComment } from './AnswerFeedback'
@@ -66,6 +69,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     if (collapsible && !picked.current) setOpenIdxRaw(gameState.question_index)
   }, [collapsible, gameState.question_index])
 
+  const drafts = useMemo(() => textDrafts(gameState.game_id, team.id, round.id), [gameState.game_id, team.id, round.id])
   const storageKey = `qp-answers-${gameState.game_id}-${round.id}`
   const [state, setState] = useState<LocalState>(() => {
     try { return JSON.parse(localStorage.getItem(storageKey) ?? '') } catch {
@@ -92,14 +96,19 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     const check = () => {
       clearTimeout(timer)
       refresh(n => n + 1)
-      const left = deadline - serverNow()
-      if (left > 0) timer = setTimeout(check, Math.min(1000, left))
+      const left = deadline - playerNow()
+      if (!playerClockPaused() && left > 0) timer = setTimeout(check, Math.min(1000, left))
     }
     check()
+    window.addEventListener('qp-clock-sync', check)
     document.addEventListener('visibilitychange', check)
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check) }
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('qp-clock-sync', check)
+      document.removeEventListener('visibilitychange', check)
+    }
   }, [deadline, gameState.game_id, gameState.round_number, team.id])
-  const closed = () => deadline != null && serverNow() >= deadline
+  const closed = () => deadline != null && playerNow() >= deadline
   const sprintOver = closed()
   const unlocked = (i: number) =>
     isSprint ? !sprintOver
@@ -154,7 +163,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     void enqueueAnswer(withStake({
       team_id: team.id, game_id: gameState.game_id,
       question_ref: `q-${q.id}`, round_number: gameState.round_number,
-      answer_text: text, ...(deadline != null && { expiresAt: deadline }),
+      answer_text: text, ...(deadline != null && { expiresAt: deadline, sprint: sprintClock(gameState) }),
     }, st))
   }
   const setAnswer = (i: number, text: string) => {
@@ -170,6 +179,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
         edits: spend ? { ...s.edits, [i]: (s.edits[i] ?? 0) + 1 } : s.edits,
       }
     })
+    drafts.clear(questions[i].id)
     push(i, text)
   }
   // Стереть ответ можно ВСЕГДА, независимо от лимита правок (как в старом проекте)
@@ -180,6 +190,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       const answers = { ...s.answers }; delete answers[i]
       return { ...s, answers }
     })
+    drafts.clear(questions[i].id)
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
@@ -297,7 +308,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                     : <div className="pl-qtext" style={{ opacity: .6 }}>Смотрите вопрос на экране</div>}
                   {/* картинки у игрока НЕ показываем: они на проекторе,
                       а на телефоне только съедали экран под формой ответа */}
-                  <AnswerPicker spec={q.answer} value={state.answers[i] ?? ''} locked={isLocked}
+                  <AnswerPicker drafts={drafts} question={q.id} spec={q.answer} value={state.answers[i] ?? ''} locked={isLocked}
                     onChange={text => setAnswer(i, text)} />
                   {/* Ставка идёт ПОСЛЕ поля ответа: сначала решаешь, ЧТО
                       ответить, и только потом — сколько на это поставить. */}

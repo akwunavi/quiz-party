@@ -1,6 +1,6 @@
 """Local Supabase Storage backup. No credentials, uploads or SQL execution."""
 from argparse import ArgumentParser
-from datetime import date
+from datetime import date, datetime, time, timedelta
 import fcntl
 import gzip
 import hashlib
@@ -95,7 +95,7 @@ def verify(path, destination=None):
     return manifest
 
 
-def restore_check(path):
+def check_pair(path):
     manifest = verify(path)
     db = path.parent.parent / manifest['db']
     require(stat.S_ISREG(db.lstat().st_mode))
@@ -104,6 +104,36 @@ def restore_check(path):
     with gzip.open(db) as f:
         require(f.read(1))
         digest(f)
+    return manifest
+
+
+def freshness(backups, now):
+    """Use server local time, like the daily timer. Never extract or rotate."""
+    root = backups / 'quiz-media'
+    require(not root.is_symlink())
+    today = now.date()
+    day = today
+    archive = root / f'media-{day.isoformat()}.zip'
+    # The 04:45 service has 45 minutes to finish. A published bad archive
+    # must fail even during the grace period, without fallback to yesterday.
+    if now.time() < time(5, 30) and not archive.exists() and not archive.is_symlink():
+        day -= timedelta(days=1)
+        archive = root / f'media-{day.isoformat()}.zip'
+    db = backups / f'db-{day.isoformat()}.sql.gz'
+    before = [p.lstat() for p in (db, archive)]
+    for info in before:
+        require(stat.S_ISREG(info.st_mode))
+        require(datetime.fromtimestamp(info.st_mtime).date() == day and info.st_mtime <= now.timestamp())
+    check_pair(archive)
+    for p, original in zip((db, archive), before):
+        after = p.lstat()
+        require((after.st_dev, after.st_ino, after.st_size, after.st_ctime_ns) ==
+                (original.st_dev, original.st_ino, original.st_size, original.st_ctime_ns))
+    return day
+
+
+def restore_check(path):
+    manifest = check_pair(path)
     with ZipFile(path) as z:
         require(shutil.disk_usage(path.parent).free > sum(i.file_size for i in z.infolist()) + RESERVE)
     with tempfile.TemporaryDirectory(dir=path.parent) as temp:
@@ -115,7 +145,28 @@ def restore_check(path):
                 require(digest(f) == expected)
 
 
-def snapshot(source, backups, day, prune=False):
+def require_daily(db, day):
+    now = datetime.now()
+    info = db.lstat()
+    require(stat.S_ISREG(info.st_mode) and datetime.fromtimestamp(info.st_mtime).date() == day
+            and info.st_mtime <= now.timestamp() and now.date() == day)
+
+
+def rotate(target, db, day, daily):
+    root = target.parent
+    owned = sorted((p for p in root.iterdir() if re.fullmatch(
+        r'media-\d{4}-\d{2}-\d{2}\.zip', p.name) and p.name <= target.name), reverse=True)
+    if len(owned) > 14:
+        for old in owned:
+            verify(old)
+        if daily:
+            require_daily(db, day)
+            require_daily(target, day)
+        for old in owned[14:]:
+            old.unlink()
+
+
+def snapshot(source, backups, day, prune=False, daily=False):
     key = day.isoformat()
     db = backups / f'db-{key}.sql.gz'
     root = backups / 'quiz-media'
@@ -126,8 +177,14 @@ def snapshot(source, backups, day, prune=False):
     target = root / f'media-{key}.zip'
     with os.fdopen(os.open(root / '.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), 'r+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if daily:
+            require_daily(db, day)
         if target.exists():
             restore_check(target)
+            if daily:
+                require_daily(target, day)
+            if prune:
+                rotate(target, db, day, daily)
             return
         require(stat.S_ISREG(db.lstat().st_mode))
         with db.open('rb') as f:
@@ -162,28 +219,27 @@ def snapshot(source, backups, day, prune=False):
                 os.close(fd)
         if prune:
             restore_check(target)
-            owned = sorted((p for p in root.iterdir() if re.fullmatch(
-                r'media-\d{4}-\d{2}-\d{2}\.zip', p.name) and p.name <= target.name), reverse=True)
-            if len(owned) > 14:
-                for old in owned:
-                    verify(old)
-                for old in owned[14:]:
-                    old.unlink()
+            rotate(target, db, day, daily)
 
 
 if __name__ == '__main__':
     os.umask(0o077)
     parser = ArgumentParser()
-    parser.add_argument('mode', choices=['save', 'restore-check'])
-    parser.add_argument('--day', type=date.fromisoformat, default=date.today())
+    parser.add_argument('mode', choices=['save', 'restore-check', 'status'])
+    parser.add_argument('--day', type=date.fromisoformat)
     parser.add_argument('--prune', action='store_true')
     args = parser.parse_args()
+    if args.mode == 'status' and (args.day or args.prune):
+        parser.error('status uses the server clock and is read-only')
+    day = args.day or date.today()
     base = Path('/backups')
     try:
         if args.mode == 'save':
-            snapshot(Path('/root/supabase/docker/volumes/storage'), base, args.day, args.prune)
+            snapshot(Path('/root/supabase/docker/volumes/storage'), base, day, args.prune, daily=args.day is None)
+        elif args.mode == 'status':
+            day = freshness(base, datetime.now())
         else:
-            restore_check(base / 'quiz-media' / f'media-{args.day.isoformat()}.zip')
+            restore_check(base / 'quiz-media' / f'media-{day.isoformat()}.zip')
     except Exception:
         raise SystemExit('MEDIA CHECK FAILED')
-    print('MEDIA OK', args.day.isoformat())
+    print('MEDIA OK', day.isoformat())

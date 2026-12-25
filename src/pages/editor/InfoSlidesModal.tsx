@@ -39,7 +39,7 @@ export function InfoSlidesModal({ pack, loaded, onClose, reload }: {
   const save = async (next: InfoSlide[] = slides) => {
     setSaving(true)
     try {
-      await setPackSettings(pack.id, { ...(pack.settings ?? {}), info_slides: next })
+      await setPackSettings(pack.id, { info_slides: next })
       setDirty(false)
       reload()
     } finally { setSaving(false) }

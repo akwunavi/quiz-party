@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../stakesPenaltyActions', () => ({ stakesPenaltyPossible: () => false, stakesBeforeNav: async () => {} }))
 
 const roomMock = {
+  casSession: vi.fn().mockResolvedValue({ ok: true }),
   patchSession: vi.fn().mockResolvedValue(undefined),
   setPackStatus: vi.fn().mockResolvedValue(undefined),
   readSession: vi.fn().mockResolvedValue({ game_id: 'g1', pack_id: 'pack1', phase: 'counting' }),
@@ -63,9 +64,23 @@ describe('resetGame', () => {
 
   it('в локальном режиме пропускает шаг с packs и не падает', async () => {
     localMode = true
-    await expect(resetGame()).resolves.toBeUndefined()
+    roomMock.readSession.mockResolvedValueOnce({ game_id:'g1', state_rev:7 })
+    await expect(resetGame('g1')).resolves.toBeUndefined()
     expect(fromMock).not.toHaveBeenCalled()
-    expect(roomMock.patchSession).toHaveBeenCalled()
+    expect(roomMock.casSession).toHaveBeenCalledWith('room-1', 7, expect.objectContaining({ phase:'lobby' }))
+    expect(roomMock.patchSession).not.toHaveBeenCalled()
+  })
+
+  it('старый пульт не сбрасывает новую локальную игру, включая гонку между чтением и записью', async () => {
+    localMode = true
+    roomMock.readSession.mockResolvedValueOnce({ game_id:'new', state_rev:9 })
+    await expect(resetGame('old')).rejects.toThrow('экран')
+    expect(roomMock.casSession).not.toHaveBeenCalled()
+    roomMock.readSession.mockResolvedValueOnce({ game_id:'old', state_rev:8 })
+    roomMock.casSession.mockResolvedValueOnce({ ok:false })
+    await expect(resetGame('old')).rejects.toThrow('экран')
+    expect(roomMock.casSession).toHaveBeenCalledTimes(1)
+    expect(roomMock.patchSession).not.toHaveBeenCalled()
   })
 })
 

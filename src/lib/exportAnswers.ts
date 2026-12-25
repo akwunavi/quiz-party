@@ -1,4 +1,5 @@
-import type { LoadedPack } from './packLoader'
+import { csvCell, matchLines } from './exportCells'
+import { displayRoundNumber, type LoadedPack } from './roundMeta'
 import type { Answer, Team } from '../types/quiz'
 
 // ═══ ВЫГРУЗКА ОТВЕТОВ КОМАНД ПО РАУНДАМ (для апелляций) ═══
@@ -15,10 +16,14 @@ import type { Answer, Team } from '../types/quiz'
 // баллов), просто с читаемой пометкой вместо текста вопроса.
 
 function correctAnswerText(q: LoadedPack['rounds'][number]['questions'][number]): string {
-  const a = q.answer as unknown as Record<string, unknown>
-  const d = a.display ?? a.correct ?? a.word ?? a.phrase ?? a.correct_choice ?? a.correct_order
-    ?? (Array.isArray(a.correct_pairs) ? (a.correct_pairs as string[]).join(' ') : '—')
-  return Array.isArray(d) ? d.join(' · ') : String(d)
+  const a = q.answer
+  if (a.mode === 'match') return matchLines(a).join(' · ')
+  if (a.mode === 'order') return a.display?.join(' · ').trim() || a.correct_order
+  if (a.mode === 'free_text') return (Array.isArray(a.display) ? a.display.join(' · ') : a.display)?.trim() || a.correct
+  if (a.mode === 'choice') return a.display?.trim() || a.correct_choice
+  if (a.mode === 'crossword_word') return a.word
+  if (a.mode === 'anagram') return a.phrase
+  return a.display || '—'
 }
 
 function describeSpecialRef(ref: string, text?: string | null): string {
@@ -55,20 +60,20 @@ function verdictText(v: boolean | null): string {
 export function exportAnswersCsv(
   pack: LoadedPack, teams: Team[], answers: Answer[], shownAt?: Map<string, string>,
 ): string {
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const teamName = new Map(teams.map(t => [t.id, t.name]))
 
+  const roundNumber = (index: number) => pack.rounds[index] ? displayRoundNumber(pack, index) : String(index + 1)
   const questionByRef = new Map<string,
     { text: string; correct: string; roundLabel: string; roundIndex: number }>()
   pack.rounds.forEach((r, ri) => {
-    const roundLabel = r.title_lines.join(' ') || `Раунд ${ri + 1}`
+    const roundLabel = r.title_lines.join(' ') || `Раунд ${roundNumber(ri)}`
     r.questions.forEach(q => {
       questionByRef.set(`q-${q.id}`,
         { text: q.question_text, correct: correctAnswerText(q), roundLabel, roundIndex: ri })
     })
   })
   const roundLabelByIndex = new Map(
-    pack.rounds.map((r, ri) => [ri, r.title_lines.join(' ') || `Раунд ${ri + 1}`]))
+    pack.rounds.map((r, ri) => [ri, r.title_lines.join(' ') || `Раунд ${roundNumber(ri)}`]))
 
   // По раунду, затем по команде — апелляцию по конкретному раунду ищут
   // именно так, а не листают всю выгрузку подряд.
@@ -95,7 +100,7 @@ export function exportAnswersCsv(
       ? Math.round((new Date(a.created_at).getTime() - new Date(shown).getTime()) / 1000)
       : null
     rows.push([
-      String(roundIndex + 1), roundLabel, teamName.get(a.team_id) ?? '—',
+      roundNumber(roundIndex), roundLabel, teamName.get(a.team_id) ?? '—',
       q?.text ?? describeSpecialRef(a.question_ref, a.answer_text),
       a.answer_text || '—', q?.correct ?? '',
       a.stake != null ? String(a.stake) : '',
@@ -109,5 +114,5 @@ export function exportAnswersCsv(
     ])
   }
   // разделитель «;» — Excel с русской локалью ждёт именно его
-  return '\uFEFF' + rows.map(r => r.map(esc).join(';')).join('\r\n')
+  return '\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n')
 }

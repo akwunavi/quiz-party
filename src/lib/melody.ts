@@ -20,6 +20,7 @@
 //   reveal        — угадали, показываем ответ и кто забрал баллы
 //   done          — трек закрыт, назад к доске
 import type { MelodyState } from '../types/quiz'
+import { isoMicros } from './anagram'
 import { serverNow } from './serverClock'
 import { MELODY_LISTEN_SEC } from './melodyCue'
 import { melodyPointsFor } from './scoring'
@@ -276,17 +277,22 @@ export function guardMelody(
 }
 
 /** Очередь команд по ставкам: кто поставил меньше секунд — играет раньше;
- *  при равенстве секунд — кто поставил раньше (`updated_at`); команды без
+ *  при равенстве секунд — кто раньше принят сервером (на старых данных — `updated_at`); команды без
  *  ставки — в конец очереди (если первая не угадает, ход всё равно есть
  *  кому передать). Общая для проектора и пульта — раньше была продублирована
  *  инлайном в обоих местах (см. MelodyRound.tsx до 9.61). */
 export function melodyOrderFromBids(
-  bids: { team_id: string; answer_text: string; updated_at: string }[],
+  bids: { team_id: string; answer_text: string; updated_at: string; accepted_at?: string | null }[],
   teamIds: string[],
 ): string[] {
   const bidders = bids
-    .map(a => ({ id: a.team_id, sec: Number(a.answer_text) || 99, at: a.updated_at }))
-    .sort((x, y) => x.sec - y.sec || +new Date(x.at) - +new Date(y.at))
+    .filter(a => teamIds.includes(a.team_id))
+    .map(a => {
+      const accepted = isoMicros(a.accepted_at)
+      const at = Number.isFinite(accepted) ? accepted : isoMicros(a.updated_at)
+      return { id: a.team_id, sec: Number(a.answer_text) || 99, at: Number.isFinite(at) ? at : Infinity }
+    })
+    .sort((x, y) => x.sec - y.sec || x.at - y.at || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
     .map(b => b.id)
   return [...bidders, ...teamIds.filter(id => !bidders.includes(id))]
 }

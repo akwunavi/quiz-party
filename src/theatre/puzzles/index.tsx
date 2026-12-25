@@ -196,7 +196,7 @@ export function TheatrePuzzleQuestion({round,q,qIndex,gameState,effectsSlot,acti
   const audio=reveal.find(sound)
   const vids=media.filter(video)
   const images=reveal.some(photo)?reveal.filter(photo):q.media.hidden?[]:media.filter(photo)
-  const player=vids.length ? vids.map((src,i)=><QuestionVideo key={i} src={mediaUrl(src)} hidden={!!q.media.hidden} waitFor={!!q.media.voice} go={!!started}/>):null
+  const player=vids.length ? vids.map((src,i)=><QuestionVideo revealed={gameState.reveal} startedAt={started} seconds={round.timer_seconds} key={i} src={mediaUrl(src)} hidden={!!q.media.hidden} waitFor={!!q.media.voice} go={!!started}/>):null
   return <>
     <AudioGate/>{effectsSlot}
     {audio&&<AnswerAudio src={mediaUrl(audio)}/>}

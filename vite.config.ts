@@ -1,3 +1,4 @@
+import { VERSION } from './src/version'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { createHash } from 'node:crypto'
@@ -26,7 +27,20 @@ forestScope.postcss = true
 
 // base: имя репозитория для GitHub Pages
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'quiz-offline-shell',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const entry = Object.values(bundle).find(c => c.type === 'chunk' && c.isEntry)
+      if (!entry) this.error('Missing app entry')
+      // Только код и стили игры. Медиа, редактор и экспорт презентаций загружаются отдельно.
+      const assets = Object.keys(bundle).filter(f => /^assets\/(?!EditorApp-|pptx)[^/]+\.(js|css)$/.test(f))
+      this.emitFile({
+        type: 'asset', fileName: 'shell.json',
+        source: JSON.stringify({ version: VERSION, entry: entry.fileName, assets }),
+      })
+    },
+  }],
   css: { postcss: { plugins: [forestScope()] } },
   base: '/quiz-party/',
   define: { __BULLDOG_V__: JSON.stringify(BULLDOG_V) },

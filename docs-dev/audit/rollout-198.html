@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz Party · Репетиция и выпуск 10.203</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f2;color:#132b3b;font:16px/1.44 Arial,sans-serif}
+main,nav{max-width:830px;margin:auto}nav{background:#122c3e;color:white;display:flex;align-items:center;gap:12px;padding:14px 20px;flex-wrap:wrap}
+button,select,textarea{font:inherit}button{background:white;color:#133244;border:0;border-radius:6px;padding:7px 12px;cursor:pointer}
+output{margin-right:auto;font-weight:bold}article{padding:34px 40px;background:white;margin:14px 0;border-radius:12px}
+header{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:bold;letter-spacing:1.6px;color:#116a62;text-transform:uppercase}
+h1{font-size:32px;line-height:1.12;letter-spacing:-.7px;margin:17px 0 8px}h2{font-size:19px;margin:20px 0 4px}
+p{margin:7px 0 12px}aside{background:#e8f7f2;border-left:4px solid #148479;padding:12px 15px;margin-top:16px}
+.stop{background:#fff3df;border-color:#d98723;color:#653c0a}
+label{display:flex;align-items:start;gap:12px;border-top:1px solid #dae4e6;padding:10px 0}
+input{flex:none;width:20px;height:20px;accent-color:#097769;margin:1px 0}label:has(:checked){background:#f1faf6}
+code{font: .93em monospace;color:#125267;overflow-wrap:anywhere}a{color:#006d68}
+footer{color:#455d69;font-size:14px;margin-top:18px}textarea{width:100%;margin-top:7px;border:1px solid #b9ccd1;border-radius:6px;min-height:72px;padding:9px;color:inherit}
+#hint{width:100%;font-size:13px}#next{background:#b3f2d9}
+#printed{display:none}@media screen and (max-width:600px){article{padding:22px 18px}h1{font-size:27px}nav{padding:12px;gap:8px}button{font-size:14px}output{width:100%}}
+@page{size:A4;margin:14mm 15mm}
+@media print{body{background:white;font-size:10.7pt;line-height:1.32;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+article{padding:0;margin:0;break-before:page}article:first-child{break-before:auto}nav,button,textarea{display:none}
+h1{font-size:23pt}h2{font-size:14pt;margin:14px 0 5px}label{padding:8px 0}input{width:15px;height:15px}
+footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:none}#printed{display:block;white-space:pre-wrap;overflow-wrap:anywhere;min-height:35px;border-bottom:1px solid #aebcc1}}
+</style>
+<nav><output aria-live="polite"></output><button id="next">К следующему пункту</button><button id="save">Скачать отчёт</button><button onclick="print()">Печать</button><div id="hint">Отметки сохраняются в этом браузере, если доступно локальное хранилище. Отчёт скачивается на устройство.</div></nav>
+<main>
+<article>
+<header><span>Quiz Party · 10.197.7</span><span>01 / 03</span></header>
+<h1>Проверить телефоны до 0027</h1>
+<p>Одна встреча между играми. Подготовьте пульт, проектор, два телефона и ещё один браузер для переноса команды. Оставьте время на две паузы по 10 минут, установку и публикацию.</p>
+<aside><b>Сначала тестовая комната.</b> Подключитесь через обычную сеть площадки. Все отметки ручные. Чек-лист не подключается к серверу и не даёт разрешения на выпуск.</aside>
+<h2>Перед началом</h2>
+<label><input type="checkbox"><span><b>Ответственный за выпуск.</b> Сверить текущую ветку main и публикацию 10.197.7, получить <code>VERIFIED</code> от <code>check-0026</code>. Проверить свежую копию БД и доступность файлов Storage. Подготовить сборку 10.203, сверить исходники, SQL, тесты и установщик.</span></label>
+<label><input type="checkbox"><span><b>Ведущий.</b> Сверить 10.197.7 на всех устройствах, включая ярлыки с домашнего экрана. На пульте и проекторе войти с правами редактора. Зарегистрировать две разные команды.</span></label>
+<h2>Проверить вместе с командами</h2>
+<label><input type="checkbox"><span><b>«3 попытки».</b> Отправить разные ответы, один ближе к закрытию. Сверить время, фазу и обе записи на пульте. Обновить страницу и убедиться, что ответы сохранились.</span></label>
+<label><input type="checkbox"><span><b>Обрыв сети.</b> На другом вопросе отключить сеть одного телефона, отправить ответ и вернуть связь до закрытия. Пока сервер не подтвердил ответ, успех не показывается. После подтверждения на пульте ровно одна запись.</span></label>
+<label><input type="checkbox"><span><b>«Угадай мелодию».</b> Держать оба телефона рядом с открытыми вкладками. Сравнить момент появления пяти кнопок ставок в секундах и момент закрытия. Сделать разные ставки и сверить с пультом.</span></label>
+<label><input type="checkbox"><span><b>«Бульдоги» и оценки.</b> Сверить общие счётчики на обоих телефонах. Изменить оценку на пульте и проверить итог на проекторе.</span></label>
+<label><input type="checkbox"><span><b>Смена телефона.</b> В списке команд выбрать «Сменить телефон команды». Лично передать код капитану. В течение двух минут подключить новый браузер в той же комнате. Сохранились название, принятые ответы, ставки и баллы. Старый телефон потерял доступ, новый отправил следующий ответ.</span></label>
+<aside class="stop"><b>Если проверка не пройдена, остановиться до 0027.</b> Старые клиенты после неё потеряют возможность отправлять ответы. Записать сбой на последней странице. Коды переноса и ключи в отчёт не включать.</aside>
+<footer>Черновики при смене телефона не переносятся. Проверка публикации в GitHub не видит кеш на телефонах.</footer>
+</article>
+<article>
+<header><span>Quiz Party · Порядок внедрения</span><span>02 / 03</span></header>
+<h1>Перейти с 0026 на 0028</h1>
+<p>Для ответственного за выпуск. Каждый переход согласуется с владельцем отдельно. Владелец может провести обе проверки устройств за одну встречу. Во время мероприятия миграции не запускаются.</p>
+<h2>Первый перерыв · GitHub Actions</h2>
+<label><input type="checkbox"><span>Завершить тестовую игру, закрыть регистрацию, дождаться минимум <b>10 минут без активности команд</b>. Сверить копию и отсутствие живой игры. Сайт пока оставить на 10.197.7.</span></label>
+<label><input type="checkbox"><span>Из main запустить <code>plan-0027</code>. После <code>REHEARSED</code>, успешной проверки устройств и разрешения владельца выполнить <code>apply-0027</code> с <code>PHONES-UPDATED-0027</code>. Повторный <code>plan-0027</code> должен вернуть <code>VERIFIED</code>.</span></label>
+<label><input type="checkbox"><span><b>Короткий тест после 0027.</b> Две команды отправляют разные ответы. На пульте видны оба, на телефонах нет чужих ответов до раскрытия. Сверить отображение на проекторе и повторить после обновления страницы.</span></label>
+<h2>Второй перерыв · один вход в Timeweb</h2>
+<label><input type="checkbox"><span>Завершить игру и снова выдержать <b>минимум 10 минут</b> без активности. Сверить копию. После согласования подготовить в main проверенные изменения 10.203 с операциями 0028 и последней версией docs. До проверки БД публикация заблокирована.</span></label>
+<label><input type="checkbox"><span><b>Консоль администратора.</b> После разрешения передать проверенный <code>install-0028.py</code> в <code>/root</code>, сверить SHA-256 по независимому каналу. Запускать через <code>/usr/bin/python3 -I</code>. Сначала <code>stage</code> до <code>STAGED 0028</code>, затем <code>enable</code> до <code>REHEARSED ENABLED 0028</code>. После переключения команды 0027 недоступны.</span></label>
+<label><input type="checkbox"><span><b>GitHub Actions.</b> Запустить <code>plan-0028</code>. После <code>REHEARSED</code> и отдельного разрешения на изменение БД запустить <code>apply-0028</code> с <code>APPLY-0028</code>. Дождаться <code>VERIFIED</code> от <code>check-0028</code>.</span></label>
+<label><input type="checkbox"><span><b>Публикация.</b> После разрешения запустить <code>deploy</code> из main, проверив в файле workflow <code>DB_TARGET = 0028</code>. Дождаться Pages и успешной проверки <code>verify-198.yml</code> на коммите с новыми docs. Обновить все устройства.</span></label>
+<aside class="stop"><b>При обрыве связи не повторять установку вслепую.</b> Сначала сверить журнал и статус через <code>plan-0027</code> или <code>check-0028</code>. При несоответствии прекратить выпуск. Отключение обработчика не откатывает БД. Копию сначала восстанавливать отдельно с учётом свежих ответов.</aside>
+<footer>Файлы Storage хранятся отдельно от дампа БД. Миграции 0029–0030 и подписанные пакеты остаются на стенде.</footer>
+</article>
+<article>
+<header><span>Quiz Party · 10.203</span><span>03 / 03</span></header>
+<h1>Проверить паузу в игре</h1>
+<p>Убедитесь, что на всех экранах версия 10.203. В отдельной комнате загрузите пакет и выйдите из лобби. Кнопка «Пауза» появится внизу пульта.</p>
+<aside><b>Ожидаемое поведение.</b> Время и медиа останавливаются. Открытые ответы и ставки принимаются по правилам раунда. Закрытая форма не открывается повторно.</aside>
+<h2>Два телефона и проектор</h2>
+<label><input type="checkbox"><span><b>«120 секунд».</b> Оставить черновик. На пяти оставшихся секундах нажать «Пауза», подождать десять секунд. После синхронизации часы стоят, текст не потерян. Отправить ответ во время паузы. Нажать «Продолжить игру», проверить оставшееся время и одну запись на пульте.</span></label>
+<label><input type="checkbox"><span><b>Перезагрузка.</b> На следующей паузе обновить проектор. До команды ведущего медиа и таймер не запускаются. После закрытия приёма повторная пауза не возвращает форму.</span></label>
+<label><input type="checkbox"><span><b>«Угадай мелодию».</b> Сравнить появление кнопок на обоих телефонах. Первая команда ставит до паузы, вторая во время неё. Проверить порядок, значения и приём ставок. Отдельно проверить паузу во время короткого отрывка.</span></label>
+<label><input type="checkbox"><span><b>Бумажная игра и «Блиц».</b> Остановить аудио и таймер. Проверить продолжение. В «Блице» отличать общую паузу от остановки для проверки ответа.</span></label>
+<label><input type="checkbox"><span><b>Финиш.</b> Сверить ответы, баллы и итог на проекторе. Завершить тестовую игру. При потере ответов, расхождении счёта или самопроизвольном запуске остановить подготовку к живой игре.</span></label>
+<h2>Наблюдения</h2>
+<p>При открытой форме за пять секунд до закрытия проверить вибрацию на поддерживаемом устройстве. Браузер может её блокировать. Без связи пауза приходит с задержкой. После перезагрузки медиа может начаться с начала фрагмента.</p>
+<footer>Для каждого сбоя укажите версию, команду, раунд, вопрос, время, модель телефона, браузер, сеть и что увидели на каждом экране. Не записывайте секреты и содержание ответов.</footer>
+<textarea aria-label="Заметки" placeholder="Например, у команды Б кнопки появились на 2 секунды позже…"></textarea><div id="printed"></div>
+<footer><a href="https://github.com/akwunavi/quiz-party/actions/runs/51353003105">Результаты испытания на стенде</a> · <a href="https://github.com/akwunavi/quiz-party/issues/80">Замечания по админке</a></footer>
+</article>
+</main>
+<script>
+const boxes=[...document.querySelectorAll('input')], notes=document.querySelector('textarea'), key='qp-rollout-203-v2'
+const output=document.querySelector('output'), hint=document.querySelector('#hint')
+function update(){
+ const done=boxes.filter(b=>b.checked).length
+ output.textContent='Пройдено '+done+' из '+boxes.length
+ document.querySelector('#printed').textContent=notes.value
+ try{localStorage.setItem(key,JSON.stringify([boxes.map(b=>b.checked),notes.value]))}
+ catch{hint.textContent='Автосохранение недоступно. Скачайте отчёт перед закрытием.'}
+}
+try{const [state,text]=JSON.parse(localStorage.getItem(key));boxes.forEach((b,i)=>b.checked=state[i]===true);notes.value=text||''}catch{}
+document.addEventListener('input',update);update()
+document.querySelector('#next').onclick=()=>{const el=boxes.find(b=>!b.checked)||notes;el.focus();el.scrollIntoView({block:'center'})}
+document.querySelector('#save').onclick=()=>{
+ const lines=['Quiz Party · 10.197.7 → 10.203', new Date().toLocaleString('ru-RU'),output.textContent]
+ for(const article of document.querySelectorAll('article')){
+ lines.push('',article.querySelector('h1').textContent)
+ for(const label of article.querySelectorAll('label'))lines.push((label.firstChild.checked?'[x] ':'[ ] ')+label.textContent)
+ }
+ lines.push('','Наблюдения',notes.value)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='Quiz-Party-10.203.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+</script></html>

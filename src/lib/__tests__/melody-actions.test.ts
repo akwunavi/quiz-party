@@ -390,3 +390,14 @@ describe('мелодия: рулетка на двух свободных пли
     }
   })
 })
+
+it('при равных ставках решает серверное время с микросекундами, даже если часы телефонов расходятся', () => {
+  const bids = [
+    {team_id:'a',answer_text:'4',updated_at:'2026-01-01T00:00:01Z',accepted_at:'2026-01-01T00:00:04.000002Z'},
+    {team_id:'b',answer_text:'4',updated_at:'2026-01-01T00:00:07Z',accepted_at:'2026-01-01T00:00:04.000001Z'},
+  ]
+  expect(melodyOrderFromBids(bids, ['a','b'])).toEqual(['b','a'])
+  const same = bids.map(b => ({...b,accepted_at:bids[0].accepted_at}))
+  expect(melodyOrderFromBids(same, ['a','b'])).toEqual(melodyOrderFromBids([...same].reverse(), ['b','a']))
+  expect(melodyOrderFromBids(bids, ['a','c'])).toEqual(['a','c'])
+})

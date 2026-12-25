@@ -1,3 +1,4 @@
+import { questionMediaStart } from '../../lib/questionMedia'
 import { QuestionNumber } from './ProjectorControls'
 import { isPackAudioVideo, isPackPicture } from '../../lib/packMediaKind'
 import { TheatreQuestion } from '../../theatre/Question'
@@ -12,7 +13,7 @@ import { TheatreQuestion } from '../../theatre/Question'
 // Механики standard/test_stop/rebus/stakes_unique/stakes_free/thematic_x2/
 // crossword — все идут этим экраном. У sprint/four_pics/jeopardy/melody/
 // race/blitz — свои экраны (rounds/*.tsx), сюда не попадают.
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useInShell } from '../../forest/shellCtx'
 import { isForestTheme } from '../../forest/config'
 import { AudioGate } from '../AudioGate'
@@ -94,17 +95,21 @@ export function AnswerAudio({ src }: { src: string }) {
 /** Видео вопроса. Если у вопроса есть озвучка — ждём её окончания
  *  (признак: пошёл таймер), иначе играем сразу. Аудио вопроса здесь НЕ
  *  рендерим: им управляет эффект в effectsSlot, иначе трек играл бы дважды. */
-export function QuestionVideo({ src, hidden, waitFor, go }: {
-  src: string; hidden: boolean; waitFor: boolean; go: boolean
+export function QuestionVideo({ src, hidden, waitFor, go, startedAt, seconds, revealed }: {
+  src: string; hidden: boolean; waitFor: boolean; go: boolean; revealed: boolean; startedAt?: string | null; seconds: number
 }) {
   const ref = useRef<HTMLVideoElement | null>(null)
+  const [offset] = useState(() => revealed ? null : questionMediaStart(startedAt, seconds))
+  const ready = !waitFor || go
   useEffect(() => {
-    if (waitFor && !go) return
-    ref.current?.play().catch(() => {})
-  }, [waitFor, go])
+    const video = ref.current
+    if (!video || !ready || offset == null) return
+    if (offset > 0) video.currentTime = offset
+    void video.play().catch(() => {})
+    return () => video.pause()
+  }, [src, ready, offset])
   return (
     <video ref={ref} src={src} controls={!hidden}
-      autoPlay={!waitFor}
       style={hidden
         ? { width: 1, height: 1, opacity: 0 }
         : { maxHeight: '46vh', borderRadius: 14 }} />
@@ -155,7 +160,7 @@ export function QuestionScreen(props: QuestionScreenProps) {
 }
 
 function ClassicQuestionScreen({
-  pack, round, roundIdx, q, qIndex, qCount, timeLow, reveal, timerRunning,
+  pack, round, roundIdx, q, qIndex, qCount, timeLow, reveal, timerRunning, timerStartedAt,
   timerSlot, effectsSlot, actionsSlot, quiet,
 }: QuestionScreenProps) {
   const media = q.media.question ?? []
@@ -311,7 +316,7 @@ function ClassicQuestionScreen({
       {/* Медиа вопроса ждёт озвучку: пока её читают, видео молчит.
           Запуск привязан к таймеру — они стартуют одновременно. */}
       {!quiet && avs.map((m, i) => /\.(mp4|webm)$/i.test(m)
-        ? <QuestionVideo key={i} src={mediaUrl(m)} hidden={!!q.media.hidden}
+        ? <QuestionVideo key={JSON.stringify([q.id, i])} revealed={reveal} startedAt={timerStartedAt} seconds={round.timer_seconds} src={mediaUrl(m)} hidden={!!q.media.hidden}
             waitFor={!!q.media.voice} go={timerRunning} />
         : null)}
 

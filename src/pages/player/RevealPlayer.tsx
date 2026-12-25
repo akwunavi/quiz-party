@@ -1,3 +1,5 @@
+import { DraftNote } from './DraftNote'
+import { useTurnDraft } from './useTurnDraft'
 import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
 import { ClosingNotice } from './ClosingNotice'
 import { AnswerStatus } from './AnswerStatus'
@@ -9,7 +11,7 @@ import { enqueueAnswer, deliveryState, pendingAnswer, subscribeQueue } from '../
 import type { LoadedRound } from '../../lib/packLoader'
 import { useLiveWindow } from '../../hooks/useLiveWindow'
 import { windowState } from '../../lib/liveWindow'
-import { serverNow } from '../../lib/serverClock'
+import { playerNow } from '../../lib/playerClock'
 import { revealDeadline, revealSwitchAt, revealForQuestion, revealFormState, revealSentPhase } from '../../lib/reveal'
 import { revealPointsFor } from '../../lib/scoring'
 import type { Team } from '../../types/quiz'
@@ -38,13 +40,13 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
     const row = pendingAnswer(team.id, ref)
     return { text: row?.answer_text ?? null, phase: row?.stake ?? null, before: answers }
   })
-  const [draft, setDraft] = useState(attempt.text ?? '')
   const { text: sent, phase: sentPhase } = attempt
 
   const mine = answers.find(a => a.team_id === team.id && a.question_ref === ref)
   // Триггер 0019 может пропустить запись без HTTP-ошибки. Подтверждаем
   // только прочитанный ответ. Если сервер сменил фазу, его номер важнее.
   const saved = mine?.answer_text.trim() || null
+  const { draft, change, clearDraft } = useTurnDraft(gameState.game_id, team.id, round.id, ref, sent ?? saved ?? '')
   const prevPhase = revealSentPhase(saved || delivery === 'unconfirmed' ? null : sentPhase, mine)
   const unconfirmed = !!sent && sent !== saved
   const checking = unconfirmed && delivery !== 'unconfirmed' && answers === attempt.before
@@ -75,7 +77,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
   const sameAttempt = draft.trim() === sent
   const retry = unconfirmed && sameAttempt && !pending && !checking
   const send = () => {
-    if (windowState(serverNow(), 0, end) !== 'open') return
+    if (windowState(playerNow(), 0, end) !== 'open') return
     markTiming('reveal', 'tap', end)
     void enqueueAnswer({
       ...(rv.phase === 3 && end ? { expiresAt: revealSwitchAt(rv) } : {}),
@@ -83,6 +85,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
       round_number: gameState.round_number, answer_text: draft.trim(),
       stake: typeof rv.phase === 'number' ? rv.phase : null,
     })
+    clearDraft()
     setAttempt({ text: draft.trim(), phase: typeof rv.phase === 'number' ? rv.phase : null, before: answers })
   }
 
@@ -128,9 +131,10 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
           <div className="pl-card-body">
             {!!end && <ClosingNotice end={end} answered={!!saved || pending} />}
             <div className="pl-input-col">
-              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Слово" />
+              <input value={draft} onChange={e => change(e.target.value)} placeholder="Слово" />
               <button className="pl-send" disabled={ended || !draft.trim() || (sameAttempt && !retry) || (!sent && draft.trim() === saved)}
                 onClick={send}>{ended ? 'Приём закрыт' : retry ? 'Повторить отправку' : shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
+              {draft.trim() && draft.trim() !== (sent ?? saved) && <DraftNote />}
             </div>
             {shownAnswer && <AnswerStatus polled teamId={team.id} questionRef={ref}>{warning ?? `Отправлено: ${saved}`}</AnswerStatus>}
             <div className="ed-hint">{ended ? (rv.phase === 3 ? 'Ждём разбор' : 'Ждём следующую попытку') : 'Ответ можно менять до конца этой фазы'}</div>

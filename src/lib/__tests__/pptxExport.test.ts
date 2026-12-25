@@ -361,3 +361,30 @@ describe('buildSlidePlan', () => {
     })
   })
 })
+
+it('не раскрывает видео в режиме только звука и сохраняет ответ при пустой подписи', () => {
+  const plan = buildSlidePlan(pack([round({ questions: [q({
+    answer: { mode: 'free_text', correct: 'Ответ', display: '' },
+    media: { question: ['hidden.mp4'], hidden: true },
+  })] })]))
+  expect(plan.mediaPaths).not.toContain('hidden.mp4')
+  expect(plan.slides.find(s => s.kind === 'answer')?.body).toBe('Ответ')
+})
+
+it('не раскрывает скрытое видео и обратный звук по ссылкам с параметрами', () => {
+  const plan = buildSlidePlan(pack([round({ questions: [q({
+    media: { question: ['https://example.test/x.mp4?v=3', 'q.m4a', 'img.png'], hidden: true, reverse: true },
+  })] })]))
+  expect(plan.mediaPaths).toEqual(['img.png'])
+})
+
+it('не теряет буквы правильных вариантов с картинками в заметках', () => {
+  const choices = [{ key: 'А', text: '' }, { key: 'Б', text: '' }]
+  const plan = buildSlidePlan(pack([round({ answers_reveal: 'never', questions: [
+    q({ answer: { mode: 'choice', choices, correct_choice: 'Б', display: '' } }),
+    q({ id: 'other', answer: { mode: 'order', choices, correct_order: 'БА', display: [] } }),
+  ] })]))
+  const notes = plan.slides.map(s => s.notes).join(' ')
+  expect(notes).toContain('1. Б')
+  expect(notes).toContain('2. Б → А')
+})

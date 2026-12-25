@@ -18,13 +18,40 @@ permissions:
   contents: write           # нужно, чтобы закоммитить docs/ обратно в main
 
 jobs:
+  rehearsal:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game-rehearsal.yml
+
   database:
-    permissions: {}
-    uses: ./.github/workflows/timeweb-release.yml
-    secrets:
-      QUIZ_RELEASE_KEY: ${{ secrets.QUIZ_RELEASE_KEY }}
+    name: Verify pinned schema
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    environment: timeweb-release
+    concurrency:
+      group: timeweb-release
+      cancel-in-progress: false
+    env:
+      # For a signed release replace 0028 with the reviewed 64-character package ID.
+      DB_TARGET: '0028'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /ops/packages/check_publish.py
+      - name: Require exact VERIFIED response
+        env:
+          SSH_KEY: ${{ secrets[env.DB_TARGET == '0028' && 'QUIZ_RELEASE_KEY' || 'QUIZ_PUBLISH_KEY'] }}
+          HOST_KEY: ${{ vars.QUIZ_HOST_KEY }}
+          TARGET: ${{ vars.QUIZ_SSH_HOST }}
+        run: python3 -I ops/packages/check_publish.py --environment
   deploy:
-    needs: database
+    needs: [database, rehearsal]
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party' && needs.database.result == 'success' && needs.rehearsal.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,10 +88,27 @@ jobs:
       # ── Страховка из deploy.sh: собрано именно то дерево ──
       - name: Проверка версии в сборке
         run: |
-          VER=$(grep -o "VERSION = '[0-9.]*'" src/version.ts | grep -o "[0-9.]*")
-          grep -rqo "$VER" dist/assets/*.js \
-            || { echo "::error::В сборке нет версии $VER — собран не тот код"; exit 1; }
-          echo "📦 Версия v$VER" >> $GITHUB_STEP_SUMMARY
+          set -euo pipefail
+          cmp public/sw.js dist/sw.js
+          node <<'NODE'
+          const fs = require('node:fs')
+          const assert = require('node:assert/strict')
+          const read = path => fs.readFileSync(path, 'utf8')
+          const version = read('src/version.ts').match(/^export const VERSION = '([0-9]+(?:\.[0-9]+)+)'$/m)?.[1]
+          assert.ok(version, 'Не удалось определить версию')
+          const shell = JSON.parse(read('dist/shell.json'))
+          assert.equal(shell.version, version)
+          const entry = read('dist/index.html').match(/\/quiz-party\/(assets\/index-[\w-]+\.js)"/)?.[1]
+          assert.ok(entry, 'Не найден основной модуль')
+          assert.equal(shell.entry, entry)
+          assert.ok(Array.isArray(shell.assets) && shell.assets.includes(entry))
+          for (const asset of shell.assets) {
+            assert.match(asset, /^assets\/[^/]+\.(js|css)$/)
+            assert.ok(fs.statSync('dist/' + asset).size > 0, asset)
+          }
+          assert.ok(['"', "'"].some(q => read('dist/' + entry).includes(q + version + q)), 'Версия основного модуля не совпадает')
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '📦 Версия v' + version + '\n')
+          NODE
 
       - name: Версия Service Worker совпадает с версией приложения
         run: |

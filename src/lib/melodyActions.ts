@@ -9,7 +9,7 @@ import { room } from './transport'
 import { guardMelody, melodyMatches, melodyPass, melodyPoints, melodyReveal } from './melody'
 import { starMultFor, starPoints } from './melodyStars'
 import { melodyStakeOnMark } from './melodyAuction'
-import { updateMelodyBag, type BagFn } from './sessionBag'
+import { updateMelodyBag, type BagFn, type SessionGuard } from './sessionBag'
 import { serverIso } from './serverClock'
 import { bidSecFromAnswers, currentJudge, judgeMatches, judgeScopeOf, withHostJudge, withJudge, type JudgeEntry } from './melodyJudgeFlow'
 import type { JudgeResult } from './melodyJudge'
@@ -17,11 +17,11 @@ import type { Answer, GameState, MelodyState } from '../types/quiz'
 
 import { STALE_CLICK } from './actionStatus'
 
-/** Тонкая обёртка над updateMelodyBag — для автопереходов (эффекты), где
- *  устаревшая попытка просто тихо пропускается (skipped/conflict не
- *  считается ошибкой пользователя — эффект просто ничего не сделал). */
-export async function updateMelody(gs: GameState | null, fn: BagFn): Promise<void> {
-  await updateMelodyBag(gs, fn)
+/** Устаревший автопереход пропускаем. Когда передана проверка сессии,
+ * исчерпание попыток CAS передаём планировщику повторов. */
+export async function updateMelody(gs: GameState | null, fn: BagFn, guard?: SessionGuard): Promise<void> {
+  const result = await updateMelodyBag(gs, fn, 3, guard)
+  if (guard && result.status === 'conflict') throw new Error(STALE_CLICK)
 }
 
 /** Для явных кликов ведущего (Р2): устаревшая кнопка обязана СКАЗАТЬ об
@@ -132,7 +132,7 @@ export async function markMelodyAfterTheFact(a: Answer, correct: boolean, ctx: {
     ref: a.question_ref, teamId: a.team_id, stake: a.stake, bidSeconds: bidRow ? Number(bidRow.answer_text) || null : null,
     melody: ctx.melody, round: ctx.round, game: ctx.game,
   }) : null
-  await room.patchAnswer(a.id, stake != null ? { is_correct: correct, stake } : { is_correct: correct })
+  await room.patchAnswer(a.id, stake != null ? { is_correct: correct, stake } : { is_correct: correct }, { expected: a })
 }
 
 /** «✓ ВСЁ-ТАКИ ВЕРНО» после промаха (10.114, 10.115). Ветка по СВЕЖЕМУ состоянию (экран мог устареть: ход уже ушёл сам):

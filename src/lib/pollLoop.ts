@@ -27,6 +27,8 @@ export interface PollLoop {
    *  вернулся. Следующий тик планирует активный запрос. Полезно и в тестах — можно вызвать дважды подряд без ожидания
    *  и проверить, что `fetcher` дёрнулся один раз. */
   poll(): Promise<void>
+  /** Внешнее событие требует свежего снимка даже при незавершённом опросе. */
+  refresh(): void
   /** Останавливает цикл: ни текущий таймер, ни уже летящий `fetcher()`
    *  больше не тронут `onResult`. */
   stop(): void
@@ -40,24 +42,33 @@ export function createPollLoop<T>(
   const { intervalMs, backoffStepsMs = [], failsBeforeBackoff = 3 } = opts
   let stopped = false
   let inFlight = false
+  let refreshPending = false
   let fails = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
+  function refresh() {
+    if (stopped) return
+    // При возврате могут вместе прийти pageshow, visibilitychange и online.
+    // Достаточно одного запроса после завершения текущего, даже после ошибки.
+    refreshPending = true
+    if (!inFlight) schedule()
+  }
+
   function schedule() {
     if (stopped) return
+    clearTimeout(timer)
     const useBackoff = fails >= failsBeforeBackoff && backoffStepsMs.length > 0
     const delay = useBackoff
       ? backoffStepsMs[Math.min(fails - failsBeforeBackoff, backoffStepsMs.length - 1)]
       : intervalMs
-    timer = setTimeout(() => { void poll() }, delay)
+    timer = setTimeout(() => { void poll() }, refreshPending ? 0 : delay)
   }
 
   async function poll(): Promise<void> {
     if (stopped) return
-    // Возврат вкладки заменяет запланированный тик. Только finally
-    // активного запроса ставит следующий таймер.
     if (inFlight) return
     clearTimeout(timer)
+    refreshPending = false
     inFlight = true
     try {
       const data = await fetcher()
@@ -75,5 +86,5 @@ export function createPollLoop<T>(
     if (timer) clearTimeout(timer)
   }
 
-  return { poll, stop }
+  return { poll, refresh, stop }
 }

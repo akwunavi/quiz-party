@@ -13,7 +13,7 @@ import {
 import { enqueueAnswer, hasPending } from '../../lib/answerQueue'
 import { spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
-import { serverNow } from '../../lib/serverClock'
+import { playerNow } from '../../lib/playerClock'
 import type { Team } from '../../types/quiz'
 import { PlayerHeader } from './PlayerHeader'
 import { Waiting } from './Waiting'
@@ -63,12 +63,12 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey, letters.length])
 
-  const [now, setNow] = useState(() => serverNow())
+  const [now, setNow] = useState(() => playerNow())
   useEffect(() => {
-    setNow(serverNow())
-    if (!startedAt || gameState.reveal || !(serverNow() < endMs)) return
+    setNow(playerNow())
+    if (!startedAt || gameState.reveal || !(playerNow() < endMs)) return
     const t = setInterval(() => {
-      const n = serverNow()
+      const n = playerNow()
       setNow(n)
       if (n >= endMs) clearInterval(t)
     }, 500)
@@ -153,14 +153,15 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
   }
   const send = () => {
     if (notStarted) return hint.show('Ждём старта')
-    if (over) return hint.show('Время вышло — ответ уже не принимается')
+    // Между тиками экрана время могло закончиться. На паузе часы игрока заморожены.
+    if (gameState.reveal || !(playerNow() < endMs)) return hint.show('Время вышло — ответ уже не принимается')
     if (!boardComplete(board, template)) return hint.show('Заполни все клетки')
     if (text === st.sent) return hint.show(hasPending(team.id, `q-${q.id}`) ? 'Ответ в очереди' : 'Этот ответ уже отправлен')
     const spend = spendsEdit(spec, st.sent ?? '', text)
     if (spend && editsLeft <= 0) return hint.show('Правок больше нет')
     void enqueueAnswer({
       team_id: team.id, game_id: gameState.game_id, question_ref: `q-${q.id}`,
-      round_number: gameState.round_number, answer_text: text, stake: null,
+      round_number: gameState.round_number, answer_text: text, stake: null, expiresAt: endMs,
     })
     upd(prev => ({ ...prev, sent: text, edits: prev.edits + (spend ? 1 : 0) }))
   }

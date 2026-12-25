@@ -16,11 +16,12 @@ vi.mock('../media', () => ({
 }))
 
 // Достаточно замокать конструктор с теми методами, что реально вызывает renderBackupPptx.
+const mediaAdded = vi.fn()
 class FakeSlide {
   background?: unknown
   addText() { return this }
   addImage() { return this }
-  addMedia() { return this }
+  addMedia(options: unknown) { mediaAdded(options); return this }
   addShape() { return this }
   addNotes() { return this }
 }
@@ -68,4 +69,24 @@ describe('renderBackupPptx (smoke)', () => {
     expect(progress.length).toBe(3)
     expect(progress[progress.length - 1]).toEqual([3, 3])
   })
+})
+
+it('озвучка и трек попадают на слайд без изображения, пропуски видны редактору', async () => {
+  mediaAdded.mockClear()
+  const missing = vi.fn()
+  const questions = [
+    q({ media: { question: ['one.mp3'], voice: 'two.mp3', answer: ['three.wav'] } }),
+    q({ id: 'hidden-video', media: { question: ['secret.mp4'], hidden: true } }),
+    q({ id: 'reverse', media: { question: ['reverse.mp3'], reverse: true } }),
+    q({ id: 'missing', media: { question: ['broken.jpg'] } }),
+  ]
+  await renderBackupPptx({ ...pack, rounds: [{ ...pack.rounds[0], questions }] }, undefined, missing)
+  expect(missing).toHaveBeenCalledWith(3)
+  expect(mediaAdded).toHaveBeenCalledTimes(3)
+  const [first, second] = mediaAdded.mock.calls
+  expect(first[0].x).not.toBe(second[0].x)
+  for (const [track] of mediaAdded.mock.calls) {
+    expect(track.type).toBe('audio')
+    expect(track.y + track.h).toBeLessThan(5.625)
+  }
 })

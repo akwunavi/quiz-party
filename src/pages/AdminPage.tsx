@@ -1,3 +1,4 @@
+import { GamePause, PauseButton } from "./GamePause"
 import { isLocalMode } from '../lib/transport/mode'
 import {WagerControls} from './wager/Wager'
 import {reviewRound} from '../lib/wager'
@@ -40,6 +41,7 @@ import {
   startTimer, repeatTimer, clearLobby,
   gotoQuestionShown, startGame,
 } from '../lib/gameActions'
+import { resetAppCache } from '../lib/resetAppCache'
 import { runAction } from '../lib/actionStatus'
 import {
   isDevMode, disableDevMode, seedTeams, seedRoundAnswers, checkRoundScoring, clearSeed,
@@ -79,6 +81,15 @@ import { useHideAnswers } from '../hooks/useHideAnswers'
 // ВЕДУЩИЙ: шапка со ссылками → строка статуса → экран по фазе →
 // нижняя панель управления (назад/дальше, смена раунда, рандомайзер, сброс).
 
+// runAction уже показывает ошибку ведущему. Обрабатываем отклонение
+// и запрашиваем свежий экран без повторного нажатия.
+const runNavigation = (label: string, action: () => Promise<unknown>) => {
+  void runAction(label, action).catch(error => {
+    quietStale(error)
+    window.dispatchEvent(new Event('qp-session-refresh'))
+  })
+}
+
 export function AdminPage() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'host')
@@ -89,8 +100,8 @@ export function AdminPage() {
   const close=()=>setPanel('')
   useEffect(()=>{
     window.scrollTo(0,0)
-    setPanel(prev=>['Ход игры','Управление','Выбрать раунд'].includes(prev)?'':prev)
-  },[gameState?.pack_id,gameState?.phase,gameState?.round_number,gameState?.question_index])
+    setPanel(prev=>gameState?.paused_at || ['Ход игры','Управление','Выбрать раунд'].includes(prev)?'':prev)
+  },[gameState?.pack_id,gameState?.phase,gameState?.round_number,gameState?.question_index,gameState?.paused_at])
   useEffect(()=>{
     const vv=window.visualViewport
     const resize=()=>document.documentElement.style.setProperty('--remote-height', (vv?.height??innerHeight)+'px')
@@ -113,6 +124,8 @@ export function AdminPage() {
 
   if (!gsLoading && !roomId) return <RoomPicker route="/admin" />
   if (!gameState) return <div className="cyber adm-center">// ЗАГРУЗКА…</div>
+  if (gameState.paused_at) return <GamePause admin={gameState} />
+  const canPause = gameState.paused_at === null && !!gameState.pack_id && gameState.phase !== "lobby"
 
   const round = pack?.rounds[gameState.round_number]
   const phase = gameState.phase
@@ -131,8 +144,8 @@ export function AdminPage() {
     const title=pack.rounds[i].title_lines.join(' ')
     if (!confirm('Начать раунд «' + title + '» на проекторе? Текущий показ прервётся.')) return
     close()
-    void runAction('переход к раунду',()=>gotoRound(i,
-      slideForRound(pack.settings?.info_slides,i)??undefined,navFrom(gameState))).catch(quietStale)
+    runNavigation('переход к раунду',()=>gotoRound(i,
+      slideForRound(pack.settings?.info_slides,i)??undefined,navFrom(gameState)))
   }
   const browse=(dir:number)=>{
     const target=idx+dir
@@ -160,7 +173,7 @@ export function AdminPage() {
   return (
     <Dock.Provider value={dock}>
     <div className={'cyber adm-root remote'+(blue?' indigo':'')}>
-      <div className="remote-head">
+      <div className="remote-head" data-state-rev={gameState?.state_rev}>
         <div><small>{phaseName[phase]??phase}{visible?` · ${idx+1} из ${round.questions.length}`:''}</small>
           <b>{pack && round && phase!=='lobby' && phase!=='finale' ? 'Р'+displayRoundNumber(pack,rn)+' · '+round.title_lines.join(' ') : pack?.name||'Quiz Party'}</b>
         </div>
@@ -211,10 +224,11 @@ export function AdminPage() {
         <RoundView pack={pack} round={reviewRound(gameState,round)} gameState={gameState} teams={teams} answers={answers} />
       )}
       <div className="remote-dock">
-        <div className="remote-tools">
+        <div className={canPause ? "remote-tools with-pause" : "remote-tools"}>
           <button aria-label="Ход игры" disabled={!pack} onClick={()=>previewAt(rn,visible?idx:-1)}><SymbolIcon name="list"/><span>Обзор</span></button>
           <button aria-label="Время" disabled={!round} onClick={()=>setPanel('Время')}><SymbolIcon name="time"/><span>Время</span>{pack&&round&&<RemoteSeconds {...{pack,round,gameState}}/>}</button>
           <button aria-label="Звук" onClick={()=>setPanel('Звук')}><SymbolIcon name="sound"/><span>Звук</span></button>
+          {canPause && <PauseButton game={gameState} />}
           <button aria-label="Ещё" onClick={()=>setPanel('Управление')}><SymbolIcon name="more"/><span>Ещё</span></button>
         </div>
         <div className="remote-actions">
@@ -260,7 +274,7 @@ export function AdminPage() {
             {item&&<><p>{item.question_text||'Вопрос с медиа'}</p><SecretAnswer revealed={false} resetKey={item.id}>{correctOf(item)}</SecretAnswer></>}
             {!!focus.questions.length&&<div className="remote-numbers">{focus.questions.filter(q=>phase!=='show_answers'||preview.r!==rn||!q.hidden).map((q,j)=><button className={'adm-btn'+(j===preview.q?' primary':'')} key={q.id} onClick={()=>previewAt(preview.r,j)}>{j+1}</button>)}</div>}
             {item&&rn===preview.r&&visible&&phase==='question'&&idx!==preview.q&&round.mechanic!=='four_pics'&&round.mechanic!=='anagram'&&
-              <button className="adm-btn" onClick={()=>{if(confirm('Перейти к вопросу '+(preview.q+1)+' и запустить его заново?')){close();void runAction('перейти к вопросу',()=>gotoQuestion(preview.q,navFrom(gameState)))}}}>Перейти к вопросу {preview.q+1}</button>}
+              <button className="adm-btn" onClick={()=>{if(confirm('Перейти к вопросу '+(preview.q+1)+' и запустить его заново?')){close();runNavigation('перейти к вопросу',()=>gotoQuestion(preview.q,navFrom(gameState)))}}}>Перейти к вопросу {preview.q+1}</button>}
             {canStartRound(preview.r)&&<button className="adm-btn" onClick={()=>confirmRound(preview.r)}>К началу раунда</button>}
           </div>}
           {pack.rounds.map((r,j)=><button key={r.id} className="adm-btn" onClick={()=>j===rn || !canStartRound(j) ? previewAt(j,-1) : confirmRound(j)}>{j===rn?'● ':''}Р{displayRoundNumber(pack,j)} · {r.title_lines.join(' ')}</button>)}
@@ -468,7 +482,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
     // Ревью 10.88/10.91: «верно» на треке мелодии из общего разбора пишет готовые очки (лот, ½ второй команде, звезда) —
     // логика вынесена в `markMelodyAfterTheFact` (10.114), её же зовёт «засчитать задним числом» автопроверки
     await runAction('оценка ответа', () => markMelodyAfterTheFact(a, correct, {
-      answers, melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id }))
+      answers, melody: gameState.melody ?? {}, round: gameState.round_number, game: gameState.game_id })).catch(quietStale)
   }
 
   const advance = () => {
@@ -478,14 +492,14 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
     // заставка «Интро» перед первым раундом: на проекторе она сама доигрывает и идёт к раунду, а с пульта
     // «Дальше» раньше молчала — ветки для этой фазы не было
     if (phase === 'intro') {
-      return void runAction('к первому раунду', () => gotoRound(0, slideForRound(pack.settings?.info_slides, 0) ?? undefined, from))
+      return runNavigation('к первому раунду', () => gotoRound(0, slideForRound(pack.settings?.info_slides, 0) ?? undefined, from))
     }
     if (phase === 'round_intro') {
       // «Скрэмбл»: вернулись «← К титулу» — первый вопрос уже сыгран,
       // открываем его показанным, а не заново вживую (ревью 9.75)
       if (isAnagram && anagramFirst(wasRun).shown)
-        return void runAction('первый вопрос', () => gotoQuestionShown(0, from))
-      void runAction('следующий вопрос', () => gotoQuestion(0, from)); return
+        return runNavigation('первый вопрос', () => gotoQuestionShown(0, from))
+      runNavigation('следующий вопрос', () => gotoQuestion(0, from)); return
     }
     if (phase === 'question') {
       // «Скрэмбл»: вопрос → показ ответа → следующий; «время ответов» и
@@ -498,25 +512,25 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
         const st = anagramAdvance({ reveal: gameState.reveal, timerStartedAt: gameState.timer_started_at,
           index: step, count: round.questions.length, nowMs: serverNow(), wasRun, allAnswered })
         if (st.kind === 'wait') return navHint.show(st.text)
-        if (st.kind === 'reveal') return void runAction('показ ответа', () => revealAnswer(from))
-        if (st.kind === 'next') return void runAction('следующий вопрос',
+        if (st.kind === 'reveal') return runNavigation('показ ответа', () => revealAnswer(from))
+        if (st.kind === 'next') return runNavigation('следующий вопрос',
           () => st.shown ? gotoQuestionShown(st.index, from) : gotoQuestion(st.index, from))
         return runAfterRound()
       }
       if (step + 1 < round.questions.length) {
-        void runAction('следующий вопрос', () => gotoQuestion(step + 1, from)); return
+        runNavigation('следующий вопрос', () => gotoQuestion(step + 1, from)); return
       }
       // Повтор вопросов слайдами — если включён в редакторе. Идёт ПЕРЕД
       // временем на ответы: зал ещё раз видит все вопросы, потом отвечает.
       if (recapOn && round.answers_reveal === 'after_round') {
-        void runAction('повтор вопросов', () => setPhase('recap', from)); return
+        runNavigation('повтор вопросов', () => setPhase('recap', from)); return
       }
-      if (round.answers_reveal === 'after_round') void runAction('время на ответы', () => startAnswerTime(from))
-      else void runAction('переход к разбору ответов', () => gotoAnswers(0, false, from))
+      if (round.answers_reveal === 'after_round') runNavigation('время на ответы', () => startAnswerTime(from))
+      else runNavigation('переход к разбору ответов', () => gotoAnswers(0, false, from))
       return
     }
-    if (phase === 'recap') { void runAction('время на ответы', () => startAnswerTime(from)); return }
-    if (phase === 'answer_time') { void runAction('переход к разбору ответов', () => gotoAnswers(0, false, from)); return }
+    if (phase === 'recap') { runNavigation('время на ответы', () => startAnswerTime(from)); return }
+    if (phase === 'answer_time') { runNavigation('переход к разбору ответов', () => gotoAnswers(0, false, from)); return }
     // с табло и из перерыва идём по общему маршруту: с табло может быть
     // ещё перерыв, а вот из перерыва — только вперёд
     if (phase === 'scoreboard' || phase === 'break') runAfterRound()
@@ -531,30 +545,30 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
     // «120 секунд» сюда не относится: у него разбор по вопросам обычный,
     // своя раскладка только у самой фазы вопроса
     const from = navFrom(gameState)
-    if (isInteractive) void runAction('назад к раунду', () => gotoQuestion(0, from))
+    if (isInteractive) runNavigation('назад к раунду', () => gotoQuestion(0, from))
     // у «Скрэмбла» разбора по вопросам нет — назад к последнему вопросу
     // к ПОКАЗАННОМУ последнему вопросу, не перезапуская его (ревью 9.74)
-    else if (isAnagram) void runAction('назад к раунду', () => gotoQuestionShown(round.questions.length - 1, from))
-    else void runAction('назад к раунду', () => gotoAnswers(round.questions.length - 1, true, from))
+    else if (isAnagram) runNavigation('назад к раунду', () => gotoQuestionShown(round.questions.length - 1, from))
+    else runNavigation('назад к раунду', () => gotoAnswers(round.questions.length - 1, true, from))
   }
   const goBack = () => {
     // 9.78: переход пишется, только если игра всё ещё там, где её видит
     // пульт (lib/navGuard.ts) — замороженный в кармане телефон не откатит раунд
     const from = navFrom(gameState)
-    if (phase === 'intro') return void runAction('назад в лобби', () => setPhase('lobby', from))
+    if (phase === 'intro') return runNavigation('назад в лобби', () => setPhase('lobby', from))
     if (phase === 'question' && isAnagram) {
       const b = anagramBack(step)
-      if (b.kind === 'shown') return void runAction('предыдущий вопрос', () => gotoQuestionShown(b.index, from))
-      return void runAction('назад к раунду', () => setPhase('round_intro', from))
+      if (b.kind === 'shown') return runNavigation('предыдущий вопрос', () => gotoQuestionShown(b.index, from))
+      return runNavigation('назад к раунду', () => setPhase('round_intro', from))
     }
-    if (phase === 'question' && step > 0) void runAction('предыдущий вопрос', () => gotoQuestion(step - 1, from))
-    else if (phase === 'question') void runAction('назад к раунду', () => setPhase('round_intro', from))
+    if (phase === 'question' && step > 0) runNavigation('предыдущий вопрос', () => gotoQuestion(step - 1, from))
+    else if (phase === 'question') runNavigation('назад к раунду', () => setPhase('round_intro', from))
     else if (phase === 'recap') {
-      void runAction('назад к вопросам', () => gotoQuestion(round.questions.length - 1, from))
+      runNavigation('назад к вопросам', () => gotoQuestion(round.questions.length - 1, from))
     }
     else if (phase === 'answer_time') {
-      if (recapOn) void runAction('назад к повтору вопросов', () => setPhase('recap', from))
-      else void runAction('назад к вопросам', () => gotoQuestion(round.questions.length - 1, from))
+      if (recapOn) runNavigation('назад к повтору вопросов', () => setPhase('recap', from))
+      else runNavigation('назад к вопросам', () => gotoQuestion(round.questions.length - 1, from))
     }
     // «Табло»/«Перерыв» раньше не входили в goBack вообще — кнопка «Назад»
     // была на экране, но клик не делал ничего. Возврат тем же путём, каким
@@ -639,7 +653,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
             «управляется с проектора» — вести раунд с телефона было нельзя. */}
         {isJeopardy && phase === 'question' && (
           <JeopardyControls round={round} gameState={gameState}
-            onBack={() => void runAction('назад к раунду', () => setPhase('round_intro'))} onFinish={endRound} />
+            onBack={() => runNavigation('назад к раунду', () => setPhase('round_intro', navFrom(gameState)))} onFinish={endRound} />
         )}
 
         {round.mechanic === 'melody_duel' && phase === 'question' && (
@@ -649,7 +663,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
         {round.mechanic==='wager' && phase==='question' && <WagerControls gs={gameState} teams={teams} pack={pack} round={round}/>}
         {round.mechanic === 'spy' && phase === 'question' &&
           <SpyControls key={gameState.game_id+round.id} round={round} gameState={gameState} teams={teams} answers={answers}
-            paper={paperMode} onFinish={endRound} back={()=>void runAction('назад к раунду',()=>setPhase('round_intro'))}/>}
+            paper={paperMode} onFinish={endRound} back={()=>runNavigation('назад к раунду', () => setPhase('round_intro', navFrom(gameState)))}/>}
         {round.mechanic === 'maze' && phase === 'question' && (
           <MazeControls pack={pack} round={round} gameState={gameState} />
         )}
@@ -671,10 +685,10 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
             {!paperMode && <span>Начали отвечать: {teams.filter(t => answers.some(a => a.team_id === t.id &&
               a.answer_text?.trim() && round.questions.some(q => a.question_ref === 'q-' + q.id))).length} из {teams.length} команд</span>}
             <span>Переход к ответам завершит приём.</span>
-            <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>
+            <button className="adm-btn" onClick={() => runNavigation('назад к раунду', () => setPhase('round_intro', navFrom(gameState)))}>← НАЗАД</button>
             <MainButton inline={needsPaperStart} className={needsPaperStart ? 'adm-btn' : 'adm-btn primary'} onClick={() => {
               if (confirm('Завершить приём и открыть разбор ответов?'))
-                void runAction('переход к разбору ответов', () => gotoAnswers(0, false, navFrom(gameState)))
+                runNavigation('переход к разбору ответов', () => gotoAnswers(0, false, navFrom(gameState)))
             }}>К ОТВЕТАМ →</MainButton>
           </div>
         )}
@@ -691,7 +705,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
                 // «Скрэмбл»: после показа ответа повтор ломает гонку (таймер
                 // при показанном ответе, сдвиг shown_at) — объяснить, не писать
                 ? navHint.show('Ответ уже показан — повтор этого вопроса невозможен')
-                : void runAction('повтор вопроса', () =>
+                : runNavigation('повтор вопроса', () =>
                   repeatTimer(gameState, timerQuestion ? `q-${timerQuestion.id}` : undefined))}
                 title="Заново запустить таймер на этом же вопросе">↻ ПОВТОР ВОПРОСА</button>
             )}
@@ -705,7 +719,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
               if (needsPaperStart)
                 return navHint.show('Сначала прочитайте вопрос залу и нажмите «Запустить таймер»')
               if (awaitingTimer) return navHint.show('Дождитесь запуска медиа на проекторе')
-              if(manualReveal)return void runAction('показ ответа',()=>revealAnswer(navFrom(gameState)))
+              if(manualReveal)return runNavigation('показ ответа',()=>revealAnswer(navFrom(gameState)))
               advance()
             }}>
               {phase === 'answer_time' ? 'К ОТВЕТАМ →'
@@ -726,7 +740,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
         )}
         {isInteractive && phase === 'round_intro' && (
           <MainButton className="adm-btn primary"
-            onClick={() => void runAction('начало раунда', () => gotoQuestion(0, navFrom(gameState)))}>НАЧАТЬ РАУНД →</MainButton>
+            onClick={() => runNavigation('начало раунда', () => gotoQuestion(0, navFrom(gameState)))}>НАЧАТЬ РАУНД →</MainButton>
         )}
         {/* У блица своя кнопка «дальше» — внутри BlitzControls, только когда
             раунд реально завершён (state.finished). Раньше этот блок рисовался
@@ -746,13 +760,13 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
             здесь остаётся только выход на заставку раунда. */}
         {round.mechanic === 'melody_duel' && phase === 'question' && (
           <div className="adm-row-btns">
-            <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>
+            <button className="adm-btn" onClick={() => runNavigation('назад к раунду', () => setPhase('round_intro', navFrom(gameState)))}>← НАЗАД</button>
           </div>
         )}
         {/* «Лабиринт» (10.137, этап 4): пульт — `pages/admin/MazeControls.tsx`; здесь остаётся только выход на заставку раунда */}
         {round.mechanic === 'maze' && phase === 'question' && (
           <div className="adm-row-btns">
-            <button className="adm-btn" onClick={() => void runAction('назад к раунду', () => setPhase('round_intro'))}>← НАЗАД</button>
+            <button className="adm-btn" onClick={() => runNavigation('назад к раунду', () => setPhase('round_intro', navFrom(gameState)))}>← НАЗАД</button>
           </div>
         )}
         {round.mechanic === 'race' && phase === 'question' && (
@@ -790,7 +804,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
         <Hint text={navHint.text} />
         {needsPaperStart && (
           <MainButton className="adm-btn primary adm-start-question"
-            onClick={() => void runAction('запуск таймера', () => startTimer({
+            onClick={() => runNavigation('запуск таймера', () => startTimer({
               gameId: gameState.game_id, roundNumber: gameState.round_number,
               questionIndex: gameState.question_index, questionRef: `q-${timerQuestion.id}`,
             }))}
@@ -813,7 +827,7 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
                 на «времени ответов» и повторе. «Показать ответ» отсюда убран: на этих экранах ответа нет,
                 а нажатие писало reveal впустую (разбор открывается своей кнопкой на самом разборе). */}
             {(phase === 'answer_time' || phase === 'recap') && (
-              <button className="adm-btn" onClick={() => void runAction('показ табло', () => showScoreboard(navFrom(gameState)))}>ТАБЛО</button>
+              <button className="adm-btn" onClick={() => runNavigation('показ табло', () => showScoreboard(navFrom(gameState)))}>ТАБЛО</button>
             )}
             {/* «Подсчёт» уводит на заставку, из которой пути назад в раунд
                 нет — только вперёд, к финалу. Нужна ровно один раз, после последнего раунда на бумаге. */}
@@ -902,7 +916,7 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
       <details className="remote-group">
         <summary>Пакет и офлайн</summary>
         <OfflineDownloadPanel pack={pack} offline={offline} />
-        <ImportLocalGamePanel />
+        {!isLocalMode() && <ImportLocalGamePanel revision={gameState.state_rev} />}
         {gameState.phase === 'lobby' ? (
           <details className="remote-group">
             <summary>Сменить пакет</summary>
@@ -925,7 +939,7 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
           {round.mechanic === 'four_pics' && (
             <button className="adm-link" onClick={async () => {
               if (!confirm('Сбросить текущую фазу «3 попыток»: вопрос начнётся заново с фазы 1?')) return
-              await runAction('сброс фазы «3 попыток»', () => clearReveal(gameState.melody ?? {}))
+              await runAction('сброс фазы «3 попыток»', () => clearReveal(gameState))
             }}>↻ СБРОСИТЬ ФАЗУ «3 ПОПЫТКИ»</button>
           )}
           <button className="adm-link danger" onClick={() => {
@@ -942,29 +956,29 @@ function ServiceDrawer({ pack, round, gameState, offline }: {
  *  (кеш самого приложения — `public/sw.js`) начал мешать, а не помогать —
  *  например отдаёт что-то устаревшее. Без этой кнопки чинится только через
  *  DevTools на чужом ноутбуке, а ведущий в этот момент стоит с микрофоном.
- *  Снимает регистрацию SW, чистит ВСЕ кеши Cache API этого origin и
+ *  Снимает регистрацию SW приложения, чистит кеши Quiz Party и
  *  перезагружает страницу. Игру и ответы команд не трогает — это только
  *  кеш статики в браузере, не данные на сервере. */
 function ResetServiceWorkerButton() {
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   return (
-    <button className="adm-link danger" disabled={busy} onClick={async () => {
-      if (!confirm('Сбросить кеш приложения (Service Worker) и перезагрузить страницу?\n\n'
-        + 'Игра и ответы команд на сервере не пострадают — это только кеш файлов в браузере.')) return
-      setBusy(true)
-      try {
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations()
-          await Promise.all(regs.map(r => r.unregister()))
+    <>
+      <button className="adm-link danger" disabled={busy} onClick={async () => {
+        if (!confirm('Сбросить кеш приложения (Service Worker) и перезагрузить страницу?\n\n'
+          + 'Игра и ответы команд на сервере не пострадают — это только кеш файлов в браузере.')) return
+        setBusy(true)
+        setError(null)
+        try {
+          await resetAppCache()
+          location.reload()
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Не удалось сбросить кеш.')
+          setBusy(false)
         }
-        if ('caches' in window) {
-          const keys = await caches.keys()
-          await Promise.all(keys.map(k => caches.delete(k)))
-        }
-      } finally {
-        location.reload()
-      }
-    }}>{busy ? 'сбрасываю…' : '⚠ СБРОСИТЬ КЕШ ПРИЛОЖЕНИЯ И ПЕРЕЗАГРУЗИТЬ'}</button>
+      }}>{busy ? 'сбрасываю…' : '⚠ СБРОСИТЬ КЕШ ПРИЛОЖЕНИЯ И ПЕРЕЗАГРУЗИТЬ'}</button>
+      {error && <div className="adm-dim" role="alert">{error}</div>}
+    </>
   )
 }
 
@@ -972,7 +986,12 @@ function ResetServiceWorkerButton() {
  *  сервера бара (`GET /api/export` на `local-server/server.mjs`, скачанного
  *  ведущим со страницы `/local`) и заливка его в облако — одноразово,
  *  ручным подтверждением, без автомерджа (см. `lib/importLocalGame.ts`). */
-function ImportLocalGamePanel() {
+function ImportLocalGamePanel({ revision }: { revision: number | undefined }) {
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -983,15 +1002,19 @@ function ImportLocalGamePanel() {
     setErr(null)
     setBusy(true)
     try {
+      const roomId = getRoomId()
       const text = await file.text()
+      if (!mounted.current) return
       const data = parseLocalExport(text)
-      const summary = await summarizeLocalImport(data)
+      const summary = await summarizeLocalImport(data, roomId)
+      if (!mounted.current) return
+      if (summary.target.rev !== revision) throw new Error('Комната изменилась. Выберите файл заново.')
       const ok = confirm(
         `Залить локальную игру «${file.name}» в облако?\n\n${summaryText(summary)}\n\n`
         + 'Заливка одноразовая и необратимая: перезаписанные записи не восстановить.',
       )
       if (!ok) return
-      await runAction('заливка локальной игры в облако', () => importLocalGame(data))
+      await runAction('заливка локальной игры в облако', () => importLocalGame(data, summary.target))
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'не удалось разобрать файл')
     } finally {
@@ -1100,20 +1123,20 @@ function AnswersView({ pack, round, gameState, answers, teams, onGrade }: {
         <button className="adm-btn" onClick={() => {
           // 9.78: только если разбор всё ещё на этом вопросе (lib/navGuard.ts)
           const from = navFrom(gameState)
-          if (step > 0) { void runAction('предыдущий ответ', () => gotoAnswers(step - 1, true, from)); return }
-          if (recapOn) void runAction('назад к повтору вопросов', () => setPhase('recap', from))
-          else void runAction('назад ко времени ответов', () => startAnswerTime(from))
+          if (step > 0) { runNavigation('предыдущий ответ', () => gotoAnswers(step - 1, true, from)); return }
+          if (recapOn) runNavigation('назад к повтору вопросов', () => setPhase('recap', from))
+          else runNavigation('назад ко времени ответов', () => startAnswerTime(from))
         }}>← НАЗАД</button>
         {/* Пока ответ не раскрыт, главное действие — раскрыть его (раньше кнопки на пульте не было вовсе:
             раскрытие зависело от авто-таймера на проекторе). Повторное нажатие безопасно: патч уже достигнутого
             состояния ничего не пишет (navGuard.targetReached), анимации не перезапускаются. */}
         {!gameState.reveal ? (
-          <MainButton className="adm-btn primary" onClick={() => void runAction('показ ответа', () => revealAnswer(navFrom(gameState)))}>
+          <MainButton className="adm-btn primary" onClick={() => runNavigation('показ ответа', () => revealAnswer(navFrom(gameState)))}>
             ПОКАЗАТЬ ОТВЕТ</MainButton>
         ) : (
         <MainButton className="adm-btn primary" onClick={() => {
           if (step < total - 1) {
-            void runAction('следующий ответ', () => gotoAnswers(step + 1, false, navFrom(gameState))); return
+            runNavigation('следующий ответ', () => gotoAnswers(step + 1, false, navFrom(gameState))); return
           }
           void runAction(exit.label, exit.run).catch(quietStale)
         }}>{step < total - 1 ? 'СЛЕД. ВОПРОС →' : exit.button.toUpperCase()}</MainButton>

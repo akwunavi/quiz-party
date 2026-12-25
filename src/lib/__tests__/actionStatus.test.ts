@@ -1,3 +1,4 @@
+import { ScoreConflict } from '../transport/scoreConflict'
 import { describe, expect, it, vi } from 'vitest'
 import { actionNotice, STALE_CLICK, getStatus, runAction, subscribeStatus } from '../actionStatus'
 
@@ -75,6 +76,7 @@ describe('actionStatus', () => {
 })
 
 it.each([
+  [new ScoreConflict(), 'Сверьте оценку'],
   [new Error(STALE_CLICK), 'Сверьте этап на экране'],
   [new TypeError('Failed to fetch'), 'Нет связи — проверьте экран'],
   [new TypeError('Invalid data'), 'Не удалось выполнить действие'],

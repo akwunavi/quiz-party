@@ -27,15 +27,13 @@
 // вызвать его сразу при получении новой версии SW, у уже открытой вкладки
 // проектора/админки код подменится под ногами ПРЯМО ПОСРЕДИ ИГРЫ — новый
 // SW начнёт перехватывать запросы раньше, чем страница готова к новому
-// поведению. Новая версия подхватывается только на следующей ручной
-// перезагрузке страницы (обычное поведение SW без skipWaiting) — ничего
-// сверх этого специально не делаем.
+// поведению. Новая версия ждёт закрытия последней управляемой вкладки.
 //
 // ⚠ ВЕРСИЯ ОБЯЗАНА СОВПАДАТЬ С src/version.ts. При каждом бампе версии в
 // src/version.ts — синхронно бампай и константу ниже (см. CLAUDE.md,
 // раздел 4). Разъедутся — старый кеш не инвалидируется, и на проде долго
 // живёт версия, которую уже никто не собирал.
-const VERSION = '10.197.7'
+const VERSION = '10.203'
 const CACHE = 'qp-' + VERSION
 // ─── Библиотека собак «Скачек бульдогов» (public/bulldog, ~48 МБ) — СВОЙ кеш, со своей версией ───
 // BULLDOG_V = первые 12 знаков sha256 файла public/bulldog/MANIFEST.json (тест swBulldog.test.ts сверяет — забыл бампнуть, красный прогон).
@@ -83,8 +81,25 @@ function classifyRequest(url, origin, base, mode) {
 }
 // ─── конец копии ───
 
+// Новая версия должна открываться даже когда все вкладки закрыли до
+// следующего запуска без сети. Сбой установки оставляет прежний SW активным.
+async function installShell() {
+  const options = { cache: 'no-store', redirect: 'error' }
+  const [manifest, html] = await Promise.all([fetch(BASE + 'shell.json', options), fetch(BASE, options)])
+  if (!manifest.ok || !html.ok) throw new Error('Shell unavailable')
+  const { version, entry, assets } = await manifest.json()
+  if (version !== VERSION || !Array.isArray(assets) || !assets.includes(entry)
+      || !assets.every(f => typeof f === 'string' && /^assets\/[\w.-]+\.(js|css)$/.test(f))
+      || !(await html.clone().text()).includes('src="' + BASE + entry + '"')) {
+    throw new Error('Inconsistent shell')
+  }
+  const cache = await caches.open(CACHE)
+  await cache.addAll(assets.map(f => BASE + f))
+  await cache.put(BASE, html)
+}
+
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE))
+  event.waitUntil(installShell())
 })
 
 self.addEventListener('activate', event => {
@@ -100,6 +115,8 @@ self.addEventListener('activate', event => {
 })
 
 async function networkFirst(request) {
+  const { pathname } = new URL(request.url)
+  const shell = pathname === BASE || pathname === BASE + 'index.html'
   const cache = await caches.open(CACHE)
   try {
     const controller = new AbortController()
@@ -110,6 +127,12 @@ async function networkFirst(request) {
     } finally {
       clearTimeout(timer)
     }
+    // Онлайн всегда показываем свежий HTML. Для офлайна оставляем только
+    // проверенную пару HTML + чанки, без ключей и параметров из адреса.
+    if (shell) {
+      if (response.status === 408 || response.status >= 500) return (await cache.match(BASE)) || response
+      return response
+    }
     if (response && response.ok) {
       // Не ждём запись в кеш — страница не должна тормозить об это.
       cache.put(request, response.clone()).catch(() => {})
@@ -117,7 +140,7 @@ async function networkFirst(request) {
     return response
   } catch {
     // Сеть недоступна или не успела за NETWORK_TIMEOUT_MS — фолбэк в кеш.
-    const cached = await cache.match(request)
+    const cached = await cache.match(shell ? BASE : request)
     if (cached) return cached
     // Ни сети, ни кеша (самый первый заход без интернета вообще) — честная
     // сетевая ошибка наружу, а не тихая заглушка.
@@ -168,12 +191,14 @@ self.addEventListener('message', event => {
   if (!data || data.type !== 'warm') return
   const urls = Array.isArray(data.urls) ? data.urls : []
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE)
     await Promise.all(urls.map(async u => {
       try {
+        const url = new URL(u)
+        if (!url.pathname.startsWith(BASE) || classifyRequest(u, self.location.origin, BASE, '') !== 'cache-first') return
+        const cache = await caches.open(url.pathname.startsWith(BULLDOG_PATH) ? BULLDOG_CACHE : CACHE)
         const already = await cache.match(u)
         if (already) return
-        const res = await fetch(u)
+        const res = await fetch(u, { redirect: 'error' })
         if (res && res.ok) await cache.put(u, res)
       } catch {
         // лучшая попытка — один неудачный файл не должен ронять остальные

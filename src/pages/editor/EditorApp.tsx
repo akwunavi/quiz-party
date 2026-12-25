@@ -32,12 +32,13 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
   const [missing, setMissing] = useState<string[] | null>(null)
 
   const scan = async () => {
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setFound(null); setMissing(null)
     try {
-      setFound(await findOrphans(pack))
+      const candidates = await findOrphans(pack)
       // заодно проверяем обратное: ссылки, для которых файла УЖЕ НЕТ.
       // Это и есть «звук пропал»: путь в базе остался, файла нет.
       setMissing(await findMissing(pack))
+      setFound(candidates)
     }
     catch (e) { setErr(e instanceof Error ? e.message : 'не удалось проверить') }
     finally { setBusy(false) }
@@ -49,8 +50,15 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
       + 'Это файлы, на которые не ссылается ни один вопрос пакета. '
       + 'Действие необратимо.')) return
     setBusy(true)
-    try { await deleteOrphans(found); setFound([]); onDone() }
-    catch (e) { setErr(e instanceof Error ? e.message : 'не удалось удалить') }
+    try {
+      const fresh = await findOrphans(pack)
+      if (!found.every(old => fresh.some(file => file.path === old.path && file.size === old.size))) {
+        throw new Error('Список файлов изменился. Повторите проверку.')
+      }
+      await deleteOrphans(found)
+      setFound(null)
+      onDone()
+    } catch (e) { setFound(null); setErr(e instanceof Error ? e.message : 'не удалось удалить') }
     finally { setBusy(false) }
   }
 
@@ -97,10 +105,15 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
   const [busy, setBusy] = useState(false)
   const [plays, setPlays] = useState<PackPlay[]>([])
   const [gameSel, setGameSel] = useState('all')
+  const [historyError, setHistoryError] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [loadingHistory, setLoadingHistory] = useState(true)
 
   useEffect(() => {
     let cancelled = false
-    listPackPlays(pack.id).then(p => { if (!cancelled) setPlays(p) }).catch(() => {})
+    listPackPlays(pack.id).then(p => { if (!cancelled) setPlays(p) })
+      .catch(() => { if (!cancelled) setHistoryError(true) })
+      .finally(() => { if (!cancelled) setLoadingHistory(false) })
     return () => { cancelled = true }
   }, [pack.id])
 
@@ -108,11 +121,12 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
     const url = URL.createObjectURL(new Blob([text], { type }))
     const a = document.createElement('a')
     a.href = url; a.download = name; a.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
   }
 
   const exportAll = async () => {
     setBusy(true)
+    setExportError('')
     try {
       const stamp = new Date().toISOString().slice(0, 10)
       const safe = pack.name.replace(/[^\wА-Яа-яЁё-]+/g, '_').slice(0, 40)
@@ -126,24 +140,29 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
       // тайминг — по выбору ведущего: вся история пакета (по умолчанию)
       // или один конкретный вечер (issue #3 + история 0013).
       const [rated, gameData] = await Promise.all([
-        ratingsByQuestion(), fetchPackGameData(pack, selected),
+        ratingsByQuestion(pack.rounds.flatMap(r => r.questions.map(q => 'q-' + q.id))), fetchPackGameData(pack, selected),
       ])
-      const selPlays = gameSel === 'all' ? plays : plays.filter(p => p.game_id === gameSel)
-      const suffix = plays.length < 2 ? ''
+      if (!selected) { setPlays(gameData.plays); setHistoryError(false) }
+      const selPlays = gameSel === 'all' ? gameData.plays : plays.filter(p => p.game_id === gameSel)
+      const suffix = (selected ? plays : selPlays).length < 2 ? ''
         : gameSel === 'all' ? '_все-игры'
         : `_${(selPlays[0]?.played_at ?? '').slice(0, 10) || gameSel.slice(0, 6)}`
       download(`${safe}_${stamp}${suffix}.csv`,
         exportPackCsv(pack, map, rated, { ...gameData, plays: selPlays }), 'text/csv;charset=utf-8')
       // резервный слепок: из него можно восстановить структуру целиком
       download(`${safe}_${stamp}_резерв.json`, exportPackJson(pack))
+    } catch {
+      setExportError('Не удалось собрать выгрузку полностью. Проверьте связь и повторите.')
     } finally { setBusy(false) }
   }
 
   return (
     <>
+      {historyError && <div className="ed-tool-note err" role="alert">История недоступна. При выгрузке повторим запрос всех игр.</div>}
+      {exportError && <div className="ed-tool-note err" role="alert">{exportError}</div>}
       {plays.length >= 2 && (
         <Field label="Какие отыгрыши включить" wide help="Для статистики в Excel: какие сыгранные игры включить в выгрузку.">
-          <select className="pack-export-select" value={gameSel} aria-label="Какие отыгрыши включить в статистику ответов"
+          <select className="pack-export-select" disabled={busy} value={gameSel} aria-label="Какие отыгрыши включить в статистику ответов"
             onChange={e => setGameSel(e.target.value)}
             title="Какие отыгрыши включить в статистику ответов">
             <option value="all">все отыгрыши ({plays.length})</option>
@@ -154,7 +173,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
         </Field>
       )}
       <div className="ed-expo wide">
-        <ToolBtn icon="download" disabled={busy} onClick={() => void exportAll()}
+        <ToolBtn icon="download" disabled={busy || loadingHistory} onClick={() => void exportAll()}
           title="Таблица CSV для Excel: вопросы, ответы, оценки и статистика игр пакета">
           {busy ? 'Готовлю…' : 'Excel + резервный JSON'}
         </ToolBtn>
@@ -180,13 +199,14 @@ function PptxExportButton({ pack }: { pack: LoadedPack }) {
     setBusy(true); setErr(''); setProgress(null)
     try {
       const { renderBackupPptx } = await import('../../lib/pptxExport')
-      const blob = await renderBackupPptx(pack, (done, total) => setProgress({ done, total }))
+      const blob = await renderBackupPptx(pack, (done, total) => setProgress({ done, total }),
+        n => setErr(`В презентации пропущено медиафайлов — ${n}. Проверьте слайды перед игрой.`))
       const stamp = new Date().toISOString().slice(0, 10)
       const safe = pack.name.replace(/[^\wА-Яа-яЁё-]+/g, '_').slice(0, 40)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url; a.download = `${safe}_${stamp}_резерв.pptx`; a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'не удалось собрать презентацию')
     } finally {
@@ -333,9 +353,9 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
   const dup = async (id: string) => {
     if (dupBusy.current) return
     dupBusy.current = true
-    try { await duplicatePack(id); onChanged() }
+    try { await duplicatePack(id) }
     catch (e) { alert(`Не удалось дублировать пакет: ${e instanceof Error ? e.message : 'ошибка базы'}`) }
-    finally { dupBusy.current = false }
+    finally { dupBusy.current = false; onChanged() }
   }
   const archive = async (id: string, status: 'draft' | 'archived') => {
     try { await setPackStatus(id, status) }
@@ -482,7 +502,9 @@ function PackScreen({ packId, user, onBack }: {
   packId: string; user: EditorUser; onBack: () => void
 }) {
   const [pack, setPack] = useState<LoadedPack | null>(null)
-  const [openRoundIdx, setOpenRoundIdx] = useState<number | null>(null)
+  const [openRoundId, setOpenRoundId] = useState<string | null>(null)
+  const openRoundIdx = pack?.rounds.findIndex(r => r.id === openRoundId) ?? -1
+  const setOpenRoundIdx = (idx: number | null) => setOpenRoundId(idx === null ? null : pack?.rounds[idx]?.id ?? null)
   const [problems, setProblems] = useState<Problem[] | null>(null)
   const [adding, setAdding] = useState(false)
   const [slidesOpen, setSlidesOpen] = useState(false)
@@ -545,9 +567,9 @@ function PackScreen({ packId, user, onBack }: {
   // банк — хранилище, а не игра: игровые настройки в нём бессмысленны
   const isBank = pack.status === 'bank'
 
-  if (openRoundIdx !== null && pack.rounds[openRoundIdx]) {
-    return <RoundScreen pack={pack} roundIdx={openRoundIdx} user={user}
-      onBack={() => { setOpenRoundIdx(null); reload() }} onChanged={reload} />
+  if (openRoundIdx >= 0 && pack.rounds[openRoundIdx]) {
+    return <RoundScreen key={openRoundId} pack={pack} roundIdx={openRoundIdx} user={user}
+      onBack={() => { setOpenRoundIdx(null); reload() }} onChanged={reloadP} />
   }
 
   const saveOption = async (write: () => Promise<unknown>) => {
@@ -685,8 +707,8 @@ function PackScreen({ packId, user, onBack }: {
                 </select>
               </Field>
               <Field label="Как играем" help="Бумага: блок «ответы команд» скрыт, баллы вводит ведущий вручную в админке; раунды «Своя игра» и «Угадай мелодию» в этом режиме пропускаются (им нужны телефоны).">
-                <select value={pack.settings?.play_mode ?? 'phones'} aria-label="Как играем"
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), play_mode: ev.target.value as never }))}>
+                <select disabled={locked} value={pack.settings?.play_mode ?? 'phones'} aria-label="Как играем"
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { play_mode: ev.target.value as never }))}>
                   <option value="phones">на телефонах</option>
                   <option value="paper">на бумаге</option>
                 </select>
@@ -696,16 +718,16 @@ function PackScreen({ packId, user, onBack }: {
 
             <Group title="Ответы по умолчанию">
               <Field label="Показ ответов" wide help="Настройка по умолчанию для раундов; в раунде можно переопределить.">
-                <select value={pack.settings?.answers_reveal ?? 'after_round'} aria-label="Показ ответов (по умолчанию)"
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), answers_reveal: ev.target.value as never }))}>
+                <select disabled={locked} value={pack.settings?.answers_reveal ?? 'after_round'} aria-label="Показ ответов (по умолчанию)"
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { answers_reveal: ev.target.value as never }))}>
                   <option value="after_question">сразу после вопроса</option>
                   <option value="after_round">в конце раунда</option>
                   <option value="never">не показывать</option>
                 </select>
               </Field>
               <Field label="Правок ответа" wide help="Сколько раз команда может переписать ответ. Стереть ответ можно всегда.">
-                <select value={pack.settings?.max_edits ?? 2} aria-label="Правок ответа (по умолчанию)"
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), max_edits: Number(ev.target.value) }))}>
+                <select disabled={locked} value={pack.settings?.max_edits ?? 2} aria-label="Правок ответа (по умолчанию)"
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { max_edits: Number(ev.target.value) }))}>
                   <option value={0}>без правок</option><option value={1}>1</option>
                   <option value={2}>2</option><option value={3}>3</option>
                   <option value={-1}>без ограничений</option>
@@ -721,25 +743,28 @@ function PackScreen({ packId, user, onBack }: {
                 ['finale_music', 'Финал / табло', 'Если пусто — играет общая фоновая музыка.'],
               ] as const).map(([key, label, help]) => (
                 <Field key={key} label={label} help={help}>
+                  <fieldset disabled={locked} style={{ display: 'contents' }}>
                   <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} compact
                     paths={pack.settings?.[key] ? [pack.settings[key] as string] : []}
                     onChange={async paths => {
-                      await setPackSettings(pack.id, { ...(pack.settings ?? {}), [key]: paths[0] })
+                      try { await setPackSettings(pack.id, { [key]: paths[0] }) }
+                      catch { alert('Запись музыки не подтверждена. Проверьте настройку пакета.') }
                       reload()
                     }} />
+                  </fieldset>
                 </Field>
               ))}
             </Group>
 
             <Group title="Заставки и слайды">
-              <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_intro}
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_intro: ev.target.checked }))} />
+              <Field plain wide label={<label className="ed-chk"><input type="checkbox" disabled={locked} checked={!!pack.settings?.show_intro}
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { show_intro: ev.target.checked }))} />
                   <span>Интро перед 1-м раундом</span></label>} help="Отсчёт, пролёт по фразам, разлом экрана — киберпанк-заставка на весь экран. Идёт один раз, сразу после лобби и перед слайдом «lobby» (если он есть) или раундом 1." />
-              <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_final_cinematic}
-                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_final_cinematic: ev.target.checked }))} />
+              <Field plain wide label={<label className="ed-chk"><input type="checkbox" disabled={locked} checked={!!pack.settings?.show_final_cinematic}
+                  onChange={ev => void saveOption(() => setPackSettings(pack.id, { show_final_cinematic: ev.target.checked }))} />
                   <span>Финальная заставка перед финалом</span></label>} help="Дрон летит через киберпанк-пространство мимо надписей, врезается в последнюю — экран трескается и рассыпается. Идёт один раз, сразу после последнего вопроса, ДО ретроспективы по раундам и показа победителя." />
               <Field label="Слайды-брифинги" wide help="Правила, туториал, реклама. Показываются кнопкой из админки в любой момент игры — к раундам не привязаны.">
-                <button type="button" className="ed-btn wide" onClick={() => setSlidesOpen(true)}>
+                <button type="button" className="ed-btn wide" disabled={locked} onClick={() => setSlidesOpen(true)}>
                   <EdIcon name="slides" /><span>Открыть редактор слайдов · {(pack.settings?.info_slides ?? []).length}</span></button>
               </Field>
               {slidesOpen && (
@@ -749,12 +774,12 @@ function PackScreen({ packId, user, onBack }: {
             </Group>
 
             <Group title="Выгрузка">
-              <PackExport pack={pack}><PptxExportButton pack={pack} /></PackExport>
+              <PackExport key={pack.id} pack={pack}><PptxExportButton pack={pack} /></PackExport>
             </Group>
 
             <Group title="Хранилище">
               <div className="ed-hintline wide"><EdIcon name="help" size={14} />Медиа пакета в хранилище: <b>{mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</b></div>
-              <div className="ed-expo wide"><MediaCleanup pack={pack} onDone={reload} /></div>
+              <div className="ed-expo wide">{!locked && <MediaCleanup key={pack.updated_at} pack={pack} onDone={reload} />}</div>
             </Group>
           </fieldset>
         </section>

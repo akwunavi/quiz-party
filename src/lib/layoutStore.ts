@@ -13,12 +13,12 @@ export async function fetchService(questionId: string): Promise<unknown> {
 /** Сохранить (rects) или удалить (null) раскладку экрана вопроса. Возвращает новый service. */
 export async function saveScreenLayout(questionId: string, screen: LayoutScreen, rects: Rects | null): Promise<Record<string, unknown>> {
   const next = withScreenLayout(await fetchService(questionId), screen, rects)
-  const { error } = await supabase.from('pack_questions').update({ service: next }).eq('id', questionId)
+  const { error } = await supabase.from('pack_questions').update({ service: next }).eq('id', questionId).select('id').single()
   if (error) throw error
   return next
 }
 
 /** service для сохранения формы: поля формы + layout из базы. */
 export async function serviceForFormSave(questionId: string, formService: unknown): Promise<Record<string, unknown>> {
-  try { return mergeServiceKeepLayout(formService, await fetchService(questionId)) } catch { return mergeServiceKeepLayout(formService, formService) }
+  return mergeServiceKeepLayout(formService, await fetchService(questionId))
 }

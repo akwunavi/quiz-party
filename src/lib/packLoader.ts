@@ -1,3 +1,4 @@
+import { editorRounds, editorQuestions } from './editorRows'
 // ═══ Загрузчик пакетов: Supabase → игровой конфиг ═══
 // Тянет пакет один раз при старте, кеширует в память и IndexedDB (страховка
 // от мигания сети во время игры и офлайн-старт — шаг 5 плана
@@ -41,7 +42,8 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
   try {
     const [{ data: pack, error: e1 }, { data: rounds, error: e2 }] = await Promise.all([
       supabase.from('packs').select('*').eq('id', packId).single(),
-      supabase.from('pack_rounds').select('*').eq('pack_id', packId).order('position'),
+      includeHidden ? editorRounds(packId).then(data => ({ data, error: null }))
+        : supabase.from('pack_rounds').select('*').eq('pack_id', packId).order('position'),
     ])
     if (e1 || !pack) throw e1 ?? new Error('pack not found')
     if (e2) throw e2
@@ -51,6 +53,10 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
     if (forPlayer && !includeHidden && roundIds.length) {
       const { data: rpcData, error: rpcErr } = await supabase.rpc('player_pack_questions', { p_pack_id: packId })
       if (!rpcErr && Array.isArray(rpcData)) questions = rpcData
+    }
+    if (includeHidden) {
+      // В редакторе нужен и большой банк целиком, иначе пропадут вопросы из резерва.
+      questions = await editorQuestions(roundIds)
     }
     if (questions === null) {
       let qQuery = supabase.from('pack_questions').select('*')

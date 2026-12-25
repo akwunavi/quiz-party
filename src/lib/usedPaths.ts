@@ -13,7 +13,8 @@ export function collectUsedPaths(pack: PackLike): Set<string> {
   const used = new Set<string>()
   // путь к медиа выглядит как pack-<uuid>/<время>-<имя>.<расширение>
   const looksLikeMedia = (v: string) =>
-    /^pack-[^/]+\/.+/.test(v) || /\.(mp3|wav|m4a|ogg|opus|flac|mp4|webm|png|jpe?g|webp|gif|avif)$/i.test(v)
+    v.includes('/storage/v1/object/public/quiz-media/') ||
+    /^pack-[^/]+\/.+/.test(v) || /\.(mp3|wav|m4a|aac|ogg|opus|flac|mp4|webm|png|jpe?g|webp|gif|avif)$/i.test(v.split(/[?#]/)[0])
 
   const walk = (v: unknown, depth = 0) => {
     if (depth > 12 || v == null) return

@@ -131,6 +131,9 @@ function makeFakeSupabase() {
           if (op === 'insert') {
             let last: Row | undefined
             for (const row of payload) {
+              if (table === 'answers' && rows.some(r => r.team_id === row.team_id && r.question_ref === row.question_ref)) {
+                return resolve({ data: null, error: { code: '23505' } })
+              }
               last = { id: `id-${idCounter++}`, ...beforeWrite(table, undefined, row) }
               rows.push(last)
             }
@@ -385,4 +388,28 @@ describe('supabaseTransport: контракт', () => {
       expect(r).toEqual({ ok: true, stateRev: afterFirst })
     })
   })
+})
+
+it('два пульта: смена вердикта, текста или баллов отменяет устаревшую запись', async () => {
+  const a = { id:'a', game_id:'g', team_id:'t', question_ref:'q-1', round_number:0,
+    answer_text:'Ответ', stake:1, is_correct:null, accepted_at:'first', updated_at:'first' }
+  fake.db.answers = [{...a}]
+  const grade = (correct: boolean) => supabaseTransport.patchAnswer('a', { is_correct:correct }, { expected:a })
+  await grade(true)
+  await expect(grade(false)).rejects.toThrow('Данные изменились')
+  expect(fake.db.answers[0].is_correct).toBe(true)
+  fake.db.answers = [{ ...a, accepted_at:'second' }]
+  await expect(grade(true)).rejects.toThrow('Данные изменились')
+  fake.db.answers = [{ ...a, stake:4 }]
+  await expect(supabaseTransport.upsertAnswers([{ ...a, stake:2 }], { expected:a })).rejects.toThrow('Данные изменились')
+  expect(fake.db.answers[0].stake).toBe(4)
+})
+
+it('первый ввод баллов не заменяет запись другого пульта', async () => {
+  fake.db.answers = []
+  const row = { game_id:'g', team_id:'t', question_ref:'q-paper-0', round_number:0,
+    answer_text:'4', stake:4, is_correct:true, updated_at:'first' }
+  await supabaseTransport.upsertAnswers([row], { expected:null })
+  await expect(supabaseTransport.upsertAnswers([{ ...row, stake:1 }], { expected:null })).rejects.toThrow('Данные изменились')
+  expect(fake.db.answers).toMatchObject([{ stake:4 }])
 })

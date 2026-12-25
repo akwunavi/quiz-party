@@ -1,5 +1,6 @@
+import { ScoreConflict } from '../../lib/transport/scoreConflict'
 import { Hint, useHint } from '../../components/Hint'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { displayRoundNumber, type LoadedPack } from '../../lib/packLoader'
 import { runAction } from '../../lib/actionStatus'
 import { isStakesServiceRef } from '../../lib/stakesPenalty'
@@ -12,15 +13,21 @@ import type { Answer, Team } from '../../types/quiz'
  *  computeTotals/computeRoundScores читают её и прибавляют поверх обычного
  *  счёта раунда, см. lib/totals.ts. Список ниже — уже применённые
  *  корректировки, их можно снять кнопкой «убрать» (обнуляет ставку). */
-export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
+export function ScoreAdjustPanel({ pack, gameId, teams, answers, refresh, refreshing }: {
+  refresh: () => void; refreshing: boolean
   pack: LoadedPack; gameId: string; teams: Team[]; answers: Answer[]
 }) {
   const hint = useHint(12000)
   const [teamId, setTeamId] = useState(teams[0]?.id ?? '')
-  const [ri, setRi] = useState(0)
+  useEffect(() => {
+    if (!teamId && teams.length) setTeamId(teams[0].id)
+  }, [teams, teamId])
+  const [ri, setRi] = useState(() => pack.rounds.findIndex(r => !r.off_scoreboard))
+  const scored = !!pack.rounds[ri] && !pack.rounds[ri].off_scoreboard
   const [delta, setDelta] = useState('')
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [saving, setBusy] = useState(false)
+  const busy = saving || refreshing
 
   // Подпись совпадает с табло. Значение select и ключ записи используют индекс в пакете.
   const roundLabel = (index: number) => pack.rounds[index]?.off_scoreboard
@@ -30,31 +37,58 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
     a.question_ref.startsWith('q-adjust-') && !isStakesServiceRef(a.question_ref)
     && Number(a.stake ?? 0) !== 0)
 
-  const write = async (tId: string, roundIdx: number, stake: number, text: string) => {
+  const [base, setBase] = useState<{ team: string; round: number; expected: Answer | null }>()
+  const snapshot = (team: string, round: number) => ({
+    team, round, expected: answers.find(a => a.team_id === team && a.question_ref === `q-adjust-${round}`) ?? null,
+  })
+  const begin = () => {
+    if (!base) setBase(snapshot(teamId, ri))
+  }
+  const write = async (tId: string, roundIdx: number, stake: number, text: string, expected: Answer | null) => {
     try {
       await runAction('корректировка баллов', () => room.upsertAnswers([{
         team_id: tId, game_id: gameId, question_ref: `q-adjust-${roundIdx}`,
         round_number: roundIdx, answer_text: text, stake, is_correct: true,
         updated_at: new Date().toISOString(),
-      }]))
+      }], { expected }))
+      refresh()
       return null
     } catch (err) {
+      if (err instanceof ScoreConflict) refresh()
       return err instanceof Error ? err : new Error(String(err))
     }
   }
 
   const save = async () => {
+    if (busy) return
+    if (!scored) return hint.show('Выберите зачётный раунд.')
     const n = Number(delta)
-    if (!teamId) return hint.show('Выбери команду.')
-    if (delta.trim() === '' || Number.isNaN(n) || n === 0) {
+    if (!teams.some(t => t.id === teamId)) return hint.show('Выбери команду.')
+    if (delta.trim() === '' || !Number.isFinite(n) || n === 0) {
       return hint.show('Введи число очков, отличное от нуля — можно со знаком минус.')
     }
     setBusy(true)
     try {
-      const error = await write(teamId, ri, n, note.trim())
+      const edit = base?.team === teamId && base.round === ri ? base : snapshot(teamId, ri)
+      const error = await write(teamId, ri, n, note.trim(), edit.expected)
+      if (error instanceof ScoreConflict) {
+        setBase(undefined)
+        return hint.show(error.message)
+      }
       if (error) return hint.show(`Не сохранено: ${error.message}. Проверь связь и нажми ещё раз.`)
       hint.clear()
-      setDelta(''); setNote('')
+      setBase(undefined); setDelta(''); setNote('')
+    } finally { setBusy(false) }
+  }
+
+  const remove = async (a: Answer, index: number) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const error = await write(a.team_id, index, 0, '', a)
+      if (error instanceof ScoreConflict) return hint.show(error.message)
+      if (error) return hint.show(`Не сохранено: ${error.message}. Проверь связь и нажми ещё раз.`)
+      hint.clear()
     } finally { setBusy(false) }
   }
 
@@ -66,19 +100,20 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
         табло/финале у игроков.
       </div>
       <div className="adm-adjust-form">
-        <select value={teamId} onChange={e => setTeamId(e.target.value)}>
+        <select disabled={busy} value={teamId} onChange={e => { setTeamId(e.target.value); setBase(snapshot(e.target.value, ri)) }}>
+          {teamId && !teams.some(t => t.id === teamId) && <option disabled value={teamId}>—</option>}
           {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <select value={ri} onChange={e => setRi(Number(e.target.value))}>
+        <select disabled={busy} value={ri} onChange={e => { setRi(Number(e.target.value)); setBase(snapshot(teamId, Number(e.target.value))) }}>
           {pack.rounds.map((r, i) => (
-            <option key={r.id} value={i}>{roundLabel(i)} · {(r.title_lines ?? []).join(' ') || '—'}</option>
+            <option key={r.id} disabled={r.off_scoreboard} value={i}>{roundLabel(i)} · {(r.title_lines ?? []).join(' ') || '—'}</option>
           ))}
         </select>
-        <input type="number" placeholder="+5 или -3" value={delta}
-          onChange={e => setDelta(e.target.value)} />
-        <input type="text" placeholder="комментарий (необязательно)" value={note}
-          onChange={e => setNote(e.target.value)} />
-        <button className="adm-btn" disabled={busy} onClick={() => void save()}>Сохранить</button>
+        <input disabled={busy} type="number" placeholder="+5 или -3" value={delta}
+          onChange={e => { begin(); setDelta(e.target.value) }} />
+        <input disabled={busy} type="text" placeholder="комментарий (необязательно)" value={note}
+          onChange={e => { begin(); setNote(e.target.value) }} />
+        <button className="adm-btn" disabled={busy || !scored} onClick={() => void save()}>Сохранить</button>
       </div>
       <Hint text={hint.text} />
       {existing.length > 0 && (
@@ -95,7 +130,7 @@ export function ScoreAdjustPanel({ pack, gameId, teams, answers }: {
                   {stake > 0 ? `+${stake}` : stake}
                 </span>
                 {a.answer_text && <span className="adm-dim">{a.answer_text}</span>}
-                <button className="adm-link" onClick={() => void write(a.team_id, rNum, 0, '')}>
+                <button className="adm-link" disabled={busy} onClick={() => void remove(a, rNum)}>
                   убрать
                 </button>
               </div>

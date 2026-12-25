@@ -57,3 +57,11 @@ describe('Настройки времени в пульте', () => {
     expect(timingPatch({ ...state,melody:{ duel } },round,1,timingValues(round,state,1))).toBeNull()
   })
 })
+
+it('сохраняет время текущего вопроса после преобразования даты PostgreSQL', () => {
+  const gs = { ...state, timer_started_at:'2026-01-01T10:00:20.000Z' }
+  const live = { ...gs, timer_started_at:'2026-01-01T10:00:20+00:00', melody:timingPatch(gs,a,0,draft)! }
+  expect(applyRemoteTiming(pack,live).rounds[0].timer_seconds).toBe(45)
+  const again = timingPatch(live,a,0,{ ...draft, timer_seconds:30 })!
+  expect(applyRemoteTiming(pack,{ ...live, melody:again }).rounds[0].timer_seconds).toBe(45)
+})

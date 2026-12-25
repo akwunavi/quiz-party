@@ -1,15 +1,21 @@
+import { DraftNote } from './DraftNote'
+import type { textDrafts } from './textDrafts'
 import { useEffect, useState } from 'react'
 import { ChoiceOption } from '../../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../../lib/choiceOptions'
 import type { AnswerSpec } from '../../types/quiz'
 
-/** Ввод по типу ответа (перенос MatchPicker/OrderPicker/choices старого проекта). */
-export function AnswerPicker({ spec, value, locked, onChange }: {
-  spec: AnswerSpec; value: string; locked: boolean; onChange: (v: string) => void
-}) {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+type InputProps = {
+  drafts: ReturnType<typeof textDrafts>
+  question: string
+  value: string
+  locked: boolean
+  onChange: (v: string) => void
+}
 
+/** Ввод по типу ответа (перенос MatchPicker/OrderPicker/choices старого проекта). */
+export function AnswerPicker({ spec, ...input }: InputProps & { spec: AnswerSpec }) {
+  const { value, locked, onChange } = input
   if (spec.mode === 'choice' && choicesHaveText(spec.choices)) {
     return (
       <div className="pl-opts" data-choice-grid="" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
@@ -65,15 +71,27 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
     return <MatchPicker spec={spec} value={value} locked={locked} onChange={onChange} />
   }
   // free_text / crossword_word / none
+  return <TextInput {...input} />
+}
+
+function TextInput({ value, locked, onChange, drafts, question }: InputProps) {
+  const restore = () => locked ? value : drafts.read(question, value)
+  const [draft, setDraft] = useState(restore)
+  useEffect(() => {
+    setDraft(locked ? value : drafts.read(question, value))
+  }, [drafts, question, value, locked])
   return (
     <div className="pl-input-col">
-      <input value={draft} disabled={locked} onChange={e => setDraft(e.target.value)}
+      <input value={draft} disabled={locked} onChange={e => {
+        setDraft(e.target.value)
+        drafts.write(question, value, e.target.value)
+      }}
         placeholder="Ответ" />
       <button className="pl-send" disabled={locked || !draft.trim() || draft.trim() === value}
         onClick={() => onChange(draft.trim())}>
         {locked ? 'Нет правок' : value && value === draft.trim() ? 'Без изменений' : value ? 'Изменить ответ' : 'Отправить'}
       </button>
-      {draft.trim() !== value && !locked && <small className="pl-draft">Черновик · не отправлен</small>}
+      {draft.trim() !== value && !locked && <DraftNote />}
     </div>
   )
 }

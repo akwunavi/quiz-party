@@ -1,3 +1,4 @@
+import { GamePause } from "./GamePause"
 import {WagerBoard} from './wager/Wager'
 import {reviewRound} from '../lib/wager'
 import {SpyBoard} from './spy/SpyBoard'
@@ -87,12 +88,13 @@ import { LobbyTeams } from '../components/screens/LobbyTeams'
 export function HostScreen() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'host')
-  useRemoteAudio(gameState)
+  useRemoteAudio(gameState?.paused_at ? null : gameState)
   // 9.76: колонки/ТВ не засыпают в паузах — иначе съедается начало озвучки
   // и секундный отрывок мелодии (lib/audioKeepAlive.ts). Поток не
   // останавливаем при размонтировании: проектор живёт весь вечер.
   useEffect(() => installAudioKeepAlive(), [])
   if (!gsLoading && !roomId) return <RoomPicker route="/" />
+  if (gameState?.paused_at) return <GamePause />
   const theme = pack?.theme ?? 'classic'
   // Ключ вспышки перехода: финал и рекап листают свои слайды САМИ каждые
   // 3-5с (question_index меняется автоматически) — вспышка на каждом слайде
@@ -552,7 +554,7 @@ function HostInner({ gameState, pack }: {
               ответа он остаётся, как у стандартных вопросов: музыка не
               обрывается на показе (ревью 9.75). */}
           {!(gameState.reveal && !gameState.timer_started_at) &&
-            <QuestionAudio questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
+            <QuestionAudio revealed={gameState.reveal} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
           <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal
             advance={isLast ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
         </>}
@@ -570,7 +572,7 @@ function HostInner({ gameState, pack }: {
     const revealMode = (pack.settings?.answers_reveal && round.answers_reveal === 'after_question'
       ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
     const effectsSlot = round.mechanic !== 'jeopardy' && <>
-          <QuestionAudio questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
+          <QuestionAudio revealed={gameState.reveal} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
           <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal={revealMode === 'after_question'}
             advance={gameState.question_index + 1 >= round.questions.length ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
         </>

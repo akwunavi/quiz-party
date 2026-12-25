@@ -1,4 +1,4 @@
-name: Timeweb release 0026–0027
+name: Timeweb release 0026–0028
 on:
   workflow_call:
     secrets:
@@ -8,11 +8,11 @@ on:
     inputs:
       operation:
         type: choice
-        options: [check-0026, plan-0026, apply-0026, plan-0027, apply-0027]
-        default: plan-0026
+        options: [check-0026, plan-0026, apply-0026, plan-0027, apply-0027, check-0028, plan-0028, apply-0028]
+        default: plan-0028
         required: true
       confirm:
-        description: 'Между играми введите APPLY-0026 или PHONES-UPDATED-0027 после проверки телефонов'
+        description: 'Между играми введите APPLY-0026, PHONES-UPDATED-0027 после проверки телефонов или APPLY-0028'
         type: string
         required: false
 concurrency:
@@ -39,15 +39,16 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.QUIZ_RELEASE_KEY }}
           HOST_KEY: ${{ vars.QUIZ_HOST_KEY }}
-          OP: ${{ inputs.operation || 'check-0026' }}
+          OP: ${{ inputs.operation || 'check-0028' }}
           CONFIRM: ${{ inputs.confirm }}
           TARGET: ${{ vars.QUIZ_SSH_HOST }}
         run: |
           set -euo pipefail
           case "$OP" in
-            check-0026|plan-0026|plan-0027) ;;
+            check-0026|plan-0026|plan-0027|check-0028|plan-0028) ;;
             apply-0026) [[ "$CONFIRM" == APPLY-0026 ]] ;;
             apply-0027) [[ "$CONFIRM" == PHONES-UPDATED-0027 ]] ;;
+            apply-0028) [[ "$CONFIRM" == APPLY-0028 ]] ;;
             *) exit 64 ;;
           esac
           [[ "$TARGET" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
@@ -95,6 +96,6 @@ jobs:
             exit 1
           fi
           case "$OP:$report" in
-            plan-002[67]:REHEARSED|apply-002[67]:APPLIED|*:VERIFIED) echo "$report" ;;
+            plan-002[678]:REHEARSED|apply-002[678]:APPLIED|*:VERIFIED) echo "$report" ;;
             *) echo "::error::Unexpected status. Check server journal"; exit 1 ;;
           esac

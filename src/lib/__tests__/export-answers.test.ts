@@ -101,3 +101,12 @@ describe('выгрузка ответов по раундам (апелляци�
   })
 })
 
+
+it('вне зачёта — 0, следующие вопросы и ручные поправки идут под номером с пульта', () => {
+  const withWarmup = { ...pack, rounds: [{ ...pack.rounds[1], off_scoreboard:true }, ...pack.rounds] }
+  const lines = exportAnswersCsv(withWarmup, teams, [
+    ans({ question_ref:'q-adjust-0' }), ans({ question_ref:'q-a', round_number:1 }),
+    ans({ question_ref:'q-adjust-2', round_number:2 }), ans({ question_ref:'q-paper-5', round_number:5 }),
+  ]).split('\r\n')
+  expect(lines.slice(1).map(l => l.split(';')[0])).toEqual(['"0"', '"1"', '"2"', '"6"'])
+})

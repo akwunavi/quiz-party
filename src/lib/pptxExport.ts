@@ -1,3 +1,4 @@
+import { matchLines } from './exportCells'
 // ═══ Резервная презентация (.pptx) ═══
 //
 // НЕ часть плана офлайн-устойчивости (issue #4/#5, HANDOFF §3al–3as) — та
@@ -102,9 +103,14 @@ export interface PresentationPlan {
 const SKIPPED_MECHANICS: readonly MechanicKey[] = ['jeopardy', 'melody', 'race', 'blitz', 'maze', 'spy', 'wager']   // лабиринт (10.139): карта, дороги и туман на слайдах не воспроизвести
 
 function mediaKind(path: string): MediaKind {
-  if (/\.(mp3|wav)$/i.test(path)) return 'audio'
-  if (/\.(mp4|webm)$/i.test(path)) return 'video'
+  const name = path.split(/[?#]/)[0]
+  if (/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(name)) return 'audio'
+  if (/\.(mp4|webm|mov|m4v)$/i.test(name)) return 'video'
   return 'image'
+}
+
+function omitQuestionMedia(q: Question, path: string) {
+  return (q.media.reverse && mediaKind(path) === 'audio') || (q.media.hidden && mediaKind(path) === 'video')
 }
 
 function questionMedia(q: Question, addMedia: (p?: string | null) => void): SlideMediaRef[] {
@@ -112,7 +118,7 @@ function questionMedia(q: Question, addMedia: (p?: string | null) => void): Slid
   for (const p of q.media.question ?? []) {
     // «Наоборот» (10.88): презентация не умеет разворачивать звук, а прямой трек — не тот вопрос и
     // подсказка залу; аудио такого вопроса в презентацию не кладём (озвучка и картинки остаются)
-    if (q.media.reverse && mediaKind(p) === 'audio') continue
+    if (omitQuestionMedia(q, p)) continue
     out.push({ path: p, kind: mediaKind(p) }); addMedia(p)
   }
   if (q.media.voice) { out.push({ path: q.media.voice, kind: 'audio' }); addMedia(q.media.voice) }
@@ -144,27 +150,18 @@ function questionChoices(a: AnswerSpec): SlideChoice[] | undefined {
 function answerContent(a: AnswerSpec): { body?: string; lines?: string[]; choices?: SlideChoice[] } {
   switch (a.mode) {
     case 'free_text':
-      return { body: Array.isArray(a.display) ? a.display.join(' / ') : a.display }
+      return { body: (Array.isArray(a.display) ? a.display.join(' / ') : a.display)?.trim() || a.correct }
     case 'choice':
       return { choices: a.choices.map(c => ({ key: c.key, text: c.text, correct: c.key === a.correct_choice })) }
     case 'order': {
       const byKey = new Map<string, ChoiceOption>(a.choices.map(c => [c.key, c]))
       return {
         choices: a.correct_order.split('').map((k, i) =>
-          ({ key: String(i + 1), text: byKey.get(k)?.text ?? '?', correct: true })),
+          ({ key: String(i + 1), text: byKey.get(k)?.text?.trim() || k, correct: true })),
       }
     }
     case 'match': {
-      const lines = a.correct_pairs.map(p => {
-        // Пара записана слитно как `${left}${right}` (см. QuestionForm.tsx,
-        // pairOf) — левую часть находим по совпадению префикса.
-        const l = a.left.find(x => p.startsWith(x))
-        const r = l ? p.slice(l.length) : p
-        const idx = a.right.indexOf(r)
-        const rText = idx >= 0 ? (a.right_labels?.[idx] || r) : r
-        return `${l ?? '?'} → ${rText}`
-      })
-      return { lines }
+      return { lines: matchLines(a) }
     }
     case 'crossword_word':
       return { body: a.word }
@@ -179,11 +176,11 @@ function answerContent(a: AnswerSpec): { body?: string; lines?: string[]; choice
  *  `answers_reveal:'never'` (на экран этот текст никогда не идёт). */
 function answerPlainText(a: AnswerSpec): string {
   switch (a.mode) {
-    case 'free_text': return Array.isArray(a.display) ? a.display.join(' / ') : a.display
-    case 'choice': return a.choices.find(c => c.key === a.correct_choice)?.text ?? a.display
+    case 'free_text': return (Array.isArray(a.display) ? a.display.join(' / ') : a.display)?.trim() || a.correct
+    case 'choice': return a.choices.find(c => c.key === a.correct_choice)?.text?.trim() || a.display?.trim() || a.correct_choice
     case 'order': {
       const byKey = new Map(a.choices.map(c => [c.key, c.text]))
-      return a.correct_order.split('').map(k => byKey.get(k) ?? '?').join(' → ')
+      return a.correct_order.split('').map(k => byKey.get(k)?.trim() || k).join(' → ')
     }
     case 'match': return answerContent(a).lines?.join('; ') ?? ''
     case 'crossword_word': return a.word
@@ -228,7 +225,7 @@ function recapSlide(q: Question, i: number, total: number,
     kind: 'recap', heading: 'ПОВТОР ВОПРОСОВ', meta: `${i + 1} / ${total}`,
     body: q.question_text || undefined,
     media: (q.media.question ?? [])
-      .filter(p => !/\.(mp3|wav|mp4|webm)$/i.test(p))
+      .filter(p => mediaKind(p) === 'image')
       .map(p => { addMedia(p); return { path: p, kind: mediaKind(p) } }),
   }
 }
@@ -394,11 +391,13 @@ const THEME_COLORS: Record<ThemeKey, {
 
 const MIME_BY_EXT: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
-  mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm',
+  mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac',
+  ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac',
+  mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/mp4',
 }
 
 function mimeFor(path: string): string {
-  const ext = path.split('.').pop()?.toLowerCase() ?? ''
+  const ext = path.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? ''
   return MIME_BY_EXT[ext] ?? 'application/octet-stream'
 }
 
@@ -555,7 +554,8 @@ function addMediaRow(
   c: Colors,
 ): void {
   const visible = media?.filter(m => m.kind !== 'audio') ?? []
-  if (!visible.length) return
+  const tracks = media?.filter(m => m.kind === 'audio') ?? []
+  const visualH = tracks.length ? Math.max(0.1, h - 0.5) : h
   // до 4 картинок в ряд — тот же лимит, что у question.media.question в игре
   const cellW = (w - 0.12 * (visible.length - 1)) / Math.max(visible.length, 1)
   visible.forEach((m, i) => {
@@ -563,35 +563,30 @@ function addMediaRow(
     const cx = x + i * (cellW + 0.12)
     if (res?.dataUrl) {
       if (m.kind === 'image') {
-        slide.addImage({ data: res.dataUrl, x: cx, y, w: cellW, h, sizing: { type: 'contain', w: cellW, h } })
+        slide.addImage({ data: res.dataUrl, x: cx, y, w: cellW, h: visualH, sizing: { type: 'contain', w: cellW, h: visualH } })
       } else {
-        slide.addMedia({ type: m.kind, data: res.dataUrl, x: cx, y, w: cellW, h })
+        slide.addMedia({ type: m.kind, data: res.dataUrl, x: cx, y, w: cellW, h: visualH })
       }
     } else {
       const note = res?.tooLarge
         ? `файл слишком большой для автовстраивания: ${fileLabel(m.path)}`
         : `медиа не удалось скачать: ${m.path}${res?.error ? ` (${res.error})` : ''}`
       slide.addShape('roundRect', {
-        x: cx, y, w: cellW, h, rectRadius: 0.06,
+        x: cx, y, w: cellW, h: visualH, rectRadius: 0.06,
         fill: { color: c.panel, transparency: 8 }, line: { color: c.danger, width: 1 },
       })
       slide.addText(note, {
-        x: cx + 0.08, y, w: cellW - 0.16, h, fontSize: 11, color: c.danger,
+        x: cx + 0.08, y, w: cellW - 0.16, h: visualH, fontSize: 11, color: c.danger,
         italic: true, align: 'center', valign: 'middle',
       })
     }
   })
-  const audio = media?.find(m => m.kind === 'audio')
-  if (audio) {
-    const res = results.get(audio.path)
-    if (res?.dataUrl) {
-      // аудио — плеер на слайде, запуск строго по клику (без автовоспроиз-
-      // ведения: программный тайминг ненадёжен, addMedia c атрибутом
-      // «автоплей» библиотека не поддерживает, поведение «нажми — играет» —
-      // штатное для PowerPoint-плеера)
-      slide.addMedia({ type: 'audio', data: res.dataUrl, x, y: y + h + 0.06, w: 0.5, h: 0.4 })
-    }
-  }
+  tracks.forEach((track, i) => {
+    const res = results.get(track.path)
+    const bounds = { x: x + i * 0.65, y: y + Math.max(0, h - 0.4), w: 0.5, h: 0.4 }
+    if (res?.dataUrl) slide.addMedia({ type: 'audio', data: res.dataUrl, ...bounds })
+    else slide.addText('×', { ...bounds, color: c.danger, fontSize: 14 })
+  })
 }
 
 function slideHeader(slide: PptxSlideLike, s: SlidePlan, c: Colors): number {
@@ -762,6 +757,7 @@ function renderCueSlide(slide: PptxSlideLike, s: SlidePlan, c: Colors): void {
 export async function renderBackupPptx(
   pack: LoadedPack,
   onProgress?: (done: number, total: number) => void,
+  onMissing?: (files: number) => void,
 ): Promise<Blob> {
   const plan = buildSlidePlan(pack)
   const mediaResults = await downloadAllMedia(plan.mediaPaths, onProgress)
@@ -791,5 +787,11 @@ export async function renderBackupPptx(
     footer(slide, c)
   }
 
-  return pptx.write({ outputType: 'blob' })
+  const blob = await pptx.write({ outputType: 'blob' })
+  const failed = [...mediaResults.values()].filter(r => !r.dataUrl).length
+  const omitted = pack.rounds.filter(r => !SKIPPED_MECHANICS.includes(r.mechanic))
+    .flatMap(r => r.questions).filter(q => !q.hidden)
+    .reduce((n, q) => n + (q.media.question ?? []).filter(p => omitQuestionMedia(q, p)).length, 0)
+  if (failed + omitted) onMissing?.(failed + omitted)
+  return blob
 }

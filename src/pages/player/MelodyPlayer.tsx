@@ -1,3 +1,5 @@
+import { DraftNote } from './DraftNote'
+import { useTurnDraft } from './useTurnDraft'
 import { markTiming, useLiveTiming } from '../../hooks/useLiveTiming'
 import { ClosingNotice } from './ClosingNotice'
 import { AnswerStatus } from './AnswerStatus'
@@ -9,12 +11,12 @@ import { useLiveWindow } from '../../hooks/useLiveWindow'
 import { windowState } from '../../lib/liveWindow'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
-import { enqueueAnswer, dropPending, hasPending } from '../../lib/answerQueue'
+import { enqueueAnswer, dropPending, hasPending, pendingAnswer } from '../../lib/answerQueue'
 import { melodyPoints } from '../../lib/melody'
 import { MELODY_BIDS, topFor, topLeft, topLimitsOf, topButtonState, normalizeBid, effSec } from '../../lib/melodyAuction'
 import { currentJudge, judgeScopeOf } from '../../lib/melodyJudgeFlow'
 import { starMultFor, starPoints, starVisible } from '../../lib/melodyStars'
-import { serverNow } from '../../lib/serverClock'
+import { playerNow } from '../../lib/playerClock'
 import { resolveStake } from '../../lib/stakesPenalty'
 import type { Team } from '../../types/quiz'
 import { PlayerHeader } from './PlayerHeader'
@@ -27,18 +29,26 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
   const m = gameState.melody ?? {}
-  const [draft, setDraft] = useState('')
+  const ansRef = `q-mel-${m.key}`
   const [bid, setBid] = useState<number | null>(null)
   const [sent, setSent] = useState<string | null>(null)
   // сбрасываем поля только при СМЕНЕ ТРЕКА (иначе ответ стирался при переходе стадии)
-  useEffect(() => { setBid(null); setDraft(''); setSent(null) }, [m.key])
+  useEffect(() => {
+    setBid(null)
+    const row = pendingAnswer(team.id, ansRef)
+    setSent(row && row.game_id === gameState.game_id && row.round_number === gameState.round_number
+      ? row.answer_text : null)
+  }, [ansRef, team.id, gameState.game_id, gameState.round_number])
   // 10.91: хуки ниже — БЕЗУСЛОВНО (React #310); `useAnswers(null)` не опрашивает. Своя строка ставки читается с сервера:
   // после перезагрузки страницы выбранная ставка не пропадает, а со второго телефона команды — подхватывается
   const hint = useHint()
   const bidRef = `q-mel-${m.key}-bid`
   const stageNow = m.stage ?? 'idle'
-  // при автопроверке своя строка ответа читается и на стадиях ответа: после перезагрузки поле остаётся заблокированным (10.114)
-  const myRows = useAnswers((stageNow === 'bidding' || stageNow === 'bids' || (autoJudge && (stageNow === 'answering' || stageNow === 'passed')))
+  const myTurn = m.order?.[m.turn ?? 0] === team.id
+  // После обновления восстанавливаем ответ и при ручной проверке.
+  // Во время хода опрашивает только отвечающая команда.
+  const answering = myTurn && (stageNow === 'snippet' || stageNow === 'answering' || stageNow === 'passed')
+  const myRows = useAnswers((stageNow === 'bidding' || stageNow === 'bids' || answering)
     ? gameState.game_id : null, gameState.round_number, 2000, team.id)
   const bidSetAt = useRef(0)
   const serverRow = myRows.find(a => a.question_ref === bidRef)
@@ -60,7 +70,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   const stage = m.stage ?? 'idle'
   const start = stage === 'bidding' && m.bidOpensAt ? Date.parse(m.bidOpensAt) : 0
   const end = stage === 'bidding' && m.deadline ? Date.parse(m.deadline) : 0
-  const bidWindow = useLiveWindow(start, end)
+  const bidWindow = useLiveWindow(start, end, 'bid')
   useLiveTiming('bid', end, bidWindow, serverRow?.accepted_at ?? serverRow?.updated_at, start)
   // «звёздная плитка» ×N (10.88); с 10.91 видна только после закрытия ставок
   const mult = starVisible(m, gameState.round_number, gameState.game_id, m.key) ? starMultFor(m, gameState.round_number, gameState.game_id, m.key) : 1
@@ -68,12 +78,14 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   const lims = top ? topLimitsOf(top) : { n2: 0, n4: 0 }
   const lot = m.lot && m.lot.key === m.key ? m.lot : null
   const myEff = effSec(m, [], team.id) || (Number(myBid) || 10)
-  const myTurn = m.order?.[m.turn ?? 0] === team.id
   // моя команда уже играла этот трек и провалила ход
   // одна попытка на трек при автопроверке (решение ведущего): отправили — поле заблокировано, судьба ответа решается сразу
-  const ansRef = `q-mel-${m.key}`
-  const myAnsRow = myRows.find(a => a.question_ref === ansRef)
-  const sentText = sent ?? (autoJudge ? (myAnsRow?.answer_text?.trim() || null) : null)
+  const myAnsRow = myRows.find(a => a.question_ref === ansRef && a.team_id === team.id
+    && a.game_id === gameState.game_id && a.round_number === gameState.round_number)
+  const sentText = sent ?? (myAnsRow?.answer_text?.trim() || null)
+  const { draft, change, clearDraft } = useTurnDraft(
+    gameState.game_id, team.id, String(gameState.round_number), ansRef, sentText ?? '',
+  )
   const locked = autoJudge && (sentText != null || hasPending(team.id, ansRef))
   const myJudge = autoJudge ? currentJudge(m, judgeScopeOf(gameState)) : null
   const myIdx = m.order?.indexOf(team.id) ?? -1
@@ -119,10 +131,10 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                         onClick={() => {
                           // 10.100: кончившаяся топ-ставка недоступна (заблюрена, `pointer-events: none`, подпись «0 осталось»);
                           // страховка на случай клика мимо CSS — ставка не уходит. Сверх лимита всё равно засчитается как 6 (applyAuction)
-                          if (st === 'spent' || windowState(serverNow(), start, end) !== 'open') return
+                          if (st === 'spent' || windowState(playerNow(), start, end) !== 'open') return
                           markTiming('bid', 'tap', end, start)
                           setBid(v)
-                          bidSetAt.current = serverNow()
+                          bidSetAt.current = playerNow()
                           void enqueueAnswer({
                             team_id: team.id, game_id: gameState.game_id, question_ref: bidRef,
                             round_number: gameState.round_number, answer_text: String(v),
@@ -166,15 +178,16 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                 {!locked && stage !== 'snippet' && m.deadline && Number.isFinite(Date.parse(m.deadline)) &&
                   <ClosingNotice end={Date.parse(m.deadline)} answered={!!sentText} />}
                 <div className="pl-input-col">
-                  <input value={locked ? (sentText ?? draft) : draft} onChange={e => setDraft(e.target.value)} placeholder="Ответ"
+                  <input value={locked ? (sentText ?? draft) : draft} onChange={e => change(e.target.value)} placeholder="Ответ"
                     disabled={locked} readOnly={locked} />
-                  {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent}
-                    onClick={() => { send(ansRef, draft.trim()); setSent(draft.trim()) }}>
-                    {sent ? 'Изменить ответ' : 'Отправить'}
+                  {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sentText}
+                    onClick={() => { send(ansRef, draft.trim()); clearDraft(); setSent(draft.trim()) }}>
+                    {sentText ? 'Изменить ответ' : 'Отправить'}
                   </button>}
+                  {!locked && draft.trim() && draft.trim() !== sentText && <DraftNote />}
                 </div>
                 {autoJudge && !locked && <div className="mel-points-hint">Регистр, ё и опечатки не важны. Ответ отправляется один раз.</div>}
-                {!autoJudge && sent && <AnswerStatus teamId={team.id} questionRef={ansRef}>Отправлено: {sent}</AnswerStatus>}
+                {!autoJudge && sentText && <AnswerStatus teamId={team.id} questionRef={ansRef}>Отправлено: {sentText}</AnswerStatus>}
                 {locked && !myJudge && <AnswerStatus teamId={team.id} questionRef={ansRef}>Ответ принят: {sentText} — проверяем</AnswerStatus>}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'maybe' && <div className="pl-sent" role="status">Ведущий проверяет ответ</div>}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'miss' && <div className="pl-sent" role="status">✗ Не угадали</div>}

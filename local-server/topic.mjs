@@ -98,7 +98,7 @@ export function topicAction(store, p, host) {
   }
   if (p.op === 'status')
     return { legacy: ids.filter((i) => !vault[i].ticket), ready: ids.filter((i) => vault[i].bid != null), sent: ids.filter((i) => vault[i].reply) }
-  if (host && p.op === 'review' && d.phase === 'checking' && Date.now() >= d.deadline)
+  if (host && p.op === 'review' && d.phase === 'checking' && (s.paused_at ? Date.parse(s.paused_at) : Date.now()) >= d.deadline)
     return { sheet: Object.fromEntries(ids.map((i) => [i, vault[i].reply ?? ''])) }
   if (!ids.includes(p.team)) throw Error('Нет команды')
   const v = vault[p.team]
@@ -126,7 +126,7 @@ export function topicAction(store, p, host) {
     p.op === 'answer' &&
     d.phase === 'answer' &&
     (!d.extra || d.extra === p.team) &&
-    Date.now() < d.deadline &&
+    (s.paused_at ? Date.parse(s.paused_at) : Date.now()) < d.deadline &&
     typeof p.text === 'string' &&
     p.text.trim() &&
     p.text.length <= 500

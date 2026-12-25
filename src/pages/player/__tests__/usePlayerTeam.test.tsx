@@ -54,3 +54,16 @@ it('при отказе хранилища регистрация остаётс
   await act(async () => { view.el.querySelector('button')!.click() })
   expect(view.el.textContent).toBe('a')
 })
+
+it('отзыв телефона убирает черновики вкладки, временная ошибка их сохраняет', async () => {
+  const key = 'qp-text-draft:test'
+  sessionStorage.setItem(key, 'draft')
+  io.teams.mockResolvedValue([team])
+  io.ping.mockRejectedValueOnce(Error('offline')).mockRejectedValueOnce({ code: 'QT403' })
+  const view = mount()
+  await view.render(<Phone game="g" />)
+  expect(sessionStorage.getItem(key)).toBe('draft')
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(view.el.textContent).toBe('join')
+  expect(sessionStorage.getItem(key)).toBeNull()
+})

@@ -1,3 +1,4 @@
+import { forgetTextDrafts } from './textDrafts'
 import { pingTeam } from '../../lib/transport/teamDevice'
 import { useEffect, useState } from 'react'
 import { forgetQueue } from '../../lib/answerQueue'
@@ -15,6 +16,7 @@ const TEAM_LS = 'qp-team'
  *  Без них на новой игре всплывали старые ответы. */
 function forgetPlayerData() {
   forgetQueue()
+  forgetTextDrafts()
   try {
     localStorage.removeItem(TEAM_LS)
     for (const k of Object.keys(localStorage)) {

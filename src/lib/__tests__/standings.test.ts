@@ -25,3 +25,21 @@ it('пустое табло не создаёт строк', () => {
   expect(board.rows).toEqual([])
   expect(previousOrder([], [], 0, board)).toEqual([])
 })
+
+const entry = { game_id: 'g', answer_text: '', stake: null, is_correct: null, updated_at: '2026-01-01' }
+
+it('вне зачёта ни очки, ни ошибки не решают порядок при ничьей', () => {
+  const answers: Answer[] = [{ ...entry, id: '1', team_id: 'В', round_number: 1, question_ref: 'q-adjust-1', stake: 50 },
+    { ...entry, id: '2', team_id: 'Б', round_number: 1, question_ref: 'q-hidden', is_correct: false }]
+  const board = standings(pack, teams, answers)
+  expect(board.roundScores.get('В')).toEqual([0, 50, 0])
+  expect(board.rows.map(r => r.team.id)).toEqual(['А','Б','В'])
+  expect(previousOrder(teams, answers, 2, board)).toEqual(['А','Б','В'])
+  expect(previousOrder(teams, answers, 1, board)).toEqual(['А','Б','В'])
+})
+
+it('анимация начинается с позиций до текущего раунда, без будущих оценок и ошибок', () => {
+  const answers: Answer[] = [{ ...entry, id: '1', team_id: 'В', round_number: 2, question_ref: 'q-adjust-2', stake: 10 },
+    { ...entry, id: '2', team_id: 'Б', round_number: 1, question_ref: 'q-other', is_correct: false }]
+  expect(previousOrder(teams, answers, 1, standings(pack, teams, answers))).toEqual(['А','Б','В'])
+})

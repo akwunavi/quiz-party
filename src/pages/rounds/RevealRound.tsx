@@ -70,58 +70,56 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
   const rv = revealForQuestion(rawRv, q?.id)
   const rows = q ? answers.filter(a => a.question_ref === `q-${q.id}`) : []
 
-  const bagRef = useRef(bag)
-  bagRef.current = bag
-  const advancedRef = useRef<string | undefined>(undefined)
-  const checkedRef = useRef<string | undefined>(undefined)
-
-  // ── старт фазы 1 при смене вопроса (или после «▶ ПРОЧИТАЛ» на бумаге) ──
-  useEffect(() => {
-    if (preview || !q || rawRv.qid === q.id) return
-    if (paperMode && !gameState.timer_started_at) return
-    void saveReveal(bagRef.current, revealStart(q.id, s))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, q?.id, rawRv.qid, paperMode, gameState.timer_started_at])
-
-  // При поступлении последнего ответа обновляем решение для tick.
-  // Дедлайн остаётся привязан к началу фазы, а не к обновлению ответов.
+  const latest = useRef(gameState)
+  latest.current = gameState
   const shorten = revealShouldShorten(rv.phase, paperMode, teams, rows)
 
-  // ── автопереход по таймеру: строго один раз на фазу ──
+  // Повторяем только неудачные попытки. Начало следующей фазы считаем
+  // в момент повтора, чтобы обрыв связи не отнял у команд время.
   useEffect(() => {
-    if (preview || !q || !rv.phase || rv.phase === 'review') return
-    const key = `${rv.qid}:${rv.phase}`
+    if (preview || !q || gameState.paused_at) return
+    const start = rawRv.qid !== q.id
+    if (start && paperMode && !gameState.timer_started_at) return
     const switchAt = revealSwitchAt(rv)
-    if (!switchAt) return
+    if (!start && (!switchAt || rv.phase === 'review')) return
+    let cancelled = false
+    let timer: number
     const tick = () => {
-      if (document.hidden || serverNow() < switchAt || advancedRef.current === key) return
-      advancedRef.current = key
-      void saveReveal(bagRef.current, revealNext(rv, s, shorten))
+      if (cancelled) return
+      if (document.hidden || (!start && serverNow() < switchAt)) {
+        timer = window.setTimeout(tick, 300)
+        return
+      }
+      void saveReveal(gameState, start ? revealStart(q.id, s) : revealNext(rv, s, shorten))
+        .catch(() => { if (!cancelled) timer = window.setTimeout(tick, 1000) })
     }
     tick()
-    const t = window.setInterval(tick, 300)
-    return () => clearInterval(t)
+    return () => { cancelled = true; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, q?.id, rv.qid, rv.phase, rv.startedAt, rv.phaseSec, shorten])
+  }, [preview, q?.id, rawRv.qid, rawRv.phase, rawRv.startedAt, rawRv.phaseSec, rawRv.short,
+    shorten, paperMode, gameState.game_id, gameState.pack_id, gameState.round_number, gameState.question_index,
+    gameState.phase, gameState.paused_at, gameState.pause_ms, gameState.timer_started_at])
 
-  // ── вход в разбор: автопроверка неоценённых ответов, один раз на вопрос ──
+  // После перезагрузки разбор может открыться раньше загрузки ответов.
   useEffect(() => {
-    if (preview || !q || rv.phase !== 'review' || checkedRef.current === q.id) return
-    checkedRef.current = q.id
-    rows.forEach(a => {
-      if (a.is_correct != null) return
-      const ok = autocheck(q.answer, a.answer_text)
-      if (ok === null) return
-      void room.patchAnswer(a.id, { is_correct: ok }).catch(() => {})
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, q?.id, rv.phase, rows.length])
+    if (preview || !q || rv.phase !== 'review') return
+    let cancelled = false
+    let timer: number
+    const check = async () => {
+      const results = await Promise.allSettled(answers.map(async a => {
+        if (a.question_ref !== 'q-' + q.id || a.is_correct != null) return
+        const ok = autocheck(q.answer, a.answer_text)
+        if (ok !== null) await room.patchAnswer(a.id, { is_correct: ok }, { onlyUngraded: true })
+      }))
+      if (!cancelled && results.some(r => r.status === 'rejected')) timer = window.setTimeout(check, 1500)
+    }
+    void check()
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [preview, q, rv.phase, answers])
 
-  // ── выход из раунда: доска не должна остаться «занятой» на следующей игре ──
-  // КРИТИЧНО: срабатывает при РАЗМОНТИРОВАНИИ — то есть при обычном закрытии
-  // предпросмотра в редакторе. Без гарда закрытие предпросмотра молча
-  // затирало бы melody.rv ЖИВОЙ игры на другом экране (HANDOFF.md).
-  useEffect(() => () => { if (!preview) void clearReveal(bagRef.current) }, [preview])
+  useEffect(() => () => {
+    if (!preview) void clearReveal(latest.current, true).catch(quietStale)
+  }, [preview])
 
   // ── фоновая музыка: играет на фазах 1–3, глохнет на разборе и при смене вопроса ──
   // Зависимость — сам трек (null на разборе/до старта), а не фаза: при 1→2→3 строка та же,
@@ -165,7 +163,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
                 if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
                 return
               }
-              void saveReveal(bag, revealNext(rv, s, shorten))
+              void saveReveal(gameState, revealNext(rv, s, shorten)).catch(quietStale)
             }}>Дальше →</button>}
         </HostActions>}
       </>
@@ -194,7 +192,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
       if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
       return
     }
-    void saveReveal(bag, revealNext(rv, s, shorten))
+    void saveReveal(gameState, revealNext(rv, s, shorten)).catch(quietStale)
   }
 
   // ── РАЗБОР: только картинки вопроса, ответ буквенными ячейками, подсказка снизу и справа колонка «ОТВЕТЫ КОМАНД» — та же, что на экране ответа других раундов ──

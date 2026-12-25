@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { room } from '../lib/transport'
 import { createPollLoop } from '../lib/pollLoop'
 import type { Answer } from '../types/quiz'
@@ -18,18 +18,35 @@ export function useAnswers(gameId: string | null, roundNumber?: number, interval
 
 export function useAnswerSheet(gameId: string | null, roundNumber: number | undefined, intervalMs: number, teamId?: string, race = false) {
   const [sheet, setSheet] = useState<{rows: Answer[]; counts: number[]}>({ rows: [], counts: [] })
+  const refreshLoop = useRef<(() => void) | undefined>(undefined)
+  const generation = useRef(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = () => {
+    generation.current++
+    setRefreshing(true)
+    refreshLoop.current?.()
+  }
   useEffect(() => {
     if (!gameId) return
     const loop = createPollLoop(
       async () => {
-        if (teamId && roundNumber !== undefined) return room.playerSheet(gameId, roundNumber, teamId, race)
-        return { rows: await room.listAnswers(gameId, roundNumber), counts: [] }
+        // Чтение, начатое до сохранения, не подтверждает новую версию оценки.
+        const started = generation.current
+        const data = teamId && roundNumber !== undefined
+          ? await room.playerSheet(gameId, roundNumber, teamId, race)
+          : { rows: await room.listAnswers(gameId, roundNumber), counts: [] }
+        return { started, data }
       },
-      setSheet,
+      ({ started, data }) => {
+        if (started !== generation.current) return
+        setSheet(data)
+        setRefreshing(false)
+      },
       { intervalMs, backoffStepsMs: BACKOFF_STEPS },
     )
+    refreshLoop.current = loop.refresh
     void loop.poll()
-    return () => loop.stop()
+    return () => { refreshLoop.current = undefined; loop.stop() }
   }, [gameId, roundNumber, intervalMs, teamId, race])
-  return sheet
+  return { ...sheet, refresh, refreshing }
 }
