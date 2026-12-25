@@ -86,7 +86,18 @@ def check(page, build, out):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', route)
     page.goto('https://game.invalid/quiz-party/#/player?room=room', wait_until='commit')
-    page.get_by_role('button', name='Сменить телефон').tap(timeout=60000)
+    transfer = page.get_by_role('button', name='Сменить телефон')
+    expect(transfer).to_be_visible(timeout=60000)
+    assert transfer.evaluate("""b => {
+        const s = getComputedStyle(b)
+        return s.fontSize === '14px' && s.backgroundColor === 'rgba(0, 0, 0, 0)'
+            && b.getBoundingClientRect().height >= 44 && s.textDecorationLine === 'underline'
+    }""")
+    shot('registration')
+    transfer.tap()
+    page.get_by_role('button', name='Назад').tap()
+    expect(page.get_by_role('button', name='Играть!')).to_be_visible()
+    transfer.tap()
     page.get_by_label('Код от ведущего').fill('1234 56AB CDEF')
     connect = page.get_by_role('button', name='Подключиться')
     connect.tap()

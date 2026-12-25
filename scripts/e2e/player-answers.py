@@ -122,8 +122,18 @@ def check(origin, pin, api, out):
         opts = cards.nth(1).locator('.pl-opt')
         opts.first.tap()
         stored('Выбор', 'А')
+        receipt = cards.nth(1).locator('.pl-receipt')
+        expect(receipt).to_have_attribute('data-choice', 'saved')
+        assert receipt.evaluate('e => e.offsetHeight <= 1')
+        assert opts.first.evaluate("""b => {
+            const mark = getComputedStyle(b, '::after')
+            return mark.maskImage !== 'none' && mark.opacity === '1' &&
+                parseFloat(mark.right) < 6 && parseFloat(mark.bottom) < 5
+        }""")
         opts.nth(1).tap()
         stored('Выбор', 'Б')
+        expect(receipt).to_have_attribute('data-choice', 'saved')
+        expect(opts.nth(1)).to_have_class('pl-opt sel')
         expect(opts.last).to_be_disabled()
         move(0, 1, 'answer_time')
         order = cards.nth(2)
@@ -146,6 +156,7 @@ def check(origin, pin, api, out):
         stored('Пары', '')
         cards.nth(4).locator('.pl-choices button').last.tap()
         stored('Буквы', 'В')
+        expect(cards.nth(4).locator('.pl-receipt')).to_have_attribute('data-choice', 'saved')
         for k in 'АВБ':
             cards.nth(5).get_by_role('button', name=k, exact=True).tap()
         stored('Цепочка', 'АВБ')
