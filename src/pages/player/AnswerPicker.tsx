@@ -18,7 +18,7 @@ export function AnswerPicker({ spec, ...input }: InputProps & { spec: AnswerSpec
   const { value, locked, onChange } = input
   if (spec.mode === 'choice' && choicesHaveText(spec.choices)) {
     return (
-      <div className="pl-opts" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
+      <div className="pl-opts" data-choice-grid="" data-cols={choiceLayout(spec.choices).cols} data-size={choiceLayout(spec.choices).size}>
         {spec.choices.map(c => (
           <ChoiceOption key={c.key} badge={c.key} text={c.text} selected={value === c.key}
             disabled={locked} onClick={() => value !== c.key && onChange(c.key)} />

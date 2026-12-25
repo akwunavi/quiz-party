@@ -273,6 +273,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
           const isLocked = locked(i)
           const isOpen = !collapsible || openIdx === i
           const receipt = <AnswerReceipt teamId={team.id} questionRef={`q-${q.id}`}
+            choice={q.answer.mode==='choice' && q.answer.choices.some(c=>c.key===state.answers[i])}
             complete={isComplete(q.answer, state.answers[i] ?? '')}
             text={state.answers[i]} saved={serverText(i)} locked={isLocked || sprintOver} />
           const placement = grid?.words.find(w => q.answer.mode === 'crossword_word' &&
