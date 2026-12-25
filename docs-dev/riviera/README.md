@@ -2,7 +2,7 @@
 
 ![Пять бульдогов на набережной, финиш и награждение](./preview.webp)
 
-[Скачать ролик в Full HD · 14 секунд](https://raw.githubusercontent.com/akwunavi/quiz-party/6dcdc8b956a7f67eb49ba04f922237e6eb18a031/docs-dev/riviera/riviera.mp4)
+[Скачать ролик в Full HD · 14 секунд](https://raw.githubusercontent.com/akwunavi/quiz-party/refs/heads/design/riviera-preview/docs-dev/riviera/riviera.mp4)
 
 В этом демо бульдоги увеличены на 10%. Порядок финиша задан для показа анимации. Сцена работает отдельно от игры.
 
