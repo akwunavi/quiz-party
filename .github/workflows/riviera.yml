@@ -1,0 +1,23 @@
+name: Riviera demo
+on:
+  push:
+    branches: [design/riviera-preview]
+    paths: ['docs-dev/riviera/riviera.in.html','docs-dev/riviera/render.py']
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install playwright==1.58.0 imageio-ffmpeg
+      - run: python docs-dev/riviera/render.py
+      - run: |
+          cd docs-dev/riviera
+          ls -lh
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add riviera.html riviera.mp4 preview.webp race.jpg finish.jpg podium.jpg
+          git commit -m 'Проверенная сцена Ривьеры и видео забега'
+          git push origin HEAD:refs/heads/design/riviera-preview
