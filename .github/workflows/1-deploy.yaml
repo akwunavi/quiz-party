@@ -7,11 +7,7 @@
 name: deploy
 
 on:
-  workflow_dispatch:
-  # Однократный выпуск 10.197.7, привязанный к исходному коммиту main.
-  push:
-    branches: [main]
-    paths: ['src/version.ts']
+  workflow_dispatch:        # только вручную: пуш в src ничего не публикует
 
 # два одновременных деплоя переписали бы docs/ друг другу
 concurrency:
@@ -23,7 +19,6 @@ permissions:
 
 jobs:
   database:
-    if: github.event_name == 'workflow_dispatch' || (github.event.before == '88848149b74b4049afc3767acc2bd6df8de338b1' && startsWith(github.event.head_commit.message, 'Release 10.197.7 (0026)'))
     permissions: {}
     uses: ./.github/workflows/timeweb-release.yml
     secrets:
@@ -91,25 +86,3 @@ jobs:
           git commit -m "deploy $(date +%Y-%m-%d_%H:%M) [actions]"
           git push
           echo "✅ https://akwunavi.github.io/quiz-party/" >> $GITHUB_STEP_SUMMARY
-
-      - name: Проверка публикации 10.197.7
-        shell: bash
-        run: |
-          set -euo pipefail
-          base=https://akwunavi.github.io/quiz-party
-          grep -Fq "const VERSION = '10.197.7'" docs/sw.js
-          cmp public/sw.js docs/sw.js
-          entry=$(grep -oE '/quiz-party/assets/index-[a-zA-Z0-9_-]+\.js' docs/index.html | head -1)
-          grep -Fq '10.197.7' "docs/${entry#/quiz-party/}"
-          matches() {
-            curl -fsS --max-time 15 "$base/$1?v=$GITHUB_SHA" -o "$RUNNER_TEMP/live" &&
-              cmp -s "$RUNNER_TEMP/live" "docs/${1:-index.html}"
-          }
-          for attempt in {1..16}; do
-            if matches sw.js && matches '' && matches "${entry#/quiz-party/}"; then
-              echo "Published 10.197.7 $entry"
-              exit 0
-            fi
-            sleep 8
-          done
-          exit 1
