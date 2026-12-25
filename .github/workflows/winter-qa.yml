@@ -1,0 +1,20 @@
+name: Winter stage reference
+on:
+  push:
+    branches: [qa/winter-art-reference]
+permissions:
+  contents: read
+jobs:
+  winter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          npm ci --no-audit --no-fund &
+          pip install playwright==1.58.0
+          wait
+          npx vite --host 127.0.0.1 &
+          sleep 4
+          python -u qa-winter.py
