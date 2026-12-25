@@ -371,8 +371,9 @@ def host():
             raise AssertionError((session["phase"], session["round_number"]))
 
         wait_intro(4)
+        p.locator(".remote-head small", has_text="Правила").first.wait_for()
         p.get_by_label("Ещё", exact=True).first.tap()
-        text(p, "Выбрать раунд").tap()
+        panel.get_by_text("Выбрать раунд", exact=True).tap()
         p.locator(".adm-round").nth(1).tap()
         assert len(dialogs) == 3 and "Три попытки" in dialogs[-1]
         wait_intro(1)
