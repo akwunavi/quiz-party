@@ -53,7 +53,7 @@ footer{font-size:10pt}aside{padding:10px 12px;margin:12px 0}a{text-decoration:no
 <label><input type="checkbox"><span>Завершить игру и снова выдержать <b>минимум 10 минут</b> без активности. Сверить копию. После согласования подготовить в main проверенные изменения 10.201 с операциями 0028 и последней версией docs. До проверки БД публикация заблокирована.</span></label>
 <label><input type="checkbox"><span><b>Консоль администратора.</b> После разрешения передать проверенный <code>install-0028.py</code> в <code>/root</code>, сверить SHA-256 по независимому каналу. Запускать через <code>/usr/bin/python3 -I</code>. Сначала <code>stage</code> до <code>STAGED 0028</code>, затем <code>enable</code> до <code>REHEARSED ENABLED 0028</code>. После переключения команды 0027 недоступны.</span></label>
 <label><input type="checkbox"><span><b>GitHub Actions.</b> Запустить <code>plan-0028</code>. После <code>REHEARSED</code> и отдельного разрешения на изменение БД запустить <code>apply-0028</code> с <code>APPLY-0028</code>. Дождаться <code>VERIFIED</code> от <code>check-0028</code>.</span></label>
-<label><input type="checkbox"><span><b>Публикация.</b> После разрешения запустить <code>deploy</code> из main с <code>DB_TARGET = 0028</code>. Дождаться Pages и успешной проверки <code>verify-198.yml</code> на коммите с новыми docs. Обновить все устройства.</span></label>
+<label><input type="checkbox"><span><b>Публикация.</b> После разрешения запустить <code>deploy</code> из main, проверив в файле workflow <code>DB_TARGET = 0028</code>. Дождаться Pages и успешной проверки <code>verify-198.yml</code> на коммите с новыми docs. Обновить все устройства.</span></label>
 <aside class="stop"><b>При обрыве связи не повторять установку вслепую.</b> Сначала сверить журнал и статус через <code>plan-0027</code> или <code>check-0028</code>. При несоответствии прекратить выпуск. Отключение обработчика не откатывает БД. Копию сначала восстанавливать отдельно с учётом свежих ответов.</aside>
 <footer>Файлы Storage хранятся отдельно от дампа БД. Миграции 0029–0030 и подписанные пакеты остаются на стенде.</footer>
 </article>
@@ -95,6 +95,6 @@ document.querySelector('#save').onclick=()=>{
  for(const label of article.querySelectorAll('label'))lines.push((label.firstChild.checked?'[x] ':'[ ] ')+label.textContent)
  }
  lines.push('','Наблюдения',notes.value)
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='Quiz-Party-198.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='Quiz-Party-10.201.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 </script></html>
