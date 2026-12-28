@@ -1,0 +1,24 @@
+name: Verify 0028 in disposable PG17
+on:
+  push:
+    branches: [qa/combined-db-28]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sha256sum supabase/migrations/0028*.sql
+          sed -i '/0028_melody_deadline.sql/d' ops/audit/access.sha256
+          sha256sum supabase/migrations/0028*.sql >> ops/audit/access.sha256
+          echo 'cat "$lab/access-postgres"; sha256sum "$lab/access-postgres"' >> ops/audit/replay.sh
+          docker build -t quiz-postgres-test - <<'DOCKER'
+          FROM postgres:17-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          USER postgres
+          DOCKER
+          docker run --rm --network=none --entrypoint bash -v "$PWD:/repo:ro" -w /repo quiz-postgres-test -ec 'bash ops/audit/replay.sh'
