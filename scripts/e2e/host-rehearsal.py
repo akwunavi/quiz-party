@@ -58,6 +58,27 @@ def run(browser, origin, pin, api, out):
     a.get_by_text('осталось', exact=False).first.wait_for()
     assert 'осталось 0 сек' not in a.locator('body').inner_text()
     shot('countdown')
+    phones = [page('player', w, t) for w, t in zip([320, 360, 375, 393, 430], teams)]
+    move(0, rv=dict(qid='q0', phase=1, phaseSec=120, startedAt=stamp()))
+    for i, phone in enumerate(phones):
+        phone.get_by_placeholder('Слово').fill('РИМ' if i < 3 else 'ПАРИЖ')
+        phone.locator('.pl-send').tap()
+        phone.locator('.qp-checks[data-state=saved]').wait_for()
+    first = phones[0]
+    first.get_by_placeholder('Слово').fill('ПРАВКА')
+    expect(first.locator('.qp-checks[data-state=saved]')).to_have_count(0)
+    first.reload()
+    expect(first.get_by_placeholder('Слово')).to_have_value('РИМ', timeout=15000)
+    first.locator('.qp-checks[data-state=saved]').wait_for()
+    rows = api('answers')
+    assert len(rows) == len(set(r['team_id'] for r in rows)) == 5
+    for row in rows:
+        api('answers/' + row['id'], dict(is_correct=row['answer_text'] == 'РИМ'), 'PATCH')
+    move(0, rv=dict(qid='q0', phase='review'))
+    for i, phone in enumerate(phones):
+        phone.get_by_text('Верно' if i < 3 else 'Неверно', exact=True).wait_for()
+        phone.close()
+    print('Five grades and reload OK', flush=True)
     move(0, rv=dict(qid='q0', phase=1, phaseSec=30, startedAt=stamp(-35)))
     a.get_by_text('осталось 0 сек', exact=False).wait_for()
     a.get_by_label('Команды', exact=True).first.tap()

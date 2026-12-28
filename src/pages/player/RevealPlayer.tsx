@@ -38,7 +38,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
     const row = pendingAnswer(team.id, ref)
     return { text: row?.answer_text ?? null, phase: row?.stake ?? null, before: answers }
   })
-  const [draft, setDraft] = useState(attempt.text ?? '')
+  const [edit, setDraft] = useState<string | null>(null)
   const { text: sent, phase: sentPhase } = attempt
 
   const mine = answers.find(a => a.game_id === gameState.game_id && a.round_number === gameState.round_number && a.team_id === team.id && a.question_ref === ref)
@@ -50,6 +50,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
   const checking = unconfirmed && delivery !== 'unconfirmed' && answers === attempt.before
   const rejected = delivery === 'unconfirmed' || delivery === 'expired'
   const shownAnswer = rejected ? saved ?? sent : sent ?? saved
+  const draft = edit ?? shownAnswer ?? ''
   const receipt = shownAnswer && <AnswerStatus teamId={team.id} questionRef={ref}
     text={shownAnswer} confirmed={shownAnswer === saved} />
   const form = revealFormState(rv.phase, prevPhase)
