@@ -16,7 +16,7 @@ const started0 = serverNow()
 let setCfg: (c: Partial<Cfg>) => void = () => {}
 function App() {
   const [cfg, set] = useState<Cfg>({ stage: undefined, startOffsetSec: 0, courseSec: 42, seed: 777, teams: [{ dog: 1 }, { dog: 3 }, { dog: 3 }, { dog: 5 }], theme: 'classic' })
-  setCfg = c => set(p => ({ ...p, ...c }))
+  setCfg = c => { console.log('CHECK configure', JSON.stringify(c)); set(p => ({ ...p, ...c })) }
   const started = started0
   const activeRound = cfg.arenaId ? { ...round, settings: { ...round.settings, arenaId: cfg.arenaId } } : round
   const teams = cfg.teams.map((t, i) => ({ id: `t${i + 1}`, name: cfg.teams[i].name ?? `КОМАНДА ${i + 1}`, color: '#888' })) as unknown as Team[]

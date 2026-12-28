@@ -39,6 +39,7 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   arena?: StageInput['arena']
 }) {
   const s = round.settings as RaceSettings
+  useEffect(() => console.log('CHECK round', JSON.stringify(s), JSON.stringify(arena)),[s,arena])
   const names = dogNames(s)
   const race = raceOf(gameState.melody, gameState.round_number, gameState.game_id)
   const D = race.D ?? courseSeconds(s)
