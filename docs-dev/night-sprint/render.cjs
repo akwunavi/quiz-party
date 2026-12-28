@@ -25,7 +25,18 @@ async function run(){
  await p.waitForFunction(()=>active&&elapsed>50)
  await p.click('#play')
  check(await p.evaluate(()=>!active&&elapsed>0))
- console.log('Foot anchors',await p.evaluate(()=>feet))
+ console.log('Foot anchors and finish',await p.evaluate(()=>JSON.stringify({feet,noses})))
+ check(await p.evaluate(()=>{
+   for(const size of [1,1.1,1.15])for(let i=0;i<5;i++){
+     k=size
+     for(let dt=-260;dt<=260;dt++){
+       const t=finish[i]+dt,pose=(Math.floor(24*t/1000)+i*2)%12
+       const x=runnerX(t,i,pose)+noses[i][pose]*dogScale(i)-finishLine
+       if(dt===0?Math.abs(x)>0.001:Math.sign(dt)!==Math.sign(x))return false
+     }
+   }
+   return true
+ }))
  for(const [width,height] of [[1280,720],[1899,905],[1920,1080],[390,844]]){
    await p.setViewportSize({width,height})
    for(const k of [100,110,115]){
@@ -53,8 +64,8 @@ async function run(){
    write(name+'.jpg',Buffer.from(data,'base64'))
  }
  await snap('race',3880)
- await snap('finish-110',6450,110)
- await snap('finish',6450)
+ await snap('finish-110',6495,110)
+ await snap('finish',6495)
  await snap('podium',9820)
  check.deepEqual(errors,[])
  const ff=spawn(ffmpeg,['-loglevel','error','-y','-f','image2pipe','-c:v','mjpeg','-framerate','24','-i','-','-c:v','libx264','-threads','3','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart','sprint.mp4'],{stdio:['pipe','ignore','inherit']})
