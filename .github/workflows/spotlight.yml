@@ -17,8 +17,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: pip install playwright
+      - run: pip install playwright pillow
       - run: |
           npm run dev &
           sleep 5
-          python lamp.py
+          python watch.py
