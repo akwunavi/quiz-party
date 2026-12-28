@@ -158,7 +158,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
   return (
     <>
       {plays.length >= 2 && (
-        <Field label="Какие отыгрыши включить" wide help="Выбор действует для отчёта и выгрузки ответов.">
+        <Field label="Какие отыгрыши включить" wide help="В отчёте — выбранные игры. Оценки в Excel — за все игры.">
           <select className="pack-export-select" value={gameSel} aria-label="Какие отыгрыши включить в статистику ответов"
             disabled={busy || reading}
             onChange={e => { setGameSel(e.target.value); setReport(undefined); setError('') }}

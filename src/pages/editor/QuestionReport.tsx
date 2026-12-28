@@ -83,7 +83,7 @@ function Evening({ pack, data, game, tab }: Props & { game: string; tab: number 
     <select aria-label="Команда" className="pack-export-select" value={row.team.id} onChange={e => setId(e.target.value)}>
       {result.teams.map(t => <option key={t.team.id} value={t.team.id}>{t.place}. {t.team.name} · {points(t.total)}</option>)}
     </select>
-    {tab === 4 ? <TeamCard row={row} title={pack.name} /> : <>
+    {tab === 4 ? <TeamCard game={game} row={row} title={pack.name} /> : <>
       <h3>{row.team.name} · {row.place} место{row.shared && ' (общее)'} · {scoreText(row.total)}</h3>
       {tab === 2 ? <>
         {row.graded > 0 ? <p>Точность · {row.correctPct}% ({row.correct} из {row.graded})</p> : <p>Нет проверенных ответов</p>}
@@ -91,7 +91,7 @@ function Evening({ pack, data, game, tab }: Props & { game: string; tab: number 
         {row.avgSpeed != null && <p>До первой отправки в среднем · {row.avgSpeed} с</p>}
         {best && worst && best.correctPct !== worst.correctPct && <p>Выше всего точность · {best.label} ({best.correctPct}%)<br />
           Ниже всего · {worst.label} ({worst.correctPct}%)</p>}
-        <small>Точность и время доступны только по отдельным вопросам зачётных раундов.</small>
+        <small>Точность учитывает проверенные ответы. Время в раундах со ставками исключено, поскольку ставка могла прийти раньше ответа.</small>
       </> : <>
         <p>Места · {row.history.map(h => h.place).join(' → ')}</p>
         {row.facts.map(f => <div key={f}>{f}</div>)}

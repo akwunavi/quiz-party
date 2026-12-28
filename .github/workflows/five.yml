@@ -1,0 +1,42 @@
+name: Combined rehearsal
+on:
+  push:
+    branches: [qa/combined-five-91]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum supabase/migrations/0028*.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: pip install playwright==1.58.0
+      - run: |
+          mkdir -p /tmp/browsers
+          ln -s /usr/bin/google-chrome /tmp/browsers/chromium
+          echo /tmp/browsers >> "$GITHUB_PATH"
+          npx vite build --outDir /tmp/quiz-build
+      - run: |
+          npm run dev &
+          sleep 5
+          python player-preview.py
+      - if: always()
+        run: |
+          npx vite --port 5181 &
+          sleep 5
+          sed -i 's/5173/5181/g' stats-preview.py
+          python stats-preview.py
+      - if: always()
+        run: python3 -B scripts/e2e/host-rehearsal.py /tmp/quiz-build /tmp/frames
+      - if: always()
+        run: python3 -B scripts/e2e/melody-window.py /tmp/quiz-build
+      - if: always()
+        run: python3 -B scripts/e2e/answer-delivery.py /tmp/quiz-build

@@ -48,9 +48,10 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
   const prevPhase = revealSentPhase(saved || delivery === 'unconfirmed' ? null : sentPhase, mine)
   const unconfirmed = !!sent && sent !== saved
   const checking = unconfirmed && delivery !== 'unconfirmed' && answers === attempt.before
-  const shownAnswer = saved ?? sent
+  const rejected = delivery === 'unconfirmed' || delivery === 'expired'
+  const shownAnswer = rejected ? saved ?? sent : sent ?? saved
   const receipt = shownAnswer && <AnswerStatus teamId={team.id} questionRef={ref}
-    text={sent ?? saved ?? ''} confirmed={!!saved && !unconfirmed} />
+    text={shownAnswer} confirmed={shownAnswer === saved} />
   const form = revealFormState(rv.phase, prevPhase)
 
   useLiveTiming('reveal', form === 'open' ? end : 0, ended ? 'closed' : 'open',
@@ -93,12 +94,12 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
         <ConnectionDot />
         <div className="pl-list">
           <div className="pl-notice acc">3 ПОПЫТКИ · РАЗБОР</div>
-          {rv.phase === 'review' && saved && mine?.is_correct != null &&
+          {rv.phase === 'review' && saved && shownAnswer === saved && mine?.is_correct != null &&
             <strong role="status" style={{ color: mine.is_correct ? 'var(--ok)' : 'var(--danger)' }}>
               {mine.is_correct ? 'Верно' : 'Неверно'}
             </strong>}
           <div className="pl-card"><div className="pl-card-body">
-            <div>Ваш ответ · {saved ?? sent ?? '—'} {receipt}</div>
+            <div>Ваш ответ · {shownAnswer ?? '—'} {receipt}</div>
           </div></div>
         </div>
       </div>
@@ -113,7 +114,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
         <div className="pl-list">
           <div className="pl-notice acc">3 ПОПЫТКИ · ФАЗА {rv.phase}</div>
           <div className="pl-card"><div className="pl-card-body" data-testid="reveal-locked">
-            <div>Ваш ответ · {saved ?? sent ?? '—'} {receipt}</div>
+            <div>Ваш ответ · {shownAnswer ?? '—'} {receipt}</div>
             <div className="ed-hint">Менять ответ в следующих фазах нельзя — ждём разбор</div>
           </div></div>
         </div>
@@ -136,7 +137,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
               <button className="pl-send" disabled={ended || !draft.trim() || (sameAttempt && !retry) || (!sent && draft.trim() === saved)}
                 onClick={send}>{ended ? 'Приём закрыт' : retry ? 'Повторить отправку' : shownAnswer ? 'Изменить ответ' : 'Отправить'}</button>
             </div>
-            {receipt}
+            {draft.trim() === shownAnswer && receipt}
             <div className="ed-hint">{ended ? (rv.phase === 3 ? 'Ждём разбор' : 'Ждём следующую попытку') : 'Ответ можно менять до конца этой фазы'}</div>
           </div>
         </div>

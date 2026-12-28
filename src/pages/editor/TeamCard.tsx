@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { points, scoreText, type TeamReport } from '../../lib/eveningReport'
 import { ToolBtn } from './EdUi'
 
-export function TeamCard({ row, title }: { row: TeamReport; title: string }) {
+export function TeamCard({ row, title, game }: { row: TeamReport; title: string; game: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current?.getContext('2d')
@@ -54,7 +54,7 @@ export function TeamCard({ row, title }: { row: TeamReport; title: string }) {
   function save() {
     if (!ref.current) return
     const a = document.createElement('a')
-    a.download = 'Quiz-' + row.team.name.replace(/[^а-яёa-z0-9_-]/gi, '_').slice(0, 48) + '.png'
+    a.download = 'Quiz-' + row.team.name.replace(/[^а-яёa-z0-9_-]/gi, '_').slice(0, 48) + '-' + game.slice(0, 8) + '.png'
     a.href = ref.current.toDataURL('image/png')
     a.click()
   }

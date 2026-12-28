@@ -2,6 +2,21 @@
 -- Для отката восстановить определение team_submit из 0026, сохранив права.
 begin;
 set local lock_timeout='3s';
+do $guard$
+begin
+  if to_regprocedure('public.team_submit(uuid,uuid,uuid,int,text,text,numeric,boolean)') is null
+    or exists (
+      select from (values ('answers','answers_editor_only','ALL'), ('teams','teams_editor_update','UPDATE')) as t(tab,pol,cmd)
+      where not exists (
+        select from pg_catalog.pg_policies p
+        join pg_catalog.pg_class c on c.oid = to_regclass('public.' || t.tab)
+        where p.schemaname='public' and p.tablename=t.tab and c.relrowsecurity
+          and p.policyname=t.pol and p.permissive='RESTRICTIVE'
+          and p.cmd=t.cmd and p.roles @> array['anon','authenticated']::name[]
+      )
+    )
+  then raise exception 'Сначала установите 0026 и 0027'; end if;
+end $guard$;
 create or replace function public.team_submit(g uuid,t uuid,k uuid,r int,ref text,reply text,
   points numeric default null, set_points boolean default false)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,pg_temp as $$

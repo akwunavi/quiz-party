@@ -113,7 +113,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
   // Вердикт — из строки в базе (как в totals), не из локального «отправлено».
   // Опрос ответов включается ТОЛЬКО после показа ответа — в игре телефону
   // он не нужен (лишний трафик у гостей).
-  const liveAnswers = useAnswers(gameState.reveal ? gameState.game_id : null, gameState.round_number, 2000, team.id)
+  const liveAnswers = useAnswers(gameState.reveal || st.sent ? gameState.game_id : null, gameState.round_number, 2000, team.id)
   const firstAnswers = useRef(liveAnswers)
   const answersLoaded = liveAnswers !== firstAnswers.current
   // показ ответа — старая подсказка («Заполни все клетки») больше не про то
@@ -225,7 +225,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
                 <button type="button" className="pl-send" onClick={send}>
                   {st.sent ? 'Изменить ответ' : 'Отправить'}</button>
                 <button type="button" className="pl-erase" onClick={erase}>Стереть</button>
-                {st.sent && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`} text={st.sent} confirmed={myRow?.answer_text === st.sent} />}
+                {st.sent && text === st.sent && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`} text={st.sent} confirmed={myRow?.answer_text === st.sent} />}
                 {maxEdits >= 0 && <span className="pl-sent">правок: {st.edits}/{maxEdits}</span>}
               </div>
             )}

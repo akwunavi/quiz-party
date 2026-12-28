@@ -323,3 +323,5 @@
     clip-path: inset(50%); white-space: nowrap;
   }
 }
+
+.pl-card-body:has(.pl-draft) .qp-checks { visibility: hidden; }
