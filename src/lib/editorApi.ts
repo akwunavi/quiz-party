@@ -210,28 +210,29 @@ export async function createQuestion(round_id: string, mode: NewQuestionMode = '
   return data as Question
 }
 
-export async function deleteQuestion(id: string) {  // только owner (RLS)
-  const { error } = await supabase.from('pack_questions').delete().eq('id', id)
+export async function deleteQuestion(id: string, roundId?: string) {
+  const request = supabase.from('pack_questions').delete().eq('id', id)
+  const { error } = await (roundId ? request.eq('round_id', roundId).select('id').single() : request)
   if (error) throw error
   void log('question', id, 'update', { deleted: true })
 }
 
-export async function updateQuestion(id: string, patch: Partial<Question>) {
-  const { error } = await supabase.from('pack_questions').update(patch).eq('id', id)
+export async function updateQuestion(id: string, patch: Partial<Question>, roundId?: string) {
+  const request = supabase.from('pack_questions').update(patch).eq('id', id)
+  const { error } = await (roundId ? request.eq('round_id', roundId).select('id').single() : request)
   if (error) throw error
   void log('question', id, 'update', { fields: Object.keys(patch) })
 }
 
-export async function hideQuestion(id: string, hidden: boolean) {
-  const { error } = await supabase.from('pack_questions').update({ hidden }).eq('id', id)
+export async function hideQuestion(id: string, hidden: boolean, roundId?: string) {
+  const request = supabase.from('pack_questions').update({ hidden }).eq('id', id)
+  const { error } = await (roundId ? request.eq('round_id', roundId).select('id').single() : request)
   if (error) throw error
   void log('question', id, hidden ? 'hide' : 'restore')
 }
 
 // ═══ БАНК ВОПРОСОВ ═══
-// Банк — пакет со статусом 'bank'. Его раунды работают как рубрики
-// («кино», «музыка», «про город»), а вопросы копируются в рабочие пакеты.
-// Копируются, а НЕ переносятся: вопрос должен остаться в банке для будущих игр.
+// Банк — пакет со статусом 'bank'. Его раунды работают как рубрики.
 
 /** Найти банк или создать, если его ещё нет. Банк один на всех. */
 export async function getOrCreateBank(): Promise<Pack> {
@@ -245,51 +246,45 @@ export async function getOrCreateBank(): Promise<Pack> {
   return created as Pack
 }
 
-/** Скопировать вопрос в конец указанного раунда (в любую сторону: банк ⇄ пакет). */
-export async function copyQuestionTo(questionId: string, targetRoundId: string) {
-  const { data: q, error: e1 } = await supabase.from('pack_questions')
-    .select('*').eq('id', questionId).single()
-  if (e1) throw e1
-  const { data: maxRow } = await supabase.from('pack_questions')
-    .select('position').eq('round_id', targetRoundId)
+/** Перенос меняет только расположение существующей записи. Фильтр по
+ *  исходной рубрике защищает от повторного запроса и устаревшей вкладки.
+ *  Копия получает свой id, историю показов оставляем у оригинала. */
+export async function transferQuestion(
+  action: 'move' | 'copy', questionId: string, sourceId: string, targetId: string,
+) {
+  if (!sourceId || !targetId || sourceId === targetId) throw new Error('Проверьте назначение')
+  const { data: last, error: posError } = await supabase.from('pack_questions')
+    .select('position').eq('round_id', targetId)
     .order('position', { ascending: false }).limit(1).maybeSingle()
-  const src = q as Question & { service?: unknown; is_final_question?: boolean }
+  if (posError) throw posError
+  const destination = { round_id: targetId, position: (last?.position ?? -1) + 1 }
+  if (action === 'move') {
+    const { error } = await supabase.from('pack_questions').update(destination)
+      .eq('id', questionId).eq('round_id', sourceId).eq('hidden', false).select('id').single()
+    if (error) throw error
+    void log('question', questionId, 'update', { from: sourceId, to: targetId })
+    return
+  }
+  const { data: row, error: readError } = await supabase.from('pack_questions').select('*')
+    .eq('id', questionId).eq('round_id', sourceId).eq('hidden', false).single()
+  if (readError) throw readError
+  const src = row as Question
   const { data, error } = await supabase.from('pack_questions').insert({
-    round_id: targetRoundId,
-    position: (maxRow?.position ?? -1) + 1,
-    question_text: src.question_text,
-    // media копируем ССЫЛКАМИ: файл остаётся в хранилище исходного пакета,
-    // повторной загрузки не требуется
-    media: src.media,
-    answer: src.answer,
-    answer_note: src.answer_note,
-    service: src.service ?? {},
-    is_final_question: src.is_final_question ?? false,
-  }).select().single()
+    ...destination, question_text: src.question_text, media: src.media, answer: src.answer,
+    answer_note: src.answer_note, service: src.service ?? {}, is_final_question: src.is_final_question ?? false,
+  }).select('id').single()
   if (error) throw error
   void log('question', data.id, 'duplicate', { from: questionId })
-  return data as Question
-}
-
-/** ПЕРЕНЕСТИ вопрос в банк: копия в рубрику + удаление из раунда.
- *  Порядок важен: сначала успешная копия, только потом удаление —
- *  иначе при обрыве связи вопрос пропал бы совсем. */
-export async function moveQuestionToBank(
-  questionId: string, bankRoundId: string, canDelete: boolean,
-) {
-  await copyQuestionTo(questionId, bankRoundId)
-  if (canDelete) await deleteQuestion(questionId)
-  else await hideQuestion(questionId, true)   // у редактора нет прав на удаление
 }
 
 /** Поменять два вопроса местами. Как и у раундов, через временную позицию:
  *  на паре (round_id, position) висит unique, прямой обмен упрётся в него. */
 export async function swapQuestions(
-  a: { id: string; position: number }, b: { id: string; position: number },
+  a: { id: string; position: number }, b: { id: string; position: number }, roundId?: string,
 ) {
-  await updateQuestion(a.id, { position: -1 } as never)
-  await updateQuestion(b.id, { position: a.position } as never)
-  await updateQuestion(a.id, { position: b.position } as never)
+  await updateQuestion(a.id, { position: -1 } as never, roundId)
+  await updateQuestion(b.id, { position: a.position } as never, roundId)
+  await updateQuestion(a.id, { position: b.position } as never, roundId)
 }
 
 /** Выгрузка пакета в CSV для Excel.

@@ -18,7 +18,7 @@ import type { CrosswordGrid, JeopardyTheme } from '../../types/quiz'
 import { swapQuestions } from '../../lib/editorApi'
 import { NumField } from './NumField'
 import { moveTrack, nudgeTrack, moveTrackToTheme, swapTiles, nudgeTile, type Pos } from '../../lib/trackMove'
-import { BankPicker, BankSend } from './BankPicker'
+import { BankPicker } from './BankPicker'
 import { returnUnplayedBlitz, takeBlitzFromBank, blitzBankCount, blitzPlayedCount } from '../../lib/blitzPool'
 import { AiRoundReview } from './AiReview'
 import { MelodyVariants } from './MelodyVariants'
@@ -53,10 +53,19 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   const round = pack.rounds[roundIdx]
   const [openQIdx, setOpenQIdx] = useState<number | null>(null)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
-  const [bankOpen, setBankOpen] = useState(false)
+  const [bankDialog, setBankDialog] = useState<{ roundId: string; sendId: string | null } | null>(null)
   const [view, setView] = useState<'questions' | 'rules'>('questions')   // вкладки тулбара: «Вопросы» / «Правила» (10.109)
   const [setOpen, setSetOpen] = useState(false)   // настройки раунда: по умолчанию свёрнуты (10.105); блок остаётся в DOM — несохранённые правила не теряются
-  const [sendIdx, setSendIdx] = useState<number | null>(null)
+  const [rowError, setRowError] = useState('')
+  const rowBusy = useRef(false)
+  const changeRow = async (write: () => Promise<void>) => {
+    if (rowBusy.current) return
+    rowBusy.current = true
+    setRowError('')
+    try { await write() }
+    catch { setRowError('Изменение не подтверждено. Проверьте список вопросов и права доступа.') }
+    finally { rowBusy.current = false; onChanged() }
+  }
   const addThemeRef = useRef<(() => void) | null>(null)   // редактор тем регистрирует сюда «добавить тему» (10.111, вместо querySelector)
   const isBank = pack.status === 'bank'
   const backdropDown = useRef(false)
@@ -145,7 +154,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         <button className="ico ed-ib ed-hd-back" aria-label="К пакету" data-tip="К пакету" onClick={onBack}><EdIcon name="back" size={18} /></button>
         <Chip tone="accent">{MECH_SHORT[round.mechanic]}</Chip>
         <div className="ed-hd-t">
-          <div className="ed-h">Раунд {roundIdx + 1} · {round.title_lines.join(' ') || 'без названия'}</div>
+          <div className="ed-h">{isBank ? 'Рубрика' : 'Раунд'} {roundIdx + 1} · {round.title_lines.join(' ') || 'без названия'}</div>
         </div>
         {canPreview && <button className="ico ed-ib ed-hd-eye" aria-label="Просмотр" data-tip="Просмотр" onClick={() => setPreviewIdx(0)}><EdIcon name="eye" /></button>}
       </header>
@@ -334,11 +343,12 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
             const fresh = round.questions.filter(q => !q.hidden && !q.played_at).length
             return <span className="ed-hintline ed-blitz-count">свежих {fresh}, отыграно {played}</span>
           })()}
-          {estimateRoundMinutes(round) > 0 &&
+          {!isBank && estimateRoundMinutes(round) > 0 &&
             <span className="ed-cnt" title="Оценка: вступление + таймеры + разбор ответов">≈ {estimateRoundMinutes(round)} мин</span>}
           <span className="ed-sp" />
-          {!locked && <button type="button" className="ed-btn" onClick={() => setBankOpen(true)} title="Взять вопросы из банка"><EdIcon name="bank" /><span>Из банка</span></button>}
+          {!isBank && !locked && <button type="button" className="ed-btn" onClick={() => setBankDialog({ roundId: round.id, sendId: null })} title="Взять вопросы из банка"><EdIcon name="bank" /><span>Из банка</span></button>}
         </div>
+        {rowError && <p className="ed-note" role="alert">{rowError}</p>}
         <div className="ed-list-rows">
         {round.questions.map((q, i) => (
           <div key={q.id} className={`ed-qrow${q.hidden ? ' dim' : ''}`}>
@@ -352,7 +362,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
                     ? <span className="ed-achip"><EdIcon name="check" size={14} /><span>{answerSnippet(q)}</span></span>
                     : <span className="ed-achip empty"><span>ответ не задан</span></span>}
                   {(q.media.question ?? []).length > 0 && <span>🖼 {(q.media.question ?? []).length}</span>}
-                  {q.hidden && <span>скрыт из игры</span>}
+                  {q.hidden && <span>{isBank ? 'скрыт в банке' : 'скрыт из игры'}</span>}
                   {/* Отметка ставится автоматически, когда вопрос показали в игре. Убирать его из банка или нет — решает ведущий. */}
                   {q.played_at && !q.hidden && <span className="warn-t">отыгран {new Date(q.played_at).toLocaleDateString('ru-RU')}</span>}
                 </span>
@@ -363,19 +373,25 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               <IconBtn icon="eye" label="Предпросмотр" className="hide-m" onClick={() => setPreviewIdx(i)} />
               {!locked && <>
                 <IconBtn icon="up" label="Выше" disabled={i === 0}
-                  onClick={async () => { await swapQuestions(q, round.questions[i - 1]); onChanged() }} />
+                  onClick={() => void changeRow(() => swapQuestions(q, round.questions[i - 1], round.id))} />
                 <IconBtn icon="down" label="Ниже" disabled={i === round.questions.length - 1}
-                  onClick={async () => { await swapQuestions(q, round.questions[i + 1]); onChanged() }} />
+                  onClick={() => void changeRow(() => swapQuestions(q, round.questions[i + 1], round.id))} />
               </>}
-              <RowMenu caption="Действия" label="Ещё: просмотр, скрыть, в банк, удалить" items={[
+              <RowMenu caption="Действия" label={isBank ? 'Действия с вопросом в банке' : 'Ещё: просмотр, скрыть, в банк, удалить'} items={[
                 // на телефоне «глаз» в ряду скрыт (тесно) — там просмотр живёт только здесь; на широком экране он на виду, дубль не нужен
                 { icon: 'eye', text: 'Предпросмотр', cls: 'only-m', run: () => setPreviewIdx(i) },
                 ...(!locked ? [
-                  q.hidden
-                    ? { icon: 'eye', text: 'Вернуть в игру', run: async () => { await hideQuestion(q.id, false); onChanged() } }
-                    : { icon: 'close', text: 'Скрыть из игры', run: async () => { await hideQuestion(q.id, true); onChanged() } },
-                  ...(!isBank ? [{ icon: 'bank', text: 'Перенести в банк', run: () => setSendIdx(i) }] : []),
-                  { icon: 'trash', text: 'Удалить безвозвратно', danger: true, run: async () => { if (confirm('Удалить вопрос безвозвратно?')) { await deleteQuestion(q.id); onChanged() } } },
+                  { icon: q.hidden ? 'eye' : 'close', text: isBank
+                    ? q.hidden ? 'Вернуть в подбор' : 'Скрыть из подбора'
+                    : q.hidden ? 'Вернуть в игру' : 'Скрыть из игры',
+                    run: () => changeRow(() => hideQuestion(q.id, !q.hidden, round.id)) },
+                  ...(!isBank && !q.hidden ? [{ icon: 'bank', text: 'В банк…',
+                    run: () => setBankDialog({ roundId: round.id, sendId: q.id }) }] : []),
+                  { icon: 'trash', text: isBank ? 'Удалить из банка' : 'Удалить безвозвратно', danger: true, run: () => {
+                    if (confirm(isBank ? 'Удалить вопрос из банка навсегда? Копии в раундах сохранятся.' : 'Удалить вопрос безвозвратно?')) {
+                      return changeRow(() => deleteQuestion(q.id, round.id))
+                    }
+                  } },
                 ] : []),
               ]} />
             </span>
@@ -384,12 +400,9 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         </div>
         {round.questions.filter(q => !q.hidden).length > 0 && <AiRoundReview round={round} />}
         {isBlitz && pack.status !== 'bank' && <BlitzPoolCard roundId={round.id} locked={locked} onChanged={onChanged} />}
-        {bankOpen && <BankPicker targetRoundId={round.id}
-          onClose={() => setBankOpen(false)} onAdded={onChanged} />}
-        {sendIdx !== null && round.questions[sendIdx] &&
-          <BankSend questionId={round.questions[sendIdx].id}
-            canDelete={!locked}
-            onClose={() => setSendIdx(null)} onDone={onChanged} />}
+        {!locked && !isBank && bankDialog?.roundId === round.id &&
+          <BankPicker round={round} user={user} sendId={bankDialog.sendId}
+            onClose={() => setBankDialog(null)} onChanged={onChanged} />}
         </section>
       </>}
       </div>

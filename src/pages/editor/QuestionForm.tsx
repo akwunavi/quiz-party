@@ -63,10 +63,12 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
       const { id: _id, round_id: _r, position: _p, ...fields } = { ...q, status }
       // layout (ручная компоновка) живёт в service, но пишется отдельно из предпросмотра: берём его из базы, а не из устаревшего снимка формы
       fields.service = await serviceForFormSave(q.id, fields.service)
-      await updateQuestion(q.id, fields)
+      await updateQuestion(q.id, fields, round.id)
       setErrors(errs)
       onChanged()
       if (close && errs.length === 0) onBack()   // с ошибками остаёмся: видно, что дозаполнить
+    } catch {
+      setErrors(['Сохранение не подтверждено. Проверьте соединение и убедитесь, что вопрос по-прежнему в этом разделе.'])
     } finally { setSaving(false) }
   }
 

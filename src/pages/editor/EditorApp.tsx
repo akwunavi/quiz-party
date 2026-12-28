@@ -25,7 +25,7 @@ import { EdIcon, EdToolbar, EdTipLayer, InfoPop, Seg, ToolBtn, Chip, IconBtn, Fi
 /** Уборка осиротевших файлов.
  *  Удаление вопроса стирает строку в базе, но файл в хранилище остаётся —
  *  Supabase не отслеживает ссылки. Эта кнопка находит такие файлы и удаляет. */
-function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }) {
+function MediaCleanup({ pack, onDone, owner }: { pack: LoadedPack; onDone: () => void; owner: boolean }) {
   const [found, setFound] = useState<Orphan[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -35,7 +35,7 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
   const scan = async () => {
     setBusy(true); setErr('')
     try {
-      setFound(await findOrphans(pack))
+      if (owner) setFound(await findOrphans(pack))
       // заодно проверяем обратное: ссылки, для которых файла УЖЕ НЕТ.
       // Это и есть «звук пропал»: путь в базе остался, файла нет.
       setMissing(await findMissing(pack))
@@ -47,18 +47,18 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
     if (!found?.length) return
     const mb = (found.reduce((n, o) => n + o.size, 0) / 1048576).toFixed(1)
     if (!confirm(`Удалить ${found.length} файл(ов) на ${mb} МБ?\n\n`
-      + 'Это файлы, на которые не ссылается ни один вопрос пакета. '
+      + 'Проверены ссылки во всех пакетах и банке вопросов. '
       + 'Действие необратимо.')) return
     setBusy(true)
     try { await deleteOrphans(found); setFound([]); onDone() }
-    catch (e) { setErr(e instanceof Error ? e.message : 'не удалось удалить') }
+    catch (e) { setFound(null); setErr(e instanceof Error ? e.message : 'не удалось удалить') }
     finally { setBusy(false) }
   }
 
   return (
     <>
       {found === null
-        ? <ToolBtn icon="broom" onClick={() => void scan()} disabled={busy}>{busy ? 'Ищу…' : 'Проверить мусор'}</ToolBtn>
+        ? <ToolBtn icon="broom" onClick={() => void scan()} disabled={busy}>{busy ? 'Ищу…' : owner ? 'Проверить мусор' : 'Проверить файлы'}</ToolBtn>
         : found.length === 0
           ? <span className="ed-tool-ok"><EdIcon name="check" size={18} />Мусора нет</span>
           : <ToolBtn icon="trash" tone="danger" onClick={() => void wipe()} disabled={busy}>
@@ -72,7 +72,7 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
           Файлов нет в хранилище: {missing.length}
         </ToolBtn>
       )}
-      {missing && missing.length === 0 && found !== null &&
+      {missing && missing.length === 0 && (!owner || found !== null) &&
         <span className="ed-tool-ok"><EdIcon name="check" size={18} />Все файлы на месте</span>}
       {err && <span className="ed-tool-note err">{err}</span>}
     </>
@@ -344,9 +344,10 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [search, setSearch] = useState('')
   const accessible = items.filter(it => user.role === 'owner' || !it.pack.is_private)
+  const library = accessible.find(it => it.pack.status === 'bank')
   const archived = accessible.filter(it => it.pack.status === 'archived').length
   const visible = accessible.filter(({ pack }) =>
-    (pack.status === 'archived') === archiveOpen &&
+    pack.status !== 'bank' && (pack.status === 'archived') === archiveOpen &&
     pack.name.toLowerCase().includes(search.trim().toLowerCase()))
   const plural = (n: number, a: string, b: string, c: string) => {
     const m = n % 100, d = n % 10
@@ -374,7 +375,7 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
     setPending(true)
     hint.clear()
     try {
-      const p = await (bank ? getOrCreateBank() : createPack(name.trim()))
+      const p = bank ? library?.pack ?? await getOrCreateBank() : await createPack(name.trim())
       onOpen(p.id)
     } catch {
       hint.show(bank ? 'Не удалось открыть банк. Проверьте соединение.' :
@@ -409,7 +410,8 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
               <button type="button" className="ed-btn" disabled={pending} onClick={() => { setCreating(false); hint.clear() }}>Отмена</button>
             </> : <>
               <button type="button" className="ed-btn pri" disabled={pending} onClick={() => { setCreating(true); hint.clear() }}>Новый пакет</button>
-              <button type="button" className="ed-btn" disabled={pending} onClick={() => void openNew(true)}>Банк</button>
+              <button type="button" className="ed-btn" disabled={pending || listState !== 'ready'}
+                onClick={() => void openNew(true)} title={library?.bankQuestions != null ? `Вопросов в банке · ${library.bankQuestions}` : undefined}>Банк вопросов</button>
             </>}
           </div>
           <div className="ed-newpack-row ed-filter">
@@ -430,11 +432,8 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
         </section>}
         {listState === 'ready' && visible.length === 0 && <section className="ed-card ed-empty"><EdIcon name="pack" size={24} /><div>{search.trim() ? 'Ничего не найдено' : archiveOpen ? 'Архив пуст' : 'Нет активных пакетов'}</div></section>}
         <div className="ed-list-rows">
-          {listState === 'ready' && visible.map(({ pack: p, rounds, plays, bankQuestions, bankRubrics }) => {
-            const meta = p.status === 'bank'
-              ? (bankQuestions === null || bankRubrics === null ? 'вопросов: —'
-                : bankQuestions ? `${plural(bankQuestions, 'вопрос', 'вопроса', 'вопросов')} в ${plural(bankRubrics, 'рубрике', 'рубриках', 'рубриках')}` : '')
-              : [rounds === null ? 'раундов: —' : rounds ? plural(rounds, 'раунд', 'раунда', 'раундов') : '',
+          {listState === 'ready' && visible.map(({ pack: p, rounds, plays }) => {
+            const meta = [rounds === null ? 'раундов: —' : rounds ? plural(rounds, 'раунд', 'раунда', 'раундов') : '',
                  plays === null ? 'игр: —' : plays ? plural(plays, 'игра', 'игры', 'игр') : ''].filter(Boolean).join(' · ')
             return (
             <div key={p.id} className={`ed-row ed-pack-row${p.status === 'archived' ? ' archived dim' : ''}`}>
@@ -444,23 +443,23 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
                     {p.is_private && <span className="ed-lock" aria-label="Приватный: виден только владельцам" data-tip="Приватный: виден только владельцам"><EdIcon name="lock" size={14} /></span>}</span>
                   <span className="ed-mt">
                     <span className={`pack-status st-${p.status}`}>{STATUS_RU[p.status]}</span>
-                    <span>тема: {p.status === 'bank' ? '—' : THEME_RU[p.theme] ?? p.theme}</span>
+                    <span>тема: {THEME_RU[p.theme] ?? p.theme}</span>
                     {meta && <span className="ed-mt-meta">{meta}</span>}
                   </span>
                 </span>
               </button>
               <span className="ed-rowacts">
-                {p.status !== 'bank' && <IconBtn icon="copy" label="Дублировать пакет" className="hide-m" onClick={() => void dup(p.id)} />}
+                <IconBtn icon="copy" label="Дублировать пакет" className="hide-m" onClick={() => void dup(p.id)} />
                 {user.role === 'owner' && (p.status === 'archived'
                   ? <IconBtn icon="reset" label="Вернуть из архива" onClick={async () => { await archive(p.id, 'draft') }} />
-                  : p.status !== 'bank' && <IconBtn icon="archive" label="В архив: пакет не удаляется, просто пропадёт из выбора на игре" className="hide-m" onClick={async () => {
+                  : <IconBtn icon="archive" label="В архив: пакет не удаляется, просто пропадёт из выбора на игре" className="hide-m" onClick={async () => {
                       if (!confirm(`Убрать «${p.name}» в архив?\n\nПакет НЕ удаляется: он просто пропадает из выбора на игре. Вернуть можно в любой момент.`)) return
                       await archive(p.id, 'archived')
                     }} />)}
                 <IconBtn icon="right" label="Открыть пакет" onClick={() => onOpen(p.id)} />
                 <RowMenu className="show-m" label="Ещё: дублировать, в архив" items={[
-                  ...(p.status !== 'bank' ? [{ icon: 'copy', text: 'Дублировать', run: () => dup(p.id) }] : []),
-                  ...(user.role === 'owner' && p.status !== 'archived' && p.status !== 'bank' ? [{ icon: 'archive', text: 'В архив (не удаляется)', run: async () => {
+                  { icon: 'copy', text: 'Дублировать', run: () => dup(p.id) },
+                  ...(user.role === 'owner' && p.status !== 'archived' ? [{ icon: 'archive', text: 'В архив (не удаляется)', run: async () => {
                     if (!confirm(`Убрать «${p.name}» в архив?\n\nПакет НЕ удаляется: он просто пропадает из выбора на игре. Вернуть можно в любой момент.`)) return
                     await archive(p.id, 'archived') } }] : []),
                 ]} />
@@ -617,12 +616,12 @@ function PackScreen({ packId, user, onBack }: {
         <IconBtn icon="back" label="К списку пакетов" onClick={() => void (renameP.current ?? Promise.resolve()).then(onBack)} className="ed-hd-back" />
         <div className="ed-hd-t">
           <div className="ed-h">{pack.name}</div>
-          <div className="ed-sub">{view === 'settings' ? 'настройки пакета' : `${STATUS_RU[pack.status]} · тема: ${themeRu}`}</div>
+          <div className="ed-sub">{isBank ? 'Общая библиотека' : view === 'settings' ? 'настройки пакета' : `${STATUS_RU[pack.status]} · тема: ${themeRu}`}</div>
         </div>
       </header>
       <EdToolbar label="Пакет" items={[
         { key: 'add', icon: 'plus', label: isBank ? 'Добавить рубрику' : 'Добавить раунд', short: isBank ? 'Рубрика' : 'Раунд', hidden: locked, onClick: () => setAdding(true) },
-        { key: 'pack', icon: 'pack', label: 'Пакет', active: view === 'pack', onClick: () => setView('pack') },
+        { key: 'pack', icon: 'pack', label: isBank ? 'Рубрики' : 'Пакет', active: view === 'pack', onClick: () => setView('pack') },
         { key: 'settings', icon: 'sliders', label: 'Настройки', active: view === 'settings', onClick: () => setView('settings') },
       ]} />
       <div className="ed-main">
@@ -634,7 +633,7 @@ function PackScreen({ packId, user, onBack }: {
       {!readOnlyWhy && liveNow &&
         <div className="ed-note ed-note-live"><EdIcon name="play" /><span>Пакет сейчас в игре — правки видны на
           проекторе сразу. Лучше дождаться конца игры.</span></div>}
-      {adding && <AddRound packId={pack.id} nextPos={pack.rounds.length}
+      {adding && <AddRound isBank={isBank} packId={pack.id} nextPos={pack.rounds.length}
         onDone={created => { setAdding(false); if (created) reload() }} />}
 
       {view === 'settings' ? (
@@ -778,11 +777,12 @@ function PackScreen({ packId, user, onBack }: {
 
             <Group title="Хранилище">
               <div className="ed-hintline wide"><EdIcon name="help" size={14} />Медиа пакета в хранилище: <b>{mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</b></div>
-              <div className="ed-expo wide"><MediaCleanup pack={pack} onDone={reload} /></div>
+              <div className="ed-expo wide"><MediaCleanup pack={pack} owner={user.role === 'owner'} onDone={reload} /></div>
             </Group>
           </fieldset>
         </section>
       ) : (<>
+        {isBank ? <div className="ed-note">Чтобы добавить вопросы в игру, откройте нужный раунд и нажмите «Из банка».</div> :
         <section className="ed-card ed-sum"><div className="ed-ch"><h4>Пакет</h4><span className="ed-hintline ed-hide-m">настройки, статус, выгрузка — кнопка «Настройки» в панели</span></div>
           <p className="ed-hintline ed-show-m">настройки, статус, выгрузка — кнопка «Настройки» в панели</p>
           <div className="ed-chips">
@@ -795,7 +795,7 @@ function PackScreen({ packId, user, onBack }: {
             <Chip>медиа {mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</Chip>
             {playsN > 0 && <Chip>{playsWord(playsN)}</Chip>}
           </div>
-        </section>
+        </section>}
 
         {problems && (
           <section id="ed-problems" className={`ed-card ed-problems${problems.length ? '' : ' ok'}`}>
@@ -817,8 +817,8 @@ function PackScreen({ packId, user, onBack }: {
         )}
 
         <section className="ed-card"><div className="ed-ch"><h4>{isBank ? 'Рубрики' : 'Раунды'} · {pack.rounds.length}</h4>
-          {total > 0 && <span className="ed-cnt" title="Сумма по раундам, без перерывов и финала">≈ {fmtMin(total)}</span>}
-          <span className="ed-sp" /><span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть · перетащи, чтобы поменять порядок (на телефоне — удержи) · порядок: сверху вниз по колонкам</span></div>
+          {!isBank && total > 0 && <span className="ed-cnt" title="Сумма по раундам, без перерывов и финала">≈ {fmtMin(total)}</span>}
+          <span className="ed-sp" />{!isBank && <span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть · перетащи, чтобы поменять порядок (на телефоне — удержи) · порядок: сверху вниз по колонкам</span>}</div>
         <RoundTiles pack={pack} problems={problems} locked={locked} mechShort={MECH_SHORT} onOpen={setOpenRoundIdx} onChanged={reloadP} />
         </section>
       </>)}
@@ -832,8 +832,8 @@ const THEME_RU: Record<string, string> = {
 }
 
 /** Окно «Добавить раунд» (10.104): механика + название; Esc/клик по фону — отмена. */
-function AddRound({ packId, nextPos, onDone }: {
-  packId: string; nextPos: number; onDone: (created: boolean) => void
+function AddRound({ isBank, packId, nextPos, onDone }: {
+  isBank: boolean; packId: string; nextPos: number; onDone: (created: boolean) => void
 }) {
   const [mechanic, setMechanic] = useState<MechanicKey>('standard')
   const [title, setTitle] = useState('')
@@ -849,7 +849,7 @@ function AddRound({ packId, nextPos, onDone }: {
   const create = async () => {
     if (busy) return   // Enter/двойной клик не должны создать дубль
     if (!title.trim()) return hint.show(
-      'У раунда должно быть название — оно показывается залу на заставке.', titleRef.current)
+      isBank ? 'Введите название рубрики.' : 'У раунда должно быть название — оно показывается залу на заставке.', titleRef.current)
     setBusy(true)
     try { await createRound(packId, nextPos, mechanic, title.trim()); onDone(true) }
     catch (ex) { hint.show(`Раунд не создан: ${ex instanceof Error ? ex.message : 'ошибка базы'}. Попробуйте ещё раз.`, titleRef.current) }
@@ -857,15 +857,15 @@ function AddRound({ packId, nextPos, onDone }: {
   }
   return (
     <div className="ed-modal-bd" onPointerDown={e => { if (e.target === e.currentTarget) onDone(false) }}>
-      <div className="ed-modal" role="dialog" aria-modal="true" aria-label="Добавить раунд">
-        <h4>Добавить раунд</h4>
+      <div className="ed-modal" role="dialog" aria-modal="true" aria-label={isBank ? 'Добавить рубрику' : 'Добавить раунд'}>
+        <h4>{isBank ? 'Добавить рубрику' : 'Добавить раунд'}</h4>
         <div className="ed-field"><label>Механика</label>
           <select value={mechanic} onChange={e => setMechanic(e.target.value as MechanicKey)}>
             {(Object.keys(MECHANIC_NAMES) as MechanicKey[]).map(k =>
               <option key={k} value={k}>{MECHANIC_NAMES[k]}</option>)}
           </select></div>
-        <div className="ed-field"><label>Название раунда</label>
-          <input ref={titleRef} placeholder="Название раунда" value={title}
+        <div className="ed-field"><label>{isBank ? 'Название рубрики' : 'Название раунда'}</label>
+          <input ref={titleRef} placeholder={isBank ? 'Название рубрики' : 'Название раунда'} value={title}
             onChange={e => { setTitle(e.target.value); hint.clear() }}
             onKeyDown={e => { if (e.key === 'Enter') void create() }} /></div>
         <Hint text={hint.text} />

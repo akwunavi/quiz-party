@@ -1,5 +1,6 @@
 // ═══ Загрузка медиа в Supabase Storage (bucket quiz-media) ═══
 import { supabase } from './supabase'
+import { statPages } from './statPages'
 import { compressImage } from './imageCompress'
 
 /** Возвращает путь внутри бакета (его храним в question.media). */
@@ -63,6 +64,28 @@ import { collectUsedPaths, type PackLike } from './usedPaths'
 
 export type Orphan = { path: string; size: number }
 
+// После копирования или переноса ссылка остаётся в исходной папке.
+// Только владелец видит и приватные пакеты. Не загружаем тексты и ответы.
+// Повторно проверяем ссылки перед удалением, в том числе у скрытых вопросов.
+async function referencedFiles() {
+  const { data: owner, error } = await supabase.rpc('is_owner')
+  if (error || owner !== true) throw new Error('Для проверки всех папок нужен доступ владельца.')
+  try {
+    const [packs, rounds, questions] = await Promise.all([
+      statPages<{ settings: unknown }>((a, b) => supabase.from('packs')
+        .select('settings', { count: 'exact' }).order('id').range(a, b)),
+      statPages<{ settings: unknown; rules_audio: string | null }>((a, b) => supabase.from('pack_rounds')
+        .select('settings,rules_audio', { count: 'exact' }).order('id').range(a, b)),
+      statPages<{ media: unknown }>((a, b) => supabase.from('pack_questions')
+        .select('media', { count: 'exact' }).order('id').range(a, b)),
+    ])
+    return collectUsedPaths({ id: '', settings: packs.map(p => p.settings),
+      rounds: [...rounds.map(r => ({ ...r, questions: [] })), { questions }] })
+  } catch {
+    throw new Error('Не удалось проверить все ссылки. Очистка отменена.')
+  }
+}
+
 /** Найти файлы пакета, на которые никто не ссылается. Ничего не удаляет. */
 export async function findOrphans(pack: PackLike) {
   const { data, error } = await supabase.storage.from('quiz-media')
@@ -76,12 +99,18 @@ export async function findOrphans(pack: PackLike) {
       orphans.push({ path: full, size: (f.metadata?.size as number) ?? 0 })
     }
   }
-  return orphans
+  if (!orphans.length) return orphans
+  const referenced = await referencedFiles()
+  return orphans.filter(file => !referenced.has(file.path))
 }
 
 /** Удалить найденные файлы. Действие необратимо. */
 export async function deleteOrphans(orphans: Orphan[]) {
   if (orphans.length === 0) return
+  const referenced = await referencedFiles()
+  if (orphans.some(o => referenced.has(o.path))) {
+    throw new Error('Файлы уже используются. Проверьте список заново.')
+  }
   const { error } = await supabase.storage.from('quiz-media')
     .remove(orphans.map(o => o.path))
   if (error) throw error
