@@ -20,7 +20,7 @@ it('сдвигает отсчёты на длину паузы, сохраняя
   expect(state.melody?.deadline).toBe(iso(9000))
 })
 it('требует серверной поддержки, версии состояния и корректных часов', () => {
-  for (const diff of [{paused_at:undefined},{state_rev:undefined},{paused_at:iso(5000)}])
+  for (const diff of [{paused_at:undefined},{state_rev:undefined},{paused_at:'broken'}])
     expect(() => pausePatch({...state,...diff},4000)).toThrow()
 })
 
@@ -42,4 +42,11 @@ it('не меняет время открытия уже начавшегося 
   const result = pausePatch({...state, paused_at:iso(6000)}, 26000)
   expect(result.melody?.bidOpensAt).toBe(iso(5000))
   expect(result.melody?.deadline).toBe(iso(29000))
+})
+
+it('возобновляет игру при корректировке часов назад и повреждённой метке из старого раунда', () => {
+  const snapshot = {...state, paused_at:iso(5000), melody:{...state.melody, deadline:'broken'}}
+  expect(pausePatch(snapshot,4000)).toMatchObject({paused_at:null, pause_ms:0, timer_started_at:iso(1000)})
+  expect(pausePatch(snapshot,8000)).toMatchObject({paused_at:null, pause_ms:3000,
+    timer_started_at:iso(4000), melody:{deadline:'broken'}})
 })

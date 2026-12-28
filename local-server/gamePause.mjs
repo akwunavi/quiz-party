@@ -6,12 +6,17 @@ export function pausePatch(gs, now) {
     throw Error('Обновите подключение к игре')
   if (gs.paused_at === null) return { paused_at: new Date(now).toISOString() }
   const pausedAt = Date.parse(gs.paused_at)
-  const elapsed = now - pausedAt
-  if (!(elapsed >= 0)) throw Error('Не удалось сверить часы')
+  const elapsed = Math.max(0, now - pausedAt)
+  if (!Number.isFinite(elapsed)) throw Error('Не удалось сверить часы')
 
   // Сдвигаем только часы игры. Сценарий забега, арена, уже принятые ставки
   // и служебные отметки времени остаются в исходном виде.
-  const shift = value => new Date(Date.parse(value) + elapsed).toISOString()
+  const shift = value => {
+    // В старой сессии встречаются неполные отметки времени. Нельзя
+    // из-за одной записи заблокировать выход всей игры из паузы.
+    const date = new Date(Date.parse(value) + elapsed)
+    return Number.isFinite(date.getTime()) ? date.toISOString() : value
+  }
   const timer = gs.timer_started_at && shift(gs.timer_started_at)
   const m = structuredClone(gs.melody ?? {})
   if (m.deadline) m.deadline = shift(m.deadline)

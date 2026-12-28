@@ -8,8 +8,9 @@ const GUARD_MS = 8000
 export function watchMelodyPreview(
   playback: Pick<SharedPlayback, 'on' | 'isCurrent'>,
   advance: () => void,
+  progress?: { heardMs: number },
 ) {
-  let remaining = PREVIEW_MS
+  let remaining = PREVIEW_MS - (progress?.heardMs ?? 0)
   let since: number | null = null
   let closed = false
   let stop: ReturnType<typeof setTimeout> | undefined
@@ -24,6 +25,10 @@ export function watchMelodyPreview(
   function cancel() {
     if (closed) return
     closed = true
+    if (progress) {
+      const elapsed = since === null ? 0 : performance.now() - since
+      progress.heardMs = Math.min(PREVIEW_MS, PREVIEW_MS - remaining + elapsed)
+    }
     clearTimeout(stop)
     clearTimeout(guard)
     unsubscribe.forEach(off => off())

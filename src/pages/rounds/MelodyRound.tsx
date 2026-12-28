@@ -1,3 +1,4 @@
+import { melodyGuard, melodyPlayback, melodyTransition } from '../../lib/melodyRecovery'
 import { bidSchedule } from '../../lib/liveWindow'
 import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
@@ -56,7 +57,7 @@ import { useEntrance } from '../../forest/stage1/common'
 import { MelodyScene, MelPanel, melBuild, MEL_STAGE, type MelView, type MelPanelData, type MelTeamV } from '../../forest/stage2/Melody'
 import { melLayout, melBellPos } from '../../forest/stage2/layout'
 import { melodyPoints } from '../../lib/melody'
-import { MELODY_LISTEN_SEC, listenLeadLeft, playListenCue, cueStageId, cueFirstSeenAt } from '../../lib/melodyCue'
+import { MELODY_LISTEN_SEC, MELODY_LISTEN_LEAD_MS, listenLeadLeft, playListenCue, cueStageId, cueFirstSeenAt } from '../../lib/melodyCue'
 import { starsOn, starMultFor, starPoints, starVisible, withStarsOnStart } from '../../lib/melodyStars'
 import { applyAuction, withTopOnStart, resolveTopLimits, currentTopLimits, bidView, melodyRuleLines, melodyVoidNote, MELODY_POINTS_LINE, type AuctionCtx } from '../../lib/melodyAuction'
 import { useEnsureMelodyStars } from '../../hooks/useEnsureMelodyStars'
@@ -73,35 +74,7 @@ async function finishMelodyRound(gameState: GameState, pack: LoadedPack) {
 
 const inSec = (s: number) => new Date(serverNow() + s * 1000).toISOString()
 
-/** Длина трека на показе ответа — одно число на RevealTrack и на автопереход
- *  дальше, к доске. Раньше было продублировано как магическая константа
- *  15_000 в двух местах — не расходится, потому что теперь оно одно. */
 const REVEAL_TRACK_MS = 15_000
-
-/** Трек на показе ответа: ровно 15 секунд с начала.
- *  Длину держим фиксированной, а не «до конца файла»: полноразмерная песня
- *  растянула бы раунд, а короткий отрывок доиграет и остановится сам.
- *  Отсчёт от появления ответа, поэтому музыка и текст идут вместе. */
-function RevealTrack({ src }: { src: string }) {
-  useEffect(() => {
-    const a = createAudio()
-    a.src = src
-    a.currentTime = 0
-    let cancelled = false
-    // play() асинхронный: pause() до его старта не делает ничего,
-    // и трек заиграл бы уже на следующем экране.
-    a.play().then(() => {
-      if (cancelled) { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-    }).catch(() => {})
-    const t = setTimeout(() => { try { a.pause() } catch { /* уже мёртв */ } }, REVEAL_TRACK_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(t)
-      try { a.pause(); a.src = '' } catch { /* уже мёртв */ }
-    }
-  }, [src])
-  return <div className="mel-reveal-track">♪ играет 15 секунд</div>
-}
 
 type BoardProps = {
   pack: LoadedPack; round: LoadedRound; gameState: GameState
@@ -185,6 +158,13 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
 
   const [ti, i] = (m.key ?? '0-0').split('-').map(Number)
   const track = themes[ti]?.tracks[i]
+  // При паузе HostScreen размонтирует доску. Держим позицию до возврата в этот же ход.
+  const playback = useMemo(() => melodyPlayback(gameState, track?.audio),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gameState.id, gameState.game_id, gameState.pack_id, gameState.round_number, gameState.pause_ms,
+      m.key, m.stage, m.turn, m.order?.[m.turn ?? 0], m.startSec, track?.audio])
+  useEffect(() => { if (!preview) return playback.remember }, [preview, playback])
+  const progress = playback.progress
   const bidRef = `q-mel-${m.key}-bid`
   const ansRef = `q-mel-${m.key}`
   const bids = answers.filter(a => a.question_ref === bidRef)
@@ -200,106 +180,135 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   // 10.91: разбор ставок — `applyAuction` (топ-ставки, гашение одинаковых, скорость); пересборка идемпотентна.
   // игра в баре на бумаге: ставок с телефонов нет — правила ставок не действуют (10.91)
   const paper = pack.settings?.play_mode === 'paper'
-  const auctionCtx = (): AuctionCtx => ({
-    bids, teamIds: teams.map(t => t.id), round: gameState.round_number, game: gameState.game_id,
-    ...(() => { const l = paper ? { n2: 0, n4: 0 } : resolveTopLimits(s, melodyKeys(themes).length, teams.length); return { topN: Math.max(l.n2, l.n4), topN2: l.n2, topN4: l.n4 } })(),
+  const auctionCtx = (roster = teams, rows = bids): AuctionCtx => ({
+    bids: rows, teamIds: roster.map(t => t.id), round: gameState.round_number, game: gameState.game_id,
+    ...(() => { const l = paper ? { n2: 0, n4: 0 } : resolveTopLimits(s, melodyKeys(themes).length, roster.length); return { topN: Math.max(l.n2, l.n4), topN2: l.n2, topN4: l.n4 } })(),
     voidTies: !paper && !!s.voidTies,
     bidSec: s.bidSec ?? 10, allKeys: melodyKeys(themes),
   })
-  useEffect(() => {
-    if (preview || m.stage !== 'bids') return
-    if (applyAuction(m, auctionCtx(), 'rebuild') === null) return
-    void updateMelody(gameState, guardMelody(
-      { key: m.key, stage: 'bids' },
-      cur => applyAuction(cur, auctionCtx(), 'rebuild'),
-    ))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, m.stage, bids.map(b => `${b.team_id}:${b.answer_text}:${b.accepted_at ?? b.updated_at}`).join('|')])
-
-  // ── snippet: интервал играет от РЕАЛЬНОГО старта звука ровно bid секунд ──
-  // Сторож стадии snippet. Переход был завязан ТОЛЬКО на событие окончания
-  // звука: если аудио не загрузилось, вкладка была скрыта или браузер не дал
-  // автовоспроизведение — экран замирал навсегда, и выйти было нельзя.
+  // Запись первого playing меняет m.deadline. Подстраиваем отсечку, не запуская звук заново.
+  const setSnippetEnd = useRef<((end: number) => void) | null>(null)
   useEffect(() => {
     if (preview || m.stage !== 'snippet') return
     const sec = m.snippetSec ?? 5
-    const t = window.setTimeout(() => {
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'snippet' },
-        cur => melodyAcceptAnswer(cur, s.answerSec ?? 30),
-      ))
-    }, (sec + 10) * 1000)          // фрагмент + 10 сек запаса
-    return () => clearTimeout(t)
-  }, [preview, m.stage, m.key, m.snippetSec])
-
-  useEffect(() => {
-    if (document.hidden && !preview && m.stage === 'snippet' && track?.audio) skipped.current.add('snippet')
-    if (preview || m.stage !== 'snippet' || !track?.audio || document.hidden) return
-    const sec = m.snippetSec ?? 5
-    // та же точка старта, что была на «слушаем 1 секунду» (m.startSec) —
-    // не с начала трека, а именно оттуда, где уже был сюрприз-отрывок
-    const h = playShared(mediaUrl(track.audio), { startAt: m.startSec ?? 0, keepTail: sec })
-    const unbindVinyl = vinyl.bind(h)
-    let stop: number | undefined
-    let advanced = false
+    let end = m.deadline ? Date.parse(m.deadline) : null
+    const remaining = end != null ? Math.min(sec, (end - serverNow()) / 1000)
+      : Math.max(0, sec - progress.heardMs / 1000)
+    const expected = { key: m.key, stage: 'snippet' as const, turn: m.turn ?? 0 }
+    const next = melodyTransition(gameState, guardMelody(expected, cur => {
+      if (cur.order?.[expected.turn] !== m.order?.[expected.turn]) return null
+      if (m.deadline && cur.deadline !== m.deadline) return null
+      if (cur.deadline && Date.parse(cur.deadline) > serverNow()) return null
+      return melodyAcceptAnswer(cur, s.answerSec ?? 30)
+    }))
+    let h: SharedPlayback | undefined
+    let unbind = () => {}
+    let off = () => {}
+    let started: number | undefined
+    let finished = false
     const advance = () => {
-      if (advanced) return
-      advanced = true
-      h.stop()
-      unbindVinyl()
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'snippet' },
-        cur => melodyAcceptAnswer(cur, s.answerSec ?? 30),
-      ))
+      if (finished) return
+      if (end != null && end > serverNow()) { schedule(end); return }
+      finished = true
+      progress.done = true
+      h?.stop()
+      unbind()
+      void next.run()
     }
-    const offPlaying = h.on('playing', () => {
-      // с этого момента и тикает счётчик на экране. Тот же соседний баг:
-      // если ведущий уже нажал «Принимаем ответ →» на этом же экране (или
-      // «Закрыть трек»), а playing-событие только сейчас долетело — не
-      // затираем стадию 'answering'/'done' обратно в 'snippet' устаревшим
-      // спредом {...m}. guardMelody + доп. проверка "дедлайн ещё не стоит"
-      // делает запись идемпотентной, если событие всё же долетит повторно.
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'snippet' },
-        cur => (cur.deadline ? null : { ...cur, deadline: inSec(sec) }),
-      ))
-      stop = window.setTimeout(advance, sec * 1000)
-      // звук пошёл — дальше отрывок закрывает обычный таймер на sec секунд;
-      // страховка нужна только на «так и не заиграло», иначе при долгой
-      // буферизации (>8 с) она обрезала бы отрывок посередине (ревью 9.85)
-      clearTimeout(guard)
-    })
-    // метаданные файла ждутся до 6 с (audioSource.seekSafely) — страховка
-    // с запасом на них, как у «слушаем 1 секунду» (ревью 9.83)
-    const guard = window.setTimeout(advance, (sec + 8) * 1000)
+    // Запас на метаданные и запрет автовоспроизведения. После паузы или перезагрузки
+    // не выходим за уже записанный срок, даже если аудио зависло до playing.
+    let stop = window.setTimeout(advance, (sec + 10) * 1000)
+    const schedule = (until: number) => {
+      end = until
+      clearTimeout(stop)
+      stop = window.setTimeout(advance, Math.max(0, Math.ceil(until - serverNow())))
+    }
+    setSnippetEnd.current = schedule
+    if (end != null) schedule(end)
+    if (remaining <= 0 || progress.done) {
+      if (end == null) schedule(serverNow())
+    } else if (document.hidden) {
+      skipped.current.add('snippet')
+    } else if (track?.audio) {
+      h = playShared(mediaUrl(track.audio), {
+        startAt: (m.startSec ?? 0) + sec - remaining, keepTail: remaining,
+      })
+      unbind = vinyl.bind(h)
+      const same = melodyGuard(gameState)
+      off = h.on('playing', () => {
+        if (started != null || finished) return
+        started = performance.now()
+        if (end != null) return
+        const until = serverNow() + remaining * 1000
+        schedule(until)
+        // Дедлайн относится к первому playing, повторная буферизация его не продлевает.
+        void updateMelody(gameState, guardMelody(expected,
+          cur => cur.deadline ? null : { ...cur, deadline: new Date(until).toISOString() },
+        ), current => !finished && same(current)).catch(() => { /* Локальная отсечка остаётся. */ })
+      })
+      if (end == null) {
+        clearTimeout(stop)
+        stop = window.setTimeout(advance, (sec + 8) * 1000)
+      }
+    }
     return () => {
-      if (stop) clearTimeout(stop)
-      clearTimeout(guard)
-      // Подписка привязана к ЭТОЙ операции (SharedPlayback.on) — событие от
-      // чужой/устаревшей операции сюда не долетит (см. lib/sharedAudio.ts).
-      // Явная отписка на случай, если эффект размонтируется раньше, чем
-      // событие произошло.
-      offPlaying()
-      unbindVinyl()
-      h.stop()
+      if (started != null && !m.deadline) progress.heardMs += performance.now() - started
+      finished = true
+      setSnippetEnd.current = null
+      clearTimeout(stop)
+      next.cancel()
+      off()
+      unbind()
+      h?.stop()
     }
-  }, [preview, m.stage, m.key, vt.snippet])
-
-  // ── единственный обработчик переходов: сработал дедлайн — двигаем стадию ──
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, progress, m.snippetSec, vt.snippet])
   useEffect(() => {
-    if (document.hidden && !preview && expired) skipped.current.add('expired')
-    if (preview || !expired || document.hidden) return
-    if (m.stage === 'spinning') {
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'spinning' }, cur => ({ ...cur, stage: 'listen', deadline: inSec(MELODY_LISTEN_SEC) }),
-      ))
-    } else if (m.stage === 'bidding') {
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'bidding' },
-        cur => applyAuction(cur, auctionCtx(), 'close'),
-      ))
+    if (m.stage === 'snippet' && m.deadline) setSnippetEnd.current?.(Date.parse(m.deadline))
+  }, [m.stage, m.deadline])
+
+  useEffect(() => {
+    if (preview || !expired || m.stage !== 'spinning') return
+    if (document.hidden) { skipped.current.add('expired'); return }
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'spinning' }, cur => cur.deadline === m.deadline
+        ? { ...cur, stage: 'listen', deadline: inSec(MELODY_LISTEN_SEC) } : null,
+    ))
+    void next.run()
+    return next.cancel
+  }, [preview, expired, m.stage, m.key, m.deadline, progress, vt.expired])
+
+  // После паузы опросы ещё могут показывать пустой список. Закрываем торги
+  // по свежей ведомости. При потере связи ждём, не стирая уже собранную очередь.
+  useEffect(() => {
+    const rebuild = m.stage === 'bids'
+    if (preview || (!rebuild && (!expired || m.stage !== 'bidding'))) return
+    if (rebuild && (!teams.length || !bids.length || applyAuction(m, auctionCtx(), 'rebuild') === null)) return
+    let cancelled = false
+    let retry: number
+    const same = melodyGuard(gameState)
+    const close = async () => {
+      if (document.hidden) { skipped.current.add('expired'); return }
+      try {
+        const [roster, rows] = await Promise.all([
+          room.listTeams(gameState.game_id), room.listAnswers(gameState.game_id, gameState.round_number),
+        ])
+        if (cancelled || !same(gameState)) return
+        if (document.hidden) { skipped.current.add('expired'); return }
+        const ctx = auctionCtx(roster, rows.filter(a => a.question_ref === bidRef))
+        await updateMelody(gameState, guardMelody(
+          { key: m.key, stage: rebuild ? 'bids' : 'bidding' },
+          cur => cur.deadline === m.deadline ? applyAuction(cur, ctx, rebuild ? 'rebuild' : 'close') : null,
+        ), current => !cancelled && same(current))
+      } catch {
+        if (!cancelled) retry = window.setTimeout(close, 1200)
+      }
     }
-  }, [preview, expired, m.stage, answers, vt.expired])
+    void close()
+    return () => { cancelled = true; clearTimeout(retry) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, expired, progress, m.deadline, vt.expired, teams.map(t => t.id).join('|'),
+    bids.map(b => [b.team_id, b.answer_text, b.accepted_at ?? b.updated_at].join(':')).join('|')])
 
   // Не передавать ход по устаревшему опросу или при потере связи.
   const actor = m.order?.[m.turn ?? 0]
@@ -311,22 +320,24 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
         (stage !== 'answering' && stage !== 'passed')) return
     let cancelled = false
     let timer: number
+    const same = melodyGuard(gameState)
     const verify = async () => {
       if (document.hidden) { skipped.current.add('expired'); return }
       try {
         const rows = await room.listAnswers(gameState.game_id, gameState.round_number, actor)
-        if (cancelled || rows.some(a => a.team_id === actor && a.question_ref === 'q-mel-' + m.key &&
+        if (cancelled || !same(currentSession.current) || rows.some(a => a.team_id === actor && a.question_ref === 'q-mel-' + m.key &&
             (a.is_correct != null || a.answer_text.trim()))) return
         if (document.hidden) { skipped.current.add('expired'); return }
         await updateMelody(currentSession.current, guardMelody({ key: m.key, stage, turn }, cur =>
-          cur.deadline === m.deadline && cur.order?.[turn] === actor && !cur.answerClosed ? melodyPass(cur) : null))
+          cur.deadline === m.deadline && cur.order?.[turn] === actor && !cur.answerClosed ? melodyPass(cur) : null),
+          current => !cancelled && same(current))
       } catch {
         if (!cancelled) timer = window.setTimeout(verify, 1200)
       }
     }
     void verify()
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [preview, expired, actor, gameState.game_id, gameState.round_number, m.key, m.stage, m.turn, m.deadline, m.answerClosed, vt.expired])
+  }, [preview, expired, actor, progress, gameState.game_id, gameState.round_number, m.key, m.stage, m.turn, m.deadline, m.answerClosed, vt.expired])
 
   const loudPick = useRef<{ key?: string; start: number | null } | null>(null)
   const cueSeen = useRef<{ id: string; at: number } | null>(null)
@@ -340,11 +351,12 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     // стадии не должен бросать кубик заново.
     const url = mediaUrl(track.audio)
     let pick = loudPick.current
-    if (!pick || pick.key !== `${m.key}|${url}`) {
+    if (progress.startSec == null && (!pick || pick.key !== `${m.key}|${url}`)) {
       pick = { key: `${m.key}|${url}`, start: loudStartFor(url, MELODY_MAX_BID_SEC) }
       loudPick.current = pick
     }
-    const requested = pick.start ?? m.startSec ?? 0
+    const requested = progress.startSec ?? pick?.start ?? m.startSec ?? 0
+    progress.startSec = requested
     // keepTail: после точки старта должно остаться место под самый длинный
     // отрывок по ставке. Точка подрезается по РЕАЛЬНОЙ длине файла ДО
     // запуска звука (audioSource.seekSafely, 9.83): раньше подрезка шла
@@ -362,43 +374,45 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       firstSeenAt: cueFirstSeenAt(seen, cueStageId(m.key, m.deadline)),
     })
     cueSeen.current = { id: cueStageId(m.key, m.deadline), at: lead.seenAt }
-    const leadLeft = lead.leadLeft
+    const leadLeft = progress.leadMs ?? lead.leadLeft
+    const leadStart = performance.now()
     preloadAudio(url)
-    const cancelCue = leadLeft > 0 ? playListenCue(leadLeft) : () => {}
+    const cancelCue = leadLeft > 0
+      ? playListenCue(MELODY_LISTEN_LEAD_MS, MELODY_LISTEN_LEAD_MS - leadLeft) : () => {}
     let h: SharedPlayback | null = null
     let unbindVinyl = () => {}
     let cancelPreview = () => {}
-    // Исправленная точка копится ЗДЕСЬ и уходит в ту же запись, что и
-    // переход стадии (HANDOFF §3bu, F9) — отрывок по ставке стартует
-    // с той же, уже проверенной точки.
-    let correctedStart: number | undefined
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'listen' },
+      cur => cur.deadline !== m.deadline ? null : ({
+        ...cur,
+        startSec: progress.startSec ?? requested,
+        ...bidSchedule(serverNow(), s.bidSec ?? 10, paper),
+      }),
+    ))
     const advance = () => {
+      progress.done = true
       h?.stop()
       unbindVinyl()
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'listen' },
-        cur => ({
-          ...cur,
-          ...(correctedStart != null ? { startSec: correctedStart } : {}),
-          ...bidSchedule(serverNow(), s.bidSec ?? 10, paper),
-        }),
-      ))
+      void next.run()
     }
     const begin = () => {
-      const hh = playShared(url, { startAt: requested, keepTail: MELODY_MAX_BID_SEC })
+      // Секунда, услышанная до паузы, не должна звучать целиком повторно.
+      if (progress.done || progress.heardMs >= 1000) { advance(); return }
+      const offset = progress.heardMs / 1000
+      const hh = playShared(url, { startAt: requested + offset, keepTail: MELODY_MAX_BID_SEC - offset })
       h = hh
       unbindVinyl = vinyl.bind(hh)
       void hh.result.then(r => {
-        // итоговая точка (после подрезки по реальной длине файла) уходит в
-        // мешок, если она не совпала с тем, что там лежит (m.startSec), —
-        // и громкая точка 10.74, и подрезка 9.83 едут одним путём
-        const finalStart = r.ok && r.startAt != null ? r.startAt : requested
-        if (Math.abs(finalStart - (m.startSec ?? 0)) > 0.01) correctedStart = finalStart
+        // В ставку передаём начало отрывка, а не позицию после продолжения.
+        if (hh.isCurrent() && r.ok && r.startAt != null) progress.startSec = Math.max(0, r.startAt - offset)
       })
-      cancelPreview = watchMelodyPreview(hh, advance)
+      cancelPreview = watchMelodyPreview(hh, advance, progress)
     }
     const beginTimer = window.setTimeout(begin, leadLeft)
     return () => {
+      progress.leadMs = Math.max(0, leadLeft - (performance.now() - leadStart))
+      next.cancel()
       clearTimeout(beginTimer)
       cancelCue()
       cancelPreview()
@@ -408,52 +422,59 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       // путём, трек не должен утечь в следующую стадию (bidding).
       h?.stop()
     }
-  }, [preview, m.stage, m.key, vt.listen])
+  }, [preview, m.stage, m.key, progress, m.deadline, vt.listen])
 
 
   // ── фоновая музыка на время размышления ──
   useEffect(() => {
-    // stopAfterTimer: по истечении времени музыка играет ещё 3 сек и глохнет
+    if (expired || (m.stage === 'answering' && m.answerClosed)) return
     if (document.hidden && !preview && (m.stage === 'answering' || m.stage === 'bidding') && bgMusic) skipped.current.add('bg')
     if (preview || (m.stage !== 'answering' && m.stage !== 'bidding') || !bgMusic || document.hidden) return
-    const h = playShared(mediaUrl(bgMusic), { loop: true, volume: .45 })
-    return () => h.stop()
-  }, [preview, m.stage, bgMusic, vt.bg])
+    const h = playShared(mediaUrl(bgMusic), { loop: true, volume: .45, startAt: progress.position })
+    let started = false
+    const off = h.on('playing', () => { started = true })
+    return () => {
+      if (started && h.isCurrent()) progress.position = h.el.currentTime
+      off()
+      h.stop()
+    }
+  }, [preview, m.stage, m.answerClosed, expired, bgMusic, progress, vt.bg])
 
   // ── вторая команда: трек целиком, по окончании — окно на ответ ──
   useEffect(() => {
     if (preview || m.stage !== 'passed' || m.deadline || m.answerClosed) return
     if (document.hidden) { skipped.current.add('passed'); return }
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'passed', turn: m.turn ?? 0 },
+      cur => (cur.deadline || cur.answerClosed || cur.order?.[m.turn ?? 0] !== actor ? null
+        : { ...cur, deadline: inSec(s.passAnswerSec ?? 10) }),
+    ))
     let timer: number
-    let cancelled = false
-    let starting = false
+    let started = false
     const start = () => {
-      if (cancelled || starting) return
-      starting = true
       clearTimeout(timer)
-      void updateMelody(gameState, guardMelody(
-        { key: m.key, stage: 'passed', turn: m.turn ?? 0 }, cur => (cur.deadline || cur.answerClosed ? null
-          : { ...cur, deadline: inSec(s.passAnswerSec ?? 10) }),
-      )).catch(() => {
-        if (!cancelled) { starting = false; timer = window.setTimeout(start, 1200) }
-      })
+      progress.done = true
+      h?.stop()
+      void next.run()
     }
-    const h = track?.audio ? playShared(mediaUrl(track.audio)) : null
+    const h = track?.audio && !progress.done
+      ? playShared(mediaUrl(track.audio), { startAt: progress.position }) : null
     const unbind = h && vinyl.bind(h)
     const off = h?.on('ended', start)
-    const playing = h?.on('playing', () => clearTimeout(timer))
+    const playing = h?.on('playing', () => { started = true; clearTimeout(timer) })
     const waiting = h?.on('waiting', () => {
-      if (!starting) { clearTimeout(timer); timer = window.setTimeout(start, 10000) }
+      if (!progress.done) { clearTimeout(timer); timer = window.setTimeout(start, 10000) }
     })
     h?.el?.addEventListener('error', start)
     timer = window.setTimeout(start, h ? 10000 : 0)
     return () => {
-      cancelled = true
+      if (started && h?.isCurrent()) progress.position = h.el.currentTime
+      next.cancel()
       clearTimeout(timer)
       h?.el?.removeEventListener('error', start)
       off?.(); playing?.(); waiting?.(); unbind?.(); h?.stop()
     }
-  }, [preview, m.key, m.stage, m.turn, m.deadline, m.answerClosed, track?.audio, vt.passed])
+  }, [preview, m.key, m.stage, m.turn, m.deadline, m.answerClosed, track?.audio, progress, vt.passed])
 
   // ── предзагрузка: трек качается ЗАРАНЕЕ, до того как он реально понадобится ──
   // spinning/listen — самый ранний момент, когда ключ трека уже известен, но
@@ -503,6 +524,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     const t = window.setTimeout(() => {
       wroteSig.current = audioSig
       void updateBoardAudio(gameState, cur => (sigOf(cur.audio) === audioSig ? null : { ...cur, audio: audioNow }))
+        .catch(() => { if (wroteSig.current === audioSig) wroteSig.current = null })
     }, 600)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -514,23 +536,39 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     preloadAudio(mediaUrl(bgMusic))
   }, [preview, bgMusic])
 
-  // ── разбор: закрыть модалку самой, когда трек доиграл (15 сек) ──
-  // Кнопка «К доске →» остаётся — ведущий может закрыть раньше (трек не
-  // воспроизвёлся, он торопится). Оба пути идемпотентны: melodyToBoard
-  // просто выставляет stage:'done', повторный вызов ничего не ломает.
-  const revealAdvancedRef = useRef<string | undefined>(undefined)
+  // Один таймер для музыки разбора и автоперехода во всех темах.
   useEffect(() => {
     if (preview || m.stage !== 'reveal') return
-    const key = m.key
-    revealAdvancedRef.current = undefined
+    const next = melodyTransition(gameState, guardMelody(
+      { key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur),
+    ))
+    const since = performance.now()
+    const leftMs = Math.max(0, REVEAL_TRACK_MS - progress.heardMs)
+    const src = track?.audio ? mediaUrl(track.audio) : null
+    const audio = src && leftMs > 0 ? createAudio() : null
+    let stopped = false
+    if (audio && src) {
+      audio.src = src
+      audio.currentTime = progress.position
+      void audio.play().then(() => { if (stopped) audio.pause() }).catch(() => {})
+    }
     const t = window.setTimeout(() => {
-      if (revealAdvancedRef.current === key) return
-      revealAdvancedRef.current = key
-      void updateMelody(gameState, guardMelody({ key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur)))
-    }, REVEAL_TRACK_MS)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, m.stage, m.key])
+      stopped = true
+      audio?.pause()
+      void next.run()
+    }, leftMs)
+    return () => {
+      stopped = true
+      progress.heardMs += performance.now() - since
+      next.cancel()
+      clearTimeout(t)
+      if (audio) {
+        progress.position = audio.currentTime
+        audio.pause()
+        audio.src = ''
+      }
+    }
+  }, [preview, m.stage, m.key, progress, track?.audio])
 
   // Хук стоит ВЫШЕ раннего выхода намеренно. Пока он был ниже, раунд без
   // тем рендерился с другим набором хуков — React #310 на проекторе в тот
@@ -761,7 +799,7 @@ function ClassicMelodyBoard(props: BoardProps) {
                   успевал узнать песню. В предпросмотре звук НЕ запускаем —
                   play() асинхронный, «запустить и заглушить» не работает
                   (HANDOFF.md), а надпись про 15 секунд не нужна редактору. */}
-              {!preview && track?.audio && <RevealTrack src={mediaUrl(track.audio)} />}
+              {!preview && track?.audio && <div className="mel-reveal-track">♪ играет 15 секунд</div>}
               {pack.theme === 'ny_book'
                 ? <div className="mel-big bk-sm-winner" data-n={modalTextSize(teams.find(t => t.id === m.wonTeam)?.name)}>
                     {m.wonTeam
@@ -1070,8 +1108,7 @@ function ForestMelodyBoard(props: BoardProps) {
         themes={themes.map(t => ({ name: t.name || '', tracks: t.tracks.length }))} layout={layout} stOf={stOf}
         pickNo={ki + 1} hot={view === 'spinning' ? hot ?? null : null} landed={landed} n={timer ? timer.n : null}
         panel={<MelPanel view={view} d={d} />} starOf={starOf} onPick={!preview && idle && b.manualPick && !starsActive ? b.pickManually : undefined}>
-        {/* дослушать трек на разборе: тот же RevealTrack и в тех же условиях, что в модалке прежней доски; надпись не видна */}
-        {!preview && m.stage === 'reveal' && track?.audio && <div hidden><RevealTrack src={mediaUrl(track.audio)} /></div>}
+
         <ForestMelodyActions b={b} pack={pack} gameState={gameState} />
       </MelodyScene>
     </div>
@@ -1152,7 +1189,7 @@ function TheatreMelodyBoard(props: BoardProps) {
         pick={nav && idle && b.manualPick && !b.starsActive ? b.pickManually : undefined} /> :
         m.stage === 'bidding' || m.stage === 'bids' ? <TheatreBids key={`${m.key}-${m.stage}`} b={b} /> :
           <TheatreSong key={`${m.key}-${m.stage}`} b={b} />}
-      {!preview && m.stage === 'reveal' && track?.audio && <div hidden><RevealTrack key={m.key} src={mediaUrl(track.audio)} /></div>}
+
       {nav && <div className="theatre-board-actions"><ForestMelodyActions b={b} pack={pack} gameState={gameState} /></div>}
     </Stage>
   </div>
