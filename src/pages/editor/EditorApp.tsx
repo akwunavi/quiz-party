@@ -616,7 +616,7 @@ function PackScreen({ packId, user, onBack }: {
         <IconBtn icon="back" label="К списку пакетов" onClick={() => void (renameP.current ?? Promise.resolve()).then(onBack)} className="ed-hd-back" />
         <div className="ed-hd-t">
           <div className="ed-h">{pack.name}</div>
-          <div className="ed-sub">{isBank ? 'Общая библиотека' : view === 'settings' ? 'настройки пакета' : `${STATUS_RU[pack.status]} · тема: ${themeRu}`}</div>
+          <div className="ed-sub">{isBank ? pack.is_private ? 'Приватная библиотека' : 'Общая библиотека' : view === 'settings' ? 'настройки пакета' : `${STATUS_RU[pack.status]} · тема: ${themeRu}`}</div>
         </div>
       </header>
       <EdToolbar label="Пакет" items={[

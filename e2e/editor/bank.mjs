@@ -50,6 +50,7 @@ try {
     }
     await button('Открыть пакет «Игра»').waitFor()
     assert.equal(await page.locator('.ed-pack-row').count(), 1)
+    if (width === 390) await shot('list')
     await button('Открыть пакет «Игра»').click()
     await page.locator('.ed-round-open').first().click()
     await open()
@@ -102,6 +103,12 @@ try {
     await row.waitFor()
     assert.equal(await button('Из банка').count(), 0)
     await row.getByText('Действия').click()
+    await page.getByRole('menuitem', { name: 'Скрыть из подбора' }).click()
+    await row.getByText('скрыт в банке').waitFor()
+    await row.getByText('Действия').click()
+    await page.getByRole('menuitem', { name: 'Вернуть в подбор' }).click()
+    await row.getByText('скрыт в банке').waitFor({ state: 'hidden' })
+    await row.getByText('Действия').click()
     await page.getByRole('menuitem', { name: 'Удалить из банка' }).click()
     await row.waitFor({ state: 'hidden' })
     assert.equal(rows('src').length, 1)
@@ -110,6 +117,47 @@ try {
     console.log('BANK OK', width, height)
     await page.context().close()
   }
+  // Пустой банк при просмотре не создаётся. Создание рубрики отдельно от отправки.
+  s.db.packs = s.db.packs.slice(0, 1)
+  s.db.pack_rounds = s.db.pack_rounds.slice(0, 1)
+  s.db.pack_questions = [make('empty', 'dst', 0, 'Озеро')]
+  page = await s.newPage({ width: 390, height: 844 })
+  page.setDefaultTimeout(5000)
+  const openGame = async () => {
+    await page.locator('.ed-pack-row .ed-row-open').click()
+    await page.locator('.ed-round-open').first().click()
+    await page.getByRole('button', { name: 'Из банка', exact: true }).click()
+  }
+  await openGame()
+  await page.getByText(/Здесь пока нет вопросов/).waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(s.db.packs.length, 1)
+  await page.getByText('Действия', { exact: true }).click()
+  await page.getByRole('menuitem', { name: /В банк/ }).click()
+  await page.getByPlaceholder('Название рубрики').fill('Новая рубрика')
+  await page.getByRole('button', { name: 'Создать рубрику' }).click()
+  await page.locator('.bank-rubric-btn[aria-pressed=true]').waitFor()
+  assert.equal(s.db.pack_questions.length, 1)
+  await page.getByRole('button', { name: 'Копировать', exact: true }).click()
+  await page.locator('.bank-dialog').waitFor({ state: 'hidden' })
+  assert.equal(s.db.pack_questions.length, 2)
+  assert.equal(rows('dst').length, 1)
+  assert.equal(s.db.packs.length, 2)
+  assert.equal(s.db.packs[1].status, 'bank')
+  console.log('BANK OK empty, create rubric, copy to bank')
+  s.db.editor_roles[0].role = 'editor'
+  s.db.editor_roles[0].can_edit_all = false
+  s.db.packs[0].created_by = s.db.editor_roles[0].user_id
+  s.db.packs[1].created_by = 'another'
+  s.db.pack_questions[1].question_text = 'Другой вопрос'
+  await page.reload()
+  await page.locator('.ed-who').filter({ hasText: /· редактор/ }).waitFor({ state: 'attached' })
+  await openGame()
+  await page.getByText('Другой вопрос', { exact: true }).click()
+  assert.equal(await page.getByRole('button', { name: 'Перенести' }).count(), 0)
+  assert.ok(await page.getByRole('button', { name: 'Копировать', exact: true }).isEnabled())
+  assert.deepEqual(page.errs, [])
+  console.log('BANK OK read-only bank')
 } catch (e) {
   console.error('BANK FAILED', e, s.log.slice(-9), page?.errs)
   if (page && !page.isClosed()) await shot('failure')

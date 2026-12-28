@@ -234,12 +234,17 @@ export async function hideQuestion(id: string, hidden: boolean, roundId?: string
 // ═══ БАНК ВОПРОСОВ ═══
 // Банк — пакет со статусом 'bank'. Его раунды работают как рубрики.
 
-/** Найти банк или создать, если его ещё нет. Банк один на всех. */
-export async function getOrCreateBank(): Promise<Pack> {
+/** Просмотр списка или подборки не создаёт пустой пакет. */
+export async function findBank(): Promise<Pack | null> {
   const { data, error: readError } = await supabase.from('packs').select('*')
     .eq('status', 'bank').limit(1).maybeSingle()
   if (readError) throw readError
-  if (data) return data as Pack
+  return data as Pack | null
+}
+
+export async function getOrCreateBank(): Promise<Pack> {
+  const bank = await findBank()
+  if (bank) return bank
   const { data: created, error } = await supabase.from('packs')
     .insert({ name: 'Банк вопросов', status: 'bank' }).select().single()
   if (error) throw error
