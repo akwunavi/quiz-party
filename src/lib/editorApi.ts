@@ -2,6 +2,8 @@
 import { supabase } from './supabase'
 import type { Pack, RoundBase, Question, MechanicKey, Answer, Team, PackPlay } from '../types/quiz'
 import type { LoadedPack } from './packLoader'
+import { statPages, statBatches } from './statPages'
+import type { RatingRow } from './ratings'
 import { shownKey } from './exportCsv'
 import { DUEL_ROUND_DEFAULTS } from './duelEditor'
 import { MAZE_ROUND_DEFAULTS } from './mazeEditor'
@@ -298,9 +300,9 @@ export { exportPackCsv } from './exportCsv'
 /** История отыгрышей пакета (миграция 0013), новые сверху. Разовый фетч,
  *  как и остальной экспорт редактора — не живой экран, полинг не нужен. */
 export async function listPackPlays(packId: string): Promise<PackPlay[]> {
-  const { data } = await supabase.from('pack_plays')
-    .select('*').eq('pack_id', packId).order('played_at', { ascending: false })
-  return (data ?? []) as PackPlay[]
+  return statPages<PackPlay>((from, to) => supabase.from('pack_plays')
+    .select('*', { count: 'exact' }).eq('pack_id', packId)
+    .order('played_at', { ascending: false }).order('id').range(from, to))
 }
 
 /** Ответы и тайминг игр пакета (issue #3, расширено миграцией 0013).
@@ -327,26 +329,46 @@ export async function fetchPackGameData(
       shownAt: new Map<string, string>(), plays,
     }
   }
-  const [{ data: answers }, { data: shown }] = await Promise.all([
-    supabase.from('answers').select('*').in('game_id', ids),
-    supabase.from('question_shown').select('game_id, question_ref, shown_at').in('game_id', ids),
+  const [answers, shown] = await Promise.all([
+    statBatches(ids, batch => statPages<Answer>((from, to) => supabase.from('answers')
+      .select('*', { count: 'exact' }).in('game_id', batch).order('id').range(from, to))),
+    statBatches(ids, batch => statPages<{ game_id: string; question_ref: string; shown_at: string }>(
+      (from, to) => supabase.from('question_shown')
+        .select('game_id, question_ref, shown_at', { count: 'exact' }).in('game_id', batch)
+        .order('game_id').order('question_ref').range(from, to))),
   ])
   // teams НЕ тянем по game_id: в строках, созданных ДО 10.80 (когда
   // upsertTeam шёл по имени), одна строка команды переиспользовалась между
   // играми и её game_id перезаписывался последней игрой — выборка по game_id
   // для старых отыгрышей вернёт пусто → «?» вместо имени в CSV. Тянем по id
   // из уникальных team_id, реально встретившихся в ответах.
-  const teamIds = [...new Set((answers ?? []).map(a => a.team_id as string))]
-  const { data: teams } = teamIds.length
-    ? await supabase.from('teams').select('*').in('id', teamIds)
-    : { data: [] as Team[] }
+  const teams = await statBatches(answers.map(a => a.team_id), batch =>
+    statPages<Team>((from, to) => supabase.from('teams')
+      .select('*', { count: 'exact' }).in('id', batch).order('id').range(from, to)))
   return {
-    answers: (answers ?? []) as Answer[],
-    teams: (teams ?? []) as Team[],
-    shownAt: new Map((shown ?? [])
-      .map(r => [shownKey(r.game_id as string, r.question_ref as string), r.shown_at as string])),
+    answers, teams,
+    shownAt: new Map(shown.map(r => [shownKey(r.game_id, r.question_ref), r.shown_at])),
     plays,
   }
+}
+
+/** Отчёт запрашивается только из редактора. История группируется по игре,
+ * даже если старые записи переиспользовали команду на нескольких вечерах. */
+export async function fetchReport(pack: LoadedPack, selected?: string) {
+  const games = selected ? [selected] : undefined
+  const data = await fetchPackGameData(pack, games)
+  const ids = games ?? (data.plays.length ? data.plays.map(p => p.game_id)
+    : pack.last_game_id ? [pack.last_game_id] : [])
+  const [roster, ratings] = await Promise.all([
+    statBatches(ids, batch => statPages<Team>((from, to) => supabase.from('teams')
+      .select('id,name,game_id,color,icon,last_seen_at', { count: 'exact' })
+      .in('game_id', batch).order('id').range(from, to))),
+    statBatches(ids, batch => statPages<RatingRow>((from, to) => supabase.from('question_ratings')
+      .select('game_id,team_id,question_ref,round_number,rating,comment', { count: 'exact' })
+      .in('game_id', batch).order('game_id').order('team_id').order('question_ref').range(from, to))),
+  ])
+  const teams = [...new Map([...data.teams, ...roster].map(t => [t.id, t])).values()]
+  return { ...data, ids, teams, ratings }
 }
 
 /** Выгрузка пакета в JSON — страховка перед удалением медиа или раунда. */

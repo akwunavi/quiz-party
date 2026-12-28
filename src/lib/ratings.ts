@@ -1,3 +1,4 @@
+import { statPages, statBatches } from './statPages'
 import { supabase } from './supabase'
 
 // ═══ ОЦЕНКИ ВОПРОСОВ И КОММЕНТАРИИ К РАУНДУ ═══
@@ -91,10 +92,14 @@ export function summarize(rows: RatingRow[]): Map<number, RoundSummary> {
 /** Средние оценки по вопросам за ВСЕ игры — для выгрузки пакета.
  *  Смысл именно в накоплении: одна вечеринка ничего не доказывает, а вот
  *  вопрос, который стабильно получает четвёрки, стоит переписать. */
-export async function ratingsByQuestion(): Promise<Map<string, { avg: number; votes: number }>> {
-  const { data } = await supabase.from('question_ratings')
-    .select('question_ref, rating')
-    .not('rating', 'is', null)
+export async function ratingsByQuestion(refs?: string[]): Promise<Map<string, { avg: number; votes: number }>> {
+  const read = (batch?: string[]) => statPages<{ question_ref: string; rating: number }>((from, to) => {
+    const query = supabase.from('question_ratings')
+      .select('question_ref, rating', { count: 'exact' }).not('rating', 'is', null)
+      .order('question_ref').order('team_id').range(from, to)
+    return batch ? query.in('question_ref', batch) : query
+  })
+  const data = refs ? await statBatches(refs, read) : await read()
   const out = new Map<string, { avg: number; votes: number }>()
   for (const r of (data ?? []) as { question_ref: string; rating: number }[]) {
     const cur = out.get(r.question_ref) ?? { avg: 0, votes: 0 }

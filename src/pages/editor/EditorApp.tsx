@@ -7,10 +7,11 @@ import { estimateRoundMinutes } from '../../lib/duration'
 import {
   createPack, renamePack, setPackStatus, setPackTheme, setPackSettings, duplicatePack,
   createRound,
-  getOrCreateBank, listPacksForEditor, type PackListItem, exportPackJson, exportPackCsv, fetchPackGameData, listPackPlays,
+  getOrCreateBank, listPacksForEditor, type PackListItem, exportPackJson, exportPackCsv, fetchPackGameData, fetchReport, listPackPlays,
 } from '../../lib/editorApi'
 import { MediaSlot } from './QuestionForm'
 import { RoundTiles } from './RoundTiles'
+import { QuestionReport } from './QuestionReport'
 import { ratingsByQuestion } from '../../lib/ratings'
 import { packMediaSize, findOrphans, deleteOrphans, mediaLinks, findMissing, type Orphan } from '../../lib/mediaUpload'
 import { supabase, signupClient } from '../../lib/supabase'
@@ -82,7 +83,7 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
 /** Короткая дата отыгрыша для подписи в селекторе/имени файла: «08.09.2026». */
 const playLabel = (iso: string) => {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleDateString('ru-RU')
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
 }
 
 /** Выгрузка пакета: JSON со всеми вопросами + список медиа со ссылками +
@@ -97,6 +98,18 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
   const [busy, setBusy] = useState(false)
   const [plays, setPlays] = useState<PackPlay[]>([])
   const [gameSel, setGameSel] = useState('all')
+  const [report, setReport] = useState<Awaited<ReturnType<typeof fetchReport>>>()
+  const [reading, setReading] = useState(false)
+  const [error, setError] = useState('')
+  const toggleReport = async () => {
+    if (report) { setReport(undefined); return }
+    setReading(true)
+    setError('')
+    try {
+      setReport(await fetchReport(pack, gameSel === 'all' ? undefined : gameSel))
+    } catch { setError('Не удалось загрузить статистику. Попробуйте ещё раз.') }
+    finally { setReading(false) }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -112,6 +125,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
   }
 
   const exportAll = async () => {
+    setError('')
     setBusy(true)
     try {
       const stamp = new Date().toISOString().slice(0, 10)
@@ -126,25 +140,28 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
       // тайминг — по выбору ведущего: вся история пакета (по умолчанию)
       // или один конкретный вечер (issue #3 + история 0013).
       const [rated, gameData] = await Promise.all([
-        ratingsByQuestion(), fetchPackGameData(pack, selected),
+        ratingsByQuestion(pack.rounds.flatMap(r => r.questions.map(q => 'q-' + q.id))),
+        fetchPackGameData(pack, selected),
       ])
-      const selPlays = gameSel === 'all' ? plays : plays.filter(p => p.game_id === gameSel)
+      const selPlays = gameSel === 'all' ? gameData.plays : plays.filter(p => p.game_id === gameSel)
       const suffix = plays.length < 2 ? ''
         : gameSel === 'all' ? '_все-игры'
         : `_${(selPlays[0]?.played_at ?? '').slice(0, 10) || gameSel.slice(0, 6)}`
       download(`${safe}_${stamp}${suffix}.csv`,
-        exportPackCsv(pack, map, rated, { ...gameData, plays: selPlays }), 'text/csv;charset=utf-8')
+        exportPackCsv(pack, map, rated, { ...gameData, plays: selPlays.length ? selPlays : undefined }), 'text/csv;charset=utf-8')
       // резервный слепок: из него можно восстановить структуру целиком
       download(`${safe}_${stamp}_резерв.json`, exportPackJson(pack))
-    } finally { setBusy(false) }
+    } catch { setError('Не удалось подготовить выгрузку. Попробуйте ещё раз.') }
+    finally { setBusy(false) }
   }
 
   return (
     <>
       {plays.length >= 2 && (
-        <Field label="Какие отыгрыши включить" wide help="Для статистики в Excel: какие сыгранные игры включить в выгрузку.">
+        <Field label="Какие отыгрыши включить" wide help="Выбор действует для отчёта и выгрузки ответов.">
           <select className="pack-export-select" value={gameSel} aria-label="Какие отыгрыши включить в статистику ответов"
-            onChange={e => setGameSel(e.target.value)}
+            disabled={busy || reading}
+            onChange={e => { setGameSel(e.target.value); setReport(undefined); setError('') }}
             title="Какие отыгрыши включить в статистику ответов">
             <option value="all">все отыгрыши ({plays.length})</option>
             {plays.map(p => (
@@ -154,12 +171,19 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
         </Field>
       )}
       <div className="ed-expo wide">
-        <ToolBtn icon="download" disabled={busy} onClick={() => void exportAll()}
+        <ToolBtn icon="download" disabled={busy || reading} onClick={() => void exportAll()}
           title="Таблица CSV для Excel: вопросы, ответы, оценки и статистика игр пакета">
           {busy ? 'Готовлю…' : 'Excel + резервный JSON'}
         </ToolBtn>
         {children}
       </div>
+      <div className="wide">
+        <ToolBtn icon="list" disabled={busy || reading} onClick={() => void toggleReport()}>
+          {reading ? 'Загружаю…' : report ? 'Скрыть статистику' : 'Статистика игры'}
+        </ToolBtn>
+      </div>
+      {error && <div className="wide" role="alert">{error}</div>}
+      {report && <QuestionReport pack={pack} data={report} />}
       <div className="ed-hintline wide"><EdIcon name="help" size={14} />PPTX может собираться долго и быть большим, если много аудио/видео.</div>
     </>
   )
@@ -749,7 +773,7 @@ function PackScreen({ packId, user, onBack }: {
             </Group>
 
             <Group title="Выгрузка">
-              <PackExport pack={pack}><PptxExportButton pack={pack} /></PackExport>
+              <PackExport key={pack.id} pack={pack}><PptxExportButton pack={pack} /></PackExport>
             </Group>
 
             <Group title="Хранилище">
