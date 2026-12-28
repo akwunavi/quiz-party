@@ -1,4 +1,5 @@
-import { questionStats } from './exportCsv'
+import { displayRoundNumber } from './roundMeta'
+import { questionStats, hasAnswerText, stakeRound } from './exportCsv'
 import type { LoadedPack } from './packLoader'
 import type { Answer } from '../types/quiz'
 
@@ -23,9 +24,9 @@ export function buildReport(pack: LoadedPack, data: Data) {
   const shown = new Set([...data.shownAt.keys()].map(key => key.split('::')[1]))
   return pack.rounds.flatMap((r, ri) => r.questions.flatMap((q, qi) => {
     const ref = 'q-' + q.id
-    const answers = groups.get(ref) ?? []
+    const answers = (groups.get(ref) ?? []).filter(hasAnswerText)
     const scores = votes.get(ref) ?? []
-    if (!answers.length && !shown.has(ref) && !scores.length) return []
+    if (!groups.has(ref) && !shown.has(ref) && !scores.length) return []
     const average = scores.length ? scores.reduce((sum, v) => sum + v, 0) / scores.length : null
     const split = scores.some(v => v <= 4) && scores.some(v => v >= 8)
     const wrong = new Map<string, number>()
@@ -41,8 +42,8 @@ export function buildReport(pack: LoadedPack, data: Data) {
     if (frequent) flags.push('Повтор ошибки')
     return [{
       votes: scores.length, average, flags, frequent,
-      ref, round: ri + 1, title: r.title_lines.join(' '), number: qi + 1,
-      text: q.question_text, total: answers.length, ...questionStats(answers, data.shownAt),
+      ref, round: Number(displayRoundNumber(pack, ri)), title: r.title_lines.join(' '), number: qi + 1,
+      text: q.question_text, total: answers.length, ...questionStats(answers, stakeRound(r.mechanic) ? undefined : data.shownAt),
     }]
   }))
 }

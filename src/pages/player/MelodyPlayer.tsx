@@ -28,11 +28,11 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
   const m = gameState.melody ?? {}
-  const [draft, setDraft] = useState('')
+  const [edit, setDraft] = useState<string | null>(null)
   const [bid, setBid] = useState<number | null>(null)
   const [sent, setSent] = useState<string | null>(null)
   // сбрасываем поля только при СМЕНЕ ТРЕКА (иначе ответ стирался при переходе стадии)
-  useEffect(() => { setBid(null); setDraft(''); setSent(null) }, [m.key])
+  useEffect(() => { setBid(null); setDraft(null); setSent(null) }, [m.key])
   // 10.91: хуки ниже — БЕЗУСЛОВНО (React #310); `useAnswers(null)` не опрашивает. Своя строка ставки читается с сервера:
   // после перезагрузки страницы выбранная ставка не пропадает, а со второго телефона команды — подхватывается
   const hint = useHint()
@@ -71,6 +71,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   const ansRef = `q-mel-${m.key}`
   const myAnsRow = myRows.find(a => a.question_ref === ansRef)
   const sentText = sent ?? (myAnsRow?.answer_text?.trim() || null)
+  const draft = edit ?? sentText ?? ''
   const answerEnd = melodyAnswerEnd(m)
   const closed = useLiveWindow(0, answerEnd) === 'closed'
   useEffect(() => {
@@ -180,13 +181,13 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                 <div className="pl-input-col">
                   <input value={locked ? (sentText ?? draft) : draft} onChange={e => setDraft(e.target.value)} placeholder="Исполнитель"
                     disabled={locked} readOnly={locked} />
-                  {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent}
+                  {!locked && <button className="pl-send" disabled={!draft.trim() || draft.trim() === sentText}
                     onClick={send}>
                     {sent ? 'Изменить ответ' : 'Отправить'}
                   </button>}
                 </div>
                 {autoJudge && !locked && <div className="mel-points-hint">Регистр, ё и опечатки не важны. Ответ отправляется один раз.</div>}
-                {sentText && <AnswerStatus teamId={team.id} questionRef={ansRef} text={sentText}
+                {sentText && (locked || draft.trim() === sentText) && <AnswerStatus teamId={team.id} questionRef={ansRef} text={sentText}
                   confirmed={myAnsRow?.answer_text === sentText} />}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'maybe' && <div className="pl-sent" role="status">Ведущий проверяет ответ</div>}
                 {locked && myJudge?.team === team.id && myJudge.verdict === 'miss' && <div className="pl-sent" role="status">✗ Не угадали</div>}

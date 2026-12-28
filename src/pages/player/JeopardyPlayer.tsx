@@ -1,3 +1,4 @@
+import { useAnswers } from '../../hooks/useAnswers'
 import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useState } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
@@ -15,17 +16,23 @@ export function JeopardyPlayer({ team, gameState, roundLabel, round }: {
   round?: LoadedPack['rounds'][number]
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
-  const [draft, setDraft] = useState('')
-  const [sent, setSent] = useState<string | null>(null)
+  const [edit, setDraft] = useState<string | null>(null)
+  const [submitted, setSent] = useState<string | null>(null)
   // плитка считается открытой, когда ведущий её запустил (пошёл таймер).
   // Раньше поле ответа висело всегда — команда набирала ответ заранее,
   // ещё не услышав трек.
   const open = !!gameState.timer_started_at
+  const sheet = useAnswers(open ? gameState.game_id : null, gameState.round_number, 3000, team.id)
+  const ref = jeopardyRef(gameState.round_number, gameState.question_index)
+  const saved = sheet.find(a => a.game_id === gameState.game_id && a.team_id === team.id &&
+    a.round_number === gameState.round_number && a.question_ref === ref)?.answer_text
+  const sent = submitted ?? saved
+  const draft = edit ?? sent ?? ''
   // стоимость открытой плитки: по сквозному номеру находим её в темах
   const themes = (round?.settings as { themes?: JeopardyTheme[] })?.themes ?? []
   const value = jpLocate(themes, gameState.question_index)?.tile?.value
   // при смене плитки очищаем поле, иначе уедет прошлый ответ
-  useEffect(() => { setDraft(''); setSent(null) }, [gameState.question_index])
+  useEffect(() => { setDraft(null); setSent(null) }, [gameState.question_index])
 
   if (!open) return (
     <div className="pl-root pl-calm">
@@ -66,7 +73,7 @@ export function JeopardyPlayer({ team, gameState, roundLabel, round }: {
                 setSent(draft.trim())
               }}>{sent ? 'Изменить ответ' : 'Отправить'}</button>
             </div>
-            {sent && <AnswerStatus teamId={team.id} questionRef={jeopardyRef(gameState.round_number, gameState.question_index)} text={sent} />}
+            {sent && draft.trim() === sent && <AnswerStatus teamId={team.id} questionRef={ref} confirmed={saved === sent} text={sent} />}
             <div className="ed-hint">Кто ответит быстрее — тот выше в списке у ведущего</div>
           </div>
         </div>

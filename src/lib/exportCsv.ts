@@ -24,7 +24,11 @@ const shortDate = (iso: string) => {
   return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-export function questionStats(qAnswers: Answer[], shownAt?: Map<string, string>) {
+export const hasAnswerText = (a: Answer) => !!a.answer_text?.trim()
+export const stakeRound = (mechanic: string) => mechanic === 'stakes_unique' || mechanic === 'stakes_free'
+
+export function questionStats(rows: Answer[], shownAt?: Map<string, string>, skipTime?: ReadonlySet<string>) {
+  const qAnswers = rows.filter(hasAnswerText)
   // % верных — только по оценённым ответам, null (не проверено) не в счёт
   const graded = qAnswers.filter(a => a.is_correct !== null)
   const correct = graded.filter(a => a.is_correct).length
@@ -37,6 +41,7 @@ export function questionStats(qAnswers: Answer[], shownAt?: Map<string, string>)
   // нескольких играх пакета с разным моментом показа.
   const speeds = qAnswers
     .map(a => {
+      if (skipTime?.has(a.question_ref)) return null
       const shown = shownAt?.get(shownKey(a.game_id, a.question_ref))
       return shown && a.created_at
         ? (new Date(a.created_at).getTime() - new Date(shown).getTime()) / 1000 : null
@@ -127,7 +132,7 @@ export function exportPackCsv(
         (paths ?? []).map(p => mediaUrls.get(p) ?? p).join('\n')
       const ref = `q-${q.id}`
       const qAnswers = answersByRef.get(ref) ?? []
-      const { correctPct, avgSpeed } = questionStats(qAnswers, gameData?.shownAt)
+      const { correctPct, avgSpeed } = questionStats(qAnswers, stakeRound(r.mechanic) ? undefined : gameData?.shownAt)
       // распределение по вариантам — только у choice-вопросов, у остальных
       // механик ответ не сводится к фиксированному набору букв
       const distribution = q.answer.mode === 'choice'
@@ -159,7 +164,7 @@ export function exportPackCsv(
         String(ratings?.get(ref)?.votes ?? ''),
         q.hidden ? 'да' : '',
         playCount > 0 ? String(playCount) : '',
-        qAnswers.length ? String(qAnswers.length) : '',
+        qAnswers.length ? String(qAnswers.filter(hasAnswerText).length) : '',
         correctPct != null ? String(correctPct) : '',
         avgSpeed != null ? String(avgSpeed) : '',
         distribution,
