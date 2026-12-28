@@ -1,0 +1,18 @@
+.th-manual, .th-manual > .lay-area {
+  position: absolute;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+.th-manual-teams { position:absolute; container-type:size; }
+.th-manual-teams > * { width:100%; height:100%; }
+.th-manual .lay-tile { color:#fff1ce; background:#201931; border:2px solid #ca9f57; border-radius:.6em; }
+.th-manual .lay-text :is(.q-text,.q-recall,.answer-main) { color:inherit; }
+.th-manual .lay-tile .oi-text { overflow-wrap:anywhere; }
+
+.th-frame,.th-card { position:absolute; display:grid; grid-template:100% / 100%; font-size:6cqh; overflow:hidden }
+.th-card { grid-template-columns:24% 76%; background:#221935; border:1px solid #bf924e; color:#fff1cf; border-radius:1cqh; font-size:min(6cqh,3cqw); }
+.th-card .th-letter { color:#ffd388; border-right:1px solid #bf924e; font-size:.94em }
+.th-card .th-fit { padding:.28em; }
+.theatre-light .th-manual-teams { color:#fff1cf; background:#251935; border-radius:1cqh; padding:.7cqw; }
+.theatre-light .th-manual .lay-recall .q-recall { color:#301625; }

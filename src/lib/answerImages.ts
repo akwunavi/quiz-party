@@ -15,3 +15,11 @@ export function answerLayoutImgs(media: { question?: string[]; answer?: string[]
   if (mechanic === 'rebus') return answerScreenImages(media).questionImgs.slice(0, 2)
   return staged ? [] : answerScreenImages(media).revealImgs
 }
+
+/** In Theatre only actual photo choices are embedded in tiles. */
+export function theatreAnswerImages(q: { media: { question?: string[]; answer?: string[] }; answer: { mode: string; choices?: unknown[] } }, mechanic: string) {
+  if (mechanic === 'rebus') return answerLayoutImgs(q.media, false, mechanic)
+  const { questionImgs, answerImgs, revealImgs } = answerScreenImages(q.media)
+  const photoChoices = q.answer.mode === 'choice' && questionImgs.length > 1 && questionImgs.length === q.answer.choices?.length
+  return photoChoices ? answerImgs : revealImgs
+}

@@ -152,7 +152,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
                   <p style={{ opacity: .7 }}>В этом раунде нет вопросов — добавь их в редакторе</p>
                 </div>
               )
-              if (pack.theme==='theatre' && (q.answer.mode==='match'||q.answer.mode==='order'||round.mechanic==='crossword')) {
+              if (!(lay.open && lay.screen === 'answer') && pack.theme==='theatre' && (q.answer.mode==='match'||q.answer.mode==='order'||round.mechanic==='crossword')) {
                 return <Puzzle q={q} round={round} step={qIndex} open={false} imgs={q.media.hidden?[]:answerScreenImages(q.media).questionImgs} seconds={round.timer_seconds}/>
               }
               // вкладка «Ответ» редактора компоновки: тот же AnswerScreen, что на проекторе (показан ответ, проверка выполнена)
