@@ -1,0 +1,23 @@
+name: Theatre previews
+on:
+  push:
+    branches: [qa/theatre-options-1978]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: pip install playwright==1.58.0
+      - run: |
+          npm run dev &
+          sleep 5
+          python scene.py
