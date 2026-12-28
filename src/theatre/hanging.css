@@ -13,12 +13,28 @@
   box-shadow:0 2px 6px #160717a6; z-index:3; pointer-events:none }
 .th-hanger { position:absolute; container-type:size; inset:0; transform-origin:50% 0; display:grid; justify-items:center; align-items:start }
 .th-prop { position:relative; width:min(97%,224cqh); height:min(90%,112cqw); top:10%; container-type:size }
-/* Stretch the wings independently so the round letter seal stays round. */
-.th-carving { position:absolute; inset:0; pointer-events:none; filter:drop-shadow(0 .8cqh 1.2cqh #100713a6);
-  display:grid; grid-template-columns:1fr min(36%,39cqh) 1fr }
-.th-carving::before,.th-carving::after,.th-carving>span { content:""; background:var(--sign) left center / 312.5% 100% no-repeat }
-.th-carving::after { background-position:right center }
-.th-carving>span { background-size:277.778% 100%; background-position:center; margin-inline:-.5px }
+/* Keep normal signs in one paint. On wide signs keep the seal round.
+   Extend the middle by 2px per edge without rescaling its texture:
+   (expanded width - 4px) / .36. Fractional device pixels cannot open a gap. */
+.th-carving {
+  position:absolute; inset:0; pointer-events:none;
+  filter:drop-shadow(0 .8cqh 1.2cqh #100713a6);
+  background:var(--sign) center / 100% 100% no-repeat;
+}
+@container (aspect-ratio > 13/12) {
+  .th-carving {
+    display:grid; grid-template-columns:1fr 39cqh 1fr;
+    background:none;
+  }
+  .th-carving::before,.th-carving::after,.th-carving>span {
+    content:""; background:var(--sign) left center / 312.5% 100% no-repeat;
+  }
+  .th-carving::after { background-position:right center }
+  .th-carving>span {
+    position:relative; z-index:1; margin-inline:-2px;
+    background-position:center; background-size:calc((100% - 4px) / .36) 100%;
+  }
+}
 .th-prop>i { position:absolute; left:var(--rope); --rope:calc((100% - min(36%,39cqh)) * .34375); bottom:91%; height:21%; width:max(2px,min(1.3cqw,2cqh)); transform:translateX(-50%);
   background:repeating-linear-gradient(45deg,#7f3b12,#f8c46c 38%,#985117 80%) 0 0/100% 1.75cqw;
   box-shadow:0 0 2px #4e2211; }

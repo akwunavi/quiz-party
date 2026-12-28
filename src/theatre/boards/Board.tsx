@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { spotlightAim } from './spotlight'
 import './boards.css'
+import './spotlight.css'
 
 // Visual pagination only. It never writes a session or delays a transition.
 export function useBoardPage(count: number, size: number) {
@@ -63,9 +65,14 @@ export function Board({ themes, jp, played, hot, landed, starOf, pick, notice }:
   const rows = Math.max(1, ...themes.map(t => t.labels.length))
   const remaining = themes.reduce((count, t, ti) => count + t.labels.filter((_, i) => !played.includes(`${ti}-${i}`)).length, 0)
   if (!themes.length) return <div className="boards-foot">Темы не заполнены</div>
-  return <div data-music={jp ? undefined : '4'} className="theatre-board">
+  const slots = Math.max(5, rows)
+  const aim = jp || !hot || played.includes(hot) ? null : spotlightAim(themes, slots, hot)
+  return <div className="theatre-board">
     <div className={`boards-display ${jp ? 'boards-jp' : 'boards-melody'}`}>
-      <div className="boards-wall" style={{ '--columns': themes.length, '--rows': rows } as CSSProperties}>
+      <div className="boards-wall" data-locked={!!aim && landed || undefined}
+        style={{ '--columns': themes.length, '--rows': rows, '--slots': slots } as CSSProperties}>
+        {aim && <div className="boards-beam" aria-hidden="true"
+          style={{ '--aim-x': aim.x, '--aim-y': aim.y } as CSSProperties} />}
         {themes.map(({ name, hint, labels }, ti) =>
           <section className="boards-bay" key={ti} style={{ '--bay': ti } as CSSProperties}>
             <CategoryTitle name={name || `Тема ${ti + 1}`} hint={hint} />
@@ -73,9 +80,10 @@ export function Board({ themes, jp, played, hot, landed, starOf, pick, notice }:
               const id = `${ti}-${i}`
               const spent = played.includes(id)
               const star = starOf?.(id)
-              const active = id === hot
+              const active = id === hot && (jp || !spent)
               const click = pick && !spent ? pick : undefined
               return <div key={id} className={`boards-tile${spent ? ' boards-spent' : ''}${active ? ' boards-hot' : ''}${active && landed ? ' boards-landed' : ''}`}
+                data-pickable={click ? true : undefined}
                 aria-label={spent ? 'Сыграно' : undefined}
                 onClick={click && (e => click(id, themes.slice(0, ti).reduce((n, t) => n + t.labels.length, i), e.currentTarget.getBoundingClientRect()))}>
                 <span>{spent ? star ? '★ ×' + star : '—' : label}</span>
