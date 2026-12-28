@@ -1,0 +1,25 @@
+name: Book table fit
+on:
+  push:
+    branches: [qa/book-fit-91]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum supabase/migrations/0028*.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: pip install playwright==1.58.0
+      - run: |
+          npm run dev &
+          sleep 5
+          python board.py
