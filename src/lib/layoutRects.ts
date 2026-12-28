@@ -90,6 +90,7 @@ export function validateRects(raw: unknown, imgs: string[], theme?: string, nTil
   // 10.71: плитки и таймер — только в v:2. Плитки с другим числом (набор вариантов изменился) или битые → плитки авто, остальная раскладка живёт; битый таймер → таймер на месте.
   let tiles: Rect[] | undefined
   if (r.v === 2 && nTiles > 0 && Array.isArray(r.tiles) && r.tiles.length === nTiles) { const t = r.tiles.map(readRect); if (t.every((x): x is Rect => !!x)) tiles = t }
+  if (theme === 'theatre' && nTiles > 0 && !tiles) return null
   const timer = r.v === 2 && r.timer != null ? readRect(r.timer) ?? undefined : undefined
   const recall = r.v === 2 && r.recall != null ? readRect(r.recall) ?? undefined : undefined
   const teams = r.v === 2 && r.teams != null ? readRect(r.teams) ?? undefined : undefined
@@ -164,6 +165,7 @@ export const QUESTION_SCREEN_MECHANICS = new Set(['standard', 'test_stop', 'rebu
 const QUESTION_LAYOUT_EXTRA = new Set(['four_pics'])
 /** Можно ли настраивать компоновку вопроса: причина отказа текстом или null. Только «Книга»; только обычный экран «текст + картинки» (без вариантов/пар/ребуса/скрытого медиа). */
 export function layoutUnsupportedReason(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean; question?: string[] } }): string | null {
+  if (theme === 'theatre' && q.answer.mode === 'match') return 'Для сопоставления используется сцена с двумя колонками.'
   if (theme === 'theatre' && (!QUESTION_SCREEN_MECHANICS.has(mechanic) || mechanic === 'crossword')) return 'У этой механики своя сцена.'
   if (!themeHasLayoutArea(theme)) return 'Для темы «Волшебный лес» ручная компоновка не подключена: вопрос рисуется её собственной сценой.'
   if (mechanic === 'four_pics') return null
@@ -185,12 +187,14 @@ export function tileCount(q: { answer: { mode: string; choices?: unknown[]; righ
 
 /** Экран ПРАВИЛЬНОГО ОТВЕТА: причина отказа текстом или null. Поддержан обычный ответ «текст + картинки + пояснение» (свободный ответ, без вариантов/порядка/пар/ребуса/скрытого видео);
  *  ответы команд и шары-статусы остаются штатными. Условие общее для редактора, предпросмотра и проектора. */
-export function answerLayoutUnsupportedReason(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean } }): string | null {
+export function answerLayoutUnsupportedReason(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean; question?: string[] } }): string | null {
+  if (theme === 'theatre' && q.answer.mode === 'match') return 'Для сопоставления используется сцена с двумя колонками.'
   if (theme === 'theatre' && (!QUESTION_SCREEN_MECHANICS.has(mechanic) || mechanic === 'crossword')) return 'У этой механики своя сцена.'
   if (!themeHasLayoutArea(theme)) return 'Для темы «Волшебный лес» ручная компоновка не подключена: ответ рисуется её собственной сценой.'
   if (mechanic === 'four_pics') return null
   if (!QUESTION_SCREEN_MECHANICS.has(mechanic)) return 'У этой механики свой разбор — компоновка ответа вручную для неё не предусмотрена.'
   // 10.71: варианты, порядок и пары тоже раскладываются вручную (плитки; ступени показа и подсветка верного остаются прежними)
+  if (theme === 'theatre' && q.media.question?.some(m => /\.(mp4|webm)$/i.test(m))) return 'У вопроса есть видео. Ответ показывается автоматически.'
   if (q.media.hidden) return 'Скрытое видео играет вместе с ответом — компоновка вручную не предусмотрена.'
   return null
 }
