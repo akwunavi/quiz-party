@@ -1,3 +1,4 @@
+import { Fit } from './Stage'
 import type { ReactNode } from 'react'
 import { ManualAnswer, ManualLayout, pctStyle } from '../components/ManualLayout'
 import { stagedAnswerBody } from '../components/screens/AnswerBody'
@@ -23,20 +24,28 @@ export function theatreManual(q: Question, mechanic: string, shown: boolean, tea
   const a = q.answer
   const choices = a.mode === 'choice' || a.mode === 'order' ? a.choices : []
   const urls = imgs.map(mediaUrl)
+  const cards = (items: {key:string;text:string}[]) => rects.tiles?.map((r,i) => (
+    <div key={i} className="th-card" data-lay="tile" data-lay-i={i} style={pctStyle(r)}>
+      <Fit className="th-letter">{shown && <small>{i+1} · </small>}{items[i]?.key}</Fit>
+      <Fit>{items[i]?.text}</Fit>
+    </div>
+  ))
   if (!shown) {
     if (q.question_text.trim() && !rects.text) return null
     const tiles = a.mode === 'match' ? a.right.map((key,i) => ({ key, text:a.right_labels?.[i] ?? '' })) : choices
     const badges = a.mode === 'match' ? a.left.map(mark => ({ mark }))
       : !count ? choices.map(c => ({ mark:c.key, caption:c.text })) : undefined
-    return <div className="th-manual"><ManualLayout theme={theme} rects={rects} text={q.question_text}
-      urls={urls} seed={q.id} tiles={tiles} badges={badges}/></div>
+    return <div className="th-manual"><ManualLayout theme={theme} rects={rects} text=""
+      urls={urls} seed={q.id} badges={badges}/>
+      {rects.text && <div className="th-frame" data-lay="text" style={pctStyle(rects.text)}><Fit>{q.question_text}</Fit></div>}
+      {cards(tiles)}</div>
   }
   if (!staged && !rects.text) return null
-  const defaults = theatreFrames(true, imgs, true, !!q.answer_note, count)
+  const defaults = theatreFrames(true, imgs, !!q.question_text.trim(), !!q.answer_note, count)
   return <div className="th-manual">
     <ManualAnswer theme={theme} rects={{...rects, recall:rects.recall ?? defaults.recall, note:rects.note ?? defaults.note}}
       urls={urls} answer={displayAnswer(q)} note={q.answer_note ?? null} recallText={q.question_text}
-      tiles={staged ? stagedAnswerBody(q, {theme, tileRects:rects.tiles, final}) : undefined}/>
+      tiles={a.mode === 'order' ? cards(Array.from(a.correct_order, key => ({key, text:a.choices.find(c=>c.key===key)?.text ?? ''}))) : staged ? stagedAnswerBody(q, {theme, tileRects:rects.tiles, final}) : undefined}/>
     {teams && <div className="th-manual-teams" style={pctStyle(rects.teams ?? defaults.teams!)}>{teams}</div>}
   </div>
 }

@@ -41,7 +41,7 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
   presentation?: 'question' | 'auto' | 'configured'
 }) {
   const revealed = presentation !== 'question'
-  if(pack.theme==='theatre' && revealed)return <><Stage title={round.title_lines.join(' ')} label={`Вопрос ${step+1} из ${total}`}>
+  if(pack.theme==='theatre' && revealed)return <><Stage className={q.answer.mode==='order'?'theatre-light':''} title={round.title_lines.join(' ')} label={`Вопрос ${step+1} из ${total}`}>
     <Prompt q={q} mechanic={round.mechanic} final={final} shown entries={paper?[]:rows.map(a=>({name:teamOf(a.team_id)?.name??'—',text:a.answer_text||'—',ok:checked?(shownOf(a)??null):null}))}/>
   </Stage>{actions}{extra}</>
   const isBook = pack.theme === 'ny_book'

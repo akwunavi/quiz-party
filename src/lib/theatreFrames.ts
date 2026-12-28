@@ -3,7 +3,7 @@ import type { Rects, Rect } from './layoutRects'
 // Coordinates relative to the stage between the lights and the footlights.
 export function theatreFrames(answer: boolean, imgs: string[], hasText: boolean, note: boolean, count: number): Rects {
   const width = answer ? .62 : 1
-  const top = hasText && (!answer || count) ? .22 : 0
+  const top = hasText ? (answer && !count ? .1 : .22) : 0
   const height = 1 - top - (answer && note ? .16 : 0)
   function grid(n: number, x: number, w: number): Rect[] {
     const cols = n <= 1 ? 1 : n <= 6 ? 2 : 3
