@@ -145,7 +145,7 @@ export function BlitzControls({ round, gameState, onFinished }: {
             if (!next) return void push(finishNoQuestions(state))
             // Отметка «отыгран» ставится в момент ПОКАЗА и переживает игру:
             // ведущий увидит её в редакторе и решит, убирать ли вопрос.
-            void markPlayed(next.id).catch(() => {})
+            void markPlayed(next.id, round.id).catch(() => {})
             void push(showQuestion(state, next.id, serverNow()))
           }}>
           {left === 0 ? 'ВОПРОСЫ КОНЧИЛИСЬ' : 'ПОКАЗАТЬ ВОПРОС СЕЙЧАС'}
@@ -215,6 +215,8 @@ function UsedQuestions({ round, used }: {
 }) {
   const [open, setOpen] = useState(false)
   const [gone, setGone] = useState<string[]>([])
+  const [pending, setPending] = useState(false)
+  const hint = useHint()
   if (used.length === 0) return null
   const items = used
     .map(id => round.questions.find(q => q.id === id))
@@ -225,16 +227,21 @@ function UsedQuestions({ round, used }: {
       <button className="adm-link" onClick={() => setOpen(o => !o)}>
         ОТЫГРАНО: {used.length}
       </button>
+      <Hint text={hint.text} />
       {open && items.map(q => {
         const removed = gone.includes(q.id) || q.hidden
         return (
           <div key={q.id} className={`adm-bz-used-row${removed ? ' gone' : ''}`}>
             <span>{q.question_text.slice(0, 60)}</span>
-            <button className="adm-btn" disabled={removed}
-              onClick={() => {
-                if (!confirm('Убрать вопрос из банка навсегда?')) return
-                setGone(g => [...g, q.id])
-                void hideQuestion(q.id, true)
+            <button className="adm-btn" disabled={removed || pending}
+              onClick={async () => {
+                if (pending || !confirm('Убрать вопрос из банка навсегда?')) return
+                setPending(true)
+                try {
+                  await hideQuestion(q.id, true, round.id)
+                  setGone(g => [...g, q.id])
+                } catch { hint.show('Не удалось убрать вопрос. Проверьте связь и расположение вопроса.') }
+                finally { setPending(false) }
               }}>
               {removed ? 'убран' : 'убрать'}
             </button>

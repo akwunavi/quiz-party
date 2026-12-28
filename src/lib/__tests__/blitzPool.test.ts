@@ -41,6 +41,14 @@ describe('банк блица: забрать в новый квиз', () => {
     expect(blitzToTake(bank, round).map((x: { id: string }) => x.id)).toEqual(['y'])
   })
 
+  it('забирает обе версии с разной озвучкой и сохраняет вариант с другой иллюстрацией ответа', () => {
+    const a = q('a', 'Слово', { media: { voice: 'a.mp3' } })
+    const b = q('b', 'Слово', { media: { voice: 'b.mp3' } })
+    const c = q('c', 'Слово', { media: { voice: 'a.mp3', answer: ['reveal.jpg'] } })
+    expect(blitzToTake([a, b], [])).toEqual([a, b])
+    expect(blitzToTake([a, b, c], [a, b])).toEqual([c])
+  })
+
   it('ё и е — один и тот же вопрос; разный ответ — разные вопросы', () => {
     const a = q('a', 'Ёлка'), b = q('b', 'елка')
     expect(blitzKey({ ...(a as object), answer: { mode: 'free_text', correct: 'X' } } as never))

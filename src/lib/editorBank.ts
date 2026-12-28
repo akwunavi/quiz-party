@@ -1,4 +1,4 @@
-// Ручной выбор вопросов в редакторе. У автоматических пулов свои правила совпадения.
+// Правила подбора и сравнения вопросов для ручного и автоматического переноса.
 import type { MechanicKey, Pack, Question } from '../types/quiz'
 import { questionFields } from './questionFields'
 import { isPackPicture } from './packMediaKind'
@@ -30,7 +30,9 @@ export function fitsBankTarget(q: Question, mechanic: MechanicKey, toBank: boole
   return true
 }
 
-export function bankKey(q: Question) {
+export function bankKey(q: Pick<Question, 'question_text' | 'answer' | 'media'> & {
+  service?: unknown; is_final_question?: boolean; answer_note?: string | null
+}) {
   const text = (q.question_text ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ')
   return JSON.stringify([text, q.answer, q.answer_note || '', q.media, q.service ?? {}, !!q.is_final_question])
 }

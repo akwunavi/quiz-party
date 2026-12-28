@@ -30,10 +30,11 @@ vi.mock('../supabase', () => ({ supabase: {
   },
 } }))
 
-const q = {
+const q: Question = {
+  id: 'test', round_id: 'r', position: 0, hidden: false, status: 'ready', is_final_question: false,
   question_text: 'Сколько?', answer: { mode: 'free_text', correct: 'два / 2', display: 'два' },
   media: { question: [] }, service: {}, answer_note: null,
-} as Question
+}
 
 describe('Банк вопросов редактора', () => {
   it('проверяет тип при переносе в обе стороны', () => {
