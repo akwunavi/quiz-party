@@ -1,0 +1,20 @@
+name: Render silent melody light study
+on:
+  push:
+    branches: [design/melody-light]
+    paths: ['qa/**']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            public/theatre
+            qa
+      - run: |
+          pip install playwright pillow
+          python qa/render.py

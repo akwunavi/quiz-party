@@ -1,0 +1,30 @@
+<!doctype html><meta charset=utf-8><style>
+@font-face{font-family:Scene;src:url('../public/theatre/lora-cyrillic-700-normal.woff2');font-weight:700;unicode-range:U+0400-052F}
+body{margin:0;overflow:hidden;background:#0d0a1a url('../public/theatre/night.webp') center/cover;height:480px;color:#ffefcd;font:bold 20px Scene,Georgia,serif}
+main{position:absolute;inset:0;background:linear-gradient(90deg,transparent,#0b0b1bcc 17%,#0b0b1bd9 84%,transparent)}
+section{position:absolute;left:77px;right:82px;height:81px;display:flex;align-items:center}
+label{width:218px;text-align:right;line-height:1.08;text-shadow:0 2px 6px black}
+aside{margin-left:28px;display:flex;width:548px;justify-content:space-around;align-items:center;position:relative}
+aside:before{content:'';position:absolute;inset:calc(50% - 14px) 0 auto;height:29px;background:repeating-linear-gradient(#bb884399 0 1px,transparent 1px 7px);mask-image:linear-gradient(90deg,transparent,black 8%,black 92%,transparent)}
+b{position:relative;display:grid;place-items:center;width:57px;height:57px;border-radius:50%;background:radial-gradient(circle,#fff6d8 10%,#ffe4ac 53%,#bc8645 61%,#34192a 63% 67%,#dd9b47 69%);border:2px solid #452316;box-shadow:0 0 0 1px #b48b55,0 6px 6px #0008;color:#421f19;font:bold 32px Georgia;z-index:1}
+b:before{content:'';position:absolute;top:-8px;width:19px;height:5px;border:1px solid #bb8843;border-radius:3px;background:#563420}
+b:after{content:'';position:absolute;inset:6px;border-radius:50%;box-shadow:inset 0 3px 4px #fff8}
+b.on{background:radial-gradient(circle,#fffefa 15%,#ffe284 54%,#fff5b4 62%,#9c5727 64%,#ffd677 69%);box-shadow:0 0 0 2px #fff9b7,0 0 27px 8px #ffae3799;z-index:4}
+footer{position:absolute;bottom:15px;left:0;right:0;text-align:center;font-size:17px;color:#ebcc94}
+svg{position:absolute;inset:0;pointer-events:none;z-index:2;mix-blend-mode:screen}
+</style><main></main><footer>Осталось треков · 25</footer>
+<svg width="960" height="480"><defs><linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#ffe4a0" stop-opacity=".85"/><stop offset="1" stop-color="#ffbf54" stop-opacity=".24"/></linearGradient><filter id="soft" x="-80%" y="-50%" width="260%" height="200%"><feGaussianBlur stdDeviation="5"/></filter></defs><path id="ray" fill="url(#gold)" filter="url(#soft)"/></svg>
+<script>
+let themes=['Альтернатива<br>современная','Школьная<br>дискотека','Альтернатива<br>2000-х','Числа в названии','Дуэты']
+document.querySelector('main').innerHTML=themes.map((s,i)=>'<section style="top:'+(14+83*i)+'px"><label>'+s+'</label><aside><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b></aside></section>').join('')
+let cells=[...document.querySelectorAll('b')],seq=[0,5,11,17,23,24,19,14,8,2,1,6,12,16,20,21,22,17,13,9,4,3,7,11,15,21,23,18]
+let clamp=x=>Math.max(0,Math.min(x,1)),ease=x=>x*x*(3-2*x)
+function draw(t){
+let at=clamp((t-.45)/4.3),p=(1-(1-at)**1.73)*(seq.length-1),k=Math.floor(p),f=ease(p-k),j=seq[k],n=seq[k+1]??j,win=ease(clamp((t-4.75)/.48)),a=seq[Math.round(p)]
+let x=378+(j%5+(n%5-j%5)*f)*109.6,y=54+(Math.floor(j/5)+(Math.floor(n/5)-Math.floor(j/5))*f)*83
+ray.setAttribute('d','M896 -25 L914 -25 L'+(x+32)+' '+y+' Q'+x+' '+(y+48)+' '+(x-32)+' '+y+'Z')
+ray.style.opacity=clamp((t-.45)*4)
+cells.forEach((v,i)=>{let on=i===a&&t>.45;v.className=on?'on':'';v.style.opacity=on?1:1-.63*win;v.style.transform='scale('+(on?1.06+win*.21:1)+')'})
+document.querySelectorAll('label').forEach((v,i)=>{v.style.opacity=i===3?1:1-.54*win;v.style.color=i===3&&win>.2?'#ffcd68':''})
+}
+</script>
