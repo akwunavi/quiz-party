@@ -1,0 +1,61 @@
+name: Arena checks
+on:
+  push:
+    branches: [qa/arena-night-197-13]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sprint" --no-audit --no-fund --ignore-scripts playwright-core@1.58.0
+          export NODE_PATH="$RUNNER_TEMP/sprint/node_modules"
+          export CHROME="$(command -v google-chrome)"
+          mkdir -p "$RUNNER_TEMP/shots"
+          node docs-dev/night-check/pack.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frame-check
+          retention-days: 2
+          path: ${{ runner.temp }}/shots
+      - run: npx tsc --noEmit
+      - run: npx eslint .
+      - run: npx vitest run
+      - run: npx vite build
+  frames:
+    if: always() && github.ref == 'refs/heads/qa/arena-night-197-13'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs-dev
+      - uses: actions/download-artifact@v5
+        with:
+          name: frame-check
+          path: docs-dev/night-check
+      - run: |
+          cd docs-dev/night-check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add night-stadium.webp
+          if ! git diff --cached --quiet; then
+            git commit -m 'Проверка арены в Chrome'
+            git push origin HEAD:refs/heads/qa/arena-night-197-13
+          fi
