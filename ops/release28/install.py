@@ -23,12 +23,14 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
   apply-0026) exec /usr/bin/sudo -n /opt/quiz-release-0028/runner.py apply-0026 </dev/null ;;
   plan-0027) exec /usr/bin/sudo -n /opt/quiz-release-0028/runner.py plan-0027 </dev/null ;;
   apply-0027) exec /usr/bin/sudo -n /opt/quiz-release-0028/runner.py apply-0027 </dev/null ;;
+  plan-0028) exec /usr/bin/sudo -n /opt/quiz-release-0028/runner.py plan-0028 </dev/null ;;
+  apply-0028) exec /usr/bin/sudo -n /opt/quiz-release-0028/runner.py apply-0028 </dev/null ;;
   *) exit 64 ;;
 esac
 '''
 SUDO = 'quiz-release ALL=(root) NOPASSWD: NOSETENV: ' + ', '.join(
     str(APP / 'runner.py') + ' ' + command for command in
-    ('check-0026', 'plan-0026', 'apply-0026', 'plan-0027', 'apply-0027')) + '\n'
+    ('check-0026', 'plan-0026', 'apply-0026', 'plan-0027', 'apply-0027', 'plan-0028', 'apply-0028')) + '\n'
 
 
 def command(*args):
