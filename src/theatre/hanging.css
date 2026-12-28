@@ -11,10 +11,10 @@
   content:''; position:absolute; left:0; top:0; width:100%; height:clamp(4px,2.1cqh,12px);
   background:linear-gradient(#662405,#f4a54b 20%,#fff5b9 35%,#c77d21 57%,#551c04 91%,#bf863d);
   box-shadow:0 2px 6px #160717a6; z-index:3; pointer-events:none }
-.th-hanger { position:absolute; inset:0; transform-origin:50% 0; display:grid; justify-items:center; align-items:start }
+.th-hanger { position:absolute; container-type:size; inset:0; transform-origin:50% 0; display:grid; justify-items:center; align-items:start }
 .th-prop { position:relative; width:min(97%,138cqh); height:min(90%,112cqw); top:10%; container-type:size }
 .th-prop img { position:absolute; inset:0; width:100%; height:100%; max-height:none; object-fit:fill; pointer-events:none; filter:drop-shadow(0 .8cqh 1.2cqh #100713a6) }
-.th-prop>i { position:absolute; left:22%; bottom:91%; height:90%; width:max(2px,1.3cqw); transform:translateX(-50%);
+.th-prop>i { position:absolute; left:22%; bottom:91%; height:21%; width:max(2px,1.3cqw); transform:translateX(-50%);
   background:repeating-linear-gradient(45deg,#7f3b12,#f8c46c 38%,#985117 80%) 0 0/100% 1.75cqw;
   box-shadow:0 0 2px #4e2211; }
 .th-prop>i+i { left:78% }
@@ -32,11 +32,21 @@
 .th-hanger[data-motion="lit"]::before { content:''; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 40%,#fff8c988,transparent 71%); }
 .th-hanger[data-motion="lit"] .th-prop { filter:drop-shadow(0 0 1.6cqw #ffd166) brightness(1.09) }
 .th-hanger[data-motion="lift"] { opacity:0 }
+.th-rig [data-motion="lit"] {
+  inset:auto;
+  left:calc(-100% * var(--col));
+  top:calc(-100% * var(--row));
+  width:calc(100% * var(--cols));
+  height:calc(100% * var(--rows));
+  z-index:2;
+}
+.th-rig:has([data-motion="lit"]) .th-hook:not(:first-child)::before { opacity:0 }
+.th-rig:has([data-motion="lit"]) .th-hook:first-child::before { width:calc(100% * var(--cols)) }
 @media (prefers-reduced-motion:no-preference) {
   .th-fly:not([data-final]) [data-motion="drop"] { animation:th-fly-in .88s var(--delay) both }
   .th-fly:not([data-final]) [data-motion="move"] { animation:th-reorder .9s cubic-bezier(.36,0,.2,1) both }
   .th-fly:not([data-final]) [data-motion="lift"] { animation:th-fly-out .65s calc(.32s + var(--delay)) ease-in both }
-  .th-fly:not([data-final]) [data-motion="lit"] { animation:th-glow .8s ease-out both }
+  .th-fly:not([data-final]) [data-motion="lit"] { animation:th-glow .85s .5s ease-in-out both }
 }
 @keyframes th-fly-in {
   0% { transform:translateY(-110%); opacity:0 }
@@ -47,4 +57,4 @@
 }
 @keyframes th-fly-out { from {opacity:1} to {transform:translateY(-115%);opacity:0} }
 @keyframes th-reorder { from { transform:translate(var(--dx),var(--dy)) } to { transform:none } }
-@keyframes th-glow { from {filter:brightness(.7)} to {filter:none} }
+@keyframes th-glow { from {left:0;top:0;width:100%;height:100%;filter:brightness(.9)} to {filter:none} }

@@ -20,6 +20,8 @@ with sync_playwright() as pw:
    p.get_by_role('button',name='Вручную',exact=True).click()
   p.wait_for_timeout(1650)
   shot(i)
+  if i==4:
+   assert p.locator('[data-motion=lit]').evaluate("""e=>{const b=e.getBoundingClientRect(),r=e.closest('.th-rig').getBoundingClientRect();return Math.abs(b.x-r.x)<2 && Math.abs(b.width-r.width)<2 && Math.abs(b.height-r.height)<2}""")
   for width,height in [(1280,720),(1920,1080),(1200,600)]:
    p.set_viewport_size(dict(width=width,height=height))
    p.wait_for_timeout(250)
@@ -32,4 +34,9 @@ with sync_playwright() as pw:
    if mode=='editor':
     assert p.locator('.lay-box.tile').count()==4
    assert p.locator('.th-inscription').evaluate_all("els=>els.every(e=>e.firstElementChild.offsetHeight<=e.clientHeight+1 && e.firstElementChild.scrollWidth<=e.clientWidth+1)")
+ p.emulate_media(reduced_motion="reduce")
+ p.evaluate("window.draw('choice',false,false,false)")
+ p.wait_for_timeout(240)
+ assert p.locator('.th-hanger').evaluate_all("els=>els.length===4 && els.every(e=>getComputedStyle(e).animationName==='none')")
+ print('REDUCED MOTION OK')
  b.close()
