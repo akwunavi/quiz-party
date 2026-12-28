@@ -10,7 +10,7 @@ const update = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/supabase', () => ({ supabase: {} }))
 vi.mock('../../../lib/editorApi', () => ({ updateRound: update }))
 vi.mock('../EditorApp', () => ({ MECH_SHORT: { race: 'Скачки' } }))
-vi.mock('../QuestionForm', () => ({ MediaSlot: () => null }))
+vi.mock('../QuestionForm', () => ({ MediaSlot: () => <input type="file" /> }))
 vi.mock('../QuestionPreview', () => ({
   QuestionPreview: ({ round }: { round: LoadedRound }) => <output>{(round.settings as RaceSettings).arenaId}</output>,
 }))
@@ -29,7 +29,12 @@ async function open(locked = false) {
     arena.value = value
     arena.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  return { ...view, arena, choose }
+  const dog = (i: number) => view.el.querySelector<HTMLInputElement>(`#race-dog-${i}`)!
+  const rename = (i: number, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(dog(i), value)
+    dog(i).dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  return { ...view, arena, choose, dog, rename }
 }
 
 it('смена арены сразу видна в просмотре, последняя запись сохраняет остальные настройки', async () => {
@@ -48,8 +53,12 @@ it('смена арены сразу видна в просмотре, посл�
 })
 
 it('чужой пакет доступен только для просмотра', async () => {
-  const { arena } = await open(true)
+  const { el, arena, dog } = await open(true)
   expect(arena.disabled).toBe(true)
+  expect(dog(0).disabled).toBe(true)
+  const music = el.querySelector('[aria-labelledby="race-music"]')!
+  expect(music.textContent).toContain('song')
+  expect(music.querySelector('input[type="file"]')).toBeNull()
   expect(update).not.toHaveBeenCalled()
 })
 
@@ -59,4 +68,37 @@ it('ошибка записи видна редактору, выбор возв
   await choose('winter')
   expect(arena.value).toBe('night')
   expect(el.querySelector('[role="alert"]')?.textContent).toContain('Не удалось сохранить')
+})
+
+it('при отказе второй записи сохраняет уже подтверждённую арену и следующую правку', async () => {
+  const { el, arena, choose, dog, rename } = await open()
+  let finish!: () => void
+  update.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    .mockRejectedValueOnce(Error())
+  await choose('winter')
+  await rename(0, 'Огонёк')
+  expect(update).toHaveBeenCalledTimes(1)
+  await act(async () => { finish() })
+  expect(update).toHaveBeenCalledTimes(2)
+  expect(el.querySelector('[role="alert"]')).not.toBeNull()
+  expect(arena.value).toBe('winter')
+  expect(dog(0).value).toBe('А')
+  await rename(1, 'Норд')
+  expect(update).toHaveBeenLastCalledWith('r', { settings: {
+    ...settings, arenaId: 'winter', dogs: ['А', 'Норд', 'В', 'Г', 'Д'],
+  } })
+})
+
+it('не обрезает пробел при наборе клички и не заменяет пустое поле при правке соседнего', async () => {
+  const { el, dog, rename } = await open()
+  expect(el.querySelector('[aria-labelledby="race-music"] input[type="file"]')).not.toBeNull()
+  for (let i = 0; i < 5; i++) expect(dog(i).labels?.[0]?.textContent).toBe(`Бульдог №${i + 1}`)
+  await rename(1, '')
+  await rename(0, 'Мистер ')
+  expect(dog(0).value).toBe('Мистер ')
+  expect(dog(1).value).toBe('')
+  await rename(0, dog(0).value + 'Бин')
+  expect(update).toHaveBeenLastCalledWith('r', { settings: {
+    ...settings, dogs: ['Мистер Бин', '', 'В', 'Г', 'Д'],
+  } })
 })

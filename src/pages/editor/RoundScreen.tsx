@@ -102,11 +102,13 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
   // У забега один JSON для арены, кличек и музыки. Не теряем правки, сделанные
   // до ответа на предыдущую запись, и сразу показываем выбранную арену в просмотре.
   const latestRace = useRef(saved.settings as RaceSettings)
+  const confirmedRace = useRef(latestRace.current)
   const writingRace = useRef(false)
   const [raceError, setRaceError] = useState(false)
   useEffect(() => {
     if (saved.mechanic === 'race' && !writingRace.current) {
-      latestRace.current = saved.settings as RaceSettings
+      confirmedRace.current = saved.settings as RaceSettings
+      latestRace.current = confirmedRace.current
       setRaceDraft(null)
     }
   }, [saved.settings, saved.mechanic])
@@ -120,12 +122,16 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
     let settings: RaceSettings
     do {
       settings = latestRace.current
-      try { await updateRound(saved.id, { settings }) }
-      catch {
+      try {
+        await updateRound(saved.id, { settings })
+        // Пакет перечитается только после всей очереди. До этого подтверждённая
+        // запись может быть новее saved.settings из начала запроса.
+        confirmedRace.current = settings
+      } catch {
         if (settings !== latestRace.current) continue
         setRaceError(true)
-        setRaceDraft(null)
-        latestRace.current = saved.settings as RaceSettings
+        latestRace.current = confirmedRace.current
+        setRaceDraft(confirmedRace.current)
         break
       }
     } while (settings !== latestRace.current)
@@ -1165,6 +1171,12 @@ function RaceEditor({ pack, round, locked, set }: {
 }) {
   const s = round.settings as RaceSettings
   const dogs = dogNames(s)
+  // Пробел в конце и пустое поле нужны во время ввода. Прежние пакеты
+  // с заменённым набором кличек продолжают показывать имена с проектора.
+  const values = dogs.map((name, i) => {
+    const raw = s.dogs?.[i]
+    return typeof raw === 'string' && (!raw.trim() || raw.trim() === name) ? raw : name
+  })
   return (
     <div className="ed-card ed-melset"><h4>«Скачки бульдогов»</h4>
       <div className="ed-hint">Финал-лотерея: команды выбирают бульдога 1–5 (Фрэнк, Зефир, Рокки, Пупс, Луна), забег решает
@@ -1180,25 +1192,27 @@ function RaceEditor({ pack, round, locked, set }: {
           </select>
         </div>
         {dogs.map((name, i) => (
-          <div className="ed-field" key={i}><label>Бульдог №{i + 1}</label>
-            <input value={s.dogs?.[i] === '' ? '' : name} placeholder={name} disabled={locked}
-              onChange={e => set({ dogs: dogs.map((x, xi) => xi === i ? e.target.value : x) })} />
+          <div className="ed-field" key={i}><label htmlFor={`race-dog-${i}`}>Бульдог №{i + 1}</label>
+            <input id={`race-dog-${i}`} value={values[i]} placeholder={name} disabled={locked}
+              onChange={e => set({ dogs: values.map((x, xi) => xi === i ? e.target.value : x) })} />
           </div>
         ))}
-        <div className="ed-field"><label>Музыка забега</label>
-          <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
-            paths={s.race_music ? [s.race_music] : []}
-            onChange={paths => set({ race_music: paths[0] ?? '' })} />
+        <div className="ed-field" role="group" aria-labelledby="race-music">
+          <span id="race-music">Музыка забега</span>
+          {locked ? <div>{s.race_music?.split(/[?#]/)[0].split('/').pop() || '—'}</div> :
+            <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
+              paths={s.race_music ? [s.race_music] : []}
+              onChange={paths => set({ race_music: paths[0] ?? '' })} />}
           <div className="ed-hint">Играет, пока бегут. Пусто — возьмётся общая фоновая музыка пакета</div>
         </div>
-        <div className="ed-field"><label>Время дистанции, сек (20–120)</label>
-          <NumField
+        <div className="ed-field"><label>Время дистанции, сек (20–120)
+            <NumField
               value={s.courseSec ?? DEFAULT_COURSE_SEC}
               min={COURSE_SEC_MIN}
               max={COURSE_SEC_MAX}
               disabled={locked}
-              onCommit={v => set({ courseSec: v || DEFAULT_COURSE_SEC })}
-              />
+              onCommit={v => set({ courseSec: v || DEFAULT_COURSE_SEC })} />
+          </label>
           <div className="ed-hint">За это время дистанцию пробежит бульдог с обычным темпом; весь забег с остановками ≈ 1,3–1,8 раза дольше (по умолчанию 42 → ≈ 1–1,5 минуты)</div>
         </div>
       </div>
