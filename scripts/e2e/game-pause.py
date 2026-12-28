@@ -196,7 +196,9 @@ def check(browser, mode, origin, pin, api):
         expected[teams[-1]['id']] = 'Рим'
         expect(draft.get_by_placeholder('Ответ', exact=True)).to_have_value('Лион')
         expect(draft.locator('.pl-draft')).to_be_visible()
-        expect(draft.locator('.pl-card .qp-checks[data-state=saved]')).to_be_visible()
+        # Подтверждение относится к прошлому ответу. У неотправленного «Лиона» галочек быть не должно.
+        expect(draft.locator('.pl-card .qp-checks[data-state=saved]')).to_be_hidden()
+        draft.screenshot(path=out / 'player-draft.png')
         assert {r['team_id']: r['answer_text'] for r in api('answers')} == expected
     for page in pages:
         expect(page.locator('.game-pause-screen')).to_have_count(0, timeout=8000)

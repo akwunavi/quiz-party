@@ -42,3 +42,18 @@ describe('createRaceMusic', () => {
     const late = mk(true, () => 20_000); await flush(); await flush(); expect(late.m.playAt(10_000)).toBe(false); expect(late.ctx().started).toEqual([])
   })
 })
+
+it('после паузы играет остаток гонки с позиции по часам сервера, на финише уже не стартует', async () => {
+  let now = 15_400
+  const { m, ctx } = mk(true, () => now)
+  await flush()
+  expect(m.playAt(10_000)).toBe(false)
+  expect(m.playAt(10_000, 130_000)).toBe(true)
+  expect(ctx().started).toEqual([{ when: 0, off: 5.4 }])
+  now = 110_500
+  expect(m.playAt(10_000, 130_000)).toBe(true)
+  expect(ctx().started.at(-1)).toEqual({ when: 0, off: .5 })
+  now = 130_000
+  expect(m.playAt(10_000, 130_000)).toBe(false)
+  expect(ctx().started).toHaveLength(2)
+})

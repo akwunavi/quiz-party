@@ -94,7 +94,7 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
       <div className="adm-row-btns">
         <MainButton className="adm-btn primary" onClick={() => {
           const shorten = revealShouldShorten(phase, pack.settings?.play_mode === 'paper', teams, rows)
-          void runAction('следующая фаза', () => saveReveal(bag, revealNext(rv, s, shorten)))
+          void runAction('следующая фаза', () => saveReveal(gameState, revealNext(rv, s, shorten)))
         }}>{nextLabel}</MainButton>
       </div>
     </div>
