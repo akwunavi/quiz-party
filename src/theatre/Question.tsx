@@ -1,3 +1,4 @@
+import { Hanging } from './Hanging'
 import {theatreManual} from './manual'
 import {useEffect,useState,type ReactNode} from 'react'
 import {Stage,Fit} from './Stage'
@@ -38,13 +39,15 @@ export function Prompt({q,shown,video,entries,mechanic,final}:{mechanic?:string;
  const lettered=files.length>1&&choices.length===files.length&&(!shown||!q.media.answer?.length)
  const hasMedia=!!files.length||!!video
  const options=!!choices.length&&!lettered
+ if(options) return <Hanging key={q.id} q={q} shown={shown} final={final}
+    media={hasMedia?<Photos files={files} video={video}/>:null}
+    teams={entries?.length?<Cast entries={entries}/>:null}/>
  const text=q.question_text.trim()
- const mode=hasMedia&&(text||shown||options)?files.length>=3&&!shown&&!options&&text.length<135?'stack':'side':''
+ const mode=hasMedia&&(text||shown)?files.length>=3&&!shown&&text.length<135?'stack':'side':''
  return <div className={'th-prompt'+(entries?.length?' with-question-cast':'')}>
   <div className={'th-source '+mode}>
-   {(text||shown||options)&&<div className="th-words">
+   {(text||shown)&&<div className="th-words">
     {text&&<Fit className="th-q">{text}</Fit>}
-    {options&&<div className="th-options">{choices.map(c=><div key={c.key}><b>{c.key}</b><Fit>{c.text}</Fit></div>)}</div>}
     {shown&&<Fit className="th-solution">{displayAnswer(q)}{q.answer_note&&<div>{q.answer_note}</div>}</Fit>}
    </div>}
    {hasMedia&&<Photos files={files} video={video} labels={lettered?choices.map(c=>c.key+' '+c.text):shown&&q.service?.word1?[String(q.service.word1),String(q.service.word2??'')]:undefined}/>}
