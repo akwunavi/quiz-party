@@ -1,0 +1,58 @@
+name: Night sprint preview
+on:
+  push:
+    branches: [design/night-sprint]
+    paths: ['docs-dev/night-sprint/sprint.in.html', 'docs-dev/night-sprint/render.cjs', 'docs-dev/night-sprint/stadium.png', '.github/workflows/night-sprint.yml']
+permissions: {}
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            public/bulldog
+            docs-dev/night-sprint
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/sprint" --no-audit --no-fund --ignore-scripts playwright-core@1.58.0 @ffmpeg-installer/linux-x64@4.1.0
+          export NODE_PATH="$RUNNER_TEMP/sprint/node_modules"
+          export CHROME="$(command -v google-chrome)"
+          cd docs-dev/night-sprint
+          node render.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: night-sprint
+          retention-days: 3
+          path: |
+            docs-dev/night-sprint/*.jpg
+            docs-dev/night-sprint/preview.webp
+            docs-dev/night-sprint/sprint.mp4
+            docs-dev/night-sprint/sprint.html
+  save-demo:
+    if: github.ref == 'refs/heads/design/night-sprint'
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs-dev/night-sprint
+      - uses: actions/download-artifact@v4
+        with:
+          name: night-sprint
+          path: docs-dev/night-sprint
+      - run: |
+          cd docs-dev/night-sprint
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sprint.html race.jpg finish.jpg finish-110.jpg podium.jpg preview.webp sprint.mp4
+          if ! git diff --cached --quiet; then
+            git commit -m 'Ночной забег · пять булей и церемония на стадионе'
+            git push origin HEAD:refs/heads/design/night-sprint
+          fi
