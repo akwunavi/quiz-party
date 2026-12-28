@@ -1,5 +1,9 @@
 // ═══ CRUD редактора + журнал правок ═══
 import { supabase } from './supabase'
+import { bankOrder, bankKey, fitsBankTarget, hasBankQuestions, type NewQuestionMode } from './editorBank'
+import type { EditorUser } from './auth'
+import { canEditPack } from './packRights'
+export { defaultModeFor, type NewQuestionMode } from './editorBank'
 import type { Pack, RoundBase, Question, MechanicKey, Answer, Team, PackPlay } from '../types/quiz'
 import type { LoadedPack } from './packLoader'
 import { statPages, statBatches } from './statPages'
@@ -180,15 +184,6 @@ export async function deleteRound(id: string) {  // только owner (RLS)
 }
 
 // ── Вопросы ──
-export type NewQuestionMode = 'free_text' | 'crossword_word' | 'choice' | 'anagram'
-
-export function defaultModeFor(mechanic: string): NewQuestionMode {
-  if (mechanic === 'anagram') return 'anagram'
-  if (mechanic === 'crossword' || mechanic === 'four_pics') return 'crossword_word'
-  if (mechanic === 'test_stop' || mechanic === 'stakes_unique') return 'choice'
-  return 'free_text'
-}
-
 export async function createQuestion(round_id: string, mode: NewQuestionMode = 'free_text') {
   // позиция: max по всем (включая скрытые) + 1 — иначе конфликт unique(round_id, position)
   const { data: maxRow } = await supabase.from('pack_questions')
@@ -210,86 +205,126 @@ export async function createQuestion(round_id: string, mode: NewQuestionMode = '
   return data as Question
 }
 
-export async function deleteQuestion(id: string) {  // только owner (RLS)
-  const { error } = await supabase.from('pack_questions').delete().eq('id', id)
+export async function deleteQuestion(id: string, roundId?: string) {
+  const request = supabase.from('pack_questions').delete().eq('id', id)
+  const { error } = await (roundId ? request.eq('round_id', roundId).select('id').single() : request)
   if (error) throw error
   void log('question', id, 'update', { deleted: true })
 }
 
-export async function updateQuestion(id: string, patch: Partial<Question>) {
-  const { error } = await supabase.from('pack_questions').update(patch).eq('id', id)
+export async function updateQuestion(id: string, patch: Partial<Question>, roundId?: string) {
+  const request = supabase.from('pack_questions').update(patch).eq('id', id)
+  const { error } = await (roundId ? request.eq('round_id', roundId).select('id').single() : request)
   if (error) throw error
   void log('question', id, 'update', { fields: Object.keys(patch) })
 }
 
-export async function hideQuestion(id: string, hidden: boolean) {
-  const { error } = await supabase.from('pack_questions').update({ hidden }).eq('id', id)
+export async function hideQuestion(id: string, hidden: boolean, roundId?: string) {
+  const request = supabase.from('pack_questions').update({ hidden }).eq('id', id)
+  const { error } = await (roundId ? request.eq('round_id', roundId).select('id').single() : request)
   if (error) throw error
   void log('question', id, hidden ? 'hide' : 'restore')
 }
 
 // ═══ БАНК ВОПРОСОВ ═══
-// Банк — пакет со статусом 'bank'. Его раунды работают как рубрики
-// («кино», «музыка», «про город»), а вопросы копируются в рабочие пакеты.
-// Копируются, а НЕ переносятся: вопрос должен остаться в банке для будущих игр.
+// Банк — пакет со статусом 'bank'. Его раунды работают как рубрики.
 
-/** Найти банк или создать, если его ещё нет. Банк один на всех. */
+/** Просмотр списка или подборки не создаёт пустой пакет. */
+export async function listBanks(): Promise<Pack[]> {
+  const { data, error } = await supabase.from('packs').select('*').eq('status', 'bank')
+  if (error) throw error
+  return ((data ?? []) as Pack[]).sort(bankOrder)
+}
+
+export async function findBank(): Promise<Pack | null> {
+  return (await listBanks())[0] ?? null
+}
+
 export async function getOrCreateBank(): Promise<Pack> {
-  const { data, error: readError } = await supabase.from('packs').select('*')
-    .eq('status', 'bank').limit(1).maybeSingle()
-  if (readError) throw readError
-  if (data) return data as Pack
+  const bank = await findBank()
+  if (bank) return bank
   const { data: created, error } = await supabase.from('packs')
     .insert({ name: 'Банк вопросов', status: 'bank' }).select().single()
   if (error) throw error
   return created as Pack
 }
 
-/** Скопировать вопрос в конец указанного раунда (в любую сторону: банк ⇄ пакет). */
-export async function copyQuestionTo(questionId: string, targetRoundId: string) {
-  const { data: q, error: e1 } = await supabase.from('pack_questions')
-    .select('*').eq('id', questionId).single()
-  if (e1) throw e1
-  const { data: maxRow } = await supabase.from('pack_questions')
-    .select('position').eq('round_id', targetRoundId)
-    .order('position', { ascending: false }).limit(1).maybeSingle()
-  const src = q as Question & { service?: unknown; is_final_question?: boolean }
-  const { data, error } = await supabase.from('pack_questions').insert({
-    round_id: targetRoundId,
-    position: (maxRow?.position ?? -1) + 1,
-    question_text: src.question_text,
-    // media копируем ССЫЛКАМИ: файл остаётся в хранилище исходного пакета,
-    // повторной загрузки не требуется
-    media: src.media,
-    answer: src.answer,
-    answer_note: src.answer_note,
-    service: src.service ?? {},
-    is_final_question: src.is_final_question ?? false,
-  }).select().single()
-  if (error) throw error
-  void log('question', data.id, 'duplicate', { from: questionId })
-  return data as Question
-}
-
-/** ПЕРЕНЕСТИ вопрос в банк: копия в рубрику + удаление из раунда.
- *  Порядок важен: сначала успешная копия, только потом удаление —
- *  иначе при обрыве связи вопрос пропал бы совсем. */
-export async function moveQuestionToBank(
-  questionId: string, bankRoundId: string, canDelete: boolean,
+// Проверяем заново перед отправкой. Пока открыт выбор, могли измениться роли,
+// приватность, механика, содержимое раунда и сами вопросы.
+export async function prepareTransfer(
+  action: 'move' | 'copy', userId: string, sourceRounds: RoundBase[], target: RoundBase,
+  bank: Pack, game: Pack,
 ) {
-  await copyQuestionTo(questionId, bankRoundId)
-  if (canDelete) await deleteQuestion(questionId)
-  else await hideQuestion(questionId, true)   // у редактора нет прав на удаление
+  const expected = [...sourceRounds, target]
+  const [role, packs, rounds, existing] = await Promise.all([
+    supabase.from('editor_roles').select('role,can_edit_all').eq('user_id', userId).single(),
+    supabase.from('packs').select('id,status,is_private,created_by').in('id', [bank.id, game.id]),
+    statBatches<RoundBase>(expected.map(r => r.id), async ids => {
+      const { data, error } = await supabase.from('pack_rounds').select('id,pack_id,mechanic').in('id', ids)
+      if (error) throw error
+      return data as RoundBase[]
+    }),
+    statPages<Question>((a, b) => supabase.from('pack_questions').select('*', { count: 'exact' })
+      .eq('round_id', target.id).order('position').range(a, b)),
+  ])
+  if (role.error || !role.data || !['owner', 'editor'].includes(role.data.role) || packs.error) throw new Error('Проверьте права')
+  const user: EditorUser = { id: userId, email: '', display_name: '', role: role.data.role, can_edit_all: !!role.data.can_edit_all }
+  const fresh = (packs.data ?? []) as Pack[]
+  const library = fresh.find(p => p.id === bank.id)
+  const current = fresh.find(p => p.id === game.id)
+  const toBank = target.pack_id === bank.id
+  if (!library || !current || library.status !== 'bank' || current.status === 'bank' ||
+      !!library.is_private !== !!bank.is_private || !!current.is_private !== !!game.is_private ||
+      !canEditPack(user, current) || (library.is_private && user.role !== 'owner') ||
+      ((toBank || action === 'move') && !canEditPack(user, library)) ||
+      target.pack_id !== (toBank ? library.id : current.id) ||
+      sourceRounds.some(r => r.pack_id !== (toBank ? current.id : library.id)) ||
+      expected.some(r => !hasBankQuestions(r.mechanic) || !rounds.some(x =>
+        x.id === r.id && x.pack_id === r.pack_id && x.mechanic === r.mechanic))) {
+    throw new Error('Назначение или доступ изменились')
+  }
+  // Номер позиции и список дублей берём из одного снимка. Одновременная
+  // вставка из другой вкладки получит конфликт unique(round_id, position).
+  let position = existing.reduce((max, q) => Math.max(max, q.position), -1) + 1
+  const keys = new Set(existing.filter(q => !q.hidden).map(bankKey))
+  return async (question: Question) => {
+    const { id, round_id } = question
+    if (!sourceRounds.some(r => r.id === round_id)) throw new Error('Вопрос из другой рубрики')
+    const { data: row, error: readError } = await supabase.from('pack_questions').select('*')
+      .eq('id', id).eq('round_id', round_id).eq('hidden', false).single()
+    if (readError) throw readError
+    const src = row as Question
+    const key = bankKey(src)
+    if (key !== bankKey(question) || !fitsBankTarget(src, target.mechanic, toBank) || keys.has(key)) {
+      throw new Error('Список вопросов изменился')
+    }
+    const destination = { round_id: target.id, position }
+    if (action === 'move') {
+      const { error } = await supabase.from('pack_questions').update(destination)
+        .eq('id', id).eq('round_id', round_id).eq('hidden', false).select('id').single()
+      if (error) throw error
+      void log('question', id, 'update', { from: round_id, to: target.id })
+    } else {
+      const { data, error } = await supabase.from('pack_questions').insert({
+        ...destination, question_text: src.question_text, media: src.media, answer: src.answer,
+        answer_note: src.answer_note, service: src.service ?? {}, is_final_question: src.is_final_question ?? false,
+      }).select('id').single()
+      if (error) throw error
+      void log('question', data.id, 'duplicate', { from: id })
+    }
+    keys.add(key)
+    position++
+  }
 }
 
 /** Поменять два вопроса местами. Как и у раундов, через временную позицию:
  *  на паре (round_id, position) висит unique, прямой обмен упрётся в него. */
 export async function swapQuestions(
-  a: { id: string; position: number }, b: { id: string; position: number },
+  a: { id: string; position: number }, b: { id: string; position: number }, roundId?: string,
 ) {
-  await updateQuestion(a.id, { position: -1 } as never)
-  await updateQuestion(b.id, { position: a.position } as never)
-  await updateQuestion(a.id, { position: b.position } as never)
+  await updateQuestion(a.id, { position: -1 } as never, roundId)
+  await updateQuestion(b.id, { position: a.position } as never, roundId)
+  await updateQuestion(a.id, { position: b.position } as never, roundId)
 }
 
 /** Выгрузка пакета в CSV для Excel.
@@ -392,7 +427,7 @@ export function exportPackJson(pack: LoadedPack) {
 /** Отметить вопрос отыгранным. Ставится автоматически в момент ПОКАЗА —
  *  так отметка остаётся, даже если игра прервалась на середине.
  *  Ошибку глушим: провал отметки не должен ломать ход раунда. */
-export async function markPlayed(id: string): Promise<void> {
+export async function markPlayed(id: string, roundId: string): Promise<void> {
   await supabase.from('pack_questions')
-    .update({ played_at: new Date().toISOString() }).eq('id', id)
+    .update({ played_at: new Date().toISOString() }).eq('id', id).eq('round_id', roundId)
 }

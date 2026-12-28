@@ -17,7 +17,16 @@ export function collectUsedPaths(pack: PackLike): Set<string> {
 
   const walk = (v: unknown, depth = 0) => {
     if (depth > 12 || v == null) return
-    if (typeof v === 'string') { if (looksLikeMedia(v)) used.add(v); return }
+    if (typeof v === 'string') {
+      if (looksLikeMedia(v)) used.add(v)
+      // «Файл с сайта» может содержать полную ссылку на тот же Storage.
+      const raw = v.split(/[?#]/, 1)[0].match(/(?:^\/?|\/(?:object|render\/image)\/(?:public|sign|authenticated)\/quiz-media\/)(pack-[^/]+\/.+)$/i)?.[1]
+      if (raw) {
+        used.add(raw)
+        try { used.add(decodeURIComponent(raw)) } catch { /* Сохраняем исходный путь. */ }
+      }
+      return
+    }
     if (Array.isArray(v)) { v.forEach(x => walk(x, depth + 1)); return }
     if (typeof v === 'object') {
       for (const x of Object.values(v as Record<string, unknown>)) walk(x, depth + 1)

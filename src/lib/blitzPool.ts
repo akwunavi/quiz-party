@@ -71,7 +71,7 @@ export async function takeBlitzFromBank(roundId: string): Promise<number> {
   // скопированное, и то, что там уже было (дубликат)
   const inRound = new Set([...round.filter(q => !q.hidden), ...rows].map(blitzKey))
   const gone = bank.filter(q => !q.hidden && inRound.has(blitzKey(q))).map(q => q.id)
-  const stuck = await removeFromBank(gone)
+  const stuck = await removeFromBank(gone, rubric)
   if (stuck > 0) {
     throw new Error(`скопировано ${rows.length}, но ${stuck} не удалось убрать из банка — нет прав на банк (они остались там, и следующий квиз заберёт их снова)`)
   }
@@ -91,7 +91,7 @@ export async function afterBlitzFinished(roundId: string, shownIds: string[]): P
   if (rubric === roundId) return
   const [round, bank] = await Promise.all([listQuestions(roundId), listQuestions(rubric)])
   const shownKeys = new Set(round.filter(q => shownIds.includes(q.id)).map(blitzKey))
-  await removeFromBank(bank.filter(q => !q.hidden && shownKeys.has(blitzKey(q))).map(q => q.id))
+  await removeFromBank(bank.filter(q => !q.hidden && shownKeys.has(blitzKey(q))).map(q => q.id), rubric)
   const fresh = bank.filter(q => !shownKeys.has(blitzKey(q)))
   await insertCopies(rubric, blitzToReturn(round, fresh, shownIds))
 }

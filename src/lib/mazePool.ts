@@ -27,7 +27,7 @@ export async function afterMazeFinished(roundId: string, guessedTracks: number[]
   const visible = round.filter(q => !q.hidden)
   const guessed = guessedTracks.map(t => visible[t]).filter((q): q is QRow => !!q)
   const guessedKeys = new Set(guessed.map(questionKey))
-  const stuck = await removeFromBank(bank.filter(q => !q.hidden && guessedKeys.has(questionKey(q))).map(q => q.id))
+  const stuck = await removeFromBank(bank.filter(q => !q.hidden && guessedKeys.has(questionKey(q))).map(q => q.id), rubric)
   const fresh = bank.filter(q => !guessedKeys.has(questionKey(q)))
   await insertCopies(rubric, poolToReturn(round, fresh, guessed.map(q => q.id)))
   if (stuck > 0) throw new Error(`угаданных копий не удалось убрать из банка: ${stuck} — нет прав на банк`)
@@ -41,7 +41,7 @@ export async function takeMazeFromBank(roundId: string): Promise<number> {
   const rows = questionsToTake(bank, round)
   await insertCopies(roundId, rows)
   const inRound = new Set([...round.filter(q => !q.hidden), ...rows].map(questionKey))
-  const stuck = await removeFromBank(bank.filter(q => !q.hidden && inRound.has(questionKey(q))).map(q => q.id))
+  const stuck = await removeFromBank(bank.filter(q => !q.hidden && inRound.has(questionKey(q))).map(q => q.id), rubric)
   if (stuck > 0) {
     throw new Error(`скопировано ${rows.length}, но ${stuck} не удалось убрать из банка — нет прав на банк (они остались там, и следующий квиз заберёт их снова)`)
   }

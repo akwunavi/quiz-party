@@ -282,13 +282,14 @@ export function LayoutEditor({ theme, screen, onScreen, mode, onMode, draft, onD
             <button type="button" className={mode === 'manual' ? 'on' : ''} title="Вручную: рамки двигаешь сам" onClick={() => onMode('manual')}>Вручную</button>
           </span>
           <span className="lay-grow" />
-          <button type="button" className="lay-btn" title="Сбросить этот экран в авто-раскладку" onClick={onReset}><Ic n="reset" /><span>Сбросить</span></button>
+          <button type="button" className="lay-btn" title="Сбросить этот экран в авто-раскладку" disabled={saving} onClick={onReset}><Ic n="reset" /><span>Сбросить</span></button>
           <button type="button" className={`lay-btn ok${dirty ? '' : ' idle'}`} disabled={saving} title="Сохранить раскладку вопроса и ответа"
             onClick={() => (dirty ? onSave() : hint.show('Пока нечего сохранять: измени рамки или переключи режим.'))}><Ic n="save" /><span>{saving ? 'Сохраняю…' : 'Сохранить'}</span></button>
           <button type="button" className="lay-btn danger" title="Закрыть без сохранения" onClick={onCancel}><Ic n="cancel" /><span>Отменить</span></button>
           <button type="button" className="lay-ib" title={dock === 'bottom' ? 'Перенести панель наверх' : 'Перенести панель вниз'} onClick={() => setPrefs({ dock: dock === 'bottom' ? 'top' : 'bottom' })}><Ic n="dock" /></button>
         </div>
         <Hint text={hint.text} />
+        {status && <div role="status" className="lay-note">{status}</div>}
         {pOpen && (
           <div className="lay-body">
             {mode === 'manual' && draft && (
@@ -330,7 +331,6 @@ export function LayoutEditor({ theme, screen, onScreen, mode, onMode, draft, onD
                 </span>
               </div>
             )}
-            {status && <div className="lay-note">{status}</div>}
             {mode === 'manual' && draft && (() => { const ws = layoutWarnings(draft, theme, autoRecall); return ws.length > 0 && (
               <details className="lay-warns"><summary><Ic n="warn" /> Перекрытия: {ws.length} — можно оставить, если так задумано</summary>
                 {ws.map(w => <div key={w} className="lay-warn">{w}</div>)}</details>) })()}
