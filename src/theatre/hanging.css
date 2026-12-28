@@ -12,15 +12,20 @@
   background:linear-gradient(#662405,#f4a54b 20%,#fff5b9 35%,#c77d21 57%,#551c04 91%,#bf863d);
   box-shadow:0 2px 6px #160717a6; z-index:3; pointer-events:none }
 .th-hanger { position:absolute; container-type:size; inset:0; transform-origin:50% 0; display:grid; justify-items:center; align-items:start }
-.th-prop { position:relative; width:min(97%,138cqh); height:min(90%,112cqw); top:10%; container-type:size }
-.th-prop img { position:absolute; inset:0; width:100%; height:100%; max-height:none; object-fit:fill; pointer-events:none; filter:drop-shadow(0 .8cqh 1.2cqh #100713a6) }
-.th-prop>i { position:absolute; left:22%; bottom:91%; height:21%; width:max(2px,1.3cqw); transform:translateX(-50%);
+.th-prop { position:relative; width:min(97%,224cqh); height:min(90%,112cqw); top:10%; container-type:size }
+/* Stretch the wings independently so the round letter seal stays round. */
+.th-carving { position:absolute; inset:0; pointer-events:none; filter:drop-shadow(0 .8cqh 1.2cqh #100713a6);
+  display:grid; grid-template-columns:1fr min(36%,39cqh) 1fr }
+.th-carving::before,.th-carving::after,.th-carving>span { content:""; background:var(--sign) left center / 312.5% 100% no-repeat }
+.th-carving::after { background-position:right center }
+.th-carving>span { background-size:277.778% 100%; background-position:center; margin-inline:-.5px }
+.th-prop>i { position:absolute; left:var(--rope); --rope:calc((100% - min(36%,39cqh)) * .34375); bottom:91%; height:21%; width:max(2px,min(1.3cqw,2cqh)); transform:translateX(-50%);
   background:repeating-linear-gradient(45deg,#7f3b12,#f8c46c 38%,#985117 80%) 0 0/100% 1.75cqw;
   box-shadow:0 0 2px #4e2211; }
-.th-prop>i+i { left:78% }
+.th-prop>i+i { left:calc(100% - var(--rope)) }
 .th-initial,.th-inscription { position:absolute; color:#3e141b; font-family:Scene,Georgia,serif; font-weight:700; line-height:1.04; }
 .th-initial { top:4%; left:40%; width:20%; height:22%; color:#fff0c1; text-shadow:0 2px 2px #4f1020; font-size:min(15cqw,18cqh) }
-.th-inscription { top:31%; left:9%; width:82%; height:32%; font-size:min(13cqw,15cqh); overflow-wrap:normal; word-break:normal }
+.th-inscription { top:31%; left:10%; width:80%; height:32%; font-size:min(13cqw,15cqh); overflow-wrap:normal; word-break:normal }
 .th-place { position:absolute; top:65%; left:50%; translate:-50% 0; width:min(19cqw,20cqh); aspect-ratio:1; display:grid;
   place-items:center; font-size:min(12cqw,12cqh); color:#ffedc5; background:#27162c; border:.65cqh solid #efbc6a; border-radius:50%; }
 .th-gallery,.th-side { width:32%; min-width:0; display:grid; grid-template:100% / 100%; --pz-paper:#fff1cf; --pz-brass:#dcab65; --pz-ink:#321727; }

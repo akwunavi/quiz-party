@@ -1,4 +1,5 @@
 import { Sign } from './Hanging'
+import { signOrder } from './signs'
 import { Fit } from './Stage'
 import type { ReactNode } from 'react'
 import { ManualAnswer, ManualLayout, pctStyle } from '../components/ManualLayout'
@@ -50,7 +51,7 @@ export function theatreManual(q: Question, mechanic: string, shown: boolean, tea
   return <div className="th-manual">
     <ManualAnswer theme={theme} rects={{...rects, recall:rects.recall ?? defaults.recall, note:rects.note ?? defaults.note}}
       urls={urls} answer={displayAnswer(q)} note={q.answer_note ?? null} recallText={q.question_text}
-      tiles={a.mode === 'order' ? cards(Array.from(a.correct_order, key => ({key, text:a.choices.find(c=>c.key===key)?.text ?? ''}))) : a.mode==='choice' && !q.media.question?.some(isPackPicture) ? cards(choices) : staged ? stagedAnswerBody(q, {theme, tileRects:rects.tiles, final}) : undefined}/>
+      tiles={a.mode === 'order' ? cards(signOrder(a.choices, a.correct_order)) : a.mode==='choice' && !q.media.question?.some(isPackPicture) ? cards(choices) : staged ? stagedAnswerBody(q, {theme, tileRects:rects.tiles, final}) : undefined}/>
     {teams && <div className="th-manual-teams" style={pctStyle(rects.teams ?? defaults.teams!)}>{teams}</div>}
   </div>
 }
