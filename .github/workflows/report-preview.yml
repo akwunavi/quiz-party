@@ -1,0 +1,24 @@
+name: Check report in Chrome
+on:
+  push:
+    branches: [qa/pack-report-89]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: pip install playwright==1.58.0
+      - run: |
+          npm run dev &
+          sleep 5
+          python stats-preview.py
