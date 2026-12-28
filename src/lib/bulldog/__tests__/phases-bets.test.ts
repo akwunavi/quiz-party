@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { raceClock, gradeAt } from '../phases'
-import { T, courseSeconds, dogNames, DOG_NAMES, DEFAULT_COURSE_SEC } from '../config'
+import { T, courseSeconds, dogNames, raceArenaId, DOG_NAMES, DEFAULT_COURSE_SEC } from '../config'
 import { countsByDog, pointsFor, scoreRows } from '../bets'
 
 describe('фазы раунда: чистая функция от времени с «Старт»', () => {
@@ -54,6 +54,19 @@ describe('ставки и очки', () => {
 })
 
 describe('настройки раунда', () => {
+  it('новый и старый раунды без выбора и неизвестная арена открывают ночной забег', () => {
+    expect(raceArenaId(undefined)).toBe('night')
+    expect(raceArenaId({ courseSec: 60 })).toBe('night')
+    expect(raceArenaId(JSON.parse('{"arenaId":"other"}'))).toBe('night')
+  })
+  it('выбор арены сохраняется в JSON и не меняет параметры дистанции', () => {
+    const settings = { arenaId: 'winter', courseSec: 55, dogs: ['А', 'Б', 'В', 'Г', 'Д'] } as const
+    const saved = JSON.parse(JSON.stringify(settings))
+    expect(raceArenaId(saved)).toBe('winter')
+    expect(courseSeconds(saved)).toBe(55)
+    expect(dogNames(saved)).toEqual(settings.dogs)
+    expect(raceArenaId({ ...saved, arenaId: 'night' })).toBe('night')
+  })
   it('время дистанции: по умолчанию 42, мусор и выход за 20–120 заменяются', () => {
     expect(courseSeconds(undefined)).toBe(DEFAULT_COURSE_SEC); expect(courseSeconds({ courseSec: 60 })).toBe(60)
     expect(courseSeconds({ courseSec: 5 })).toBe(42); expect(courseSeconds({ courseSec: 999 })).toBe(42); expect(courseSeconds({ courseSec: NaN })).toBe(42)

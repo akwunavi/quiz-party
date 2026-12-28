@@ -19,7 +19,7 @@ import type { GameState, RaceSettings } from '../../types/quiz'
 import { createRaceMusic, type RaceMusic, type MusicStatus } from '../../lib/bulldog/raceMusic'
 import type { PreviewCtx } from '../../lib/previewState'
 import { serverNow } from '../../lib/serverClock'
-import { courseSeconds, dogNames, T } from '../../lib/bulldog/config'
+import { courseSeconds, dogNames, raceArenaId, T } from '../../lib/bulldog/config'
 import { raceClock, gradeAt } from '../../lib/bulldog/phases'
 import { countsByDog, gradingRows, raceOf, raceRef, scoreRows } from '../../lib/bulldog/bets'
 import { raceFor } from '../../lib/bulldog/engine'
@@ -35,7 +35,7 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   preview?: PreviewCtx
   /** Диагностика сцены (фаза, память, время кадра) — только для стенда e2e/bulldog */
   onStats?: (s: StageStats) => void
-  /** Зимняя арена на гонке. Нет — на проекторе включена по умолчанию (слои из /arena/), в предпросмотре редактора выключена. */
+  /** Явная подмена для стенда. Редактор и проектор берут одну настройку раунда. */
   arena?: StageInput['arena']
 }) {
   const s = round.settings as RaceSettings
@@ -182,7 +182,7 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   }, [preview, race.stage])
 
   // Сама запись — в lib/raceActions.ts, общая с кнопкой «Начать скачки» в админке (8.62).
-  const start = () => startRace(gameState, courseSeconds(s))
+  const start = () => startRace(gameState, courseSeconds(s), raceArenaId(s))
   const openBets = () => openRaceBets(gameState)
   const betting = !race.stage || race.stage === 'betting'
   const scores = useMemo(() => raceObj && (done || allFinished) ? scoreRows(teams, bets, raceObj.places) : [], [raceObj, done, allFinished, teams, bets])
@@ -192,7 +192,10 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
       <div className="host-topbar"><span className="qnum">{round.title_lines.join(' ') || 'СКАЧКИ БУЛЬДОГОВ'}</span></div>
       <BulldogStage onStats={st => { setStageStats(st); onStats?.(st) }} input={{
         race: race.seed != null && raceObj && (preparing || (startedMs != null && (running || done))) ? { seed: race.seed, D, startedMs: preparing ? null : startedMs } : null,
-        counts, names, scores, arena: arena ?? (preview ? undefined : { slotBase: `${import.meta.env.BASE_URL}arena/` }),
+        counts, names, scores, arena: arena ?? {
+          slotBase: `${import.meta.env.BASE_URL}arena/`,
+          arenaId: raceArenaId(!preview && race.arenaId ? race : s),
+        },
         prep: preparing ? PREP_TEXT[prepStatus](prepMsg) : null,
       }} />
       {!preview && preparing && race.seed != null && (prepStatus === 'audio_blocked' || prepStatus === 'error') && (

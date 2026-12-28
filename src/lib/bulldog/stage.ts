@@ -6,6 +6,7 @@ import { raceClock, type RacePhase } from './phases'
 import { raceFor, stateAt, canPrefetch, loadDogData, loadSelectionData, createSelectionPlayer, raceSheetUrls, selectSheetUrl, BitmapPool, type DogData } from './engine'
 import { ButterflyManager } from './vendor/butterfly.mjs'
 import type { RaceV3, SelectionPlayer, SelectionFrame, Visual } from './v3types'
+import { nightPodium } from './arena/night'
 import { ArenaRenderer, type ArenaOptions } from './arena/arena'
 import * as SK from './stageSkin'
 import { stableAnchor, type PawMetric } from './pawAnchor'
@@ -15,8 +16,8 @@ export interface StageInput {
   frozenElapsed?: number                                             // предпросмотр редактора: фиксированное время с «Старт» вместо часов
   counts: number[]; names: string[]
   scores: { team: string; dog: number | null; place: number | null; points: number }[]
-  /** Зимняя арена вместо плоской трассы на фазах переход/отсчёт/гонка/финиш. Нет поля — прежняя сцена (по умолчанию в игре). Слои арены — из slotBase. */
-  arena?: Pick<ArenaOptions, 'slotBase' | 'slotFiles'>
+  /** У стенда может не быть арены. При ошибке загрузки остаётся плоская трасса. */
+  arena?: Pick<ArenaOptions, 'slotBase' | 'slotFiles' | 'arenaId'>
   /** Этап `preparing` (startedMs = null): плашка статуса поверх закрытого выбора. */
   prep?: { title: string; sub?: string } | null
 }
@@ -49,6 +50,7 @@ export class StageRenderer {
   private dead = false; private prefetched = false
   private skin: SK.Skin = { light: false, fg: '#f2f5fa', muted: '#9aa7bd', panel: '#101728', bg: '#0a0f1e', bg2: '#101728', accent: '#ea580c', accent2: '#22d3ee', hi: '#22d3ee', ok: '#57f5c0', disp: 'sans-serif', digits: 'monospace', frame: 'bevel', decor: 'none' }
   private endSnap: HTMLCanvasElement | null = null; private podiumBg: HTMLCanvasElement | null = null
+  private decorKey = ''
   private arena: ArenaRenderer | null = null; private arenaCv: HTMLCanvasElement | null = null; private arenaKey = ''
   stats: StageStats = { phase: 'select', decodedMB: 0, bitmaps: 0, loading: true, drawMs: 0 }
   private drawAcc = 0; private drawN = 0
@@ -62,13 +64,31 @@ export class StageRenderer {
     const c = i.counts
     if (this.prevCounts) c.forEach((n, k) => { if (n > 0 && this.prevCounts![k] === 0 && !this.input.race && !i.race) this.wantPick.add(k) })   // собака реагирует на ПЕРВЫЙ выбор
     this.prevCounts = c.slice(); this.input = i
-    if (i.arena && !this.arena) { this.arenaCv = document.createElement('canvas'); this.arena = new ArenaRenderer(this.arenaCv, { ...i.arena, shared: { pool: this.pool, dogs: this.dogs } }); void this.arena.prepare().catch(() => { this.arena = null }) }   // тяжёлое (небо, трасса) — пока идёт выбор
+    const decor = i.arena ? JSON.stringify([i.arena.arenaId, i.arena.slotBase, i.arena.slotFiles]) : ''
+    if (decor !== this.decorKey) {
+      this.decorKey = decor
+      this.arena?.destroy(); this.arena = null; this.arenaCv = null
+      this.arenaKey = ''; this.clearSnapshots()
+      if (i.arena) {
+        this.arenaCv = document.createElement('canvas')
+        const arena = new ArenaRenderer(this.arenaCv, { ...i.arena, shared: { pool: this.pool, dogs: this.dogs } })
+        this.arena = arena
+        void arena.prepare().catch(() => {
+          if (this.arena !== arena) return
+          arena.destroy(); this.arena = null; this.arenaCv = null
+        })
+      }
+    }
     const key = i.race ? `${i.race.seed}:${i.race.D}` : ''
     if (key !== this.raceKey) {
       this.raceKey = key; this.raceObj = key ? raceFor(i.race!.seed, i.race!.D) : null
-      this.bf.reset(); this.arenaKey = ''; this.endSnap = null; this.podiumBg = null; this.podiumPicked = false; this.podiumPlayers = [null, null, null, null, null]
+      this.bf.reset(); this.arenaKey = ''; this.clearSnapshots(); this.podiumPicked = false; this.podiumPlayers = [null, null, null, null, null]
       if (!key) { this.players = [null, null, null, null, null]; this.frames = [null, null, null, null, null]; this.wantPick.clear() }       // новый раунд: выбор начинается заново
     }
+  }
+  private clearSnapshots() {
+    for (const cv of [this.endSnap, this.podiumBg]) if (cv) cv.width = cv.height = 0
+    this.endSnap = null; this.podiumBg = null
   }
   /** Уход с экрана: закрыть все ImageBitmap и ОТДАТЬ видеопамять canvas (размер 0) — иначе буфер 1920×1080 и временный холст живут до сборщика мусора. */
   destroy() {
@@ -215,19 +235,22 @@ export class StageRenderer {
   }
   private drawPodiumScreen(rc: ReturnType<typeof raceClock>) {
     const race = this.raceObj!, sc = this.input.scores
-    if (this.skin.decor === 'winter' && !this.podiumBg) {                                    // размытая арена на заднем плане пьедестала — один раз
+    const art = this.arena?.nightArt
+    if (!art && this.skin.decor === 'winter' && !this.podiumBg) {                                    // размытая арена на заднем плане пьедестала — один раз
       this.drawEnd(); const b = document.createElement('canvas'); b.width = L.width; b.height = L.height; const bc = b.getContext('2d')!; bc.filter = 'blur(5px)'; bc.drawImage(this.endSnap ?? this.canvas, -30, -30, L.width + 60, L.height + 60); this.podiumBg = b
     }
-    SK.drawPodium(this.ctx, this.skin, { places: race.places, names: this.input.names, shown: rc.podiumShown, bgBlur: this.podiumBg,
-      teamsByDog: [0, 1, 2, 3, 4].map(d => sc.filter(x => x.dog === d + 1).map(x => x.team)), scores: sc.map(x => ({ team: x.team, dog: x.dog, points: x.points })), dog: (i, cx, surfY, k) => this.podiumDog(i, cx, surfY, k) })
+    const io: SK.PodiumIO = { places: race.places, names: this.input.names, shown: rc.podiumShown, bgBlur: this.podiumBg,
+      teamsByDog: [0, 1, 2, 3, 4].map(d => sc.filter(x => x.dog === d + 1).map(x => x.team)), scores: sc.map(x => ({ team: x.team, dog: x.dog, points: x.points })), dog: (i, cx, surfY, k) => this.podiumDog(i, cx, surfY, k) }
+    if (art) nightPodium(this.ctx, art, io, rc.phaseT)
+    else SK.drawPodium(this.ctx, this.skin, io)
   }
   /** Арена включена, привязана к ЭТОЙ гонке и готова к кадру. */
   private arenaReady(): boolean {
     const a = this.arena, race = this.input.race; if (!a || !this.raceObj || !race || !this.dogs.every(Boolean)) return false
-    if (this.arenaKey !== this.raceKey) { a.setRace({ seed: race.seed, D: race.D }, 0, this.raceObj.end); this.arenaKey = this.raceKey; this.endSnap = null; this.podiumBg = null }
+    if (this.arenaKey !== this.raceKey) { a.setRace({ seed: race.seed, D: race.D }, 0, this.raceObj.end); this.arenaKey = this.raceKey; this.clearSnapshots() }
     return a.ready
   }
-  /** Кадр зимней арены (если включена и готова) на основное полотно; false — рисуем прежнюю трассу. t — секунды гонки (0 — старт). */
+  /** Кадр арены (если включена и готова) на основное полотно; false — рисуем прежнюю трассу. t — секунды гонки (0 — старт). */
   private drawArena(t: number, alpha = 1): boolean {
     if (!this.arenaReady()) return false
     const a = this.arena!; a.names = this.input.names; a.draw(t); const c = this.ctx; c.save(); c.globalAlpha = alpha; c.drawImage(this.arenaCv!, 0, 0); c.restore(); return true

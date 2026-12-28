@@ -191,8 +191,11 @@ function HostInner({ gameState, pack }: {
   usePreloadNext(pack?.rounds?.[gameState?.round_number ?? 0], gameState?.question_index ?? 0)
   // Все озвучки пака — в память заранее + статус для пульта (10.75). Тоже до ранних return.
   useVoicePreload(pack ?? null, gameState ?? null)
-  const raceNear = pack?.rounds?.[gameState?.round_number ?? 0]?.mechanic === 'race' || pack?.rounds?.[(gameState?.round_number ?? 0) + 1]?.mechanic === 'race'
-  useEffect(() => { if (raceNear) prefetchArena(import.meta.env.BASE_URL) }, [raceNear])                // арена «Скачек» — заранее, пока идут правила/раунд перед гонкой
+  // У соседних забегов могут быть разные арены. Готовим обе, пока идут правила.
+  const roundNumber = gameState?.round_number ?? 0
+  useEffect(() => {
+    if (pack) prefetchArena(import.meta.env.BASE_URL, pack.rounds.slice(roundNumber, roundNumber + 2))
+  }, [pack, roundNumber])
 
   // blob-URL текущего+следующего раунда из офлайн-кеша (шаг 5 плана,
   // Part A) — если пакет скачан заранее из админки, mediaUrl() внутри
@@ -200,7 +203,7 @@ function HostInner({ gameState, pack }: {
   // запроса. Саму кнопку запуска скачивания на проекторе не показываем —
   // это подготовка перед игрой, а не то, что должен видеть зал; кнопка и
   // прогресс живут только в админке (ServiceDrawer → OfflineDownloadPanel).
-  useRoundMediaPriming(pack, gameState?.round_number ?? 0)
+  useRoundMediaPriming(pack, roundNumber)
 
   if (!gameState) return <div className="host-screen grid-bg">Загрузка…</div>
 

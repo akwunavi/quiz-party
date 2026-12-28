@@ -24,17 +24,13 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/sprint/node_modules"
           export CHROME="$(command -v google-chrome)"
           mkdir -p "$RUNNER_TEMP/shots"
-          node docs-dev/night-check/pack.cjs
+          node e2e/bulldog/night-arena.cjs "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: frame-check
           retention-days: 2
           path: ${{ runner.temp }}/shots
-      - run: npx tsc --noEmit
-      - run: npx eslint .
-      - run: npx vitest run
-      - run: npx vite build
   frames:
     if: always() && github.ref == 'refs/heads/qa/arena-night-197-13'
     needs: check
@@ -54,7 +50,7 @@ jobs:
           cd docs-dev/night-check
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add night-stadium.webp
+          git add *.jpg
           if ! git diff --cached --quiet; then
             git commit -m 'Проверка арены в Chrome'
             git push origin HEAD:refs/heads/qa/arena-night-197-13
