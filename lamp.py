@@ -36,11 +36,13 @@ with sync_playwright() as pw:
  spent=['0-0','1-2','2-4']
  draw('spinning',full,spent,'3-3',False,5000)
  assert count('.boards-beam')==1
+ p.wait_for_timeout(2800)
  shot(2)
  assert not count('.boards-landed')
  assert not count('.boards-spent.boards-hot')
  p.wait_for_selector('.boards-landed',timeout=5500)
  p.wait_for_timeout(380)
+ assert p.locator('.boards-tile:not(.boards-hot) span').evaluate_all("els=>els.every(e=>getComputedStyle(e).opacity==='1'&&getComputedStyle(e).filter!=='none')")
  shot(3)
  checks(25)
  aim()
