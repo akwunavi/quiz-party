@@ -13,7 +13,7 @@ export interface AreaBox { x: number; y: number; w: number; h: number }
 const GENERIC = { l: 4, t: 17, r: 4, b: 11 }   // vw / vh, %
 
 /** Тема поддерживает ручную раскладку (есть рабочая область)? */
-export const themeHasLayoutArea = (theme: string | undefined): boolean => theme !== 'theatre' && theme !== 'enchanted_forest' && !!theme
+export const themeHasLayoutArea = (theme: string | undefined): boolean => theme !== 'enchanted_forest' && !!theme
 /** Книга: между страницами есть сгиб — картинки не должны на него заходить. */
 export const themeHasFold = (theme: string | undefined): boolean => theme === 'ny_book'
 
@@ -41,6 +41,7 @@ export function layoutAreaPx(theme: string | undefined, vw: number, vh: number):
 /** «Экран» раскладки v:2: Книга — вся сцена 1920×1080 (с полями contain-сцены --bk-ox/--bk-oy), остальные темы — всё окно. */
 export function sceneAreaCss(theme: string | undefined): AreaCss | null {
   if (!themeHasLayoutArea(theme)) return null
+  if (theme === 'theatre') return { left: '8%', top: '19%', width: '84%', height: '70%' }
   if (theme === 'ny_book') return { left: 'var(--bk-ox)', top: 'var(--bk-oy)', width: `calc(${SCENE.w} * var(--u))`, height: `calc(${SCENE.h} * var(--u))` }
   return { left: '0', top: '0', width: '100vw', height: '100vh' }
 }
@@ -54,6 +55,7 @@ export function workAreaFractions(theme: string | undefined): AreaBox {
 /** «Занятые» места экрана (доли экрана v:2): таймер/плашка, кнопки ведущего, сгиб, декор по краям. Рамки МОЖНО ставить поверх — редактор лишь предупреждает. */
 export interface BusyZone { id: 'timer' | 'buttons' | 'fold' | 'decor'; label: string; x: number; y: number; w: number; h: number }
 export function busyZones(theme: string | undefined): BusyZone[] {
+  if (theme === 'theatre') return []
   if (theme === 'ny_book') {
     const W = SCENE.w, H = SCENE.h
     return [

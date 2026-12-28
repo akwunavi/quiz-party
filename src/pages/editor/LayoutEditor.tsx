@@ -1,3 +1,4 @@
+import { theatreFrames } from '../../lib/theatreFrames'
 // ═══ Редактор компоновки: рамки текста и картинок поверх ПРЕДПРОСМОТРА (сквозной с проектором, QuestionPreview) ═══
 // Сам экран рисует QuestionScreen/BookManual — здесь только рамки с перетаскиванием/ресайзом (мышь и палец, pointer events), панель режимов и кнопки.
 // Черновик живёт в QuestionPreview и подставляется в q.service.layout — экран перерисовывается теми же компонентами, что и на проекторе.
@@ -13,6 +14,7 @@ type Mode = 'auto' | 'manual'
 
 /** Снять с экрана текущие положения текста и картинок (авто-раскладка) в долях ВСЕГО экрана темы (v:2) — стартовая точка ручной правки. */
 export function measureRects(theme: string | undefined, mechanic: string, screen: 'question' | 'answer', urls: string[], imgPaths: string[], hasText: boolean, hasNote = false, nTiles = 0, hasTimer = false): Rects {
+  if (theme === 'theatre') return theatreFrames(screen === 'answer', imgPaths, hasText, hasNote, nTiles)
   const area = document.querySelector('.lay-ed-area')?.getBoundingClientRect()
   const root = document.querySelector('.pv-backdrop .host-screen')
   if (screen === 'answer' && nTiles > 0 && mechanic !== 'four_pics') {
@@ -317,13 +319,13 @@ export function LayoutEditor({ theme, screen, onScreen, mode, onMode, draft, onD
               <div className="lay-tools">
                 <span className="lay-group" role="group" aria-label="Что двигаем вручную">
                   <span className="lay-gl">Вручную / авто</span>
-                  {tileKeys.length > 0 && <button type="button" className={`lay-btn sm${draft.tiles ? ' on' : ''}`} aria-pressed={!!draft.tiles} title={draft.tiles ? 'Варианты двигаются вручную. Нажми — вернуть на штатные места (авто)' : 'Варианты на штатных местах. Нажми — двигать каждую плитку вручную'}
+                  {theme !== 'theatre' && tileKeys.length > 0 && <button type="button" className={`lay-btn sm${draft.tiles ? ' on' : ''}`} aria-pressed={!!draft.tiles} title={draft.tiles ? 'Варианты двигаются вручную. Нажми — вернуть на штатные места (авто)' : 'Варианты на штатных местах. Нажми — двигать каждую плитку вручную'}
                     onClick={() => { if (draft.tiles) { onDraft({ ...draft, tiles: undefined }); return } const m = measureExtra(screen, tileKeys.length, false, 'tiles'); if (m.tiles) onDraft({ ...draft, tiles: m.tiles }); else hint.show('Не удалось снять положение плиток с экрана — закрой и открой компоновку.') }}><Ic n="tiles" /><span>Варианты</span></button>}
                   {screen === 'question' && hasTimer && <button type="button" className={`lay-btn sm${draft.timer ? ' on' : ''}`} aria-pressed={!!draft.timer} title={draft.timer ? 'Таймер двигается вручную. Нажми — вернуть на место' : 'Таймер на своём месте. Нажми — двигать и менять размер вручную'}
                     onClick={() => { if (draft.timer) { onDraft({ ...draft, timer: undefined }); return } const m = measureExtra('question', 0, true, 'timer'); if (m.timer) onDraft({ ...draft, timer: m.timer }); else hint.show('Не удалось снять положение таймера с экрана.') }}><Ic n="timer" /><span>Таймер</span></button>}
-                  {screen === 'answer' && <button type="button" className={`lay-btn sm${draft.recall ? ' on' : ''}`} aria-pressed={!!draft.recall} title={draft.recall ? 'Текст вопроса двигается вручную. Нажми — вернуть на место' : 'Текст вопроса на своём месте. Нажми — двигать вручную'}
+                  {theme !== 'theatre' && screen === 'answer' && <button type="button" className={`lay-btn sm${draft.recall ? ' on' : ''}`} aria-pressed={!!draft.recall} title={draft.recall ? 'Текст вопроса двигается вручную. Нажми — вернуть на место' : 'Текст вопроса на своём месте. Нажми — двигать вручную'}
                     onClick={() => { if (draft.recall) { onDraft({ ...draft, recall: undefined }); return } const m = measureExtra('answer', 0, false, 'recall'); if (m.recall) onDraft({ ...draft, recall: m.recall }); else hint.show('На этом экране нет текста вопроса.') }}><Ic n="text" /><span>Вопрос</span></button>}
-                  {screen === 'answer' && <button type="button" className={`lay-btn sm${draft.teams ? ' on' : ''}`} aria-pressed={!!draft.teams} title={draft.teams ? 'Колонка ответов команд двигается вручную. Нажми — вернуть на место' : 'Колонка ответов команд на своём месте. Нажми — двигать вручную'}
+                  {theme !== 'theatre' && screen === 'answer' && <button type="button" className={`lay-btn sm${draft.teams ? ' on' : ''}`} aria-pressed={!!draft.teams} title={draft.teams ? 'Колонка ответов команд двигается вручную. Нажми — вернуть на место' : 'Колонка ответов команд на своём месте. Нажми — двигать вручную'}
                     onClick={() => { if (draft.teams) { onDraft({ ...draft, teams: undefined }); return } const m = measureExtra('answer', 0, false, 'teams'); if (m.teams) onDraft({ ...draft, teams: m.teams }); else hint.show('Колонки команд на экране нет.') }}><Ic n="teams" /><span>Ответы команд</span></button>}
                 </span>
               </div>

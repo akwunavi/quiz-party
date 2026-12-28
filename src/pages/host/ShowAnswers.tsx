@@ -212,7 +212,7 @@ export function ShowAnswers({ pack, round, q, gameState }: {
   // утверждённые разборы этапа 4. Хуки выше (автопоказ, проверка, запись is_correct) — общие; сцена только рисует.
   if(pack.theme==='theatre')return <>
     <Stage key={q.id} title={round.mechanic==='wager'?q.service.topic??'Последняя тема':round.title_lines.join(' ')} label={`Вопрос ${step+1} из ${total}`}>
-     <Prompt q={q} shown={revealed} video={revealed&&hiddenVideo?<RevealVideo src={mediaUrl(hiddenVideo)}/>:null}
+     <Prompt q={q} mechanic={round.mechanic} shown={revealed} video={revealed&&hiddenVideo?<RevealVideo src={mediaUrl(hiddenVideo)}/>:null}
        entries={paper||!revealed?[]:rows.map(a=>({
          name:(teams.find(t=>t.id===a.team_id)??allTeams.find(t=>t.id===a.team_id))?.name??'—',
          text:a.answer_text||'—',ok:checked?(a.is_correct??autocheck(q.answer,a.answer_text)):null
