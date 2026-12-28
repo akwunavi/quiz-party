@@ -16,7 +16,8 @@ def check(page,w,h,i):
         means=[lum(x) for x in range(int(.24*im.width),int(.76*im.width))]
         contrast=max(abs(x-y) for x,y in zip(means,means[1:]))
         print('CONTRAST',i,tag,w,h,round(contrast,2))
-        if i in (0,1):
+        if tag=='new': assert contrast < 10, (i,contrast)
+        if i in (13,14):
             pic=b64encode(raw).decode()
             for n in range(0,len(pic),3000): print('PIC'+str(i)+tag+':'+pic[n:n+3000])
         style.evaluate("e=>e.remove()")
