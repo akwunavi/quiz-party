@@ -6,13 +6,13 @@ do $guard$
 begin
   if to_regprocedure('public.team_submit(uuid,uuid,uuid,int,text,text,numeric,boolean)') is null
     or exists (
-      select from (values ('answers'), ('teams')) as t(tab)
+      select from (values ('answers','answers_editor_only','ALL'), ('teams','teams_editor_update','UPDATE')) as t(tab,pol,cmd)
       where not exists (
         select from pg_catalog.pg_policies p
         join pg_catalog.pg_class c on c.oid = to_regclass('public.' || t.tab)
         where p.schemaname='public' and p.tablename=t.tab and c.relrowsecurity
-          and p.policyname=t.tab || '_editor_only' and p.permissive='RESTRICTIVE'
-          and p.cmd='ALL' and p.roles @> array['anon','authenticated']::name[]
+          and p.policyname=t.pol and p.permissive='RESTRICTIVE'
+          and p.cmd=t.cmd and p.roles @> array['anon','authenticated']::name[]
       )
     )
   then raise exception 'Сначала установите 0026 и 0027'; end if;
