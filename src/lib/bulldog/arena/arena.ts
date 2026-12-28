@@ -7,11 +7,29 @@ import { SLOT_TIMEOUT_MS, SLOTS, loadSlots, slotPlacements, type LoadedSlot, typ
 import { LAYOUT as L, DOG_IDS } from '../config'
 import { raceFor, stateAt, loadDogData, raceSheetUrls, selectSheetUrl, BitmapPool, type DogData } from '../engine'
 import { ButterflyManager } from '../vendor/butterfly.mjs'
+import type { RaceArenaId } from '../../../types/quiz'
+import { NIGHT_STADIUM_FILE } from './prefetch'
+import { NIGHT, nightTrack, nightShadow, nightX } from './night'
 import type { RaceV3 } from '../v3types'
 
 const SW = L.spriteWidth, SH = L.spriteHeight
 /** shared — внешний пул листов и собаки (сцена раунда уже держит их): арена не грузит и не закрывает свои. */
-export interface ArenaOptions { slotBase?: string; slotFiles?: string[]; names?: string[]; guide?: boolean; shared?: { pool: BitmapPool; dogs: (DogData | null)[] } }
+export interface ArenaOptions { arenaId?: RaceArenaId; slotBase?: string; slotFiles?: string[]; names?: string[]; guide?: boolean; shared?: { pool: BitmapPool; dogs: (DogData | null)[] } }
+function imageLayer(url: string): Promise<HTMLImageElement | null> {
+  return new Promise(resolve => {
+    const img = new Image()
+    const finish = (ok: boolean) => {
+      clearTimeout(timer)
+      img.onload = img.onerror = null
+      resolve(ok ? img : null)
+    }
+    const timer = setTimeout(() => finish(false), SLOT_TIMEOUT_MS)
+    img.onload = () => finish(true)
+    img.onerror = () => finish(false)
+    img.src = url
+  })
+}
+
 export class ArenaRenderer {
   private ctx: CanvasRenderingContext2D
   private pool: BitmapPool
@@ -23,6 +41,9 @@ export class ArenaRenderer {
   private tmp = cv(SW * 2, SH * 2); private nose = cv(SW, SH)
   private noseCache = new Map<string, { x: number; y: number }>()
   private art!: { sky: HTMLCanvasElement; mtnFar: HTMLCanvasElement; mtnNear: HTMLCanvasElement; shore: HTMLCanvasElement; lake: HTMLCanvasElement; track: TrackArt; fence: HTMLCanvasElement; ray: HTMLCanvasElement }
+  private disposed = false
+  private stadium: HTMLImageElement | null = null
+  get nightArt() { return this.stadium }
   private bfSheet: HTMLImageElement | null = null
   slots: LoadedSlot[] = []; missing: SlotSpec[] = SLOTS.slice()
   guide = false; names: string[] = ['Фрэнк', 'Зефир', 'Рокки', 'Пупс', 'Луна']
@@ -39,20 +60,40 @@ export class ArenaRenderer {
   /** Часть, не зависящая от гонки: небо, горы, озеро, трасса, ограждение, авторские слои, лист бабочки. */
   async prepare() {
     const s = performance.now()
-    const sky = buildSky(), mtnFar = buildMountains(0.06, 41, 205, 'far'), mtnNear = buildMountains(0.10, 77, 150, 'near'), shore = buildFarShore(0.16)
-    const lake = buildLake(sky, mtnFar, mtnNear, shore, 0.2), track = buildTrack(), fence = buildFence(track.lanternsX)
-    this.art = { sky, mtnFar, mtnNear, shore, lake, track, fence, ray: cv(2, 2) }
-    if (this.opt.slotBase) { const r = await loadSlots(this.opt.slotBase, this.opt.slotFiles); this.slots = r.loaded; this.missing = r.missing }
-    if (this.opt.slotBase && (!this.opt.slotFiles || this.opt.slotFiles.includes('butterfly.webp'))) this.bfSheet = await new Promise<HTMLImageElement | null>(res => { const im = new Image(); const to = setTimeout(() => res(null), SLOT_TIMEOUT_MS); im.onload = () => { clearTimeout(to); res(im) }; im.onerror = () => { clearTimeout(to); res(null) }; im.src = `${this.opt.slotBase}butterfly.webp` })
+    const { slotBase = '', slotFiles } = this.opt
+    const butterfly = slotBase && (!slotFiles || slotFiles.includes('butterfly.webp'))
+      ? imageLayer(slotBase + 'butterfly.webp') : null
+    if (this.opt.arenaId === 'night') {
+      const art = await imageLayer(slotBase + NIGHT_STADIUM_FILE)
+      if (this.disposed) return
+      if (!art || art.naturalWidth !== 1190 || art.naturalHeight !== 1322) throw new Error('Нет фона стадиона')
+      this.stadium = art
+    } else {
+      const sky = buildSky(), mtnFar = buildMountains(0.06, 41, 205, 'far'), mtnNear = buildMountains(0.10, 77, 150, 'near'), shore = buildFarShore(0.16)
+      const lake = buildLake(sky, mtnFar, mtnNear, shore, 0.2), track = buildTrack(), fence = buildFence(track.lanternsX)
+      this.art = { sky, mtnFar, mtnNear, shore, lake, track, fence, ray: cv(2, 2) }
+      if (slotBase) {
+        const r = await loadSlots(slotBase, slotFiles)
+        if (this.disposed) {
+          for (const sl of r.loaded) if (sl.img instanceof HTMLCanvasElement) sl.img.width = sl.img.height = 0
+          return
+        }
+        this.slots = r.loaded; this.missing = r.missing
+      }
+    }
+    const bf = await butterfly
+    if (this.disposed) return
+    this.bfSheet = bf
     this.assetsDone = true; this.buildMs = performance.now() - s
   }
   private assetsDone = false
   /** Привязка к гонке Race V3 и камера на окно [t0, t0+dur]. Дёшево — можно звать при смене гонки. */
   setRace(race: { seed: number; D: number }, t0: number, dur: number) { this.race = raceFor(race.seed, race.D); this.t0 = t0; this.cam = buildCameraTrack(this.race, t0, dur); this.bf.reset() }
   /** Готова к кадру только когда загружены И нарисованные слои, И авторские файлы (трибуна, деревня, ели, бабочка): раньше слои всплывали посреди перехода. */
-  get ready() { return !!this.art && !!this.cam && this.assetsDone }
+  get ready() { return !!(this.art || this.stadium) && !!this.cam && this.assetsDone }
   /** Освобождает ВСЁ тяжёлое: холсты слоёв (трасса 8720 px, ограждение, небо, горы, озеро), вспомогательные холсты, кадры слотов. Размер 0 отдаёт видеопамять сразу, а не при сборке мусора (аудит В6). */
   destroy() {
+    this.disposed = true; this.stadium = null
     if (!this.opt.shared) this.pool.release()
     const zero = (c?: HTMLCanvasElement | null) => { if (c) { c.width = 0; c.height = 0 } }
     if (this.art) { zero(this.art.sky); zero(this.art.mtnFar); zero(this.art.mtnNear); zero(this.art.shore); zero(this.art.lake); zero(this.art.track.canvas); zero(this.art.fence); zero(this.art.ray) }
@@ -69,6 +110,11 @@ export class ArenaRenderer {
     if (!this.cam || !this.race) return
     const c = this.ctx, A = this.art, cam = this.cam.at(t), X = cam.x, T = this.t0 + t
     c.clearRect(0, 0, ARENA.W, ARENA.H)
+    if (this.stadium) {
+      nightTrack(c, this.stadium, this.names, T)
+      this.drawDogs(t, 0)
+      return
+    }
     const px = (p: number) => -(X * p) + 0.0, sw = (k: number) => cam.sway * k
     c.drawImage(A.sky, -(X * 0.02) % 360 - 0, sw(0.2))
     this.drawStars(T); this.drawAurora(T, X)
@@ -127,7 +173,7 @@ export class ArenaRenderer {
       if (!d) return null; const v = d.visual.at(this.race!.dogs[i].segments, T), bm = v.sheet ? this.pool.peek(selectSheetUrl(DOG_IDS[i], v.sheet)) : undefined; if (!bm || v.index == null) return null
       const g = this.nose.getContext('2d', { willReadFrequently: true })!; g.clearRect(0, 0, SW, SH); const A = d.atlas
       g.drawImage(bm, (v.index % A.columns) * A.cellWidth, Math.floor(v.index / A.columns) * A.cellHeight, A.cellWidth, A.cellHeight, 0, 0, SW, SH)
-      const px = g.getImageData(0, 0, SW, SH).data; for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (px[(y * SW + x) * 4 + 3] >= 128) return ARENA.LANE_Y[i] - (L.spriteTopOffset - y) * ARENA.LANE_K[i]
+      const px = g.getImageData(0, 0, SW, SH).data; for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (px[(y * SW + x) * 4 + 3] >= 128) return (this.stadium ? NIGHT.lanes : ARENA.LANE_Y)[i] - (L.spriteTopOffset - y) * (this.stadium ? NIGHT.scale : ARENA.LANE_K)[i]
       return null
     })
   }
@@ -147,21 +193,37 @@ export class ArenaRenderer {
     const c = this.ctx, race = this.race!, T = this.t0 + t
     for (let i = 0; i < 5; i++) {                                     // порядок i = дальняя дорожка → ближняя: ближние перекрывают дальние
       const d = this.dogs[i], dog = race.dogs[i]; if (!d) continue
-      const k = ARENA.LANE_K[i], ly = ARENA.LANE_Y[i], st = stateAt(dog, T), wx = worldX(st.progress), sx = wx - X, v = d.visual.at(dog.segments, T)
+      const k = (this.stadium ? NIGHT.scale : ARENA.LANE_K)[i]
+      const ly = (this.stadium ? NIGHT.lanes : ARENA.LANE_Y)[i]
+      const st = stateAt(dog, T), v = d.visual.at(dog.segments, T)
       const bm = v.sheet ? this.pool.peek(selectSheetUrl(DOG_IDS[i], v.sheet)) : undefined
-      // контактная тень на снегу: широкое мягкое пятно под корпусом + плотное ядро под лапами; свет слева-сзади чуть смещает её вправо
-      c.save(); c.translate(sx - 40 * k, ly + 2 * k); c.scale(1, 0.15); const sg = c.createRadialGradient(0, 0, 0, 0, 0, 104 * k); sg.addColorStop(0, 'rgba(40,36,120,.55)'); sg.addColorStop(0.55, 'rgba(48,44,132,.28)'); sg.addColorStop(1, 'rgba(48,44,132,0)'); c.fillStyle = sg; c.beginPath(); c.arc(0, 0, 104 * k, 0, 7); c.fill(); c.restore()
-      this.drawPawprints(i, dog, T, X, k, ly)
-      this.drawPuffs(i, dog, T, X, k, ly)
+      let sx = worldX(st.progress) - X
+      if (this.stadium) {
+        const tip = st.progress > .88 && bm && v.index != null ? this.noseOf(DOG_IDS[i], d, v, bm).x : L.spriteAnchorX
+        sx = nightX(st.progress, (tip + v.shiftPx - L.spriteAnchorX) * k)
+        nightShadow(c, sx, ly, k)
+      } else {
+        // контактная тень на снегу: широкое мягкое пятно под корпусом + плотное ядро под лапами; свет слева-сзади чуть смещает её вправо
+        c.save(); c.translate(sx - 40 * k, ly + 2 * k); c.scale(1, 0.15); const sg = c.createRadialGradient(0, 0, 0, 0, 0, 104 * k); sg.addColorStop(0, 'rgba(40,36,120,.55)'); sg.addColorStop(0.55, 'rgba(48,44,132,.28)'); sg.addColorStop(1, 'rgba(48,44,132,0)'); c.fillStyle = sg; c.beginPath(); c.arc(0, 0, 104 * k, 0, 7); c.fill(); c.restore()
+        this.drawPawprints(i, dog, T, X, k, ly)
+        this.drawPuffs(i, dog, T, X, k, ly)
+      }
       if (bm && v.index != null) {
         const w = SW * k, h = SH * k, ox = sx - L.spriteAnchorX * k + v.shiftPx * k, oy = ly - L.spriteTopOffset * k
-        // вписывание в свет сцены: холодный свет неба сверху, тёплый закатный контур слева, лёгкое затемнение сумерек — на временном холсте, только по силуэту
-        const g = this.tmp.getContext('2d')!; g.clearRect(0, 0, w + 4, h + 4); g.globalCompositeOperation = 'source-over'
-        g.drawImage(bm, (v.index % d.atlas.columns) * d.atlas.cellWidth, Math.floor(v.index / d.atlas.columns) * d.atlas.cellHeight, d.atlas.cellWidth, d.atlas.cellHeight, 0, 0, w, h)
-        g.globalCompositeOperation = 'source-atop'
-        g.fillStyle = (() => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(120,110,230,.20)'); q.addColorStop(0.6, 'rgba(70,60,160,.10)'); q.addColorStop(1, 'rgba(255,170,110,.10)'); return q })(); g.fillRect(0, 0, w + 4, h + 4)
-        g.fillStyle = (() => { const q = g.createLinearGradient(0, 0, w, 0); q.addColorStop(0, 'rgba(255,170,110,.22)'); q.addColorStop(0.4, 'rgba(255,170,110,0)'); return q })(); g.fillRect(0, 0, w + 4, h + 4)
-        c.drawImage(this.tmp, 0, 0, w + 4, h + 4, ox, oy, w + 4, h + 4)
+        if (this.stadium) {
+          c.save()
+          c.shadowColor = '#ffce9888'; c.shadowBlur = 4; c.shadowOffsetY = -3
+          c.drawImage(bm, (v.index % d.atlas.columns) * d.atlas.cellWidth, Math.floor(v.index / d.atlas.columns) * d.atlas.cellHeight, d.atlas.cellWidth, d.atlas.cellHeight, ox, oy, w, h)
+          c.restore()
+        } else {
+          // вписывание в свет сцены: холодный свет неба сверху, тёплый закатный контур слева, лёгкое затемнение сумерек — на временном холсте, только по силуэту
+          const g = this.tmp.getContext('2d')!; g.clearRect(0, 0, w + 4, h + 4); g.globalCompositeOperation = 'source-over'
+          g.drawImage(bm, (v.index % d.atlas.columns) * d.atlas.cellWidth, Math.floor(v.index / d.atlas.columns) * d.atlas.cellHeight, d.atlas.cellWidth, d.atlas.cellHeight, 0, 0, w, h)
+          g.globalCompositeOperation = 'source-atop'
+          g.fillStyle = (() => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(120,110,230,.20)'); q.addColorStop(0.6, 'rgba(70,60,160,.10)'); q.addColorStop(1, 'rgba(255,170,110,.10)'); return q })(); g.fillRect(0, 0, w + 4, h + 4)
+          g.fillStyle = (() => { const q = g.createLinearGradient(0, 0, w, 0); q.addColorStop(0, 'rgba(255,170,110,.22)'); q.addColorStop(0.4, 'rgba(255,170,110,0)'); return q })(); g.fillRect(0, 0, w + 4, h + 4)
+          c.drawImage(this.tmp, 0, 0, w + 4, h + 4, ox, oy, w + 4, h + 4)
+        }
         const cl = d.contract.clips.BUTTERFLY, n = cl?.sampler === 'table' ? cl.labels!.length : (cl?.count ?? 1)
         const b = this.bf.update(i, v, n, T, () => { const nz = this.noseOf(DOG_IDS[i], d, v, bm); return { x: ox + nz.x * k, y: oy + nz.y * k } })
         if (b && this.bfSheet) this.drawButterflySprite(i, b.u, T, () => { const nz = this.noseOf(DOG_IDS[i], d, v, bm); return { x: ox + nz.x * k, y: oy + nz.y * k } })

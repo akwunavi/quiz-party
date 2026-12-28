@@ -1,9 +1,35 @@
-// Ранний прогрев файлов арены (трибуна, деревни, ели, бабочка ≈ 2 МБ): вызывается, когда на проекторе показан раунд «Скачки» ИЛИ раунд перед ним (экран правил) —
-// к «Старту» файлы уже в HTTP-кеше/Service Worker, и подготовка не ждёт сеть. Ошибки глотаются (арена загрузит сама, а при провале — прежняя трасса). Один раз за сессию.
-export const ARENA_FILES = ['stands_crowd.webp', 'village_mid.webp', 'village_2.webp', 'spruce_set.webp', 'butterfly.webp']
-let done = false
-export function prefetchArena(base: string, fetchFn: typeof fetch = fetch): void {
-  if (done) return; done = true
-  for (const f of ARENA_FILES) void fetchFn(`${base}arena/${f}`).then(r => r.blob()).catch(() => { done = false })
+import type { RaceArenaId, RaceSettings, RoundBase } from '../../../types/quiz'
+import { raceArenaId } from '../config'
+
+export const NIGHT_STADIUM_FILE = 'night-stadium.webp'
+export const ARENA_FILES: Record<RaceArenaId, string[]> = {
+  night: [NIGHT_STADIUM_FILE, 'butterfly.webp'],
+  winter: ['stands_crowd.webp', 'village_mid.webp', 'village_2.webp', 'spruce_set.webp', 'butterfly.webp'],
 }
-export const resetPrefetchForTests = () => { done = false }
+
+type ArenaRound = Pick<RoundBase, 'mechanic' | 'settings'>
+
+/** Статика приложения. Путь берём из каталога, даже для импортированного пакета. */
+export function arenaUrls(base: string, rounds: readonly ArenaRound[]): string[] {
+  const urls = new Set<string>()
+  for (const round of rounds) {
+    if (round.mechanic !== 'race') continue
+    const id = raceArenaId(round.settings as RaceSettings)
+    for (const file of ARENA_FILES[id]) urls.add(`${base}arena/${file}`)
+  }
+  return [...urls]
+}
+
+// Прогрев не задерживает игру. Общую бабочку качаем один раз, неудачный файл повторим при смене раунда.
+const requested = new Set<string>()
+export function prefetchArena(base: string, rounds: readonly ArenaRound[], fetchFn: typeof fetch = fetch): void {
+  for (const url of arenaUrls(base, rounds)) {
+    if (requested.has(url)) continue
+    requested.add(url)
+    void fetchFn(url).then(async response => {
+      if (!response.ok) requested.delete(url)
+      else await response.blob()
+    }).catch(() => { requested.delete(url) })
+  }
+}
+export const resetPrefetchForTests = () => requested.clear()

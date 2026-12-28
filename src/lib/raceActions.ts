@@ -5,7 +5,7 @@
 // разойдётся (см. HANDOFF.md про маршрут после раунда — там уже было).
 import { getRoomId } from './room'
 import { room } from './transport'
-import type { GameState, MelodyState } from '../types/quiz'
+import type { GameState, MelodyState, RaceArenaId } from '../types/quiz'
 import { updateMelodyBag } from './sessionBag'
 import { serverIso, serverNow } from './serverClock'
 import { DEFAULT_COURSE_SEC, START_LEAD_MS } from './bulldog/config'
@@ -19,8 +19,8 @@ export interface RaceAt { round: number; game: string }
 export const openBetsFn = (at: RaceAt) => (cur: MelodyState): MelodyState | null =>
   raceOf(cur, at.round, at.game).stage ? null : { ...cur, race: { stage: 'betting', round: at.round, game: at.game } }
 /** «Старт» ведущего: ставки закрываются СРАЗУ (сервер — только `betting` принимает ставки, миграция 0017), сид и D фиксируются один раз; startedAt ещё НЕТ — гонка не идёт, проектор готовит ресурсы и музыку. */
-export const startRaceFn = (at: RaceAt, seed: number, preparingAt: string, D: number) => (cur: MelodyState): MelodyState | null =>
-  raceOf(cur, at.round, at.game).stage === 'betting' ? { ...cur, race: { seed, stage: 'preparing', preparingAt, D, round: at.round, game: at.game } } : null
+export const startRaceFn = (at: RaceAt, seed: number, preparingAt: string, D: number, arenaId: RaceArenaId = 'night') => (cur: MelodyState): MelodyState | null =>
+  raceOf(cur, at.round, at.game).stage === 'betting' ? { ...cur, race: { seed, stage: 'preparing', preparingAt, D, arenaId, round: at.round, game: at.game } } : null
 /** Проектор готов (или ведущий решил без проверки/без музыки): ОДИН серверный startedAt для всех. Только из `preparing` и только пока startedAt нет — повтор, второй проектор, пульт одновременно с проектором ничего не перепишут. */
 export const beginRaceFn = (at: RaceAt, seed: number, startedAt: string, noMusic?: boolean) => (cur: MelodyState): MelodyState | null => {
   const r = raceOf(cur, at.round, at.game)
@@ -57,10 +57,10 @@ export async function openRaceBets(gameState: GameState): Promise<RaceActionResu
 /** Сид забега рождается ИМЕННО ЗДЕСЬ — до этого вызова исхода не существует нигде, ни на одном экране: честность держится на том,
  *  что никто не может знать результат заранее. Старт — один раз: второй вызов (двойной клик, проектор + пульт одновременно) видит
  *  'running' и ничего не пишет, поэтому сид и startedAt не «перезапускаются» посреди забега. */
-export async function startRace(gameState: GameState, D: number = DEFAULT_COURSE_SEC): Promise<RaceActionResult> {
+export async function startRace(gameState: GameState, D: number = DEFAULT_COURSE_SEC, arenaId: RaceArenaId = 'night'): Promise<RaceActionResult> {
   const seed = (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0
   // D пишется вместе с сидом: все экраны считают ОДНУ гонку, даже если настройку раунда правят уже во время забега
-  const r = await updateMelodyBag(gameState, startRaceFn(atOf(gameState), seed, serverIso(), D))   // → этап `preparing`
+  const r = await updateMelodyBag(gameState, startRaceFn(atOf(gameState), seed, serverIso(), D, arenaId))   // → этап `preparing`
   if (r.status === 'conflict') conflict()
   if (r.status === 'skipped') {
     const fresh = await room.readSession(getRoomId())

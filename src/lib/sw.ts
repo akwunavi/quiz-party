@@ -25,7 +25,7 @@ export function registerServiceWorker(): void {
  *  но гарантированно оставляет запись в `performance.getEntriesByType`,
  *  даже если пользователь успел кликнуть кнопку раньше, чем сработал
  *  фоновый Prefetch. */
-export async function warmServiceWorker(): Promise<void> {
+export async function warmServiceWorker(extraPaths: readonly string[] = []): Promise<void> {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return
   const registration = await navigator.serviceWorker.ready.catch(() => null)
   if (!registration) return
@@ -41,7 +41,9 @@ export async function warmServiceWorker(): Promise<void> {
   const urls = Array.from(new Set(
     performance.getEntriesByType('resource')
       .map(e => e.name)
-      .filter(u => u.startsWith(location.origin)),
+      // Декорации арены могли ещё не запрашиваться, если пакет скачивают из лобби.
+      .concat(extraPaths.map(path => new URL(path, location.origin).href))
+      .filter(u => u.startsWith(location.origin + '/')),
   ))
   if (urls.length === 0) return
   controller.postMessage({ type: 'warm', urls })

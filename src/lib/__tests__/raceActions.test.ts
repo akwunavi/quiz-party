@@ -35,11 +35,11 @@ describe('raceActions', () => {
   })
   it('старт: этап preparing (ставки закрыты, гонка НЕ идёт) + сид uint32 + D + preparingAt, startedAt нет; D по умолчанию 42', async () => {
     session = mk({ race: { stage: 'betting' } })
-    await startRace(session, 60)
-    expect(race()).toMatchObject({ stage: 'preparing', D: 60 }); expect(Number.isInteger(race()!.seed)).toBe(true)
+    await startRace(session, 60, 'winter')
+    expect(race()).toMatchObject({ stage: 'preparing', D: 60, arenaId: 'winter' }); expect(Number.isInteger(race()!.seed)).toBe(true)
     expect(race()!.seed!).toBeGreaterThanOrEqual(0); expect(race()!.seed!).toBeLessThanOrEqual(0xffffffff)
     expect(Number.isFinite(Date.parse(race()!.preparingAt!))).toBe(true); expect(race()!.startedAt).toBeUndefined()
-    session = mk({ race: { stage: 'betting' } }); await startRace(session); expect(race()!.D).toBe(42)
+    session = mk({ race: { stage: 'betting' } }); await startRace(session); expect(race()).toMatchObject({ D: 42, arenaId: 'night' })
   })
   it('проектор готов → beginRace: running + ОДИН startedAt в будущем (запас START_LEAD), сид и D не меняются; повтор/второй экран — без записи', async () => {
     session = mk({ race: { stage: 'betting' } }); await startRace(session, 50); const { seed, D } = race()!

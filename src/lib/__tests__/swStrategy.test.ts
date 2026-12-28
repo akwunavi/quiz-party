@@ -20,6 +20,7 @@ const CASES: Case[] = [
   ['хешированный чанк в assets — cache-first', ORIGIN + BASE + 'assets/HostScreen-a1b2c3.js', undefined, 'cache-first'],
   ['css в assets — cache-first', ORIGIN + BASE + 'assets/index-9f8e7d.css', undefined, 'cache-first'],
   ['шрифт из public/fonts — cache-first', ORIGIN + BASE + 'fonts/inter-400-normal-latin.woff2', undefined, 'cache-first'],
+  ['фон ночной арены — cache-first', ORIGIN + BASE + 'arena/night-stadium.webp', undefined, 'cache-first'],
   ['mp3 из public — cache-first', ORIGIN + BASE + 'main.mp3', undefined, 'cache-first'],
   ['картинка медиа пакета — cache-first', ORIGIN + BASE + 'media/round1/q1.jpg', undefined, 'cache-first'],
   ['/api/* на своём origin — bypass', ORIGIN + BASE + 'api/session', undefined, 'bypass'],

@@ -5,6 +5,7 @@ import {
 } from '../lib/packPreload'
 import type { LoadedPack } from '../lib/packLoader'
 import { warmServiceWorker } from '../lib/sw'
+import { arenaUrls } from '../lib/bulldog/arena/prefetch'
 
 /** Общее состояние офлайн-загрузки пакета — один вызов на экран (не на
  *  кнопку), чтобы кнопка в `.host-actions` и индикатор готовности в лобби
@@ -33,7 +34,7 @@ export function usePackOffline(pack: LoadedPack | null) {
     // Прогрев кеша Service Worker'а (шаг 8) — тем же нажатием, что качает
     // медиа пакета в IndexedDB (шаг 5). Не блокирует и не тормозит закачку
     // пакета — это отдельный, независимый кеш (сама страница, не медиа).
-    void warmServiceWorker()
+    void warmServiceWorker(arenaUrls(import.meta.env.BASE_URL, pack.rounds))
     const result = await downloadPackForOffline(pack, p => setProgress(p))
     setStatus({ total: result.total, have: result.total - result.failed.length })
     return result
