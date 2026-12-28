@@ -1,6 +1,7 @@
 // «Скачки бульдогов»: старт гонки, открытие ставок и «забег окончен» пишутся ЗАЩИЩЁННО (CAS по state_rev, как мелодия, 9.61):
 // независимая эмуляция хранилища с настоящей семантикой версии (рост только на реальное изменение). Сценарии — по правилам игры.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { raceOf } from '../bulldog/bets'
 import type { GameState, MelodyState } from '../../types/quiz'
 import type { CasResult, SessionPatch } from '../transport/types'
 
@@ -22,6 +23,21 @@ const race = () => session.melody?.race
 
 describe('raceActions', () => {
   beforeEach(() => { session = mk(); Object.values(room).forEach(f => f.mockClear()) })
+
+  it('восстанавливает выбранную арену из истории даже после старта другого забега', async () => {
+    await openRaceBets(session)
+    await startRace(session, 42, 'winter')
+    const seed = race()!.seed!
+    await beginRace(session, seed)
+    expect(race()).toMatchObject({ stage: 'running', arenaId: 'winter' })
+    await finishRace(session, seed)
+    session = { ...session, round_number: 4 }
+    await openRaceBets(session)
+    await startRace(session)
+    const snapshot = structuredClone(session)
+    expect(raceOf(snapshot.melody, 4, 'g')).toMatchObject({ arenaId: 'night' })
+    expect(raceOf(snapshot.melody, 2, 'g')).toMatchObject({ stage: 'done', seed, arenaId: 'winter' })
+  })
 
   it('открыть ставки → «betting», остальное melody не затирается', async () => {
     session = mk({ jp: { tile: 1 } } as never)

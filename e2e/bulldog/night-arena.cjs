@@ -13,7 +13,6 @@ const winter = '/arena/stands_crowd.webp'
 
 async function verify(page, origin, fallback) {
   const errors = [], resources = []
-  page.on('console',m=>{if(m.text().startsWith('CHECK'))console.log(m.text())})
   page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
   // Даже при случайном отключении preview реальный сервер недоступен.
   await page.route('**/*', route => {
@@ -33,6 +32,7 @@ async function verify(page, origin, fallback) {
   await page.clock.setFixedTime(new Date('2026-07-01T12:00:00Z'))
   await page.goto(origin + '/quiz-party/e2e/bulldog/harness.html')
   await page.waitForSelector('canvas.bulldog-canvas')
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) errors.push('Стенд перезагрузился') })
   const times = await page.evaluate(async () => {
     const { raceFor } = await import('/quiz-party/src/lib/bulldog/engine.ts')
     const { T } = await import('/quiz-party/src/lib/bulldog/config.ts')
@@ -69,18 +69,19 @@ async function verify(page, origin, fallback) {
         if (data[i + 2] > 100 && data[i + 2] - data[i] > 75 && data[i] < 100) blue++
         if (data[i + 2] > 145 && data[i] > 110 && data[i + 1] > 105) snow++
       }
-      return { dogs: images.size, blue, snow, fits: rect.width > innerWidth * .7 && rect.height > innerHeight * .6 &&
+      return { dogs: images.size, blue, snow, full: rect.width >= innerWidth - 1 && rect.height >= innerHeight - 1, fits: rect.width > innerWidth * .7 && rect.height > innerHeight * .6 &&
         rect.left >= -1 && rect.right <= innerWidth + 1 && rect.top >= -1 && rect.bottom <= innerHeight + 1 }
     })
     const name = kind + '-' + label + '-' + width
     await page.screenshot({ path: join(output, name + '.jpg'), quality: 93 })
-    console.log(name, metrics, resources)
+    console.log(name, metrics)
     assert(metrics.fits, name)
+    if (kind === 'night') assert(metrics.full, name + ' • сцена не заполняет проектор')
     if (label === 'race') {
       assert(metrics.dogs >= 5, name + ' • нужны все пять собак')
       // Широкие допуски для света и теней. Один успешный HTTP-ответ не гарантирует, что сменился холст.
       if (kind === 'night') assert(metrics.blue > 1500, name + ' • не видно синей дорожки')
-      if (kind === 'winter' && false) assert(metrics.snow > 1100, name + ' • не видно снега')
+      if (kind === 'winter') assert(metrics.snow > 1100, name + ' • не видно снега')
       if (kind === 'fallback') assert(metrics.blue < 1500, name + ' • осталась ночная дорожка')
     }
     if (label === 'podium') assert(metrics.dogs >= 3, name + ' • пустые тумбы')
@@ -98,7 +99,7 @@ async function verify(page, origin, fallback) {
       await shot(kind, label, width)
     }
     const asset = kind === 'winter' ? winter : night
-    if(false)assert(resources.some(([id, status]) => id === asset && status === (fallback ? 404 : 200)), JSON.stringify(resources))
+    assert(resources.some(([id, status]) => id === asset && status === (fallback ? 404 : 200)), JSON.stringify(resources))
   }
   await run(undefined, 1280) // прежний пакет без выбора арены
   assert(!resources.some(([id]) => id === winter), 'Зимняя графика запрошена для ночной арены')
@@ -114,7 +115,7 @@ async function main() {
   const { createServer } = await import('vite')
   const vite = await createServer({
     server: { host: '127.0.0.1', port: 0, hmr: false },
-    optimizeDeps: { entries: ['e2e/bulldog/harness.html'] },
+    optimizeDeps: { include: ['react-router-dom'], entries: ['e2e/bulldog/harness.html'] },
   })
   let browser
   try {

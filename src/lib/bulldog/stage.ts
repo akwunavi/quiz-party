@@ -66,7 +66,7 @@ export class StageRenderer {
     this.prevCounts = c.slice(); this.input = i
     const decor = i.arena ? JSON.stringify([i.arena.arenaId, i.arena.slotBase, i.arena.slotFiles]) : ''
     if (decor !== this.decorKey) {
-      console.log('CHECK set arena', decor); this.decorKey = decor
+      this.decorKey = decor
       this.arena?.destroy(); this.arena = null; this.arenaCv = null
       this.arenaKey = ''; this.clearSnapshots()
       if (i.arena) {

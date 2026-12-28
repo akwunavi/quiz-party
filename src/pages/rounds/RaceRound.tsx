@@ -39,7 +39,6 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   arena?: StageInput['arena']
 }) {
   const s = round.settings as RaceSettings
-  useEffect(() => console.log('CHECK round', JSON.stringify(s), JSON.stringify(arena)),[s,arena])
   const names = dogNames(s)
   const race = raceOf(gameState.melody, gameState.round_number, gameState.game_id)
   const D = race.D ?? courseSeconds(s)
@@ -90,7 +89,7 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   const allFinished = !!raceObj && startedMs != null && elapsed >= gradeAt(raceObj.end)
 
   // ── подготовка проектора и музыка (этап `preparing`, без таймеров «через N секунд»): гонка стартует, только когда готовы ресурсы И музыка, либо ведущий решил сам
-  const musicSrc = (round.settings as { race_music?: string }).race_music ?? pack.settings?.bg_music
+  const musicSrc = (round.settings as { race_music?: string }).race_music || pack.settings?.bg_music
   const projector = !preview && !document.hidden
   const [stageStats, setStageStats] = useState<StageStats | null>(null)
   const [prepTick, setPrepTick] = useState(0)
@@ -188,15 +187,17 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   const betting = !race.stage || race.stage === 'betting'
   const scores = useMemo(() => raceObj && (done || allFinished) ? scoreRows(teams, bets, raceObj.places) : [], [raceObj, done, allFinished, teams, bets])
 
+  const scene = arena ?? {
+    slotBase: `${import.meta.env.BASE_URL}arena/`,
+    arenaId: raceArenaId(!preview && race.arenaId ? race : s),
+  }
+  const fullStage = scene.arenaId === 'night' && (running || done)
   return (
-    <div className="host-screen grid-bg race-screen">
+    <div className={`host-screen grid-bg race-screen${fullStage ? ' race-night' : ''}`}>
       <div className="host-topbar"><span className="qnum">{round.title_lines.join(' ') || 'СКАЧКИ БУЛЬДОГОВ'}</span></div>
       <BulldogStage onStats={st => { setStageStats(st); onStats?.(st) }} input={{
         race: race.seed != null && raceObj && (preparing || (startedMs != null && (running || done))) ? { seed: race.seed, D, startedMs: preparing ? null : startedMs } : null,
-        counts, names, scores, arena: arena ?? {
-          slotBase: `${import.meta.env.BASE_URL}arena/`,
-          arenaId: raceArenaId(!preview && race.arenaId ? race : s),
-        },
+        counts, names, scores, arena: scene,
         prep: preparing ? PREP_TEXT[prepStatus](prepMsg) : null,
       }} />
       {!preview && preparing && race.seed != null && (prepStatus === 'audio_blocked' || prepStatus === 'error') && (
