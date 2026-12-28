@@ -15,6 +15,7 @@ const themes = THEME_KEYS.filter(key => key !== 'enchanted_forest')
 afterEach(() => vi.unstubAllGlobals())
 
 it.each(themes)('%s · обычный вопрос и ответ показывают разные сохранённые рамки', theme => {
+  Object.defineProperty(document, 'fonts', { configurable: true, value: new EventTarget() })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   const rects = (x: number) => ({ v: 2, imgs: [], images: [], text: { x, y: 0.2, w: 0.4, h: 0.3 } })

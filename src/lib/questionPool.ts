@@ -3,7 +3,7 @@
 // рубрика — раунд с этой механикой. Здесь — запросы к базе и ключ «тот же вопрос»; правила «что вернуть/забрать» —
 // у каждой механики свои (blitzPool.ts, duelPool.ts).
 import { supabase } from './supabase'
-import { getOrCreateBank } from './editorApi'
+import { getOrCreateBank, findBank } from './editorApi'
 import type { Question } from '../types/quiz'
 
 export type QRow = Pick<Question, 'id' | 'question_text' | 'media' | 'answer' | 'answer_note' | 'hidden'> & {
@@ -45,8 +45,7 @@ export function poolToReturn(round: QRow[], bank: QRow[], guessedIds: string[] =
 
 /** Рубрика механики в банке, если она уже есть (без создания — просто открыть раунд в редакторе ничего не пишет). */
 export async function findRubric(mechanic: string): Promise<string | null> {
-  const { data: bank } = await supabase.from('packs').select('id')
-    .eq('status', 'bank').limit(1).maybeSingle()
+  const bank = await findBank()
   if (!bank) return null
   const { data: found } = await supabase.from('pack_rounds').select('id')
     .eq('pack_id', (bank as { id: string }).id).eq('mechanic', mechanic).order('position').limit(1).maybeSingle()

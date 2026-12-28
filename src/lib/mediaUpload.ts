@@ -131,11 +131,19 @@ export async function mediaLinks(pack: PackLike) {
  *  ссылки без файлов. Именно так выглядит «звук пропал»: путь в базе есть,
  *  плеер по нему стучится, а Supabase отвечает «объект не найден». */
 export async function findMissing(pack: PackLike) {
-  const { data } = await supabase.storage.from('quiz-media')
-    .list(`pack-${pack.id}`, { limit: 1000 })
-  const present = new Set((data ?? []).map(f => `pack-${pack.id}/${f.name}`))
-  const used = [...collectUsedPaths(pack)]
-  // чужие пакеты (например, вопрос взят из банка) не проверяем: их файлы
-  // лежат в другой папке и здесь их видно не будет
-  return used.filter(p => p.startsWith(`pack-${pack.id}/`) && !present.has(p))
+  const used = [...collectUsedPaths(pack)].filter(p => /^pack-[^/]+\/.+/.test(p))
+  const folders = new Set(used.map(p => p.slice(0, p.lastIndexOf('/'))))
+  const present = new Set<string>()
+  for (const dir of folders) {
+    let offset = 0
+    for (;;) {
+      const { data, error } = await supabase.storage.from('quiz-media')
+        .list(dir, { offset, limit: 500, sortBy: { column: 'name', order: 'asc' } })
+      if (error || !data) throw new Error('Не удалось проверить файлы в хранилище.')
+      for (const f of data) present.add(dir + '/' + f.name)
+      if (data.length < 500) break
+      offset += data.length
+    }
+  }
+  return used.filter(p => !present.has(p))
 }

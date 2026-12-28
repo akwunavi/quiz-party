@@ -18,7 +18,7 @@ const db = vi.hoisted(() => {
 vi.mock('../supabase', () => ({ supabase: db.supabase }))
 vi.mock('../imageCompress', () => ({ compressImage: vi.fn() }))
 
-import { deleteOrphans, findOrphans } from '../mediaUpload'
+import { deleteOrphans, findOrphans, findMissing } from '../mediaUpload'
 
 const pack = { id: 'demo', rounds: [] }
 const path = 'pack-demo/clip.mp3'
@@ -37,6 +37,13 @@ describe('Очистка после переноса вопроса', () => {
     db.rows.pack_questions = []
     db.rows.packs = [{ settings: { bg_music: path } }]
     expect(await findOrphans(pack)).toEqual([])
+  })
+  it('сохраняет файл с абсолютным URL и проверяет медиа из другой папки', async () => {
+    const url = 'https://storage.example/storage/v1/object/public/quiz-media/pack-demo/%63lip.mp3?origin=quiz#start'
+    db.rows.pack_questions = [{ media: { voice: url } }]
+    expect(await findOrphans(pack)).toEqual([{ path: other, size: 0 }])
+    const foreign = 'pack-other/missing.jpg'
+    expect(await findMissing({ ...pack, rounds: [{ questions: [{ media: [foreign, path] }] }] })).toEqual([foreign])
   })
   it('останавливает удаление всей партии при появлении новой ссылки', async () => {
     const found = await findOrphans(pack)

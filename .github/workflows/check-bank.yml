@@ -16,6 +16,8 @@ jobs:
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - run: npm install --prefix /tmp/pw playwright@1.55.1
+      - run: npx tsc --noEmit
+        continue-on-error: true
       - run: npx vitest run src/components/screens/themeLayout.test.tsx
         id: themes
         continue-on-error: true
@@ -25,8 +27,9 @@ jobs:
           QP_CHROME: /usr/bin/google-chrome
           OUT: /tmp/editor-captures
         run: |
-          node e2e/editor/layout.mjs
+          node e2e/editor/layout.mjs || fail=1
           NB=1 node e2e/editor/bank.mjs
+          test -z "$fail"
           test "${{ steps.themes.outcome }}" = success
       - if: always()
         run: |

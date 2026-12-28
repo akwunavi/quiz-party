@@ -20,7 +20,7 @@ try {
     const preview = async () => {
       await page.locator('.ed-pack-row .ed-row-open').click()
       await page.locator('.ed-round-open').first().click()
-      await page.locator('.ed-hd-eye').click()
+      await page.locator('.ed-tb-btn[aria-label="Просмотр"]:visible, .ed-hd-eye:visible').first().click()
       await page.locator('.lay-open').click()
     }
     const tab = label => page.getByRole('button', { name: label, exact: true }).last().click()
