@@ -1,9 +1,10 @@
 from playwright.sync_api import sync_playwright
-import base64
+import base64,time
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel='chrome',args=['--no-sandbox'])
  p=b.new_page(viewport={'width':1280,'height':720})
  errors=[]
+ p.on('response',lambda r:print('STATUS',r.status,r.url[:135]) if r.status>=400 else None)
  p.on('pageerror',lambda e: (errors.append(str(e)),print('BROWSER ERR',str(e)[:300],flush=True)))
  p.on('console',lambda msg: print('BROWSER LOG',msg.text[:250],flush=True) if msg.type=='error' else None)
  p.goto('http://localhost:5173/quiz-party/lamp.html')
@@ -13,8 +14,11 @@ with sync_playwright() as pw:
   p.evaluate("a=>window.draw(...a)",list(args))
   p.wait_for_timeout(480)
  def shot(n):
-  d=base64.b64encode(p.screenshot(type='jpeg',quality=84)).decode()
-  for i in range(0,len(d),3500):print("LSHOT"+str(n)+":"+d[i:i+3500])
+  d=base64.b64encode(p.screenshot(type='jpeg',quality=78)).decode()
+  print("SIZE",n,len(d))
+  for i in range(0,len(d),2800):
+   print("LSHOT"+str(n)+":"+d[i:i+2800],flush=True)
+   time.sleep(.006)
  def count(s):return p.locator(s).count()
  p.wait_for_timeout(600)
  shot(1)
@@ -33,6 +37,7 @@ with sync_playwright() as pw:
  draw('spinning',full,spent,'3-3',False,5000)
  assert count('.boards-beam')==1
  shot(2)
+ assert not count('.boards-landed')
  assert not count('.boards-spent.boards-hot')
  p.wait_for_selector('.boards-landed',timeout=5500)
  p.wait_for_timeout(380)
@@ -58,13 +63,13 @@ with sync_playwright() as pw:
  assert p.evaluate('window.picks')==[['3-2',9]]
  draw('jp',full,[],'1-2')
  assert count('.boards-jp') and not count('.boards-beam')
- shot(6)
+ assert count('.boards-tile')==25
  p.set_viewport_size({'width':1920,'height':1080})
  draw('spinning',full,[],'0-0',True,500)
  p.wait_for_timeout(400)
  checks(25)
  aim()
- shot(7)
+ assert p.locator('.boards-landed').inner_text()=='1'
  p.emulate_media(reduced_motion='reduce')
  draw('idle')
  draw('spinning',full,[],'2-2',False,4900)
