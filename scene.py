@@ -23,6 +23,8 @@ with sync_playwright() as pw:
     t=tiles.nth(j).bounding_box()
     print('FRAME',a,t,flush=True)
     assert max(abs(a[k]-t[k]) for k in a)<4
+   assert p.locator('.th-manual .th-card .th-fit').evaluate_all("els=>els.length===8 && els.every(el=>el.firstElementChild.offsetHeight<=el.clientHeight+1 && el.firstElementChild.scrollWidth<=el.clientWidth+1)")
+   assert 'Перед вами' in p.locator('.th-manual').inner_text()
   p.set_viewport_size(dict(width=1200,height=600))
   p.wait_for_timeout(350)
   d=base64.b64encode(p.screenshot(type="jpeg",quality=76)).decode()
