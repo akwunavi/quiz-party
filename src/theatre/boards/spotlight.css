@@ -63,7 +63,7 @@
       #e2a35a 62%, #ffd68a 63%, #753b19 65%, transparent 66%),
     linear-gradient(135deg,#4b2216,#ffdc93 25%,#8d461b 42%,#311317 60%,#e4933e 83%,#451f11);
   box-shadow: inset 0 0 0 1px #ffcf8155, 0 .65cqh .85cqh #090515bf;
-  transition: opacity .25s, transform .14s, box-shadow .12s;
+  transition: filter .25s, transform .14s, box-shadow .12s;
 }
 .boards-melody .boards-tile > span::before {
   content: '';
@@ -129,7 +129,8 @@
   }
 }
 .boards-melody [data-locked] .boards-beam::before { transition-duration: .15s }
-.boards-melody [data-locked] .boards-tile:not(.boards-hot) > span { opacity: .4 }
+.boards-melody [data-locked] .boards-tile:not(.boards-hot) > span { filter: brightness(.5) }
+.boards-melody [data-locked] .boards-tiles::before { opacity: .45 }
 .boards-melody [data-locked] .boards-theme { opacity: .5 }
 .boards-melody [data-locked] .boards-bay:has(.boards-landed) .boards-theme {
   opacity: 1;
