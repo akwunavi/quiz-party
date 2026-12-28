@@ -6,6 +6,11 @@ with sync_playwright() as pw:
  p.set_default_timeout(5000)
  p.on('pageerror',lambda e: print('ERROR',str(e)))
  p.route('**/src/hooks/useAnswers.ts*',lambda r:r.fulfill(content_type='application/javascript',body="""const rows=[{team_id:'a',game_id:'g',round_number:0,question_ref:'q-one',answer_text:'Морковь',stake:1,is_correct:true}];export function useAnswers(){return rows} export function useAnswerSheet(){return {rows,counts:[]}}"""))
+ for path,body in [
+  ('hooks/useTeams','export function useTeams(){return []}'),
+  ('lib/blitzApi','export function useBlitz(){return {state:{order:["a"],turn:0,current:{questionId:"fruit",attempts:0}}}}'),
+  ('lib/wagerActions','export const personal=async(w,t,op,{text})=>({cap:10,reply:text}),change=()=>{},begin=change,topic=change,openBids=change,closeAnswers=change')]:
+  p.route('**/src/'+path+'.ts*',lambda route,body=body:route.fulfill(content_type='application/javascript',body=body))
  p.goto('http://localhost:5173/quiz-party/stats-preview.html')
  def shot(name):
   data=base64.b64encode(p.screenshot(type="jpeg",quality=75)).decode()
@@ -43,4 +48,28 @@ with sync_playwright() as pw:
    print('CHECK table',w,n,p.locator('.bkr-tables').bounding_box())
    assert p.locator('tbody tr').count()==n
    assert p.evaluate("document.querySelector('.bkr-tables').getBoundingClientRect().bottom<=innerHeight")
+ p.set_viewport_size(dict(width=390,height=844))
+ p.set_default_timeout(2000)
+ failures=[]
+ for k in 'standard test_stop rebus stakes_unique stakes_free thematic_x2 crossword sprint jeopardy anagram race blitz four_pics melody melody_duel maze spy wager'.split():
+  try:
+   p.evaluate('k=>window.testMech(k)',k)
+   p.wait_for_timeout(280)
+   if k=='race':p.locator('.pl-send').click()
+   elif k=='standard':p.locator('.pl-opt').first.click()
+   elif k=='spy':p.get_by_role('button',name='Да',exact=True).first.click()
+   elif k=='anagram':
+    for tile in p.locator('.pl-an-tile').all():tile.click()
+    p.locator('.pl-send').click()
+   else:
+    p.locator('input:not([type=checkbox])').first.fill('Город')
+    p.get_by_role('button',name='Отправить',exact=True).first.click()
+   p.wait_for_selector('.qp-checks[data-state=saved]',state='attached')
+   assert 'Ждём подтверждения' not in p.locator('body').inner_text()
+   if k in ['crossword','standard']:shot(k)
+   print("CHECK",k,"OK")
+  except Exception as e:
+   print("FAIL",k,str(e)[:165],p.locator('body').inner_text()[:145])
+   failures.append(k)
  b.close()
+ assert not failures,failures

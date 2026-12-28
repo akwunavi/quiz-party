@@ -26,3 +26,30 @@ window.draw=(scene,n=5)=>{
  </div>)
 }
 window.draw('dogs')
+import {room} from './src/lib/transport'
+import {AnswerForm} from './src/pages/player/AnswerForm'
+import {RacePlayer} from './src/pages/player/RacePlayer'
+import {JeopardyPlayer} from './src/pages/player/JeopardyPlayer'
+import {DuelPlayer} from './src/pages/player/DuelPlayer'
+import {MazePlayer} from './src/pages/player/MazePlayer'
+import {BlitzPlayer} from './src/pages/player/BlitzPlayer'
+import {AnagramPlayer} from './src/pages/player/AnagramPlayer'
+import {SpyPlayer} from './src/pages/spy/SpyPlayer'
+import {WagerPhone} from './src/pages/wager/Wager'
+import {previewGameState,previewTeams} from './src/lib/previewState'
+import {spyState} from './src/lib/spy'
+room.submitAnswer=async ()=>{await new Promise(r=>setTimeout(r,190));return true}
+window.testMech=k=>{
+ const q={id:'fruit',question_text:'Вопрос',answer:k==='anagram'?{mode:'anagram',phrase:'АБ',order:[1,0]}:k==='crossword'?{mode:'crossword_word',word:'ГОРОД'}:k==='standard'?{mode:'choice',choices:[{key:'А',text:'Ананас'},{key:'Б',text:'Банан'}]}:{mode:'free_text'},service:{},media:{}}
+ const r={id:k,mechanic:k,settings:{stakesValues:[0,1,2,3,4,5]},questions:[q],timer_seconds:80}
+ const d=['melody_duel','maze'].includes(k)
+ const g=d?previewGameState({id:'sim'},r,0,0,'answering'):{...gs,timer_started_at:new Date().toISOString(),melody:{}}
+ const t=d?previewTeams().find(t=>t.id===(g.melody.duel?.order[0]??'pv-1')):team
+ if(k==='race')g.melody.race={stage:'betting'}
+ if(k==='spy')g.melody.spy={...spyState(g,r),phase:'talk',deadline:Date.now()+60000}
+ if(k==='wager')g.melody.wagers={0:{game:'g',round:0,order:['a'],phase:'answer',removed:[],deadline:Date.now()+60000}}
+ if(k==='melody')g.melody={stage:'answering',order:['a'],turn:0,key:'0-1',deadline:new Date(Date.now()+30000).toISOString()}
+ if(k==='four_pics')g.melody.rv={phase:1,startedAt:new Date().toISOString(),phaseSec:60,qid:'fruit'}
+ const Page=({race:RacePlayer,blitz:BlitzPlayer,jeopardy:JeopardyPlayer,anagram:AnagramPlayer,spy:SpyPlayer,maze:MazePlayer,melody_duel:DuelPlayer,wager:WagerPhone,melody:MelodyPlayer,four_pics:RevealPlayer})[k]||AnswerForm
+ root.render(<div className="theme-ny_book" style={{minHeight:'100vh',background:'#fbefda'}}><Page key={k} team={t} round={r} gameState={g} gs={g} roundLabel="3"/></div>)
+}
