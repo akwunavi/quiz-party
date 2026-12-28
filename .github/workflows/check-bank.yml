@@ -1,0 +1,34 @@
+name: editor-bank-qa
+on:
+  push:
+    branches: [qa/bank-96]
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm install --prefix /tmp/pw playwright@1.55.1
+      - name: Check bank on isolated fixtures
+        env:
+          QP_PLAYWRIGHT: /tmp/pw/node_modules/playwright
+          QP_CHROME: /usr/bin/google-chrome
+          OUT: /tmp/editor-captures
+        run: node e2e/editor/bank.mjs
+      - if: always()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from base64 import b64encode
+          for p in Path('/tmp/editor-captures').glob('*.jpg'):
+              data = b64encode(p.read_bytes()).decode()
+              for i in range(0,len(data),3000):
+                  print("LSHOT"+p.stem+":"+data[i:i+3000])
+          PY
