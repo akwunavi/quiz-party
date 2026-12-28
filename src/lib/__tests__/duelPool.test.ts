@@ -17,7 +17,7 @@ vi.mock('../questionPool', async () => {
     findRubric: async () => 'rubric', getOrCreateRubric: async () => 'rubric',
     listQuestions: async (id: string) => (id === 'rubric' ? db.bank : db.round),
     insertCopies: async (roundId: string, rows: { id: string }[]) => { db.inserted.push({ roundId, rows }) },
-    removeFromBank: async (ids: string[]) => { db.removed.push(ids); return db.stuck },
+    removeFromBank: async (ids: string[], rubricId: string) => { expect(rubricId).toBe('rubric'); db.removed.push(ids); return db.stuck },
   }
 })
 const { duelToReturn, duelGuessedTracks, afterDuelFinished, takeDuelFromBank, duelBankCount } = await import('../duelPool')

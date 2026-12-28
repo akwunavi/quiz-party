@@ -16,12 +16,18 @@ jobs:
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - run: npm install --prefix /tmp/pw playwright@1.55.1
-      - name: Check bank on isolated fixtures
+      - run: npx vitest run src/components/screens/themeLayout.test.tsx
+        id: themes
+        continue-on-error: true
+      - name: Check editor on isolated fixtures
         env:
           QP_PLAYWRIGHT: /tmp/pw/node_modules/playwright
           QP_CHROME: /usr/bin/google-chrome
           OUT: /tmp/editor-captures
-        run: node e2e/editor/bank.mjs
+        run: |
+          node e2e/editor/layout.mjs
+          NB=1 node e2e/editor/bank.mjs
+          test "${{ steps.themes.outcome }}" = success
       - if: always()
         run: |
           python - <<'PY'

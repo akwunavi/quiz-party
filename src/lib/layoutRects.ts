@@ -1,4 +1,4 @@
-// ═══ Ручная компоновка вопроса «Книги»: ЧИСТЫЕ функции (без DOM и сети) ═══
+// ═══ Ручная компоновка вопроса и ответа: ЧИСТЫЕ функции (без DOM и сети) ═══
 // Хранение (БЕЗ миграции): существующий jsonb `pack_questions.service`, ключ `layout`:
 //   { question?: Rects, answer?: Rects }      Rects = { v: 2, imgs: string[], text?: Rect, note?: Rect, images: Rect[] }
 // v:2 (10.70) — Rect = ДОЛИ ВСЕГО ЭКРАНА (Книга: сцена 1920×1080; другие темы: окно), 0…1: рамки можно ставить куда угодно (поверх сгиба и декора). v:1 (доли рабочей области темы) читается
@@ -163,7 +163,7 @@ export function fallbackRects(imgs: string[], hasText: boolean, fold = true): Re
 export const QUESTION_SCREEN_MECHANICS = new Set(['standard', 'test_stop', 'rebus', 'stakes_unique', 'stakes_free', 'thematic_x2', 'crossword'])
 /** Механики, у которых ручная раскладка ВОПРОСА включается ещё и «3 попытками» (RevealBoard: картинки + блок текста; буквенные ячейки остаются в своей зоне). */
 const QUESTION_LAYOUT_EXTRA = new Set(['four_pics'])
-/** Можно ли настраивать компоновку вопроса: причина отказа текстом или null. Только «Книга»; только обычный экран «текст + картинки» (без вариантов/пар/ребуса/скрытого медиа). */
+/** В новых темах обычный вопрос наследует ручную компоновку. Спецсцены проверяем отдельно. */
 export function layoutUnsupportedReason(theme: string | undefined, mechanic: string, q: { answer: { mode: string }; media: { hidden?: boolean; question?: string[] } }): string | null {
   if (theme === 'theatre' && q.answer.mode === 'match') return 'Для сопоставления используется сцена с двумя колонками.'
   if (theme === 'theatre' && (!QUESTION_SCREEN_MECHANICS.has(mechanic) || mechanic === 'crossword')) return 'У этой механики своя сцена.'

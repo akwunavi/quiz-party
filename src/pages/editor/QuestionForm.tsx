@@ -46,6 +46,7 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
   const original = round.questions[qIdx]
   const [q, setQ] = useState<Question>(original)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [errors, setErrors] = useState<string[]>([])
 
   // Перезагрузка пакета (в т.ч. после сохранения компоновки из предпросмотра) меняет identity original. Несохранённый буфер формы терять нельзя:
@@ -57,18 +58,19 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
   const save = (patch: Partial<Question>) => setQ(prev => ({ ...prev, ...patch }))
   const persistAll = async (close: boolean) => {
     setSaving(true)
+    setSaveError('')
     try {
       const errs = questionErrors(q)
       const status = errs.length === 0 ? 'ready' as const : 'draft' as const
       const { id: _id, round_id: _r, position: _p, ...fields } = { ...q, status }
       // layout (ручная компоновка) живёт в service, но пишется отдельно из предпросмотра: берём его из базы, а не из устаревшего снимка формы
-      fields.service = await serviceForFormSave(q.id, fields.service)
+      fields.service = await serviceForFormSave(q.id, round.id, fields.service)
       await updateQuestion(q.id, fields, round.id)
       setErrors(errs)
       onChanged()
       if (close && errs.length === 0) onBack()   // с ошибками остаёмся: видно, что дозаполнить
     } catch {
-      setErrors(['Сохранение не подтверждено. Проверьте соединение и убедитесь, что вопрос по-прежнему в этом разделе.'])
+      setSaveError('Сохранение не подтверждено. Проверьте соединение и убедитесь, что вопрос по-прежнему в этом разделе.')
     } finally { setSaving(false) }
   }
 
@@ -92,7 +94,8 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
         {onPreview && <button className="ico" aria-label="Предпросмотр на весь экран"
           onClick={onPreview}>👁‍🗨</button>}
       </div>
-      {errors.length > 0 && (
+      {saveError && <div className="qm-alert" role="alert">{saveError}</div>}
+      {!saveError && errors.length > 0 && (
         <div className="qm-alert">Не заполнено: {errors.join('; ')} — сохранено как черновик.</div>
       )}
 
