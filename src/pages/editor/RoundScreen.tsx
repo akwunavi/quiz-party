@@ -401,7 +401,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         {round.questions.filter(q => !q.hidden).length > 0 && <AiRoundReview round={round} />}
         {isBlitz && pack.status !== 'bank' && <BlitzPoolCard roundId={round.id} locked={locked} onChanged={onChanged} />}
         {!locked && !isBank && bankDialog?.roundId === round.id &&
-          <BankPicker round={round} user={user} sendId={bankDialog.sendId}
+          <BankPicker privatePack={!!pack.is_private} round={round} user={user} sendId={bankDialog.sendId}
             onClose={() => setBankDialog(null)} onChanged={onChanged} />}
         </section>
       </>}

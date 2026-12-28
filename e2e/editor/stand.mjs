@@ -64,8 +64,8 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
   })
   await new Promise(r => server.listen(port, '127.0.0.1', r))
   const ORIGIN = `http://127.0.0.1:${port}`
-  const { chromium } = require('/opt/node-tools/node_modules/playwright')
-  const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] })
+  const { chromium } = require(process.env.QP_PLAYWRIGHT || '/opt/node-tools/node_modules/playwright')
+  const browser = await chromium.launch({ executablePath: process.env.QP_CHROME, args: ['--disable-dev-shm-usage'] })
   const s = { db: seed(), log: [], storage: new Map(), origin: ORIGIN, browser }
   const json = (route, code, body, headers = {}) => route.fulfill({ status: code, contentType: 'application/json', headers, body: typeof body === 'string' ? body : JSON.stringify(body) })
 
@@ -96,7 +96,11 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
       const rows = tbl.filter(r => match(r, filt)); for (const r of rows) Object.assign(r, body)
       return String(req.headers().prefer || '').includes('return=representation') ? out(rows) : route.fulfill({ status: 204, body: '' })
     }
-    if (method === 'DELETE') { s.db[table] = tbl.filter(r => !match(r, filt)); return route.fulfill({ status: 204, body: '' }) }
+    if (method === 'DELETE') {
+      const removed = tbl.filter(r => match(r, filt))
+      s.db[table] = tbl.filter(r => !match(r, filt))
+      return String(req.headers().prefer || '').includes('return=representation') ? out(removed) : route.fulfill({ status: 204, body: '' })
+    }
     return json(route, 200, [])
   }
   const session = { access_token: 'tok', token_type: 'bearer', expires_in: 3600 * 24 * 30, expires_at: Math.floor(Date.now() / 1000) + 3600 * 24 * 30, refresh_token: 'ref', user: { id: USER.id, email: USER.email, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } }

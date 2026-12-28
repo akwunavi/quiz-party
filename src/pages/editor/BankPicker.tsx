@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { EditorUser } from '../../lib/auth'
-import { createRound, getOrCreateBank, transferQuestion } from '../../lib/editorApi'
+import { createRound, findBank, getOrCreateBank, transferQuestion } from '../../lib/editorApi'
 import { loadPack, type LoadedPack, type LoadedRound } from '../../lib/packLoader'
 import { canEditPack } from '../../lib/packRights'
 import { questionKey } from '../../lib/questionPool'
 import { answerSnippet } from './RoundScreen'
 
 type Props = {
+  privatePack: boolean
   user: EditorUser
   round: LoadedRound
   sendId: string | null
@@ -20,10 +21,10 @@ const title = (r: LoadedRound) => r.title_lines.join(' ') || 'Без назва�
 const rubricForQuestions = (r: LoadedRound) =>
   !['jeopardy', 'melody', 'race', 'melody_duel', 'maze', 'spy'].includes(r.mechanic)
 
-export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
+export function BankPicker({ privatePack, user, round, sendId, onClose, onChanged }: Props) {
   const sending = sendId !== null
   const source = round.questions.find(q => q.id === sendId && !q.hidden)
-  const [bank, setBank] = useState<LoadedPack | null>(null)
+  const [bank, setBank] = useState<LoadedPack | null>()
   const [err, setErr] = useState('')
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState(new Set<string>())
@@ -40,7 +41,8 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
     dialog.current?.focus()
     void (async () => {
       try {
-        const p = await getOrCreateBank()
+        const p = await findBank()
+        if (!p) { if (alive) setBank(null); return }
         // В редакторе используем свежий снимок без игрового офлайн-кеша.
         const full = await loadPack(p.id, true, true)
         if (full.status !== 'bank') throw new Error()
@@ -60,7 +62,8 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
     if (uncertain) onChanged()
     onClose()
   }
-  const editable = !!bank && canEditPack(user, bank)
+  const editable = bank === null || (!!bank && canEditPack(user, bank))
+  const sharing = sending ? privatePack && !bank?.is_private : bank?.is_private && !privatePack
   const disabled = busy || uncertain
   const rubrics = bank?.rounds.filter(rubricForQuestions) ?? []
   const inRound = new Set(round.questions.filter(q => !q.hidden).map(questionKey))
@@ -85,12 +88,14 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
   })
 
   const addRubric = async () => {
-    if (!bank || !editable || working.current || uncertain || !newName.trim()) return
+    if (!editable || working.current || uncertain || !newName.trim()) return
     working.current = true
     setBusy(true)
     try {
-      const created = await createRound(bank.id, bank.rounds.length, 'standard', newName.trim())
-      setBank(await loadPack(bank.id, true, true))
+      const current = bank ?? await getOrCreateBank()
+      if (!canEditPack(user, current)) throw new Error()
+      const created = await createRound(current.id, 0, 'standard', newName.trim())
+      setBank(await loadPack(current.id, true, true))
       setTarget(created.id)
     } catch {
       setUncertain(true)
@@ -103,6 +108,7 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
   const submit = async (action: 'copy' | 'move') => {
     if (!bank || !ready || working.current || uncertain || (action === 'move' && !editable)) return
     const entries = sending && source ? [source] : [...picked].map(id => byId.get(id))
+    if (sharing && !confirm('Вопросы из приватного пакета станут доступны другим редакторам. Продолжить?')) return
     working.current = true
     setBusy(true)
     let done = 0
@@ -125,7 +131,7 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
 
   const heading = sending ? 'В банк вопросов' : 'Из банка вопросов'
   return createPortal(
-    <div className="cyber qm-backdrop" onClick={e => { if (e.target === e.currentTarget) close() }}>
+    <div className="cyber qm-backdrop bank-backdrop" onClick={e => { if (e.target === e.currentTarget) close() }}>
       <div className="qm-window bank-dialog" role="dialog" aria-modal="true" aria-label={heading} ref={dialog}
         tabIndex={-1} aria-busy={busy} onKeyDown={e => {
           if (e.key === 'Escape') { e.stopPropagation(); close() }
@@ -145,8 +151,8 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
         </div>
         {err && <div role="alert" className="qm-alert">{err}</div>}
         <div className="bank-body">
-          {!bank && !err && <div role="status">Загружаем банк…</div>}
-          {bank && sending && (!editable ? <div className="ed-hint">Банк доступен только для чтения.</div> :
+          {bank === undefined && !err && <div role="status">Загружаем банк…</div>}
+          {bank !== undefined && sending && (!editable ? <div className="ed-hint">Банк доступен только для чтения.</div> :
             !source ? <div className="ed-hint">Вопрос больше не доступен. Обновите список.</div> : <>
               {rubrics.length ? <div className="ed-hint">Выберите рубрику</div> : <>
                 <input className="bank-search" aria-label="Название рубрики" placeholder="Название рубрики"
@@ -161,7 +167,7 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
                 </button>
               ))}
             </>)}
-          {bank && !sending && (byId.size === 0 ?
+          {bank !== undefined && !sending && (byId.size === 0 ?
             <div className="ed-hint">Здесь пока нет вопросов. В меню вопроса в раунде выберите «В банк».</div> : <>
               <input className="bank-search" type="search" aria-label="Поиск по банку" placeholder="Рубрика, вопрос или ответ"
                 value={query} disabled={disabled} onChange={e => setQuery(e.target.value)} />
@@ -193,7 +199,7 @@ export function BankPicker({ user, round, sendId, onClose, onChanged }: Props) {
             <div className="qm-foot bank-foot">
               <div aria-live="polite">
                 {!sending && <strong>Выбрано {picked.size}. </strong>}
-                {editable ? `При переносе ${sending ? 'вопрос исчезнет из раунда' : 'вопросы исчезнут из банка'}.`
+                {editable ? `При переносе ${sending ? 'вопрос исчезнет из раунда' : picked.size === 1 ? 'вопрос исчезнет из банка' : 'вопросы исчезнут из банка'}.`
                   : 'Банк доступен только для чтения.'}
               </div>
               <button type="button" className="ghost" disabled={disabled || !ready} onClick={() => void submit('copy')}>Копировать</button>
