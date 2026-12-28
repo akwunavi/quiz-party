@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { Answer, Team } from '../../types/quiz'
 import type { LoadedPack } from '../roundMeta'
 import type { RatingRow } from '../ratings'
-import { eveningReport } from '../eveningReport'
+import { eveningReport, scoreText } from '../eveningReport'
 import { buildReport } from '../questionReport'
 
 const pack = { rounds: ['a','b','c'].map((id, i) => ({
@@ -45,4 +45,10 @@ it('выделяет разброс голосов, низкую оценку и
   expect(row.flags).toHaveLength(3)
   expect(row.frequent).toEqual(['нет',2])
   expect(row.votes).toBe(3)
+})
+
+it('подписывает баллы на карточке', () => {
+  expect([1, 2, 5, 11, 21, 2.5].map(scoreText)).toEqual([
+    '1 балл', '2 балла', '5 баллов', '11 баллов', '21 балл', '2,5 балла',
+  ])
 })
