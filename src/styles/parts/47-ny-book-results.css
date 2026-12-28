@@ -160,3 +160,24 @@
    hyphens:none выше глушит и их — включаем (только после подбора кегля: data-bk-fit). Не влезло и так — крайняя мера: слово ломается по буквам (лучше, чем вылет за рамку). Вес (0,3,0) выше базового (0,2,0). */
 .theme-ny_book .bkr-nm[data-bk-fit] { hyphens: manual; -webkit-hyphens: manual; }
 .theme-ny_book .bkr-nm[data-bk-fit="overflow"] { overflow-wrap: anywhere; }
+
+.theme-ny_book .bkr-tables {
+  display: grid; width: 100%; gap: calc(64 * var(--u)); align-items: start;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  --wh: calc(var(--line) * var(--u) * .94);
+}
+.theme-ny_book .bkr-tables table {
+  width: 100%; border-collapse: collapse; table-layout: fixed;
+  font: 600 min(calc(var(--wh) * .59), calc(60 * var(--u) / var(--columns))) / 1 var(--bk-serif);
+  font-variant-numeric: lining-nums tabular-nums; color: var(--bk-ink);
+}
+.theme-ny_book .bkr-tables :is(td,th) {
+  height: var(--wh); border-bottom: 1px solid #855b2f55; text-align: center;
+  padding: 0; white-space: nowrap; width: 19%;
+}
+.theme-ny_book .bkr-tables th { font-size: .78em; color: var(--bk-ink-2); border-color: #936526; }
+.theme-ny_book .bkr-tables :is(td,th):first-child { width: 9%; }
+.theme-ny_book .bkr-tables :is(td,th):nth-child(2) { width: auto; text-align: left; }
+.theme-ny_book .bkr-tables td:last-child { color: #861b2a; font-weight: 700; }
+.theme-ny_book .bkr-tables .bkr-who { justify-content: flex-start; }
+.theme-ny_book .bkr-tables .bkr-nm { text-align: left; }

@@ -243,7 +243,8 @@ export function DuelPlayer({ team, gameState, round }: { team: Team; gameState: 
     body = (
       <div className="dlp-center">
         <Badge color={mc}>
-          <AnswerStatus inline teamId={team.id} questionRef={duelBidRef(rn, track)} pending="в очереди">{passed ? 'пас' : 'ставка принята'}</AnswerStatus>
+          {passed && 'Пас '}<AnswerStatus teamId={team.id} questionRef={duelBidRef(rn, track)}
+            confirmed={!was || (pend != null && rowV === pend)} />
         </Badge>
         <div className="dlp-big" style={cv(mc)}>{passed ? '—' : <>{shown ?? '…'}<small>с</small></>}</div>
         {log(true)}
@@ -283,7 +284,8 @@ export function DuelPlayer({ team, gameState, round }: { team: Team; gameState: 
       <div className="dlp-col">
         <Badge color={mc} bad={k === 'answer_late'}>
           {k === 'answer_sent'
-            ? <AnswerStatus inline teamId={team.id} questionRef={duelRowRef(rn, track)} pending="ответ в очереди">ответ принят</AnswerStatus>
+            ? <AnswerStatus teamId={team.id} questionRef={duelRowRef(rn, track)} text={sentText ?? undefined}
+              confirmed={!!sentText && duelMyAnswer(rows, team.id, rn, track) === sentText} />
             : k === 'answer_late' ? 'время вышло' : 'ваш ответ'}
         </Badge>
         {k === 'answer_sent'

@@ -24,6 +24,34 @@ const shortDate = (iso: string) => {
   return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
+export const hasAnswerText = (a: Answer) => !!a.answer_text?.trim()
+export const stakeRound = (mechanic: string) => mechanic === 'stakes_unique' || mechanic === 'stakes_free'
+
+export function questionStats(rows: Answer[], shownAt?: Map<string, string>, skipTime?: ReadonlySet<string>) {
+  const qAnswers = rows.filter(hasAnswerText)
+  // % верных — только по оценённым ответам, null (не проверено) не в счёт
+  const graded = qAnswers.filter(a => a.is_correct !== null)
+  const correct = graded.filter(a => a.is_correct).length
+  const correctPct = graded.length
+    ? Math.round(100 * correct / graded.length) : null
+  // скорость — от показа вопроса (question_shown) до первой отправки
+  // ответа (created_at), как в exportAnswersCsv; без обеих меток пусто.
+  // Момент показа берём ПО ИГРЕ каждого ответа (shownKey = game_id+ref),
+  // а не общий на весь вопрос — один question_ref может повторяться в
+  // нескольких играх пакета с разным моментом показа.
+  const speeds = qAnswers
+    .map(a => {
+      if (skipTime?.has(a.question_ref)) return null
+      const shown = shownAt?.get(shownKey(a.game_id, a.question_ref))
+      return shown && a.created_at
+        ? (new Date(a.created_at).getTime() - new Date(shown).getTime()) / 1000 : null
+    })
+    .filter((v): v is number => v != null && v >= 0)
+  const avgSpeed = speeds.length
+    ? Math.round(speeds.reduce((s, v) => s + v, 0) / speeds.length) : null
+  return { correct, graded: graded.length, pending: qAnswers.length - graded.length, correctPct, avgSpeed }
+}
+
 export function exportPackCsv(
   pack: LoadedPack,
   mediaUrls: Map<string, string>,
@@ -104,24 +132,7 @@ export function exportPackCsv(
         (paths ?? []).map(p => mediaUrls.get(p) ?? p).join('\n')
       const ref = `q-${q.id}`
       const qAnswers = answersByRef.get(ref) ?? []
-      // % верных — только по оценённым ответам, null (не проверено) не в счёт
-      const graded = qAnswers.filter(a => a.is_correct !== null)
-      const correctPct = graded.length
-        ? Math.round(100 * graded.filter(a => a.is_correct).length / graded.length) : null
-      // скорость — от показа вопроса (question_shown) до первой отправки
-      // ответа (created_at), как в exportAnswersCsv; без обеих меток пусто.
-      // Момент показа берём ПО ИГРЕ каждого ответа (shownKey = game_id+ref),
-      // а не общий на весь вопрос — один question_ref может повторяться в
-      // нескольких играх пакета с разным моментом показа.
-      const speeds = qAnswers
-        .map(a => {
-          const shown = gameData?.shownAt?.get(shownKey(a.game_id, ref))
-          return shown && a.created_at
-            ? (new Date(a.created_at).getTime() - new Date(shown).getTime()) / 1000 : null
-        })
-        .filter((v): v is number => v != null && v >= 0)
-      const avgSpeed = speeds.length
-        ? Math.round(speeds.reduce((s, v) => s + v, 0) / speeds.length) : null
+      const { correctPct, avgSpeed } = questionStats(qAnswers, stakeRound(r.mechanic) ? undefined : gameData?.shownAt)
       // распределение по вариантам — только у choice-вопросов, у остальных
       // механик ответ не сводится к фиксированному набору букв
       const distribution = q.answer.mode === 'choice'
@@ -153,7 +164,7 @@ export function exportPackCsv(
         String(ratings?.get(ref)?.votes ?? ''),
         q.hidden ? 'да' : '',
         playCount > 0 ? String(playCount) : '',
-        qAnswers.length ? String(qAnswers.length) : '',
+        qAnswers.length ? String(qAnswers.filter(hasAnswerText).length) : '',
         correctPct != null ? String(correctPct) : '',
         avgSpeed != null ? String(avgSpeed) : '',
         distribution,

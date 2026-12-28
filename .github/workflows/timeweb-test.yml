@@ -4,7 +4,7 @@ on:
   push:
     branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197]
   pull_request:
-    paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
+    paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,7 @@ jobs:
             ops/release
             ops/release25
             ops/release27
+            ops/release28
             ops/audit
             supabase/migrations
       - run: python3 ops/release/test_batch.py

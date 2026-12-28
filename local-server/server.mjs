@@ -566,6 +566,16 @@ function createApiHandler(store, pin) {
               const { accepted_at: _ignored, ...clean } = row
               if (!isHost) {
                 if (Object.values(st.vault??{}).some(v=>v[row.team_id]&&row.question_ref==='q-'+v[row.team_id].qid)) continue
+                if (/^q-mel-/.test(row.question_ref) && !row.question_ref.endsWith('-bid')) {
+                  const s = st.session, m = s?.melody
+                  const end = Date.parse(m?.deadline)
+                  const timed = m?.stage === 'answering' || (m?.stage === 'passed' && m.deadline)
+                  if (s?.game_id !== row.game_id || s.phase !== 'question' || s.round_number !== row.round_number
+                    || !m?.key || row.question_ref !== 'q-mel-' + m.key || m.answerClosed
+                    || m.order?.[m.turn ?? 0] !== row.team_id
+                    || !['answering','passed','snippet'].includes(m.stage)
+                    || (timed && !(end > Date.now()))) continue
+                }
                 if (SERVICE_REF.test(String(row.question_ref ?? ''))) continue                    // служебные очки пишет только ведущий (зеркало 0018)
                 if (clean.stake != null && !(Number(clean.stake) >= 0 && Number(clean.stake) <= MAX_PLAYER_STAKE)) delete clean.stake
                 if (isRaceRef(row.question_ref)) { delete clean.stake; delete clean.is_correct }  // очки гонки — только проектор (зеркало 0017)

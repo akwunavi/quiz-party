@@ -111,9 +111,13 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
   const n = plan.teamIds.length
   const spread = n > 18
   const depth = spread ? Math.ceil(n / 2) : n
-  const sheet = useResultSheet(plan.table.rows.length, plan.table.cols.length, frame.table)
+  const sheet = useResultSheet(plan.table.rows.length, plan.table.cols.length, frame.table, 10)
   const rows = plan.table.rows.slice(sheet.rowStart, sheet.rowEnd)
   const cols = plan.table.cols.slice(sheet.colStart, sheet.colEnd)
+  // Ширина чисел в долях кегля с запасом на знак, точку и отступы.
+  const units = (v: number) => fmtPts(v).replace(/[.,]/g, '').length * .6 + .55
+  const cellUnits = Math.max(2.4, ...rows.flatMap(r => r.parts.slice(sheet.colStart, sheet.colEnd).map(units)))
+  const totalUnits = Math.max(3, ...rows.map(r => units(r.total)))
   const caption = frame.table && sheet.count > 1 ? `${frame.label} · ${sheet.page + 1} / ${sheet.count}` : frame.label
   // шапка с названием — только у гонки и таблицы; в раскрытии подписей нет, и места под них тоже (по виду шага, а не по тексту кадра: размер сцены не прыгает внутри шага)
   const headRoom = plan.steps[Math.min(step, plan.steps.length - 1)].kind === 'race' || frame.table
@@ -134,7 +138,8 @@ export function BookFinale({ plan, step, teams, onDone, actions }: {
           })}
         </div>
         <div className="bkf-tblwrap" data-on={frame.table ? '1' : undefined}>
-          <table className="bkf-table" data-cols={cols.length} style={{ '--n': rows.length + 1 } as CSSProperties}>
+          <table className="bkf-table" data-cols={cols.length} style={{ '--n': rows.length + 1,
+            '--cell-fit': `${58 / Math.max(1, cols.length) / cellUnits}cqw`, '--total-fit': `${12 / totalUnits}cqw` } as CSSProperties}>
             <thead><tr>
               <th className="n">КОМАНДА</th>
               {cols.map(c => <th key={c.idx}>Р{c.num}</th>)}

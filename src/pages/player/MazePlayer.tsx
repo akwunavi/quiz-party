@@ -234,7 +234,7 @@ export function MazePlayer({ team, gameState, round, paper }: { team: Team; game
     body = (
       <div className="mzp-center">
         <Badge color={mc}>
-          <AnswerStatus inline teamId={team.id} questionRef={mazeDoorRef(rn, turn)} pending="выбор в очереди">дорога выбрана</AnswerStatus>
+          <AnswerStatus teamId={team.id} questionRef={mazeDoorRef(rn, turn)} confirmed={shown != null && rowV === shown} />
         </Badge>
         <div className="mzp-big pulse" style={cv(mc)}>{shown ?? '…'}</div>
       </div>
@@ -269,7 +269,8 @@ export function MazePlayer({ team, gameState, round, paper }: { team: Team; game
       <div className="mzp-col">
         <Badge color={mc} bad={k === 'answer_late'}>
           {k === 'answer_sent'
-            ? <AnswerStatus inline teamId={team.id} questionRef={mazeMoveRef(rn, turn)} pending="ответ в очереди">ответ принят</AnswerStatus>
+            ? <AnswerStatus teamId={team.id} questionRef={mazeMoveRef(rn, turn)} text={sentText ?? undefined}
+              confirmed={!!sentText && mazeMyAnswer(rows, team.id, rn, turn) === sentText} />
             : k === 'answer_late' ? 'время вышло' : k === 'listen' ? 'слушайте' : 'ваш ответ'}
         </Badge>
         {top}

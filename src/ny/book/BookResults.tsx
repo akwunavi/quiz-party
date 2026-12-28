@@ -91,25 +91,29 @@ export function BookInterim({ rows, revealed, total, delta, actions }: {
 }) {
   const plan = interimPlan(rows)
   const n = rows.length
-  const idxOf = (r: RankRow) => rows.indexOf(r)
-  const shown = (idx: number) => idx >= n - revealed
+  const cols = n > 12 ? 2 : 1
+  const per = Math.max(1, Math.ceil(n / cols))
+  const withDelta = rows.some(r => delta(r) != null)
   return (
     <div className="host-screen bkr-screen bkr-interim" data-size={plan.size} data-teams={n}>
       <Head kicker="ПОЛОЖЕНИЕ КОМАНД" title="ПРОМЕЖУТОЧНЫЕ РЕЗУЛЬТАТЫ" />
-      <div className="bkr-podium">
-        {plan.podiumOrder.map(r => (
-          <div key={r.team.id} className={`bkr-pod p${r.place} ${shown(idxOf(r)) ? 'is-in' : 'is-veiled'}${idxOf(r) === 0 ? ' is-lead' : ''}`}>
-            <FinMedal place={Math.min(3, Math.max(1, r.place)) as 1 | 2 | 3} />
-            <Who name={r.team.name} icon={r.team.icon} color={r.team.color} hi={0.55} lo={0.26} className="bkr-pod-who" />
-            <span className="bkr-pod-sum">
-              <Seal place={r.place}>{fmtPts(total(r))}</Seal>
-              <Chip delta={delta(r)} />
-            </span>
-          </div>
+      <div className="bkr-tables" style={{ '--columns': cols, '--line': Math.min(98, 620 / (per + 1)) } as CSSProperties}>
+        {Array.from({ length: cols }, (_, col) => (
+          <table key={col} aria-label="Промежуточные результаты">
+            <thead><tr><th>№</th><th>Команда</th>{withDelta && <th>Раунд</th>}<th>Итого</th></tr></thead>
+            <tbody>{rows.slice(col * per, (col + 1) * per).map((r, i) => {
+              const shown = col * per + i >= n - revealed
+              const d = deltaView(delta(r))
+              return <tr key={r.team.id} className={shown ? 'is-in' : 'is-veiled'}>
+                <td>{r.place}</td>
+                <td><Who name={r.team.name} icon={r.team.icon} color={r.team.color} /></td>
+                {withDelta && <td>{d?.text ?? '—'}</td>}
+                <td>{fmtPts(total(r))}</td>
+              </tr>
+            })}</tbody>
+          </table>
         ))}
       </div>
-      <RestList rows={plan.rest} plan={plan.list} revealedFrom={i => shown(i + 3)} total={total} delta={delta}
-        label={plan.rest.length > 0 && plan.size !== 's' ? 'ОСТАЛЬНЫЕ КОМАНДЫ' : undefined} />
       <HostActions>{actions}</HostActions>
     </div>
   )

@@ -20,6 +20,9 @@ def run(browser, origin, pin, api, out):
                                    answer=dict(mode='crossword_word', word='РИМ'))])
               for i, (k, title) in enumerate([('four_pics', 'Три попытки'), ('race', 'Гонка'),
                                                ('melody', 'Музыка')] + [('standard', 'Тест')] * 6)]
+    for r in rounds[3:]:
+        r['questions'][0]['answer'] = dict(mode='choice', correct_choice='А', choices=[
+            dict(key='А', text='Рим'), dict(key='Б', text='Париж')])
     rounds[2]['settings'] = dict(themes=[dict(name='Кино', tracks=[
         dict(audio=origin + '/quiz-party/intro.mp3', correct='Рим')])])
     api('pack/p', dict(id='p', name='Репетиция', theme='classic', rounds=rounds, settings=dict(play_mode='phones')))
@@ -58,6 +61,27 @@ def run(browser, origin, pin, api, out):
     a.get_by_text('осталось', exact=False).first.wait_for()
     assert 'осталось 0 сек' not in a.locator('body').inner_text()
     shot('countdown')
+    phones = [page('player', w, t) for w, t in zip([320, 360, 375, 393, 430], teams)]
+    move(0, rv=dict(qid='q0', phase=1, phaseSec=120, startedAt=stamp()))
+    for i, phone in enumerate(phones):
+        phone.get_by_placeholder('Слово').fill('РИМ' if i < 3 else 'ПАРИЖ')
+        phone.locator('.pl-send').tap()
+        phone.locator('.qp-checks[data-state=saved]').wait_for()
+    first = phones[0]
+    first.get_by_placeholder('Слово').fill('ПРАВКА')
+    expect(first.locator('.qp-checks[data-state=saved]')).to_have_count(0)
+    first.reload()
+    expect(first.get_by_placeholder('Слово')).to_have_value('РИМ', timeout=15000)
+    first.locator('.qp-checks[data-state=saved]').wait_for()
+    rows = api('answers')
+    assert len(rows) == len(set(r['team_id'] for r in rows)) == 5
+    for row in rows:
+        api('answers/' + row['id'], dict(is_correct=row['answer_text'] == 'РИМ'), 'PATCH')
+    move(0, rv=dict(qid='q0', phase='review'))
+    for i, phone in enumerate(phones):
+        phone.get_by_text('Верно' if i < 3 else 'Неверно', exact=True).wait_for()
+        phone.close()
+    print('Five grades and reload OK', flush=True)
     move(0, rv=dict(qid='q0', phase=1, phaseSec=30, startedAt=stamp(-35)))
     a.get_by_text('осталось 0 сек', exact=False).wait_for()
     a.get_by_label('Команды', exact=True).first.tap()
@@ -143,6 +167,26 @@ def run(browser, origin, pin, api, out):
     shot('bids')
     assert not errors, errors
     print('Five teams OK', flush=True)
+    for i in range(3, 9):
+        move(i)
+        for j, p in enumerate(phones):
+            p.locator('.pl-opt').nth(int(j >= 3)).tap(timeout=15000)
+            p.locator('.qp-checks[data-state=saved]').first.wait_for(timeout=15000)
+        rows = [r for r in api('answers') if r['round_number'] == i]
+        assert len(rows) == len(set(r['team_id'] for r in rows)) == 5, rows
+        for row in rows:
+            api('answers/' + row['id'], dict(is_correct=row['answer_text'] == 'А'), 'PATCH')
+        api('session', dict(phase='scoreboard'), 'PATCH')
+        for p in phones:
+            p.get_by_text('ПОДВОДИМ ИТОГИ…').wait_for(timeout=15000)
+        expect(projector.locator('.sb-name')).to_have_count(5, timeout=15000)
+        assert sorted(projector.locator('.sb-name').all_text_contents()) == sorted(t['name'] for t in teams)
+        print('Scoreboard OK', i+1, projector.locator('.sb-row .total').all_text_contents(), flush=True)
+    api('session', dict(phase='finale'), 'PATCH')
+    for p in phones:
+        p.get_by_text('ИГРА ЗАВЕРШЕНА').wait_for(timeout=15000)
+    assert not errors, errors
+    print('Finale OK', flush=True)
 
 
 with local_game(sys.argv[1]) as game, sync_playwright() as pw:

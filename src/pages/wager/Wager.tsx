@@ -1,3 +1,4 @@
+import { Checks } from '../player/AnswerStatus'
 import { useEffect, useState } from 'react'
 import type { GameState, Team } from '../../types/quiz'
 import type { LoadedPack, LoadedRound } from '../../lib/roundMeta'
@@ -270,7 +271,7 @@ export function WagerPhone({ gs, round, team }: Props & { team: Team }) {
               </button>
             </>
           )}
-          {mine.bid != null && <strong>Ставка принята · {fmt(mine.bid)}</strong>}
+          {(mine.bid != null || busy) && <strong>{mine.bid != null && fmt(mine.bid)} <Checks saved={!busy && mine.bid != null} /></strong>}
         </>
       )}
       {(w?.phase === 'answer' || w?.phase === 'read') && <p>{w.text}</p>}
@@ -294,7 +295,7 @@ export function WagerPhone({ gs, round, team }: Props & { team: Team }) {
           ) : (
             <p>Приём завершён</p>
           )}
-          {mine.reply && <strong>Ответ принят · {mine.reply}</strong>}
+          {(mine.reply || busy) && <strong>{mine.reply} <Checks saved={!busy && !!mine.reply} /></strong>}
         </>
       )}
       {(w?.phase === 'closed' || w?.phase === 'checking') && <p>Идёт проверка</p>}

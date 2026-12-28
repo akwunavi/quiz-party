@@ -73,7 +73,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
   const bagRef = useRef(bag)
   bagRef.current = bag
   const advancedRef = useRef<string | undefined>(undefined)
-  const checkedRef = useRef<string | undefined>(undefined)
+  const checkedRef = useRef(new Set<string>())
 
   // ── старт фазы 1 при смене вопроса (или после «▶ ПРОЧИТАЛ» на бумаге) ──
   useEffect(() => {
@@ -104,18 +104,20 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview, q?.id, rv.qid, rv.phase, rv.startedAt, rv.phaseSec, shorten])
 
-  // ── вход в разбор: автопроверка неоценённых ответов, один раз на вопрос ──
+  // Запись команды может впервые прийти уже во время разбора.
   useEffect(() => {
-    if (preview || !q || rv.phase !== 'review' || checkedRef.current === q.id) return
-    checkedRef.current = q.id
-    rows.forEach(a => {
-      if (a.is_correct != null) return
+    if (preview || !q || rv.phase !== 'review') return
+    const checked = checkedRef.current
+    for (const a of answers) {
+      if (a.game_id !== gameState.game_id || a.round_number !== gameState.round_number ||
+          a.question_ref !== 'q-' + q.id || a.is_correct != null || checked.has(a.id)) continue
       const ok = autocheck(q.answer, a.answer_text)
-      if (ok === null) return
-      void room.patchAnswer(a.id, { is_correct: ok }).catch(() => {})
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, q?.id, rv.phase, rows.length])
+      if (ok === null) continue
+      checked.add(a.id)
+      void room.patchAnswer(a.id, { is_correct: ok }, { onlyUngraded: true })
+        .catch(() => { checked.delete(a.id) })
+    }
+  }, [preview, q, rv.phase, answers, gameState.game_id, gameState.round_number])
 
   // ── выход из раунда: доска не должна остаться «занятой» на следующей игре ──
   // КРИТИЧНО: срабатывает при РАЗМОНТИРОВАНИИ — то есть при обычном закрытии
