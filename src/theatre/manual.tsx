@@ -1,3 +1,4 @@
+import { Sign } from './Hanging'
 import { Fit } from './Stage'
 import type { ReactNode } from 'react'
 import { ManualAnswer, ManualLayout, pctStyle } from '../components/ManualLayout'
@@ -25,7 +26,11 @@ export function theatreManual(q: Question, mechanic: string, shown: boolean, tea
   const choices = a.mode === 'choice' || a.mode === 'order' ? a.choices : []
   const urls = imgs.map(mediaUrl)
   const cards = (items: {key:string;text:string}[]) => rects.tiles?.map((r,i) => (
-    <div key={i} className="th-card" data-lay="tile" data-lay-i={i} style={pctStyle(r)}>
+    (a.mode === 'order' || a.mode === 'choice') && items[i] ?
+    <div key={i} className="th-manual-sign" data-lay="tile" data-lay-i={i} style={pctStyle(r)}>
+      <Sign item={items[i]} position={shown && a.mode==='order' ? i+1 : undefined}
+        state={shown && a.mode==='choice' && a.correct_choice===items[i].key?'lit':'still'}/>
+    </div> : <div key={i} className="th-card" data-lay="tile" data-lay-i={i} style={pctStyle(r)}>
       <Fit className="th-letter">{shown && <small>{i+1} · </small>}{items[i]?.key}</Fit>
       <Fit>{items[i]?.text}</Fit>
     </div>
@@ -41,11 +46,11 @@ export function theatreManual(q: Question, mechanic: string, shown: boolean, tea
       {cards(tiles)}</div>
   }
   if (!staged && !rects.text) return null
-  const defaults = theatreFrames(true, imgs, true, !!q.answer_note, count)
+  const defaults = theatreFrames(true, imgs, !!q.question_text.trim(), !!q.answer_note, count)
   return <div className="th-manual">
     <ManualAnswer theme={theme} rects={{...rects, recall:rects.recall ?? defaults.recall, note:rects.note ?? defaults.note}}
       urls={urls} answer={displayAnswer(q)} note={q.answer_note ?? null} recallText={q.question_text}
-      tiles={a.mode === 'order' ? cards(Array.from(a.correct_order, key => ({key, text:a.choices.find(c=>c.key===key)?.text ?? ''}))) : staged ? stagedAnswerBody(q, {theme, tileRects:rects.tiles, final}) : undefined}/>
+      tiles={a.mode === 'order' ? cards(Array.from(a.correct_order, key => ({key, text:a.choices.find(c=>c.key===key)?.text ?? ''}))) : a.mode==='choice' && !q.media.question?.some(isPackPicture) ? cards(choices) : staged ? stagedAnswerBody(q, {theme, tileRects:rects.tiles, final}) : undefined}/>
     {teams && <div className="th-manual-teams" style={pctStyle(rects.teams ?? defaults.teams!)}>{teams}</div>}
   </div>
 }
