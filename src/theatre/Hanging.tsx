@@ -13,7 +13,9 @@ export function Sign({item, position, state = 'still', index = 0, dx = 0, dy = 0
   } as CSSProperties}>
     <div className="th-prop">
       <i aria-hidden="true"/><i aria-hidden="true"/>
-      <span aria-hidden="true" className="th-carving" style={{'--sign':`url("${asset('sign.webp')}")`} as CSSProperties}/>
+      <span aria-hidden="true" className="th-carving" style={{'--sign':`url("${asset('sign.webp')}")`} as CSSProperties}>
+        <span/>
+      </span>
       <Fit className="th-initial">{item.key}</Fit>
       <Fit className="th-inscription">{item.text}</Fit>
       {position != null && <span className="th-place">{position}</span>}

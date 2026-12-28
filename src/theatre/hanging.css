@@ -13,8 +13,9 @@
   box-shadow:0 2px 6px #160717a6; z-index:3; pointer-events:none }
 .th-hanger { position:absolute; container-type:size; inset:0; transform-origin:50% 0; display:grid; justify-items:center; align-items:start }
 .th-prop { position:relative; width:min(97%,224cqh); height:min(90%,112cqw); top:10%; container-type:size }
-/* Keep normal signs in one paint. For wide ones let the browser share
-   slice boundaries instead of rounding three backgrounds separately. */
+/* Keep normal signs in one paint. On wide signs keep the seal round.
+   Extend the middle by 2px per edge without rescaling its texture:
+   (expanded width - 4px) / .36. Fractional device pixels cannot open a gap. */
 .th-carving {
   position:absolute; inset:0; pointer-events:none;
   filter:drop-shadow(0 .8cqh 1.2cqh #100713a6);
@@ -22,8 +23,16 @@
 }
 @container (aspect-ratio > 13/12) {
   .th-carving {
+    display:grid; grid-template-columns:1fr 39cqh 1fr;
     background:none;
-    border-image:var(--sign) 0 32% fill / 0 calc(50% - 19.5cqh) stretch;
+  }
+  .th-carving::before,.th-carving::after,.th-carving>span {
+    content:""; background:var(--sign) left center / 312.5% 100% no-repeat;
+  }
+  .th-carving::after { background-position:right center }
+  .th-carving>span {
+    position:relative; z-index:1; margin-inline:-2px;
+    background-position:center; background-size:calc((100% - 4px) / .36) 100%;
   }
 }
 .th-prop>i { position:absolute; left:var(--rope); --rope:calc((100% - min(36%,39cqh)) * .34375); bottom:91%; height:21%; width:max(2px,min(1.3cqw,2cqh)); transform:translateX(-50%);
