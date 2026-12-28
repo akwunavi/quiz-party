@@ -1,5 +1,5 @@
 import { sprintClock } from '../lib/sprintClock'
-import { syncQueueClock } from '../lib/answerQueue'
+import { queueSessionCurrent, queueSessionEpoch, syncQueueClock } from '../lib/answerQueue'
 import { syncPlayerClock } from '../lib/playerClock'
 import { useEffect, useState } from 'react'
 import { room } from '../lib/transport'
@@ -34,10 +34,21 @@ export function useGameState(player = false) {
     (spy?.game === gameState.game_id && spy.round === gameState.round_number && spy.phase !== 'done'))
   useEffect(() => {
     if (!roomId) { setGameState(null); setLoading(false); return }
+    // Опросы не накладываются. При пробуждении refresh запустит ещё одно
+    // чтение сразу после текущего, даже если его ответ уже устарел.
+    let epoch = 0
+    let requestedAt = 0
     const loop = createPollLoop(
-      () => room.readSession(roomId),
+      () => {
+        if (player) {
+          epoch = queueSessionEpoch()
+          requestedAt = Date.now()
+        }
+        return room.readSession(roomId)
+      },
       data => {
         if (player) {
+          if (!queueSessionCurrent(epoch, requestedAt, !!data?.paused_at)) return
           syncPlayerClock(data?.paused_at)
           syncQueueClock(data?.game_id, data?.round_number, data?.pause_ms, sprintClock(data))
         }

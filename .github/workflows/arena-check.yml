@@ -18,7 +18,10 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Quick tests
+        run: npx vitest run src/pages/rounds/__tests__/melody.race.test.tsx src/pages/rounds/__tests__/sprintPause.test.tsx src/hooks/useGameState.wake.test.tsx src/test/componentRegistry.test.ts src/pages/rounds/__tests__/race.race.test.tsx
       - name: Browser
+        if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
           npx vite build
@@ -30,7 +33,10 @@ jobs:
         if: always()
         run: |
           . "$RUNNER_TEMP/venv/bin/activate"
-          python3 -Bu scripts/e2e/projector-recovery.py dist
+          python3 -m pip install imageio-ffmpeg==0.6.0
+          FFMPEG="$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')"
+          "$FFMPEG" -loglevel error -f lavfi -i testsrc2=size=240x134:rate=15 -t 25 -an -c:v libvpx -speed 8 -threads 2 -g 15 "$RUNNER_TEMP/silent.webm"
+          python3 -Bu scripts/e2e/projector-recovery.py dist "$RUNNER_TEMP/silent.webm"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
