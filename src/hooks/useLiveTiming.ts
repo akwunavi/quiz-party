@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { clockSynced, serverNow } from '../lib/serverClock'
 
 type Form = 'bid' | 'reveal'
-type Event = 'phase' | 'open' | 'tap' | 'readback' | 'closed'
+type Event = 'wake' | 'phase' | 'open' | 'tap' | 'readback' | 'closed'
 
 // Только текущая вкладка. Не записываем команду, текст, ставку и ключи игры.
 // Метки доступны в Performance и исчезают при перезагрузке страницы.

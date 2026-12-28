@@ -21,6 +21,7 @@ import { RemoteClock, RemoteSeconds } from './RemoteClock'
 import { RemoteAudio } from './RemoteAudio'
 import { Dock, MainButton, SymbolIcon } from './admin/Dock'
 import './admin/remote.css'
+import { GamePause, PauseButton } from './GamePause'
 import { raceOf } from '../lib/bulldog/bets'
 import { getRoomId } from '../lib/room'
 import { copyText } from '../lib/clipboard'
@@ -89,8 +90,8 @@ export function AdminPage() {
   const close=()=>setPanel('')
   useEffect(()=>{
     window.scrollTo(0,0)
-    setPanel(prev=>['Ход игры','Управление','Выбрать раунд'].includes(prev)?'':prev)
-  },[gameState?.pack_id,gameState?.phase,gameState?.round_number,gameState?.question_index])
+    setPanel(prev=>(gameState?.paused_at || ['Ход игры','Управление','Выбрать раунд'].includes(prev)) ? '' : prev)
+  },[gameState?.pack_id,gameState?.phase,gameState?.round_number,gameState?.question_index,gameState?.paused_at])
   useEffect(()=>{
     const vv=window.visualViewport
     const resize=()=>document.documentElement.style.setProperty('--remote-height', (vv?.height??innerHeight)+'px')
@@ -113,6 +114,8 @@ export function AdminPage() {
 
   if (!gsLoading && !roomId) return <RoomPicker route="/admin" />
   if (!gameState) return <div className="cyber adm-center">// ЗАГРУЗКА…</div>
+  if (gameState.paused_at) return <GamePause admin={gameState} />
+  const canPause = gameState.paused_at === null && !!gameState.pack_id && gameState.phase !== 'lobby'
 
   const round = pack?.rounds[gameState.round_number]
   const phase = gameState.phase
@@ -160,7 +163,7 @@ export function AdminPage() {
   return (
     <Dock.Provider value={dock}>
     <div className={'cyber adm-root remote'+(blue?' indigo':'')}>
-      <div className="remote-head">
+      <div className="remote-head" data-state-rev={gameState.state_rev}>
         <div><small>{phaseName[phase]??phase}{visible?` · ${idx+1} из ${round.questions.length}`:''}</small>
           <b>{pack && round && phase!=='lobby' && phase!=='finale' ? 'Р'+displayRoundNumber(pack,rn)+' · '+round.title_lines.join(' ') : pack?.name||'Quiz Party'}</b>
         </div>
@@ -211,10 +214,11 @@ export function AdminPage() {
         <RoundView pack={pack} round={reviewRound(gameState,round)} gameState={gameState} teams={teams} answers={answers} />
       )}
       <div className="remote-dock">
-        <div className="remote-tools">
+        <div className={canPause ? 'remote-tools with-pause' : 'remote-tools'}>
           <button aria-label="Ход игры" disabled={!pack} onClick={()=>previewAt(rn,visible?idx:-1)}><SymbolIcon name="list"/><span>Обзор</span></button>
           <button aria-label="Время" disabled={!round} onClick={()=>setPanel('Время')}><SymbolIcon name="time"/><span>Время</span>{pack&&round&&<RemoteSeconds {...{pack,round,gameState}}/>}</button>
           <button aria-label="Звук" onClick={()=>setPanel('Звук')}><SymbolIcon name="sound"/><span>Звук</span></button>
+          {canPause && <PauseButton key={`${gameState.game_id}-${rn}-${phase}-${idx}`} game={gameState} />}
           <button aria-label="Ещё" onClick={()=>setPanel('Управление')}><SymbolIcon name="more"/><span>Ещё</span></button>
         </div>
         <div className="remote-actions">

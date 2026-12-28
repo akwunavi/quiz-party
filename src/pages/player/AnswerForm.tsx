@@ -12,6 +12,8 @@ import { pickWordAt } from '../../lib/crosswordFit'
 import { isComplete, spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
 import { serverNow } from '../../lib/serverClock'
+import { playerClockPaused, playerNow } from '../../lib/playerClock'
+import { sprintClock } from '../../lib/sprintClock'
 import { stakesPhoneSummary, resolveStake, answerTextForStake, clearedStillApplies } from '../../lib/stakesPenalty'
 import type { Team, CrosswordGrid } from '../../types/quiz'
 import { QuestionRating, RoundComment } from './AnswerFeedback'
@@ -92,14 +94,19 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     const check = () => {
       clearTimeout(timer)
       refresh(n => n + 1)
-      const left = deadline - serverNow()
-      if (left > 0) timer = setTimeout(check, Math.min(1000, left))
+      const left = deadline - playerNow()
+      if (!playerClockPaused() && left > 0) timer = setTimeout(check, Math.min(1000, left))
     }
     check()
     document.addEventListener('visibilitychange', check)
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check) }
-  }, [deadline, gameState.game_id, gameState.round_number, team.id])
-  const closed = () => deadline != null && serverNow() >= deadline
+    window.addEventListener('qp-clock-sync', check)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('qp-clock-sync', check)
+    }
+  }, [deadline, gameState.game_id, gameState.round_number, gameState.paused_at, team.id])
+  const closed = () => deadline != null && playerNow() >= deadline
   const sprintOver = closed()
   const unlocked = (i: number) =>
     isSprint ? !sprintOver
@@ -154,7 +161,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     void enqueueAnswer(withStake({
       team_id: team.id, game_id: gameState.game_id,
       question_ref: `q-${q.id}`, round_number: gameState.round_number,
-      answer_text: text, ...(deadline != null && { expiresAt: deadline }),
+      answer_text: text, ...(deadline != null && { expiresAt: deadline, sprint: sprintClock(gameState) }),
     }, st))
   }
   const setAnswer = (i: number, text: string) => {

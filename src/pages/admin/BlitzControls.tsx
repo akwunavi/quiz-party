@@ -35,7 +35,7 @@ export function BlitzControls({ round, gameState, onFinished }: {
    *  (см. ниже) — раньше обе стояли одновременно с одинаковым текстом. */
   onFinished: () => void
 }) {
-  const { state, setState } = useBlitz(gameState.game_id, gameState.round_number)
+  const { state, setState, ready } = useBlitz(gameState.game_id, gameState.round_number)
   const teams = useTeams(gameState.game_id)
   const [busy, setBusy] = useState(false)
   // хук до ранних return — иначе React #310 (см. CLAUDE.md)
@@ -53,7 +53,7 @@ export function BlitzControls({ round, gameState, onFinished }: {
     setState(next)                       // мгновенно в интерфейсе
     try {
       await runAction('ход блица', async () => {
-        await saveBlitz(gameState.game_id, gameState.round_number, next)
+        await saveBlitz(gameState.game_id, gameState.round_number, next, gameState.pause_ms)
         // Раунд закрылся — отправляем БАЛЛЫ за места в общий зачёт.
         // Очки живут в blitz_state, а общий подсчёт читает только answers,
         // поэтому итог кладём готовой строкой `q-blitz`.
@@ -83,14 +83,17 @@ export function BlitzControls({ round, gameState, onFinished }: {
             ждать»: подпись «БРОСИТЬ КУБИК И НАЧАТЬ» выглядела так, будто без
             неё раунд не тронется, и ведущий жал её ровно тогда же, когда это
             делал проектор — два экрана писали состояние одновременно. */}
-        <button className="adm-btn" disabled={busy}
+        <button className="adm-btn" disabled={busy || !ready}
           onClick={() => {
             // Блиц — игра по кругу: одной команде ходить не с кем.
             if (teams.length < 2) return hint.show(teams.length === 0
               ? 'Ни одной команды. Заведи их в блоке «КОМАНДЫ» или дай залу подключиться по QR.'
               : 'Для блица нужны минимум две команды: ход передаётся по кругу.')
             const order = [...teams].sort(() => Math.random() - 0.5).map(t => t.id)
-            void push(initBlitz(order, settings.teamSeconds ?? 60))
+            setBusy(true)
+            void runAction('ход блица', () => saveBlitz(gameState.game_id, gameState.round_number,
+              initBlitz(order, settings.teamSeconds ?? 60), gameState.pause_ms, true))
+              .catch(() => { /* runAction */ }).finally(() => setBusy(false))
           }}>
           ПРОПУСТИТЬ БРОСОК
         </button>

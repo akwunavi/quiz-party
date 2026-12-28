@@ -203,13 +203,13 @@ export const localTransport: RoomTransport = {
     throw new Error('локальный сервер: пакетное удаление ответов пока не поддержано')
   },
 
-  async readBlitz(_gameId, roundNumber) {
-    const st = await requestJson<BlitzState | null>(`/api/blitz?round=${roundNumber}`)
+  async readBlitz(gameId, roundNumber) {
+    const st = await requestJson<BlitzState | null>(`/api/blitz?round=${roundNumber}&game=${encodeURIComponent(gameId)}`)
     return st && Array.isArray(st.order) ? st : null
   },
 
-  async writeBlitz(_gameId, roundNumber, state) {
-    await requestJson(`/api/blitz?round=${roundNumber}`, { method: 'PUT', body: JSON.stringify(state) })
+  async writeBlitz(gameId, roundNumber, state, createOnly) {
+    await requestJson(`/api/blitz?round=${roundNumber}&game=${encodeURIComponent(gameId)}${createOnly ? '&init=1' : ''}`, { method: 'PUT', body: JSON.stringify(state) })
   },
 
   async markQuestionShown(row) {

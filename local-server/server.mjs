@@ -24,6 +24,7 @@
 // Хранилище: `local-server/data/state.json` (атомарная запись — во
 // временный файл + rename) + журнал `local-server/data/game-<gameId>.jsonl`
 // (дописывание на каждую мутацию — на случай, если state.json побился).
+import { gameTimeMs, pausePatch } from './gamePause.mjs'
 import { topicAction, publishTopics } from './topic.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -115,12 +116,12 @@ function defaultState() {
     rev: 0,
     session: {
       id: 1, game_id: '', pack_id: null, phase: 'lobby', round_number: 0,
-      question_index: 0, timer_started_at: null, reveal: false,
+      question_index: 0, timer_started_at: null, paused_at: null, pause_ms: 0, reveal: false,
       completed_rounds: [], melody: {}, updated_at: now, state_rev: 0,
     },
     teams: [],
     answers: [],
-    blitz: {},   // round_number (string) -> { state, updated_at }
+    blitz: {},   // round_number (string) -> { game_id, state, updated_at }
     packs: {},   // packId -> снимок пакета (JSON), загружен вручную с /local
   }
 }
@@ -135,6 +136,12 @@ function parseState(bytes) {
       || !Array.isArray(state.answers) || !state.answers.every(record)
       || !record(state.blitz) || !record(state.packs)) {
     throw new Error('неверная структура игры')
+  }
+  // В старых снимках паузы не было, Блиц принадлежал единственной игре.
+  state.session.paused_at ??= null
+  state.session.pause_ms ??= 0
+  for (const entry of Object.values(state.blitz)) {
+    if (record(entry)) entry.game_id ??= state.session.game_id
   }
   // Совместимость с сохранениями до миграций 0014 и 0015.
   if (typeof state.session.state_rev !== 'number') state.session.state_rev = 0
@@ -450,7 +457,7 @@ function createApiHandler(store, pin) {
           return
         }
         if (method === 'PATCH') {
-          const patch = await readJsonBody(req)
+          let patch = await readJsonBody(req)
           // 9.60 (миграция 0014, HANDOFF §3bw): CAS через ?ifStateRev=<rev> —
           // облачный аналог триггера state_rev. Сравнение и применение
           // патча — в ОДНОМ синхронном блоке (Node однопоточный, между ними
@@ -462,6 +469,18 @@ function createApiHandler(store, pin) {
             return
           }
 
+          // Время паузы, длительность и все сдвинутые сроки выводим из серверного
+          // снимка после проверки ревизии. Запоздалый PATCH не продолжает игру.
+          const paused = st.session.paused_at !== null
+          if (patch) delete patch.pause_ms
+          if (paused || Object.hasOwn(patch ?? {}, 'paused_at')) {
+            if (!ifStateRevRaw?.trim() || (paused ? patch?.paused_at !== null :
+                typeof patch.paused_at !== 'string' || !Number.isFinite(Date.parse(patch.paused_at)))) {
+              sendError(res, 409, 'Проверьте состояние паузы')
+              return
+            }
+            patch = pausePatch(st.session, Date.now())
+          }
           const strip = s => { const { updated_at, state_rev, ...rest } = s; return JSON.stringify(rest) }
           const next={...st.session,...patch}
           const w=next.melody?.wagers?.[next.round_number]
@@ -474,6 +493,18 @@ function createApiHandler(store, pin) {
           }
           const before = strip(st.session)
           store.mutate('session.patch', patch, () => {
+            if (paused) {
+              const entry = st.blitz[String(st.session.round_number)]
+              const cur = entry?.game_id === st.session.game_id && entry?.state?.current
+              if (cur && Number.isFinite(cur.shownAt)) {
+                // На проверке ответа собственные часы команды уже остановлены.
+                // Сохраняем и расход времени, и остаток проверки.
+                const delta = patch.pause_ms - st.session.pause_ms
+                cur.shownAt += delta
+                if (Number.isFinite(cur.pausedAt)) cur.pausedAt += delta
+                entry.updated_at = new Date().toISOString()
+              }
+            }
             for (const [k, v] of Object.entries(patch ?? {})) {
               // `melody` — общий jsonb-мешок состояний механик (плитка «Своей
               // игры», скачки, мелодия). ПОЛНАЯ ЗАМЕНА объекта — как и в
@@ -574,7 +605,7 @@ function createApiHandler(store, pin) {
                     || !m?.key || row.question_ref !== 'q-mel-' + m.key || m.answerClosed
                     || m.order?.[m.turn ?? 0] !== row.team_id
                     || !['answering','passed','snippet'].includes(m.stage)
-                    || (timed && !(end > Date.now()))) continue
+                    || (timed && !(end > gameTimeMs(s)))) continue
                 }
                 if (SERVICE_REF.test(String(row.question_ref ?? ''))) continue                    // служебные очки пишет только ведущий (зеркало 0018)
                 if (clean.stake != null && !(Number(clean.stake) >= 0 && Number(clean.stake) <= MAX_PLAYER_STAKE)) delete clean.stake
@@ -636,15 +667,26 @@ function createApiHandler(store, pin) {
       // ── blitz ──
       if (seg[0] === 'blitz' && seg.length === 1) {
         const round = url.searchParams.get('round') ?? '0'
+        const game = url.searchParams.get('game') ?? st.session.game_id
+        const current = () => game === st.session.game_id && st.blitz[round]?.game_id === game
         if (method === 'GET') {
-          const entry = st.blitz[round]
+          const entry = current() && st.blitz[round]
           sendJson(res, 200, entry ? entry.state : null)
           return
         }
         if (method === 'PUT') {
           const body = await readJsonBody(req)
+          if (st.session.paused_at) { sendError(res, 409, 'Игра на паузе'); return }
+          if (game !== st.session.game_id) { sendError(res, 409, 'Игра сменилась'); return }
+          if (body?.__pauseMs != null && body.__pauseMs !== st.session.pause_ms) {
+            sendError(res, 409, 'Проверьте состояние паузы'); return
+          }
+          if (body) delete body.__pauseMs
+          if (url.searchParams.get('init') === '1' && current()) {
+            sendJson(res, 200, { ok: true }); return
+          }
           store.mutate('blitz.write', { round, body }, () => {
-            st.blitz[round] = { state: body, updated_at: new Date().toISOString() }
+            st.blitz[round] = { game_id: game, state: body, updated_at: new Date().toISOString() }
           })
           sendJson(res, 200, { ok: true })
           return
@@ -685,7 +727,7 @@ function createApiHandler(store, pin) {
           session: st.session,
           teams: st.teams,
           answers: st.answers,
-          blitz: Object.entries(st.blitz).map(([round_number, v]) => ({
+          blitz: Object.entries(st.blitz).filter(([, v]) => v.game_id === st.session.game_id).map(([round_number, v]) => ({
             round_number: Number(round_number), state: v.state, updated_at: v.updated_at,
           })),
         })
@@ -712,11 +754,11 @@ function sprintClosed(state, row) {
   const remote = s.melody?.remoteTiming
   const timing = remote?.game === s.game_id ? remote : null
   const hold = timing?.hold
-  const raw = hold && hold.id === round.id && hold.started === s.timer_started_at
+  const raw = hold && hold.id === round.id && Date.parse(hold.started) === Date.parse(s.timer_started_at)
     ? hold.values : timing?.rounds?.[round.id]
   const n = raw?.timer_seconds
   const seconds = Number.isInteger(n) && n >= 5 && n <= 600 ? n : round.timer_seconds
-  return Date.now() >= Date.parse(s.timer_started_at) + seconds * 1000
+  return gameTimeMs(s) >= Date.parse(s.timer_started_at) + seconds * 1000
 }
 
 export function createServer({ dataDir, appDir, pin, recover = false }) {

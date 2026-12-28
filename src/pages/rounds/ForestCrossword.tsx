@@ -52,7 +52,7 @@ export function ForestCrosswordQuestion({ pack, round, q, qIndex, qCount, gameSt
   const word = q.answer.mode === 'crossword_word' ? q.answer.word : ''
   const sideItems = [
     ...shownImgs.slice(0, 4).map((x, i) => cardImg(mediaUrl(x), i)),
-    ...(q.media.hidden ? [] : vids.map((x, i) => <div key={'v' + i} className="cwC-sc"><QuestionVideo src={mediaUrl(x)} hidden={false} waitFor={!!q.media.voice} go={!!startedAt} /></div>)),
+    ...(q.media.hidden ? [] : vids.map((x, i) => <div key={'v' + i} className="cwC-sc"><QuestionVideo revealed={gameState.reveal} startedAt={startedAt} seconds={round.timer_seconds} src={mediaUrl(x)} hidden={false} waitFor={!!q.media.voice} go={!!startedAt} /></div>)),
   ]
   return (
     <>
@@ -60,7 +60,7 @@ export function ForestCrosswordQuestion({ pack, round, q, qIndex, qCount, gameSt
       {effectsSlot}
       {asound && <AnswerAudio src={mediaUrl(asound)} />}
       {/* видео «как аудио» — звук без картинки, как в QuestionScreen */}
-      {q.media.hidden && vids.map((x, i) => <QuestionVideo key={i} src={mediaUrl(x)} hidden waitFor={!!q.media.voice} go={!!startedAt} />)}
+      {q.media.hidden && vids.map((x, i) => <QuestionVideo revealed={gameState.reveal} startedAt={startedAt} seconds={round.timer_seconds} key={i} src={mediaUrl(x)} hidden waitFor={!!q.media.voice} go={!!startedAt} />)}
       <CrosswordQuestionGame m={m} title={round.title_lines.join(' ')} qn={qIndex + 1} qcount={qCount} cur={nums[qIndex] ?? null} past={past}
         clue={q.question_text.trim()} answer={open ? word.toUpperCase() : null} note={q.answer_note ?? ''}
         n={startedAt ? tm.left : round.timer_seconds} total={round.timer_seconds} side={sideItems} sideN={sideItems.length} />

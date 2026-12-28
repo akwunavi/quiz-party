@@ -44,9 +44,11 @@ export async function syncServerClock(attempts = 3): Promise<boolean> {
   const rtt = Math.min(...samples.filter(s => s.t1 >= s.t0).map(s => s.t1 - s.t0))
   // принимаем, если замер не заметно хуже прежнего лучшего (запас 300 мс); иначе оставляем прежнюю поправку
   if (synced && rtt > bestRtt * 2 + 300) return false
+  const changed = !synced || offsetMs !== off
   offsetMs = off
   bestRtt = Math.min(bestRtt * 1.5 + 50, rtt)   // лучший замер «устаревает» плавно, чтобы поправка могла обновляться
   synced = true
+  if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event('qp-clock-sync'))
   return true
 }
 

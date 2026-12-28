@@ -1,8 +1,10 @@
 // ═══ Очередь ответов с retry (перенос из старого проекта, TS) ═══
 // Ответ сохраняется в localStorage до подтверждения сервером.
 // Индикатор связи строится на pending-счётчике + флаге последней ошибки.
-import { serverIso, serverNow } from './serverClock'
+import { clockSynced, serverIso } from './serverClock'
+import { playerClockPaused, playerNow } from './playerClock'
 import { matchesReceipt } from './transport/answerReceipt'
+import type { sprintClock } from './sprintClock'
 import { room } from './transport'
 
 export interface PendingAnswer {
@@ -13,6 +15,8 @@ export interface PendingAnswer {
   answer_text: string
   stake?: number | null
   expiresAt?: number
+  sprint?: ReturnType<typeof sprintClock>
+  pauseMs?: number
   verifyOnly?: boolean
 }
 
@@ -103,15 +107,36 @@ function write(q: PendingAnswer[]) {
   }
 }
 
-/** Ответ мог попасть в очередь, пока трек ещё звучал. */
+// Ответ переживает перезагрузку. Для пересчёта срока храним суммарное время пауз
+// на момент отправки и сверяем его с текущей игрой и раундом.
+let snapshot: { game: string; round: number; pauseMs: number; at: number; paused: boolean; sprint?: PendingAnswer['sprint'] } | undefined
+let waitingForSession = false
+export function syncQueueClock(game?: string, round = 0, pauseMs?: number, sprint?: PendingAnswer['sprint']) {
+  const prior = snapshot
+  snapshot = game && pauseMs != null ? { game, round, pauseMs, at: playerNow(), paused: playerClockPaused(), sprint } : undefined
+  const changed = waitingForSession || prior?.paused !== snapshot?.paused || prior?.game !== game || prior?.pauseMs !== pauseMs ||
+    prior?.sprint?.started !== sprint?.started || prior?.round !== round
+  waitingForSession = false
+  if (snapshot && changed && read().length) void flush()
+}
+function pauseBase(game: string, round: number) {
+  return snapshot?.game === game && snapshot.round === round ? snapshot.pauseMs : undefined
+}
+
+/** Ответ мог попасть в очередь, пока трек ещё звучал. Сравниваем
+ * сроки на одной шкале, чтобы не прибавить уже прошедшую паузу дважды. */
 export function bindAnswerEnd(game: string, team: string, ref: string, end: number) {
   const rows = read()
   const row = rows.find(a => a.game_id === game && a.team_id === team && a.question_ref === ref)
-  if (row && end && (row.expiresAt == null || row.expiresAt > end)) {
-    row.expiresAt = end
-    write(rows)
-    notify()
-  }
+  if (!row || !end) return
+  const pauseMs = pauseBase(game, row.round_number)
+  const shift = row.pauseMs != null && pauseMs != null ? Math.max(0, pauseMs - row.pauseMs) : 0
+  if (row.expiresAt != null && (row.expiresAt < 0 || row.expiresAt + shift <= end)) return
+  row.expiresAt = end
+  // -1 закрывает ход безусловно, даже если локальные часы ещё не сверены.
+  row.pauseMs = end < 0 ? undefined : pauseMs
+  write(rows)
+  notify()
 }
 
 /** Во время чтения спринта таймера ещё нет, но ответы уже возможны. */
@@ -121,6 +146,8 @@ export function bindSprintDeadline(game: string, team: string, round: number, de
   for (const row of rows) {
     if (row.game_id !== game || row.team_id !== team || row.round_number !== round || row.expiresAt != null) continue
     row.expiresAt = deadline
+    row.pauseMs = pauseBase(game, round)
+    if (row.pauseMs != null) row.sprint = snapshot?.sprint
     changed = true
   }
   if (changed) { write(rows); notify() }
@@ -152,6 +179,7 @@ export async function enqueueAnswer(a: PendingAnswer) {
   retries.delete(key(a))
   unconfirmed.delete(key(a))
   expired.delete(key(a))
+  if (a.expiresAt != null) a = { ...a, pauseMs: pauseBase(a.game_id, a.round_number) }
   q.push(a)
   write(q)
   notify()
@@ -189,9 +217,30 @@ export async function flush() {
         x.team_id === a.team_id && x.question_ref === a.question_ref
         && x.game_id === a.game_id && x.round_number === a.round_number
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
-      const { expiresAt, verifyOnly, ...row } = a
+      const { expiresAt, verifyOnly, pauseMs, sprint, ...row } = a
+      if (waitingForSession && (sprint || pauseMs != null)) {
+        rejected.add(key(a))
+        if (!retries.has(key(a))) { retries.add(key(a)); notify(true) }
+        continue
+      }
+      if (pauseMs != null && !snapshot) { rejected.add(key(a)); continue }
+      const total = pauseBase(row.game_id, row.round_number)
+      // Старт в сессии уже включает и паузу, и все правки ±5. Второй
+      // раз прибавлять pause_ms к такому сроку нельзя.
+      const current = total != null ? snapshot?.sprint : undefined
+      const replaced = !!sprint && current?.origin !== sprint.origin
+      const shift = sprint && current && !replaced ? current.started - sprint.started
+        : pauseMs != null && total != null ? Math.max(0, total - pauseMs) : 0
+      const shifted = expiresAt == null ? null : expiresAt + shift
+      // При возврате сети можем оказаться раньше опроса сессии. Дожидаемся
+      // свежего времени, чтобы не потерять ответ, который ещё принимается.
+      if (!replaced && pauseMs != null && total != null && shifted != null && playerNow() >= shifted &&
+          snapshot && !snapshot.paused && (!clockSynced() || snapshot.at < shifted) && !verifyOnly) {
+        rejected.add(key(a))
+        continue
+      }
       const request = { ...row, updated_at: serverIso() }
-      let closed = expiresAt != null && serverNow() >= expiresAt
+      let closed = replaced || shifted != null && (playerNow() >= shifted || (pauseMs != null && total == null))
       let confirmed = false
       let checking = !!verifyOnly
       try {
@@ -261,5 +310,8 @@ export async function flush() {
 if (typeof window !== 'undefined') {
   setInterval(() => { void flush() }, 3000)
   // После восстановления сети не расходуем на ожидание тика весь запас фазы.
+  window.addEventListener('qp-clock-sync', () => { void flush() })
+  // После обрыва сверяем сроки приёма. Ответы без срока не ждут.
+  window.addEventListener('offline', () => { waitingForSession = true })
   window.addEventListener('online', () => { void flush() })
 }
