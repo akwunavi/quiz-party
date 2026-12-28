@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { LoadedPack } from '../packLoader'
 import type { Answer } from '../../types/quiz'
-import { buildReport } from '../../pages/editor/QuestionReport'
+import { buildReport } from '../questionReport'
 import { statPages, statBatches } from '../statPages'
 import { shownKey } from '../exportCsv'
 

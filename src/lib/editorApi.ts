@@ -302,8 +302,6 @@ export async function listPackPlays(packId: string): Promise<PackPlay[]> {
   return statPages<PackPlay>((from, to) => supabase.from('pack_plays')
     .select('*', { count: 'exact' }).eq('pack_id', packId)
     .order('played_at', { ascending: false }).order('id').range(from, to))
-})
-  return (data ?? []) as PackPlay[]
 }
 
 /** Ответы и тайминг игр пакета (issue #3, расширено миграцией 0013).

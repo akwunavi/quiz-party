@@ -140,7 +140,8 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
       // тайминг — по выбору ведущего: вся история пакета (по умолчанию)
       // или один конкретный вечер (issue #3 + история 0013).
       const [rated, gameData] = await Promise.all([
-        ratingsByQuestion(), fetchPackGameData(pack, selected),
+        ratingsByQuestion(pack.rounds.flatMap(r => r.questions.map(q => 'q-' + q.id))),
+        fetchPackGameData(pack, selected),
       ])
       const selPlays = gameSel === 'all' ? gameData.plays : plays.filter(p => p.game_id === gameSel)
       const suffix = plays.length < 2 ? ''
