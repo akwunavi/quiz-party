@@ -1,0 +1,21 @@
+name: Check offline package 0028
+on:
+  push:
+    branches: [ops/verified-bundle-0028]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ops
+            supabase/migrations
+      - run: |
+          python3 -B ops/release28/build.py > "$RUNNER_TEMP/package.py"
+          cmp "$RUNNER_TEMP/package.py" ops/release28/install-0028.py
+          sha256sum ops/release28/install-0028.py
+          python3 -B ops/release28/test_install.py
