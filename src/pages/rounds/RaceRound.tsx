@@ -12,6 +12,7 @@ import { AfterRoundNav } from '../../components/AfterRoundNav'
 import { BulldogStage } from '../../components/BulldogStage'
 import type { StageInput, StageStats } from '../../lib/bulldog/stage'
 import { mediaUrl } from '../../lib/media'
+import { getRoomId } from '../../lib/room'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
@@ -29,7 +30,7 @@ const PREP_TEXT: Record<'loading' | 'audio_blocked' | 'error' | 'ready', (m?: st
   loading: m => ({ title: 'ГОТОВИМ ГОНКУ…', sub: m }), ready: () => ({ title: 'ВСЁ ГОТОВО', sub: 'запускаем' }),
   audio_blocked: () => ({ title: 'ЗВУК ЗАБЛОКИРОВАН', sub: 'Включите звук или начните без музыки' }), error: m => ({ title: 'НЕ УДАЛОСЬ ПОДГОТОВИТЬ', sub: m }),
 }
-export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
+type RaceBoardProps = {
   pack: LoadedPack; round: LoadedRound; gameState: GameState
   /** Предпросмотр в редакторе: музыка/начисление баллов/автооткрытие ставок выключены; часы остаются (сцена живая). */
   preview?: PreviewCtx
@@ -37,7 +38,19 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
   onStats?: (s: StageStats) => void
   /** Явная подмена для стенда. Редактор и проектор берут одну настройку раунда. */
   arena?: StageInput['arena']
-}) {
+}
+
+// Пауза короче интервала опроса может быть видна только по pause_ms.
+// В этом случае также отменяем старые попытки подготовки и начисления.
+export function RaceBoard(props: RaceBoardProps) {
+  return <RaceView key={props.gameState.pause_ms ?? 0} {...props} />
+}
+
+// Только эта вкладка знает, что успела подготовить и запланировать трек.
+// При перезагрузке проектора или поздней первой загрузке допуск остаётся прежним.
+let scheduledMusic: { key: string; target: number; pause: number } | undefined
+
+function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoardProps) {
   const s = round.settings as RaceSettings
   const names = dogNames(s)
   const race = raceOf(gameState.melody, gameState.round_number, gameState.game_id)
@@ -116,11 +129,25 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
     begun.current = race.seed
     void beginRace(gameState, race.seed).catch(() => { begun.current = null; setTimeout(() => setPrepTick(x => x + 1), 1500) })
   }, [preparing, projector, prepStatus, race.seed, prepTick])                              // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {                                                                        // музыка стартует в момент raceT=0; опоздавшая (перезагрузка, поздняя загрузка) — не играет
-    const m = musicRef.current; if (!running || !m || musicStatus !== 'ready' || startedMs == null || race.noMusic) return
-    m.playAt(startedMs + (T.transition + T.countdown) * 1000)
+  const pause = gameState.pause_ms ?? 0
+  const musicKey = JSON.stringify([getRoomId(), gameState.id, gameState.game_id, gameState.pack_id,
+    gameState.round_number, race.seed, D, musicSrc])
+  const target = startedMs == null ? null : startedMs + (T.transition + T.countdown) * 1000
+  // Первый старт и продолжение различаем по фактически запланированному звуку
+  // и сдвигу серверной метки. pause_ms накапливается с начала игры.
+  const resumeMusic = useMemo(() => {
+    const prev = scheduledMusic
+    return target != null && !!prev && prev.key === musicKey && pause > prev.pause &&
+      Math.abs((target - prev.target) - (pause - prev.pause)) <= 1
+  }, [target, musicKey, pause])
+  const finishMs = target != null && raceObj ? target + raceObj.end * 1000 : null
+  useEffect(() => {
+    const m = musicRef.current
+    if (!running || !m || musicStatus !== 'ready' || target == null || finishMs == null || race.noMusic) return
+    const started = resumeMusic ? m.playAt(target, finishMs) : m.playAt(target)
+    if (started) scheduledMusic = { key: musicKey, target, pause }
     return () => m.stop()
-  }, [running, musicStatus, startedMs, race.noMusic])                                    
+  }, [running, musicStatus, target, finishMs, race.noMusic, musicKey, pause, resumeMusic])
 
   // финиш: начисляем баллы (5/4/3/2/1 по месту выбранной собаки) — один раз, ПАЧКОЙ одним upsert (CLAUDE.md), с повторами при сбое сети
   // и теми же защитами, что описаны выше (answersLoadedRef, cancelled). Начисление — по моменту финиша гонки, не по показу пьедестала.
@@ -200,6 +227,10 @@ export function RaceBoard({ pack, round, gameState, preview, onStats, arena }: {
         counts, names, scores, arena: scene,
         prep: preparing ? PREP_TEXT[prepStatus](prepMsg) : null,
       }} />
+      {wantMusic && running && resumeMusic && !allFinished && musicStatus === 'blocked' && (
+        <div className="host-actions">
+          <button onClick={() => void musicRef.current?.resume()}>🔊 Включить звук</button>
+        </div>)}
       {!preview && preparing && race.seed != null && (prepStatus === 'audio_blocked' || prepStatus === 'error') && (
         <div className="host-actions">
           {prepStatus === 'audio_blocked' && <button onClick={() => void musicRef.current?.resume()}>🔊 Включить звук</button>}

@@ -3,9 +3,10 @@ import { act, type ComponentProps } from 'react'
 import { expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
 import { RaceBoard } from '../RaceRound'
+import { T } from '../../../lib/bulldog/config'
 
 const io = vi.hoisted(() => ({
-  answers: [] as unknown[], read: vi.fn(), write: vi.fn(), finish: vi.fn(),
+  answers: [] as unknown[], read: vi.fn(), write: vi.fn(), finish: vi.fn(), play: vi.fn(), stop: vi.fn(),
 }))
 vi.mock('../../../lib/transport', () => ({ room: { listAnswers: io.read, upsertAnswers: io.write } }))
 vi.mock('../../../lib/raceActions', () => ({ finishRace: io.finish }))
@@ -15,6 +16,12 @@ vi.mock('../../../hooks/useTeams', () => ({ useTeams: () => [] }))
 vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => io.answers }))
 vi.mock('../../../lib/bulldog/engine', () => ({ raceFor: () => ({ end: 30, places: [0,1,2,3,4] }) }))
 vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
+vi.mock('../../../lib/bulldog/raceMusic', () => ({
+  createRaceMusic: () => ({
+    status: () => 'ready', reason: () => '', onChange: () => () => {},
+    playAt: io.play, stop: io.stop, destroy: () => {},
+  }),
+}))
 
 const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 async function setup() {
@@ -62,4 +69,37 @@ it('уход во время ожидания отменяет следующу�
   await tick(4000)
   expect(io.write).toHaveBeenCalledTimes(1)
   expect(io.finish).not.toHaveBeenCalled()
+})
+
+it('после паузы продолжает только ранее запланированную музыку той же гонки', async () => {
+  vi.useFakeTimers()
+  vi.resetAllMocks()
+  io.play.mockReturnValue(true)
+  const view = mount()
+  const origin = Date.now()
+  const render = (pause: number, seed = 12, noMusic = false) => {
+    const props = {
+      pack: { settings: {} }, round: { settings: { race_music: 'music' }, title_lines: ['Гонка'] },
+      gameState: { game_id: 'g', round_number: 0, phase: 'question', pause_ms: pause,
+        melody: { race: { seed, D: 30, stage: 'running', startedAt: new Date(origin + pause).toISOString(), noMusic } } },
+    } as unknown as ComponentProps<typeof RaceBoard>
+    return view.render(<RaceBoard {...props} />)
+  }
+  const start = origin + (T.transition + T.countdown) * 1000
+  await render(0)
+  expect(io.play).toHaveBeenLastCalledWith(start)
+  await tick(start - origin + 3000)
+  await view.render(null)
+  expect(io.stop).toHaveBeenCalledTimes(1)
+  await tick(5000)
+  await render(5000)
+  expect(io.play).toHaveBeenLastCalledWith(start + 5000, start + 35000)
+  // Вторую паузу проектор пропустил между опросами.
+  await tick(300)
+  await render(5300)
+  expect(io.play).toHaveBeenLastCalledWith(start + 5300, start + 35300)
+  await render(6000, 13)
+  expect(io.play).toHaveBeenLastCalledWith(start + 6000)
+  await render(7000, 13, true)
+  expect(io.play).toHaveBeenCalledTimes(4)
 })

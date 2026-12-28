@@ -1175,7 +1175,7 @@ const theatreLabels = {
 function TheatreMelodyBoard(props: BoardProps) {
   const b = useMelodyBoard(props)
   const { pack, round, gameState, preview } = props
-  const { themes, m, s, idle, deadline, played, left, total, track } = b
+  const { themes, m, s, idle, deadline, played, left, total } = b
   const spin = m.stage === 'spinning'
   const { highlighted, landed } = useMelodySpin(themes, played, spin, m.key, deadline, m.spinMs ?? Math.min(s.spinSec ?? 5, 8) * 1000)
   const nav = !preview && nyNavEnabled()

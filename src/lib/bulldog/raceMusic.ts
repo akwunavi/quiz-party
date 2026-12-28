@@ -20,7 +20,7 @@ export interface RaceMusic {
   /** Подписка на смену статуса. */
   onChange(cb: () => void): () => void
   /** Запланировать старт на серверный момент targetMs; true — запущено/запланировано, false — пропущено (опоздали) или музыка не готова. */
-  playAt(targetMs: number): boolean
+  playAt(targetMs: number, resumeUntilMs?: number): boolean
   stop(): void; destroy(): void
 }
 export function createRaceMusic(hasTrack: boolean, deps: MusicDeps): RaceMusic {
@@ -50,9 +50,14 @@ export function createRaceMusic(hasTrack: boolean, deps: MusicDeps): RaceMusic {
     status: () => status, reason: () => why,
     async resume() { if (!ctx) return; try { await ctx.resume() } catch { /* остаётся blocked */ } refresh() },
     onChange(cb) { subs.add(cb); return () => { subs.delete(cb) } },
-    playAt(targetMs) {
+    playAt(targetMs, resumeUntilMs) {
       if (dead || status !== 'ready' || !ctx || !buf) return false
-      const plan = musicStartPlan(targetMs, deps.now()); if (plan.mode === 'skip') return false
+      const now = deps.now()
+      // Только ранее запланированный в этой вкладке трек можно продолжить
+      // после паузы. Его позиция синхронизирована с дорожками по startedAt.
+      if (resumeUntilMs != null && !(now < resumeUntilMs && targetMs < resumeUntilMs)) return false
+      const plan = musicStartPlan(targetMs, now, resumeUntilMs == null ? LATE_TOLERANCE_MS : resumeUntilMs - targetMs)
+      if (plan.mode === 'skip') return false
       this.stop(); const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const g = ctx.createGain(); g.gain.value = 0.55; s.connect(g); g.connect(ctx.destination)
       s.start(ctx.currentTime + plan.delaySec, plan.offsetSec % buf.duration); src = s; return true
     },
