@@ -3,14 +3,14 @@ import base64,time
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
  p=b.new_page(viewport=dict(width=390,height=844))
- p.set_default_timeout(5000)
+ p.set_default_timeout(20000)
  p.on('pageerror',lambda e: print('ERROR',str(e)))
  p.route('**/src/hooks/useAnswers.ts*',lambda r:r.fulfill(content_type='application/javascript',body="""const rows=[{team_id:'a',game_id:'g',round_number:0,question_ref:'q-one',answer_text:'Морковь',stake:1,is_correct:true}];export function useAnswers(){return rows} export function useAnswerSheet(){return {rows,counts:[]}}"""))
  for path,body in [
   ('hooks/useTeams','export function useTeams(){return []}'),
   ('lib/blitzApi','export function useBlitz(){return {state:{order:["a"],turn:0,current:{questionId:"fruit",attempts:0}}}}'),
   ('lib/wagerActions','export const personal=async(w,t,op,{text})=>({cap:10,reply:text}),change=()=>{},begin=change,topic=change,openBids=change,closeAnswers=change')]:
-  p.route('**/src/'+path+'.ts*',lambda route,body=body:route.fulfill(content_type='application/javascript',body=body))
+  p.route('**/src/'+path+'.ts*',(lambda src: lambda route: route.fulfill(content_type='application/javascript',body=src))(body))
  p.goto('http://localhost:5173/quiz-party/stats-preview.html')
  def shot(name):
   data=base64.b64encode(p.screenshot(type="jpeg",quality=75)).decode()
