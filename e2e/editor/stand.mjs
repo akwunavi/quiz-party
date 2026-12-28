@@ -84,7 +84,13 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
     if (method === 'GET' || method === 'HEAD') {
       let rows = tbl.filter(r => match(r, filt))
       const ord = u.searchParams.get('order'); if (ord) { const [k, d] = ord.split('.'); rows = [...rows].sort((a, b) => (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * (d === 'desc' ? -1 : 1)) }
-      const lim = u.searchParams.get('limit'); if (lim) rows = rows.slice(0, Number(lim))
+      const total = rows.length
+      const start = Number(u.searchParams.get('offset') ?? 0)
+      const length = Math.min(Number(u.searchParams.get('limit') ?? total), s.pageCap ?? Infinity)
+      rows = rows.slice(start, start + length)
+      if (String(req.headers().prefer || '').includes('count=exact')) {
+        return json(route, 200, rows, { 'content-range': `*/${total}`, 'access-control-expose-headers': 'Content-Range' })
+      }
       return out(rows)
     }
     if (method === 'POST') {

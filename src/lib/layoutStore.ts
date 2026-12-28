@@ -4,21 +4,28 @@
 import { supabase } from './supabase'
 import { mergeServiceKeepLayout, withScreenLayout, type LayoutScreen, type Rects } from './layoutRects'
 
-export async function fetchService(questionId: string): Promise<unknown> {
-  const { data, error } = await supabase.from('pack_questions').select('service').eq('id', questionId).single()
+async function fetchService(questionId: string, roundId: string): Promise<unknown> {
+  const { data, error } = await supabase.from('pack_questions').select('service').eq('id', questionId).eq('round_id', roundId).single()
   if (error) throw error
   return (data as { service?: unknown } | null)?.service ?? {}
 }
 
-/** Сохранить (rects) или удалить (null) раскладку экрана вопроса. Возвращает новый service. */
-export async function saveScreenLayout(questionId: string, screen: LayoutScreen, rects: Rects | null): Promise<Record<string, unknown>> {
-  const next = withScreenLayout(await fetchService(questionId), screen, rects)
-  const { error } = await supabase.from('pack_questions').update({ service: next }).eq('id', questionId)
+/** Обе вкладки записываем одним запросом. Старое окно после переноса
+ *  вопроса не может менять данные в другой рубрике или сообщить об успехе. */
+export async function saveScreenLayouts(
+  questionId: string, roundId: string, changes: Partial<Record<LayoutScreen, Rects | null>>,
+): Promise<Record<string, unknown>> {
+  let next = await fetchService(questionId, roundId) as Record<string, unknown>
+  for (const screen of ['question', 'answer'] as const) {
+    const rects = changes[screen]
+    if (rects !== undefined) next = withScreenLayout(next, screen, rects)
+  }
+  const { error } = await supabase.from('pack_questions').update({ service: next })
+    .eq('id', questionId).eq('round_id', roundId).select('id').single()
   if (error) throw error
   return next
 }
 
-/** service для сохранения формы: поля формы + layout из базы. */
-export async function serviceForFormSave(questionId: string, formService: unknown): Promise<Record<string, unknown>> {
-  try { return mergeServiceKeepLayout(formService, await fetchService(questionId)) } catch { return mergeServiceKeepLayout(formService, formService) }
+export async function serviceForFormSave(questionId: string, roundId: string, formService: unknown) {
+  return mergeServiceKeepLayout(formService, await fetchService(questionId, roundId))
 }

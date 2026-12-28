@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useEditorUser, signIn, signOut, type EditorUser } from '../../lib/auth'
 import { Hint, useHint } from '../../components/Hint'
 import { canEditPack, isLiveNow, whyReadOnly } from '../../lib/packRights'
+import { bankOrder, bankName, canCreateRubric } from '../../lib/editorBank'
 import { loadPack, type LoadedPack } from '../../lib/packLoader'
 import { estimateRoundMinutes } from '../../lib/duration'
 import {
@@ -344,7 +345,8 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [search, setSearch] = useState('')
   const accessible = items.filter(it => user.role === 'owner' || !it.pack.is_private)
-  const library = accessible.find(it => it.pack.status === 'bank')
+  const libraries = accessible.filter(it => it.pack.status === 'bank').sort((a, b) => bankOrder(a.pack, b.pack))
+  const library = libraries[0]
   const archived = accessible.filter(it => it.pack.status === 'archived').length
   const visible = accessible.filter(({ pack }) =>
     pack.status !== 'bank' && (pack.status === 'archived') === archiveOpen &&
@@ -410,8 +412,12 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
               <button type="button" className="ed-btn" disabled={pending} onClick={() => { setCreating(false); hint.clear() }}>Отмена</button>
             </> : <>
               <button type="button" className="ed-btn pri" disabled={pending} onClick={() => { setCreating(true); hint.clear() }}>Новый пакет</button>
-              <button type="button" className="ed-btn" disabled={pending || listState !== 'ready'}
-                onClick={() => void openNew(true)} title={library?.bankQuestions != null ? `Вопросов в банке · ${library.bankQuestions}` : undefined}>Банк вопросов</button>
+              {libraries.length > 1 ? <select aria-label="Банк вопросов" value="" disabled={pending}
+                onChange={e => { if (e.target.value) onOpen(e.target.value) }}>
+                <option value="" disabled>Банк вопросов</option>
+                {libraries.map(({ pack }, i) => <option key={pack.id} value={pack.id}>{bankName(pack, i)}</option>)}
+              </select> : <button type="button" className="ed-btn" disabled={pending || listState !== 'ready'}
+                onClick={() => void openNew(true)} title={library?.bankQuestions != null ? `Вопросов в банке · ${library.bankQuestions}` : undefined}>Банк вопросов</button>}
             </>}
           </div>
           <div className="ed-newpack-row ed-filter">
@@ -562,19 +568,19 @@ function PackScreen({ packId, user, onBack }: {
   // у редактора пропадали кнопки удаления, стрелки порядка и «добавить
   // вопрос», как только пакет попадал в статус «идёт игра» — а он залипает
   // и после игры. Человек видел свой пакет и не мог с ним ничего сделать.
-  const locked = !canEditPack(user, pack)
+  const locked = loadError || !canEditPack(user, pack)
   const liveNow = isLiveNow(pack)
   const readOnlyWhy = whyReadOnly(user, pack)
   // банк — хранилище, а не игра: игровые настройки в нём бессмысленны
   const isBank = pack.status === 'bank'
 
   if (openRoundIdx !== null && pack.rounds[openRoundIdx]) {
-    return <RoundScreen pack={pack} roundIdx={openRoundIdx} user={user}
+    return <RoundScreen key={pack.rounds[openRoundIdx].id} pack={pack} roundIdx={openRoundIdx} user={user} loadError={loadError}
       onBack={() => { setOpenRoundIdx(null); reload() }} onChanged={reload} />
   }
 
   const saveOption = async (write: () => Promise<unknown>) => {
-    if (savingOption) return
+    if (savingOption || locked) return
     setSavingOption(true)
     try { await write() }
     catch { alert('Изменение не подтверждено. Проверьте настройку после обновления пакета.') }
@@ -638,7 +644,7 @@ function PackScreen({ packId, user, onBack }: {
 
       {view === 'settings' ? (
         <section className="ed-card ed-settings" aria-busy={savingOption}>
-          <fieldset className="ed-setgrid" disabled={savingOption || loadError}>
+          <fieldset className="ed-setgrid" disabled={savingOption || locked}>
             <Group title="Пакет">
               <Field label="Название пакета" wide>
                 <input value={nameDraft} disabled={locked} aria-label="Название пакета" onChange={e => setNameDraft(e.target.value)}
@@ -771,6 +777,8 @@ function PackScreen({ packId, user, onBack }: {
               )}
             </Group>
 
+          </fieldset>
+          <fieldset className="ed-setgrid" disabled={savingOption || loadError}>
             <Group title="Выгрузка">
               <PackExport key={pack.id} pack={pack}><PptxExportButton pack={pack} /></PackExport>
             </Group>
@@ -861,7 +869,7 @@ function AddRound({ isBank, packId, nextPos, onDone }: {
         <h4>{isBank ? 'Добавить рубрику' : 'Добавить раунд'}</h4>
         <div className="ed-field"><label>Механика</label>
           <select value={mechanic} onChange={e => setMechanic(e.target.value as MechanicKey)}>
-            {(Object.keys(MECHANIC_NAMES) as MechanicKey[]).map(k =>
+            {(Object.keys(MECHANIC_NAMES) as MechanicKey[]).filter(k => !isBank || canCreateRubric(k)).map(k =>
               <option key={k} value={k}>{MECHANIC_NAMES[k]}</option>)}
           </select></div>
         <div className="ed-field"><label>{isBank ? 'Название рубрики' : 'Название раунда'}</label>

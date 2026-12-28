@@ -5,7 +5,9 @@
 // ── Пакет ──────────────────────────────────────────────
 // 'bank' — хранилище вопросов, в выбор пакета на игре не попадает (см. 0002)
 export type PackStatus = 'draft' | 'ready' | 'active' | 'played' | 'archived' | 'bank'
-export type ThemeKey = 'classic' | 'new_year' | 'potter' | 'ny_book' | 'ny_home' | 'enchanted_forest' | 'theatre'
+// Новая тема автоматически попадает в проверки компоновки обоих экранов.
+export const THEME_KEYS = ['classic', 'new_year', 'potter', 'ny_book', 'ny_home', 'enchanted_forest', 'theatre'] as const
+export type ThemeKey = typeof THEME_KEYS[number]
 
 export interface PackSettings {
   bg_music?: string          // общая фоновая музыка вопросов

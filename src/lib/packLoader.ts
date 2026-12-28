@@ -13,6 +13,7 @@
 import { isLocalMode } from './transport/mode'
 import { readLocalPack, listLocalPacks } from './transport/localTransport'
 import { supabase } from './supabase'
+import { statPages, statBatches } from './statPages'
 import { savePack, readPack } from './packCache'
 import type { Pack, RoundBase, Question } from '../types/quiz'
 // Чистые хелперы (без сети) переехали в roundMeta.ts (9.43) — pptxExport.ts
@@ -51,6 +52,13 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
     if (forPlayer && !includeHidden && roundIds.length) {
       const { data: rpcData, error: rpcErr } = await supabase.rpc('player_pack_questions', { p_pack_id: packId })
       if (!rpcErr && Array.isArray(rpcData)) questions = rpcData
+    }
+    if (includeHidden && pack.status === 'bank') {
+      // В банке суммарное количество вопросов по рубрикам может превысить лимит PostgREST.
+      questions = await statBatches<Question>(roundIds, ids =>
+        statPages<Question>((a, b) => supabase.from('pack_questions')
+          .select('*', { count: 'exact' }).in('round_id', ids)
+          .order('position').order('id').range(a, b)))
     }
     if (questions === null) {
       let qQuery = supabase.from('pack_questions').select('*')

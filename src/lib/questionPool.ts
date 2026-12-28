@@ -3,7 +3,7 @@
 // рубрика — раунд с этой механикой. Здесь — запросы к базе и ключ «тот же вопрос»; правила «что вернуть/забрать» —
 // у каждой механики свои (blitzPool.ts, duelPool.ts).
 import { supabase } from './supabase'
-import { getOrCreateBank } from './editorApi'
+import { getOrCreateBank, findBank } from './editorApi'
 import type { Question } from '../types/quiz'
 
 export type QRow = Pick<Question, 'id' | 'question_text' | 'media' | 'answer' | 'answer_note' | 'hidden'> & {
@@ -45,8 +45,7 @@ export function poolToReturn(round: QRow[], bank: QRow[], guessedIds: string[] =
 
 /** Рубрика механики в банке, если она уже есть (без создания — просто открыть раунд в редакторе ничего не пишет). */
 export async function findRubric(mechanic: string): Promise<string | null> {
-  const { data: bank } = await supabase.from('packs').select('id')
-    .eq('status', 'bank').limit(1).maybeSingle()
+  const bank = await findBank()
   if (!bank) return null
   const { data: found } = await supabase.from('pack_rounds').select('id')
     .eq('pack_id', (bank as { id: string }).id).eq('mechanic', mechanic).order('position').limit(1).maybeSingle()
@@ -95,14 +94,15 @@ export async function insertCopies(roundId: string, rows: QRow[]): Promise<void>
 
 /** Убрать вопросы из банка: удалить, а где удалить нельзя — скрыть. Отказ RLS приходит НЕ ошибкой, а пустым
  *  результатом, поэтому сверяем, что реально изменилось. Возвращает, сколько так и остались видимыми. */
-export async function removeFromBank(ids: string[]): Promise<number> {
+export async function removeFromBank(ids: string[], rubricId: string): Promise<number> {
   if (ids.length === 0) return 0
-  const { data: del } = await supabase.from('pack_questions').delete().in('id', ids).select('id')
+  const { data: del } = await supabase.from('pack_questions').delete()
+    .eq('round_id', rubricId).eq('hidden', false).in('id', ids).select('id')
   const deleted = new Set(((del ?? []) as { id: string }[]).map(r => r.id))
   const left = ids.filter(id => !deleted.has(id))
   if (left.length === 0) return 0
   const { data: upd, error } = await supabase.from('pack_questions')
-    .update({ hidden: true }).in('id', left).select('id')
+    .update({ hidden: true }).eq('round_id', rubricId).eq('hidden', false).in('id', left).select('id')
   if (error) throw error
   const hidden = new Set(((upd ?? []) as { id: string }[]).map(r => r.id))
   return left.filter(id => !hidden.has(id)).length

@@ -7,7 +7,7 @@ import { Hint, useHint } from '../../components/Hint'
 import { LayoutEditor, measureRects } from './LayoutEditor'
 import { themeHasLayoutArea } from '../../lib/layoutArea'
 import { answerLayoutUnsupportedReason, answerTileCount, isStagedAnswer, layoutStatus, layoutUnsupportedReason, screenLayout, tileCount, withScreenLayout, type LayoutScreen, type Rects } from '../../lib/layoutRects'
-import { saveScreenLayout } from '../../lib/layoutStore'
+import { saveScreenLayouts } from '../../lib/layoutStore'
 import { answerLayoutImgs, theatreAnswerImages } from '../../lib/answerImages'
 import { mediaUrl } from '../../lib/media'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
@@ -80,32 +80,35 @@ export function useLayoutEdit({ pack, round, q, canEdit, whyReadOnly, onSaved }:
 
   /** Записать экраны точечно (только изменённые / указанные); возвращает true при успехе. */
   const persist = async (targets: LayoutScreen[], msg: string) => {
-    if (!q) return false
+    if (!q || saving || !canEdit) return false
     setSaving(true)
     try {
-      let next: Record<string, unknown> | null = null
-      for (const s of targets) {
-        const rects = modes[s] === 'manual' ? drafts[s] : null
-        next = await saveScreenLayout(q.id, s, rects)
-        baselines.current[s] = rects
-        setDrafts(d => ({ ...d, [s]: rects })); setModes(x => ({ ...x, [s]: rects ? 'manual' : 'auto' }))
-      }
-      if (next) setService(next)
+      const changes: Partial<PerScreen<Rects | null>> = {}
+      for (const s of targets) changes[s] = modes[s] === 'manual' ? drafts[s] : null
+      if (!targets.length) return true
+      const next = await saveScreenLayouts(q.id, round.id, changes)
+      for (const s of targets) baselines.current[s] = changes[s] ?? null
+      setService(next)
       setStatus(msg); onSaved?.()
       return true
-    } catch (e) {
-      hint.show('Не удалось сохранить: ' + (e instanceof Error ? e.message : 'нет связи с базой') + '. Раскладка осталась на экране — нажми «Сохранить» ещё раз.')
+    } catch {
+      setStatus('Не удалось сохранить компоновку. Проверьте связь и расположение вопроса. Правки остались на экране.')
       return false
     } finally { setSaving(false) }
   }
   const save = async () => { if (await persist(SCREENS.filter(dirtyOf), 'Сохранено. Проектор подхватит при следующем раунде или после обновления страницы.')) setOpen(false) }
   const reset = async () => {
-    setModes(x => ({ ...x, [screen]: 'auto' })); setDrafts(d => ({ ...d, [screen]: null }))
-    // сброс записывает удаление ключа сразу (как и раньше); другой экран не трогаем
-    if (!q) return
+    if (!q || saving || !canEdit) return
     setSaving(true)
-    try { const next = await saveScreenLayout(q.id, screen, null); baselines.current[screen] = null; setService(next); setStatus('Раскладка сброшена в авто.'); onSaved?.() }
-    catch (e) { hint.show('Не удалось сбросить: ' + (e instanceof Error ? e.message : 'нет связи с базой')) }
+    try {
+      const next = await saveScreenLayouts(q.id, round.id, { [screen]: null })
+      setModes(x => ({ ...x, [screen]: 'auto' }))
+      setDrafts(d => ({ ...d, [screen]: null }))
+      baselines.current[screen] = null
+      setService(next)
+      setStatus('Раскладка сброшена в авто.')
+      onSaved?.()
+    } catch { setStatus('Не удалось сбросить компоновку. Проверьте связь и расположение вопроса.') }
     finally { setSaving(false) }
   }
 

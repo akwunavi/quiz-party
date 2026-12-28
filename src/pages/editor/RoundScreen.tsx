@@ -46,7 +46,8 @@ export function answerSnippet(q: { answer: { mode: string } }): string {
   }
 }
 
-export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
+export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, onChanged }: {
+  loadError?: boolean
   pack: LoadedPack; roundIdx: number; user: EditorUser
   onBack: () => void; onChanged: () => void
 }) {
@@ -71,7 +72,8 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
   const backdropDown = useRef(false)
   // то же правило, что в списке пакетов и в политиках базы: статус «идёт
   // игра» больше не отбирает у редактора его собственный пакет
-  const locked = !canEditPack(user, pack)
+  const locked = loadError || !canEditPack(user, pack)
+  const openQuestion = (i: number) => locked ? setPreviewIdx(i) : setOpenQIdx(i)
   const readOnlyWhy = whyReadOnly(user, pack)
 
 
@@ -146,8 +148,8 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         </div>
       )}
       {previewIdx !== null && (noQuestions || round.questions[previewIdx]) && (
-        <QuestionPreview pack={pack} round={round} qIndex={previewIdx}
-          canEdit={!readOnlyWhy} whyReadOnly={readOnlyWhy} onSaved={onChanged}
+        <QuestionPreview key={round.questions[previewIdx]?.id} pack={pack} round={round} qIndex={previewIdx}
+          canEdit={!locked} whyReadOnly={readOnlyWhy} onSaved={onChanged}
           onClose={() => setPreviewIdx(null)} />
       )}
       <header className="ed-hd ed-hd-round">
@@ -168,6 +170,8 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         { key: 'prev', icon: 'eye', label: 'Просмотр', hidden: !canPreview, onClick: () => setPreviewIdx(0) },
       ]} />
       <div className="ed-main">
+      {loadError && <div className="ed-card ed-retry" role="alert">Не удалось обновить вопросы. На экране прежние данные.
+        <button type="button" className="ed-btn" onClick={onChanged}>Обновить список</button></div>}
       {readOnlyWhy && <div className="ed-note ed-note-lock"><EdIcon name="lock" /><span>{readOnlyWhy}</span></div>}
       {stakesWarn && <div className="ed-note ed-warn-plate" role="alert">
         <EdIcon name="warn" />
@@ -352,8 +356,8 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         <div className="ed-list-rows">
         {round.questions.map((q, i) => (
           <div key={q.id} className={`ed-qrow${q.hidden ? ' dim' : ''}`}>
-            <button type="button" className="ed-row-open ed-q-open" disabled={q.hidden} aria-label={`Редактировать вопрос ${i + 1}`}
-              onClick={() => setOpenQIdx(i)}>
+            <button type="button" className="ed-row-open ed-q-open" disabled={q.hidden} aria-label={`${locked ? 'Просмотреть' : 'Редактировать'} вопрос ${i + 1}`}
+              onClick={() => openQuestion(i)}>
               <span className="ed-no">{i + 1}</span>
               <span className="ed-rowm">
                 {round.mechanic==='wager'&&<b>{q.service?.topic || 'Без темы'} · </b>}<span className="ed-tx">{q.question_text || <i className="mut">(текст не задан — только медиа)</i>}</span>
@@ -369,7 +373,7 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
               </span>
             </button>
             <span className="ed-rowacts">
-              {!q.hidden && <button className="ed-btn ed-show-m" type="button" onClick={() => setOpenQIdx(i)}>{locked ? 'Открыть' : 'Изменить'}</button>}
+              {!q.hidden && <button className="ed-btn ed-show-m" type="button" onClick={() => openQuestion(i)}>{locked ? 'Открыть' : 'Изменить'}</button>}
               <IconBtn icon="eye" label="Предпросмотр" className="hide-m" onClick={() => setPreviewIdx(i)} />
               {!locked && <>
                 <IconBtn icon="up" label="Выше" disabled={i === 0}
@@ -399,9 +403,9 @@ export function RoundScreen({ pack, roundIdx, user, onBack, onChanged }: {
         ))}
         </div>
         {round.questions.filter(q => !q.hidden).length > 0 && <AiRoundReview round={round} />}
-        {isBlitz && pack.status !== 'bank' && <BlitzPoolCard roundId={round.id} locked={locked} onChanged={onChanged} />}
+        {isBlitz && pack.status !== 'bank' && <BlitzPoolCard roundId={round.id} questions={round.questions} locked={locked} onChanged={onChanged} />}
         {!locked && !isBank && bankDialog?.roundId === round.id &&
-          <BankPicker privatePack={!!pack.is_private} round={round} user={user} sendId={bankDialog.sendId}
+          <BankPicker game={pack} round={round} user={user} sendId={bankDialog.sendId}
             onClose={() => setBankDialog(null)} onChanged={onChanged} />}
         </section>
       </>}
@@ -1166,7 +1170,8 @@ function RaceEditor({ pack, round, locked, onChanged, setOpen }: {
  *  «Забрать» — все вопросы из банка в этот раунд (из банка они уходят);
  *  «Вернуть» — неотыгранные отсюда обратно в банк (обычно это делает сам
  *  проектор в конце блица — кнопка на случай, если не смог). */
-function BlitzPoolCard({ roundId, locked, onChanged }: {
+function BlitzPoolCard({ roundId, questions, locked, onChanged }: {
+  questions: LoadedRound['questions']
   roundId: string; locked: boolean; onChanged: () => void
 }) {
   const [inBank, setInBank] = useState<number | null>(null)
@@ -1177,7 +1182,7 @@ function BlitzPoolCard({ roundId, locked, onChanged }: {
     let alive = true
     void blitzBankCount().then(n => { if (alive) setInBank(n) }).catch(() => { if (alive) setInBank(null) })
     return () => { alive = false }
-  }, [roundId])
+  }, [roundId, questions])
   const run = async (what: 'take' | 'return') => {
     if (locked) return hint.show('Пакет закрыт для правок — вопросы не перенести')
     if (busy) return
