@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { buildReport } from '../../lib/questionReport'
-import { eveningReport, points } from '../../lib/eveningReport'
+import { eveningReport, points, scoreText } from '../../lib/eveningReport'
 import type { fetchReport } from '../../lib/editorApi'
 import type { LoadedPack } from '../../lib/packLoader'
 import { ToolBtn } from './EdUi'
@@ -26,7 +26,7 @@ export function QuestionReport({ pack, data }: Props) {
   const votes = rows.reduce((n, r) => n + r.votes, 0)
   const avg = votes ? rows.reduce((n, r) => n + (r.average ?? 0) * r.votes, 0) / votes : null
   return <section className="wide" aria-label="Статистика игры" style={{ minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.55 }}>
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
       {tabs.map((name, i) => <button key={name} type="button" className="ed-tbtn" aria-pressed={tab === i}
         style={{ minHeight: 42, boxShadow: tab === i ? 'inset 0 -3px currentColor' : undefined }}
         onClick={() => setTab(i)}>{name}</button>)}
@@ -46,7 +46,7 @@ export function QuestionReport({ pack, data }: Props) {
           <br />На разбор · {rows.filter(r => r.flags.length).length} из {rows.length}</p>
         <label><input type="checkbox" checked={flagged} onChange={e => setFlagged(e.target.checked)} /> Только на разбор</label>
         <details><summary>Как отбираются вопросы</summary>
-          Оценки от 8 и до 4 у одного вопроса, средняя ниже 6 при трёх и более голосах
+          У одного вопроса есть оценки и 4 или ниже, и 8 или выше, средняя ниже 6 при трёх и более голосах
           или одинаковый неверный ответ минимум дважды. Это повод проверить формулировку.
         </details>
       </> : <p role="status">Вопросов с данными · {rows.length}<br />
@@ -84,7 +84,7 @@ function Evening({ pack, data, game, tab }: Props & { game: string; tab: number 
       {result.teams.map(t => <option key={t.team.id} value={t.team.id}>{t.place}. {t.team.name} · {points(t.total)}</option>)}
     </select>
     {tab === 4 ? <TeamCard row={row} title={pack.name} /> : <>
-      <h3>{row.team.name} · {row.place} место{row.shared && ' (общее)'} · {points(row.total)} балл.</h3>
+      <h3>{row.team.name} · {row.place} место{row.shared && ' (общее)'} · {scoreText(row.total)}</h3>
       {tab === 2 ? <>
         {row.graded > 0 ? <p>Точность · {row.correctPct}% ({row.correct} из {row.graded})</p> : <p>Нет проверенных ответов</p>}
         {row.pending > 0 && <p>Без оценки · {row.pending}</p>}
@@ -99,10 +99,10 @@ function Evening({ pack, data, game, tab }: Props & { game: string; tab: number 
       {row.history.map((h, i) => <div key={h.label} style={style}>
         <strong>{h.label} · {h.title}</strong><br />
         {tab === 2 ? <>
-          {points(h.score)} балл.{h.graded > 0 && ' · верно ' + h.correct + ' из ' + h.graded}
+          {scoreText(h.score)}{h.graded > 0 && ' · верно ' + h.correct + ' из ' + h.graded}
           {h.avgSpeed != null && ' · ' + h.avgSpeed + ' с'}
         </> : <>
-          {h.place} место · {points(h.total)} балл. · {h.place === 1 ? 'В лидерах' : 'До лидера ' + points(h.gap)}
+          {h.place} место · {scoreText(h.total)} · {h.place === 1 ? 'В лидерах' : 'До лидера ' + points(h.gap)}
           <details><summary>Все команды</summary>
             {result.rounds[i].rows.map(t => <div key={t.team.id}>{t.place}. {t.team.name} · {points(t.total)}</div>)}
           </details>

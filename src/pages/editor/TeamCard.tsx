@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { points, type TeamReport } from '../../lib/eveningReport'
+import { points, scoreText, type TeamReport } from '../../lib/eveningReport'
 import { ToolBtn } from './EdUi'
 
 export function TeamCard({ row, title }: { row: TeamReport; title: string }) {
@@ -23,8 +23,8 @@ export function TeamCard({ row, title }: { row: TeamReport; title: string }) {
     line(c, 'QUIZ PARTY', 93, 36, mint)
     line(c, title, 160, 42, soft)
     line(c, row.team.name, 290, 82)
-    line(c, row.place + (row.shared ? ' место · делим' : ' место'), 450, 98, mint)
-    line(c, points(row.total) + ' балл.', 535, 58)
+    line(c, (row.shared ? 'Делим ' : '') + row.place + '-е место', 450, row.shared ? 82 : 98, mint)
+    line(c, scoreText(row.total), 535, 58)
     if (row.graded) line(c, 'Верно · ' + row.correct + ' из ' + row.graded + ' проверенных', 625, 41, soft)
     const history = row.history
     const last = Math.max(2, ...history.map(h => h.place))
@@ -34,10 +34,18 @@ export function TeamCard({ row, title }: { row: TeamReport; title: string }) {
     c.beginPath()
     history.forEach((h, i) => {
       const x = 78 + 924 * i / Math.max(1, history.length - 1)
-      const y = 735 + 128 * (h.place - 1) / (last - 1)
+      const y = 739 + 100 * (h.place - 1) / (last - 1)
       c.lineTo(x, y)
       c.fillStyle = mint
       c.fillRect(x - 9, y - 9, 18, 18)
+      if (i === history.length - 1 || (i % Math.ceil(history.length / 12) === 0 &&
+          (history.length <= 12 || history.length - 1 - i >= history.length / 15))) {
+        c.textAlign = 'center'
+        c.font = 'bold 36px system-ui, sans-serif'
+        c.fillStyle = soft
+        c.fillText(String(h.place), x, 904, 70)
+        c.textAlign = 'start'
+      }
     })
     c.stroke()
     line(c, 'Места по раундам', 699, 32, soft)

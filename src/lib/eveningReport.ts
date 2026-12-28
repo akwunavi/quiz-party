@@ -60,7 +60,7 @@ export function eveningReport(pack: LoadedPack, data: Data & { teams: Team[] }, 
     const facts: string[] = []
     if (worst > row.place) facts.push('Подъём с ' + worst + '-го места на ' + row.place + '-е')
     if (solo) facts.push('Верно только у вас · ' + solo)
-    if (stats.graded >= 3 && stats.correct === stats.graded && !stats.pending) facts.push('Все отправленные ответы верны')
+    if (stats.graded >= 3 && stats.correct === stats.graded && !stats.pending) facts.push('Точность по вопросам · 100%')
     return { ...row, ...stats, history, facts }
   })
   return { missing, teams: results, rounds: stages }
@@ -68,3 +68,9 @@ export function eveningReport(pack: LoadedPack, data: Data & { teams: Team[] }, 
 
 export type TeamReport = ReturnType<typeof eveningReport>['teams'][number]
 export const points = (v: number) => v.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
+
+const plural = new Intl.PluralRules('ru')
+export function scoreText(v: number) {
+  const form = plural.select(v)
+  return points(v) + ' ' + (form === 'one' ? 'балл' : form === 'few' ? 'балла' : form === 'many' ? 'баллов' : 'балла')
+}
