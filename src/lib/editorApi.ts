@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import type { Pack, RoundBase, Question, MechanicKey, Answer, Team, PackPlay } from '../types/quiz'
 import type { LoadedPack } from './packLoader'
 import { statPages, statBatches } from './statPages'
+import type { RatingRow } from './ratings'
 import { shownKey } from './exportCsv'
 import { DUEL_ROUND_DEFAULTS } from './duelEditor'
 import { MAZE_ROUND_DEFAULTS } from './mazeEditor'
@@ -349,6 +350,25 @@ export async function fetchPackGameData(
     shownAt: new Map(shown.map(r => [shownKey(r.game_id, r.question_ref), r.shown_at])),
     plays,
   }
+}
+
+/** Отчёт запрашивается только из редактора. История группируется по игре,
+ * даже если старые записи переиспользовали команду на нескольких вечерах. */
+export async function fetchReport(pack: LoadedPack, selected?: string) {
+  const games = selected ? [selected] : undefined
+  const data = await fetchPackGameData(pack, games)
+  const ids = games ?? (data.plays.length ? data.plays.map(p => p.game_id)
+    : pack.last_game_id ? [pack.last_game_id] : [])
+  const [roster, ratings] = await Promise.all([
+    statBatches(ids, batch => statPages<Team>((from, to) => supabase.from('teams')
+      .select('id,name,game_id,color,icon,last_seen_at', { count: 'exact' })
+      .in('game_id', batch).order('id').range(from, to))),
+    statBatches(ids, batch => statPages<RatingRow>((from, to) => supabase.from('question_ratings')
+      .select('game_id,team_id,question_ref,round_number,rating,comment', { count: 'exact' })
+      .in('game_id', batch).order('game_id').order('team_id').order('question_ref').range(from, to))),
+  ])
+  const teams = [...new Map([...data.teams, ...roster].map(t => [t.id, t])).values()]
+  return { ...data, ids, teams, ratings }
 }
 
 /** Выгрузка пакета в JSON — страховка перед удалением медиа или раунда. */

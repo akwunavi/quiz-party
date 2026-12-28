@@ -7,7 +7,7 @@ import { estimateRoundMinutes } from '../../lib/duration'
 import {
   createPack, renamePack, setPackStatus, setPackTheme, setPackSettings, duplicatePack,
   createRound,
-  getOrCreateBank, listPacksForEditor, type PackListItem, exportPackJson, exportPackCsv, fetchPackGameData, listPackPlays,
+  getOrCreateBank, listPacksForEditor, type PackListItem, exportPackJson, exportPackCsv, fetchPackGameData, fetchReport, listPackPlays,
 } from '../../lib/editorApi'
 import { MediaSlot } from './QuestionForm'
 import { RoundTiles } from './RoundTiles'
@@ -83,7 +83,7 @@ function MediaCleanup({ pack, onDone }: { pack: LoadedPack; onDone: () => void }
 /** Короткая дата отыгрыша для подписи в селекторе/имени файла: «08.09.2026». */
 const playLabel = (iso: string) => {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleDateString('ru-RU')
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
 }
 
 /** Выгрузка пакета: JSON со всеми вопросами + список медиа со ссылками +
@@ -98,7 +98,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
   const [busy, setBusy] = useState(false)
   const [plays, setPlays] = useState<PackPlay[]>([])
   const [gameSel, setGameSel] = useState('all')
-  const [report, setReport] = useState<Awaited<ReturnType<typeof fetchPackGameData>>>()
+  const [report, setReport] = useState<Awaited<ReturnType<typeof fetchReport>>>()
   const [reading, setReading] = useState(false)
   const [error, setError] = useState('')
   const toggleReport = async () => {
@@ -106,7 +106,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
     setReading(true)
     setError('')
     try {
-      setReport(await fetchPackGameData(pack, gameSel === 'all' ? undefined : [gameSel]))
+      setReport(await fetchReport(pack, gameSel === 'all' ? undefined : gameSel))
     } catch { setError('Не удалось загрузить статистику. Попробуйте ещё раз.') }
     finally { setReading(false) }
   }
@@ -158,7 +158,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
   return (
     <>
       {plays.length >= 2 && (
-        <Field label="Какие отыгрыши включить" wide help="Для статистики в Excel: какие сыгранные игры включить в выгрузку.">
+        <Field label="Какие отыгрыши включить" wide help="Выбор действует для отчёта и выгрузки ответов.">
           <select className="pack-export-select" value={gameSel} aria-label="Какие отыгрыши включить в статистику ответов"
             disabled={busy || reading}
             onChange={e => { setGameSel(e.target.value); setReport(undefined); setError('') }}
@@ -179,7 +179,7 @@ function PackExport({ pack, children }: { pack: LoadedPack; children?: React.Rea
       </div>
       <div className="wide">
         <ToolBtn icon="list" disabled={busy || reading} onClick={() => void toggleReport()}>
-          {reading ? 'Загружаю…' : report ? 'Скрыть статистику' : 'Статистика вопросов'}
+          {reading ? 'Загружаю…' : report ? 'Скрыть статистику' : 'Статистика игры'}
         </ToolBtn>
       </div>
       {error && <div className="wide" role="alert">{error}</div>}
