@@ -427,7 +427,7 @@ export function exportPackJson(pack: LoadedPack) {
 /** Отметить вопрос отыгранным. Ставится автоматически в момент ПОКАЗА —
  *  так отметка остаётся, даже если игра прервалась на середине.
  *  Ошибку глушим: провал отметки не должен ломать ход раунда. */
-export async function markPlayed(id: string): Promise<void> {
+export async function markPlayed(id: string, roundId: string): Promise<void> {
   await supabase.from('pack_questions')
-    .update({ played_at: new Date().toISOString() }).eq('id', id)
+    .update({ played_at: new Date().toISOString() }).eq('id', id).eq('round_id', roundId)
 }

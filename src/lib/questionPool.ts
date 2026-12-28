@@ -2,6 +2,7 @@
 // Вынесено из blitzPool.ts без смены поведения: у банка (пакет со статусом 'bank') по рубрике на механику,
 // рубрика — раунд с этой механикой. Здесь — запросы к базе и ключ «тот же вопрос»; правила «что вернуть/забрать» —
 // у каждой механики свои (blitzPool.ts, duelPool.ts).
+import { bankKey } from './editorBank'
 import { supabase } from './supabase'
 import { getOrCreateBank, findBank } from './editorApi'
 import type { Question } from '../types/quiz'
@@ -10,11 +11,8 @@ export type QRow = Pick<Question, 'id' | 'question_text' | 'media' | 'answer' | 
   service?: unknown; is_final_question?: boolean; played_at?: string | null; position?: number
 }
 
-/** Ключ «тот же вопрос»: текст без регистра/лишних пробелов + ответ + медиа. */
-export function questionKey(q: Pick<QRow, 'question_text' | 'answer' | 'media'>): string {
-  const text = (q.question_text ?? '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
-  return `${text}|${JSON.stringify(q.answer ?? null)}|${JSON.stringify(q.media?.question ?? [])}`
-}
+/** Убираем из банка лишь полные совпадения, включая озвучку и медиа ответа. */
+export const questionKey = bankKey
 
 /** Что забрать из банка в раунд: не скрытые и которых в раунде ещё нет (среди ВИДИМЫХ вопросов раунда — скрытый
  *  двойник в раунде не повод удалить вопрос из банка, не скопировав его). */

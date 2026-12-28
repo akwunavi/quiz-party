@@ -1,4 +1,4 @@
-// Ручной выбор вопросов в редакторе. У автоматических пулов свои правила совпадения.
+// Правила подбора и сравнения вопросов для ручного и автоматического переноса.
 import type { MechanicKey, Pack, Question } from '../types/quiz'
 import { questionFields } from './questionFields'
 import { isPackPicture } from './packMediaKind'
@@ -30,7 +30,9 @@ export function fitsBankTarget(q: Question, mechanic: MechanicKey, toBank: boole
   return true
 }
 
-export function bankKey(q: Question) {
+export function bankKey(q: Pick<Question, 'question_text' | 'answer' | 'media'> & {
+  service?: unknown; is_final_question?: boolean; answer_note?: string | null
+}) {
   const text = (q.question_text ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ')
   return JSON.stringify([text, q.answer, q.answer_note || '', q.media, q.service ?? {}, !!q.is_final_question])
 }
@@ -38,7 +40,7 @@ export function bankKey(q: Question) {
 export function bankAnswer(q: Question) {
   const a = q.answer
   switch (a.mode) {
-    case 'free_text': return [a.correct, ...a.accept ?? []].filter(Boolean).join(' / ')
+    case 'free_text': return [a.correct, ...(a.accept ?? [])].filter(Boolean).join(' / ')
     case 'choice': return [a.correct_choice, a.choices.find(c => c.key === a.correct_choice)?.text].filter(Boolean).join(' · ')
     case 'order': return Array.from(a.correct_order, key => a.choices.find(c => c.key === key)?.text || key).join(' → ')
     case 'match': return a.correct_pairs.join(' ')

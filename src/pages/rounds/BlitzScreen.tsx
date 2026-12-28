@@ -110,7 +110,7 @@ export function BlitzScreen({ pack, round, gameState }: {
     const t = setTimeout(() => {
       const next = pickNext(bank, state.used)
       if (!next) return void push(finishNoQuestions(state))
-      void markPlayed(next.id).catch(() => {})
+      void markPlayed(next.id, round.id).catch(() => {})
       void push(showQuestion(state, next.id, serverNow()))
     }, NEXT_DELAY_MS)
     return () => clearTimeout(t)

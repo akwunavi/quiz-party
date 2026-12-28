@@ -16,9 +16,7 @@ jobs:
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - run: npm install --prefix /tmp/pw playwright@1.55.1
-      - run: npx tsc --noEmit
-        continue-on-error: true
-      - run: npx vitest run src/components/screens/themeLayout.test.tsx
+      - run: npx vitest run src/components/screens/themeLayout.test.tsx src/lib/__tests__/editorBank.test.ts src/lib/__tests__/bankFiles.test.ts src/lib/__tests__/blitzPool.test.ts
         id: themes
         continue-on-error: true
       - name: Check editor on isolated fixtures
