@@ -303,6 +303,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
 
   // Не передавать ход по устаревшему опросу или при потере связи.
   const actor = m.order?.[m.turn ?? 0]
+  const currentSession = useRef(gameState)
+  useLayoutEffect(() => { currentSession.current = gameState }, [gameState])
   useEffect(() => {
     const stage = m.stage, turn = m.turn ?? 0
     if (preview || !expired || !actor || !m.key || m.answerClosed ||
@@ -316,7 +318,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
         if (cancelled || rows.some(a => a.team_id === actor && a.question_ref === 'q-mel-' + m.key &&
             (a.is_correct != null || a.answer_text.trim()))) return
         if (document.hidden) { skipped.current.add('expired'); return }
-        await updateMelody(gameState, guardMelody({ key: m.key, stage, turn }, cur =>
+        await updateMelody(currentSession.current, guardMelody({ key: m.key, stage, turn }, cur =>
           cur.deadline === m.deadline && cur.order?.[turn] === actor && !cur.answerClosed ? melodyPass(cur) : null))
       } catch {
         if (!cancelled) timer = window.setTimeout(verify, 1200)

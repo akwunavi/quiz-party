@@ -196,3 +196,22 @@
 }
 .theme-ny_book .bkf-stage[data-spread] .bkf-delta small { font-size: .8em; }
 .theme-ny_book .bkf-stage[data-spread] .bkf-delta + .bkf-sc { margin-left: .5cqw; }
+
+/* Широкая разбивка. Для команды оставляем 30%, для итога 12%. */
+.theme-ny_book .bkf-table:has(th:nth-child(9)) :is(th,td).n { width: 30%; }
+.theme-ny_book .bkf-table :is(th,td) { box-sizing: border-box; }
+.theme-ny_book .bkf-table td:not(.n,.t) {
+  font-size: min(var(--tf), var(--cell-fit));
+  padding-inline: .08em;
+  white-space: nowrap;
+}
+.theme-ny_book .bkf-table td.t {
+  font-size: min(calc(var(--tf) * 1.22), var(--total-fit));
+  padding-inline: .08em;
+  white-space: nowrap;
+}
+.theme-ny_book .bkf-table:has(th:nth-child(9)) th:not(.n,.t) {
+  letter-spacing: .04em;
+  padding-inline: .05em;
+  font-size: min(calc(var(--tf) * .62), 1.65cqw);
+}

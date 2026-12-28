@@ -21,3 +21,11 @@ it.each([[1, 1], [4, 6], [12, 6], [13, 7], [24, 10], [48, 16], [25, 13]])(
 it('пустая таблица не запускает смену страниц', () => {
   expect(resultSheet(0, 0, 0)).toEqual({ count: 1, page: 0, rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 0 })
 })
+
+it('Книга показывает до десяти раундов сразу и не теряет столбцы на следующих листах', () => {
+  for (const cols of [7, 8, 9, 10]) {
+    expect(resultSheet(5, cols, 0, 10)).toMatchObject({ count: 1, colStart: 0, colEnd: cols })
+  }
+  expect(resultSheet(13, 10, 1, 10)).toMatchObject({ count: 2, colStart: 0, colEnd: 10, rowEnd: 13 })
+  expect(resultSheet(5, 11, 1, 10)).toMatchObject({ count: 2, colStart: 5, colEnd: 11 })
+})

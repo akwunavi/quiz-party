@@ -14,8 +14,8 @@ export function useSheet(count: number, rotate: boolean, delayMs = 8000, reset =
 
 /** Равномерные листы без последней страницы из одной строки или столбца.
  * Сначала показываем все раунды текущей группы команд. */
-export function resultSheet(rows: number, cols: number, offset: number) {
-  const across = Math.max(1, Math.ceil(cols / 6))
+export function resultSheet(rows: number, cols: number, offset: number, maxCols = 6) {
+  const across = Math.max(1, Math.ceil(cols / Math.max(1, maxCols)))
   const down = Math.max(1, Math.ceil(rows / 12))
   const count = across * down
   const page = offset % count
@@ -28,8 +28,8 @@ export function resultSheet(rows: number, cols: number, offset: number) {
   }
 }
 
-export function useResultSheet(rows: number, cols: number, active: boolean) {
-  const { count } = resultSheet(rows, cols, 0)
+export function useResultSheet(rows: number, cols: number, active: boolean, maxCols = 6) {
+  const { count } = resultSheet(rows, cols, 0, maxCols)
   const page = useSheet(count, active, 8000, true)
-  return resultSheet(rows, cols, active ? page : 0)
+  return resultSheet(rows, cols, active ? page : 0, maxCols)
 }

@@ -21,7 +21,7 @@ def run(browser, origin, api):
                         question_index=0, reveal=False, melody=dict(stage='listen', key='0-0')), 'PATCH')
     pages = []
     errors = []
-    for width, delay in [(360, 0), (393, 450), (430, 900)]:
+    for width, delay in [(320, 0), (360, 200), (375, 450), (393, 650), (430, 900)]:
         team = api('teams', dict(name=f'Команда {width}', game_id='g'))
         page = browser.new_page(viewport=dict(width=width, height=800), has_touch=True, service_workers='block')
         page.on('pageerror', lambda e: errors.append(str(e)))

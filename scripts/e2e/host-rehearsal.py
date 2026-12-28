@@ -20,6 +20,9 @@ def run(browser, origin, pin, api, out):
                                    answer=dict(mode='crossword_word', word='РИМ'))])
               for i, (k, title) in enumerate([('four_pics', 'Три попытки'), ('race', 'Гонка'),
                                                ('melody', 'Музыка')] + [('standard', 'Тест')] * 6)]
+    for r in rounds[3:]:
+        r['questions'][0]['answer'] = dict(mode='choice', correct_choice='А', choices=[
+            dict(key='А', text='Рим'), dict(key='Б', text='Париж')])
     rounds[2]['settings'] = dict(themes=[dict(name='Кино', tracks=[
         dict(audio=origin + '/quiz-party/intro.mp3', correct='Рим')])])
     api('pack/p', dict(id='p', name='Репетиция', theme='classic', rounds=rounds, settings=dict(play_mode='phones')))
@@ -164,6 +167,26 @@ def run(browser, origin, pin, api, out):
     shot('bids')
     assert not errors, errors
     print('Five teams OK', flush=True)
+    for i in range(3, 9):
+        move(i)
+        for j, p in enumerate(phones):
+            p.locator('.pl-opt').nth(int(j >= 3)).tap(timeout=15000)
+            p.locator('.qp-checks[data-state=saved]').first.wait_for(timeout=15000)
+        rows = [r for r in api('answers') if r['round_number'] == i]
+        assert len(rows) == len(set(r['team_id'] for r in rows)) == 5, rows
+        for row in rows:
+            api('answers/' + row['id'], dict(is_correct=row['answer_text'] == 'А'), 'PATCH')
+        api('session', dict(phase='scoreboard'), 'PATCH')
+        for p in phones:
+            p.get_by_text('ПОДВОДИМ ИТОГИ…').wait_for(timeout=15000)
+        expect(projector.locator('.sb-name')).to_have_count(5, timeout=15000)
+        assert sorted(projector.locator('.sb-name').all_text_contents()) == sorted(t['name'] for t in teams)
+        print('Scoreboard OK', i+1, projector.locator('.sb-row .total').all_text_contents(), flush=True)
+    api('session', dict(phase='finale'), 'PATCH')
+    for p in phones:
+        p.get_by_text('ИГРА ЗАВЕРШЕНА').wait_for(timeout=15000)
+    assert not errors, errors
+    print('Finale OK', flush=True)
 
 
 with local_game(sys.argv[1]) as game, sync_playwright() as pw:
