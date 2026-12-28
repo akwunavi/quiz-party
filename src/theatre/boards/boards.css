@@ -35,10 +35,6 @@
   grid-template-rows: 27% minmax(0, 1fr);
   transform-origin: center bottom;
 }
-.boards-melody .boards-wall {
-  gap: 3%;
-  padding: 0 2%;
-}
 
 .boards-theme {
   display: grid;
@@ -54,16 +50,6 @@
   font-size: min(3.2cqw, 5.2cqh);
   line-height: 1.08;
   overflow-wrap: anywhere;
-}
-.boards-melody .boards-theme {
-  margin: 4.5cqh 8% 0;
-  padding: 0.5cqh 1.1cqw;
-  align-content: end;
-  position: relative;
-}
-.boards-melody .boards-theme > strong {
-  color: #ffeab8;
-  text-shadow: 0 0 1.5cqh #dd779755;
 }
 .boards-tiles {
   min-height: 0;
@@ -88,52 +74,8 @@
   position: relative;
   z-index: 1;
 }
-.boards-melody .boards-tile {
-  margin-inline: 8%;
-}
-.boards-melody .boards-tile::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  inset: 14% 0;
-  background:
-    linear-gradient(90deg, transparent, #c18b601f 12%, #d29d6a53 48%, #c18b601f 88%, transparent) center top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent, #35183299 20%, #5e2943c4 50%, #35183299 80%, transparent);
-  box-shadow: inset 0 1px #e3b78a13;
-}
-.boards-melody .boards-tile::after {
-  content: "·";
-  position: absolute;
-  inset: 0;
-  line-height: 1;
-  color: #a8656b;
-  display: grid;
-  place-items: center;
-  width: 2ch;
-  font-size: 4.5cqh;
-  justify-self: start;
-}
-.boards-melody .boards-tile.boards-hot {
-  color: #3a1720;
-  text-shadow: 0 1px #fff3bf;
-}
-.boards-melody .boards-tile.boards-hot::before {
-  inset: 5% -4%;
-  background: url(/theatre/team-sign.webp) center center / 100% 100% no-repeat;
-  box-shadow: none;
-  filter: drop-shadow(0 0 1.1cqh #ffb75c) drop-shadow(0 0 3cqh #ffbd5780);
-}
-.boards-melody .boards-tile.boards-hot::after {
-  opacity: 0;
-}
-.boards-melody .boards-tile.boards-landed {
-  animation: boards-glint 650ms ease-out both;
-}
 .boards-tile.boards-spent {
   color: #b08a80;
-}
-.boards-melody .boards-tile.boards-spent::before {
-  opacity: 0.35;
 }
 .boards-foot {
   position: relative;
@@ -498,11 +440,6 @@
 .boards-jp-open .boards-pages {
   color: #744a3d;
 }
-@keyframes boards-glint {
-  0% { transform: scale(0.94); }
-  40% { transform: scale(1.07); }
-  100% { transform: scale(1); }
-}
 @keyframes boards-turn {
   from { transform: rotateY(-46deg) scale(0.95); }
   to { transform: rotateY(0) scale(1.045); }
@@ -537,24 +474,6 @@
 .boards-mel-open.boards-reveal .boards-sheet>.boards-answer{line-height:1.2;text-wrap:balance}
 .boards-mel-open.boards-reveal .boards-sheet>.boards-answer[data-dense=true]{font-size:6.25cqh}
 .boards-mel-open .boards-sheet .boards-hero-name{font-size:min(3.9cqw,7.2cqh);line-height:1.18}
-[data-music="4"] .boards-melody .boards-bay:before,
-[data-music="4"] .boards-melody .boards-tile:after{display:none}
-[data-music="4"] .boards-melody .boards-tile{margin:0;color:#391221;font:700 7.6cqh/1 Scene;text-shadow:0 .2cqh .15cqh #ffd57d;transition:transform .28s,filter .28s;filter:brightness(.91)}
-[data-music="4"] .boards-melody .boards-tile:before{inset:0;background:url(/theatre/opera.png) center/100% 100% no-repeat;box-shadow:none;filter:none}
-[data-music="4"] .boards-melody .boards-spent{filter:grayscale(.85) brightness(.42)}
-[data-music="4"] .boards-melody .boards-spent:before{opacity:1}
-[data-music="4"] .boards-melody .boards-tile.boards-hot{filter:brightness(1.35) drop-shadow(0 0 1.8cqh #ffb346);transform:translateY(-2cqh) scale(1.09);z-index:3}
-[data-music="4"] .boards-melody .boards-wall{grid-template-columns:1fr;grid-template-rows:repeat(var(--columns),minmax(0,1fr));gap:0;padding:0 6%}
-[data-music="4"] .boards-melody .boards-bay{grid-template-columns:26% 74%;grid-template-rows:100%;align-items:center}
-[data-music="4"] .boards-melody .boards-theme{margin:0;padding:0 1cqw;text-align:right;align-content:center;justify-items:end}
-[data-music="4"] .boards-melody .boards-theme strong{font-size:5.5cqh;text-wrap:balance}
-[data-music="4"] .boards-melody .boards-tiles{height:100%;display:flex;align-items:end;justify-content:center;gap:.45cqw;padding:0;position:relative}
-[data-music="4"] .boards-tiles:after{content:'';position:absolute;inset:auto 0 -.5cqh;height:1.6cqh;background:linear-gradient(transparent,#cf7841,#6a2931);border-radius:50%;box-shadow:0 .8cqh 1.5cqh #190614}
-[data-music="4"] .boards-melody .boards-tile{width:11.5cqw;height:98%;padding-top:5cqh;font-size:8.5cqh;transform-origin:center bottom}
-[data-music="4"] .boards-melody .boards-tile:nth-child(even){height:89%}
-[data-music="4"] .boards-melody .boards-tile:nth-child(even):before{transform:scaleX(-1)}
-[data-music="4"] .boards-melody .boards-bay:nth-child(2) .boards-tile:before{filter:hue-rotate(-19deg)}
-[data-music="4"] .boards-melody .boards-bay:nth-child(3) .boards-tile:before{filter:hue-rotate(15deg)}
 .rev-bids{display:grid;grid-template-rows:10% 81% 9%;align-items:center;height:100%;padding-inline:6%;text-align:center}
 .rev-interior{height:100%;display:flex;align-items:center;justify-content:center;gap:4%}
 .rev-note{color:#ffcb87;font:600 3.8cqh TheatreText}
@@ -575,12 +494,6 @@
 .rev-line b{font:700 3.65cqh Arial;white-space:nowrap}
 .rev-solo:before{clip-path:none;mask-image:linear-gradient(transparent,black 25% 80%,transparent);background:radial-gradient(ellipse at 50% 85%,#ffb85370,transparent 68%),conic-gradient(from 162deg at 50% -20%,transparent,#ffdf873d 9deg 27deg,transparent 36deg)}
 .rev-solo strong{font-size:min(3cqw,5.75cqh)}
-[data-music="4"] .boards-melody .boards-tile.boards-hot{transform:translateY(-.8cqh) scale(1.05)}
-[data-music="4"] .boards-melody .boards-theme strong{color:#fff1cf}
-@media (prefers-reduced-motion:no-preference){
-[data-music="4"] .boards-bay{animation:boards-raise-set .48s both;animation-delay:calc(var(--bay)*80ms)}
-@keyframes boards-raise-set{from{opacity:0;translate:0 6cqh}}
-}
 .rev-cast:before,.rev-solo:before{inset:0}
 .rev-cast:empty{display:none}
 .rev-solo:only-child{width:50%}
@@ -592,13 +505,6 @@
 .theatre-board .boards-bay { min-height: 0; }
 .theatre-board .boards-jp .boards-tile { font-size: min(4.4cqw, 8.6cqh, 39cqh / var(--rows), 19cqw / var(--columns)); }
 .theatre-board .boards-jp .boards-tiles { gap: min(1.2cqh, 8cqh / var(--rows)); }
-.theatre-board[data-music="4"] .boards-melody .boards-tile {
-  max-width: calc(74cqh / var(--columns)); max-height: 30cqh;
-  padding-top: min(5cqh, 12cqh / var(--columns));
-  font-size: min(8.5cqh, 25cqh / var(--columns), 34cqw / var(--rows));
-}
-.theatre-board .boards-melody .boards-spent span { font-size: .58em; }
-.theatre-board .boards-melody .boards-tiles { min-width: 0; }
 .theatre-board .boards-jp .boards-theme { text-shadow:none; }
 .boards-jp-open .boards-sheet { text-shadow:none; }
 .boards-jp-open .boards-answer[data-dense=true] {font-size:4.7cqh}
