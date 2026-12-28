@@ -1,3 +1,4 @@
+import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useState } from 'react'
 import { BulldogPicker } from '../../components/BulldogPicker'
 import { ConnectionDot } from '../../components/ConnectionDot'
@@ -56,6 +57,7 @@ export function RacePlayer({ team, gameState, round, roundLabel }: {
             <div className="pl-card-body">
               <div className="mel-points-hint">1 место — 5 баллов · 2 — 4 · … · 5 — 1</div>
               <BulldogPicker names={names} counts={counts} selected={bet} locked={false} onPick={pick} />
+              {bet != null && <AnswerStatus teamId={team.id} questionRef={ref} text={String(bet)} confirmed={serverBet === bet} />}
             </div>
           </div>
         )}

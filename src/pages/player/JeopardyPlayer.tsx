@@ -66,7 +66,7 @@ export function JeopardyPlayer({ team, gameState, roundLabel, round }: {
                 setSent(draft.trim())
               }}>{sent ? 'Изменить ответ' : 'Отправить'}</button>
             </div>
-            {sent && <AnswerStatus teamId={team.id} questionRef={jeopardyRef(gameState.round_number, gameState.question_index)}>Отправлено: {sent}</AnswerStatus>}
+            {sent && <AnswerStatus teamId={team.id} questionRef={jeopardyRef(gameState.round_number, gameState.question_index)} text={sent} />}
             <div className="ed-hint">Кто ответит быстрее — тот выше в списке у ведущего</div>
           </div>
         </div>

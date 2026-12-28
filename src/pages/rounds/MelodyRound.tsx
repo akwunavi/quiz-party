@@ -310,19 +310,14 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
       if (currentAns?.is_correct != null) return
       const submitted = !!currentAns?.answer_text?.trim()
       const stageNow = m.stage, turnNow = m.turn ?? 0, deadlineNow = m.deadline
-      if (submitted) {
-        // Ответ есть — судит ведущий, время просто останавливаем. Доп.
-        // проверка "тот же дедлайн" — идемпотентность на повтор эффекта.
-        void updateMelody(gameState, guardMelody(
-          { key: m.key, stage: stageNow, turn: turnNow },
-          cur => (cur.deadline === deadlineNow ? { ...cur, deadline: undefined } : null),
-        ))
-      } else {
+      // Оставляем истёкший дедлайн для телефонов, сервера и повторного входа.
+      // У passed отсутствие дедлайна означает, что ещё звучит трек.
+      if (!submitted) {
         // Ответа нет — ход уходит дальше сам. Музыку глушим: иначе трек
         // продолжает играть уже над следующей командой.
         stopShared()
         void updateMelody(gameState, guardMelody(
-          { key: m.key, stage: stageNow, turn: turnNow }, cur => melodyPass(cur),
+          { key: m.key, stage: stageNow, turn: turnNow }, cur => cur.deadline === deadlineNow ? melodyPass(cur) : null,
         ))
       }
     }
@@ -423,14 +418,14 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   // ── вторая команда: трек целиком, по окончании — окно на ответ ──
   useEffect(() => {
     if (document.hidden && !preview && m.stage === 'passed' && !m.deadline && track?.audio) skipped.current.add('passed')
-    if (preview || m.stage !== 'passed' || m.deadline || !track?.audio || document.hidden) return
+    if (preview || m.stage !== 'passed' || m.deadline || m.answerClosed || !track?.audio || document.hidden) return
     const h = playShared(mediaUrl(track.audio))
     const unbindVinyl = vinyl.bind(h)
     const off = h.on('ended', () => void updateMelody(gameState, guardMelody(
-      { key: m.key, stage: 'passed' }, cur => (cur.deadline ? null : { ...cur, deadline: inSec(s.passAnswerSec ?? 10) }),
+      { key: m.key, stage: 'passed' }, cur => (cur.deadline || cur.answerClosed ? null : { ...cur, deadline: inSec(s.passAnswerSec ?? 10) }),
     )))
     return () => { off(); unbindVinyl(); h.stop() }
-  }, [preview, m.stage, vt.passed])
+  }, [preview, m.stage, m.answerClosed, vt.passed])
 
   // ── предзагрузка: трек качается ЗАРАНЕЕ, до того как он реально понадобится ──
   // spinning/listen — самый ранний момент, когда ключ трека уже известен, но

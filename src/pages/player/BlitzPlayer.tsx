@@ -1,3 +1,4 @@
+import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useState } from 'react'
 import type { useGameState } from '../../hooks/useGameState'
 import { useNow } from '../../hooks/useNow'
@@ -114,12 +115,7 @@ export function BlitzPlayer({ team, gameState, round }: {
           {sentText == null && (
             <div className="pl-bz-state">Попыток осталось: {attemptsLeft}</div>
           )}
-          {sentText != null && !delivered && (
-            <div className="pl-bz-state wait">Отправляем «{sentText}»…</div>
-          )}
-          {delivered && !verdict && (
-            <div className="pl-bz-state sent">Ответ принят: «{sentText}» · проверяем</div>
-          )}
+          {sentText != null && <AnswerStatus teamId={team.id} questionRef={'q-' + q.id} text={sentText} confirmed={delivered} />}
           {delivered && verdict === 'no' && (
             <div className="pl-bz-state bad">
               «{sentText}» — неверно · осталось попыток: {Math.max(0, attemptsLeft - 1)}

@@ -138,7 +138,7 @@ export function ScoreboardScreen({ pack, gameState }: {
       </>
     )
   }
-  // «Книга» (28.11.2026): пьедестал + список, без колонок раундов и без плитки-подложки; места/суммы/прирост — те же данные
+  // В «Книге» промежуточный экран показывает место, команду, прирост и итог.
   if (pack.theme === 'ny_book') {
     const scoredNow = !pack.rounds[gameState.round_number]?.off_scoreboard
     return <BookInterim rows={rows} revealed={revealed} total={r => totals.get(r.team.id) ?? 0}

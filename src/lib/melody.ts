@@ -102,13 +102,13 @@ export function melodyPick(m: MelodyState, key: string, trackSec: number,
 
 /** Ставки собраны — запускаем отрывок на выигравшую ставку. */
 export function melodyPlaySnippet(m: MelodyState, bidSec: number): MelodyState {
-  return { ...m, stage: 'snippet', snippetSec: bidSec || 5, deadline: undefined }
+  return { ...m, stage: 'snippet', answerClosed: undefined, snippetSec: bidSec || 5, deadline: undefined }
 }
 
 /** Отрывок отыграл (или звук не пошёл) — открываем окно на ответ. */
 export function melodyAcceptAnswer(m: MelodyState, answerSec: number,
   now = serverNow()): MelodyState {
-  return { ...m, stage: 'answering', deadline: melodyDeadline(answerSec, now) }
+  return { ...m, stage: 'answering', answerClosed: undefined, deadline: melodyDeadline(answerSec, now) }
 }
 
 /** Трек закрыт без очков: «пропустить трек», аварийное «закрыть», а также
@@ -130,7 +130,7 @@ export function melodyClose(m: MelodyState): MelodyState {
 export function melodyPass(m: MelodyState): MelodyState {
   const first = (m.turn ?? 0) === 0
   const hasSecond = (m.order?.length ?? 0) > 1
-  if (first && hasSecond) return { ...m, stage: 'passed', turn: 1, deadline: undefined }
+  if (first && hasSecond) return { ...m, stage: 'passed', turn: 1, answerClosed: undefined, deadline: undefined }
   return melodyRevealMiss(m)
 }
 

@@ -57,7 +57,7 @@ export async function gradeMelody(gs: GameState, ans: Answer, correct: boolean,
     const base = withHostJudge(cur, correct ? 'ok' : 'miss', judgeScopeOf(gs))
     // верно — показываем результат и кто забрал; неверно — просто снимаем
     // время и ждём, пока ведущий передаст ход
-    return correct ? melodyReveal(base, pts, ans.team_id) : { ...base, deadline: undefined }
+    return correct ? melodyReveal(base, pts, ans.team_id) : { ...base, answerClosed: true, deadline: undefined }
   })
   if (r.status === 'skipped' || r.status === 'conflict') {
     throw new Error(STALE_CLICK)

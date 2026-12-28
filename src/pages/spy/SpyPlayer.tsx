@@ -2,7 +2,8 @@ import { useEffect, useState, useRef } from 'react'
 import type { GameState, Team, Question } from '../../types/quiz'
 import type { LoadedRound } from '../../lib/roundMeta'
 import { useAnswers } from '../../hooks/useAnswers'
-import { enqueueAnswer, hasPending } from '../../lib/answerQueue'
+import { AnswerStatus, Checks } from '../player/AnswerStatus'
+import { enqueueAnswer } from '../../lib/answerQueue'
 import { serverNow } from '../../lib/serverClock'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import {
@@ -121,20 +122,14 @@ function Form({ team, q, d, total }: { team: Team; q: Question; d: SpyState; tot
                     {v}
                   </button>
                 ))}
-                <span aria-label={p ? 'Ждём подтверждения' : saved[i] ? 'Доставлено' : 'Нет ответа'}>
-                  {p ? '…' : saved[i] ? '✓' : '—'}
-                </span>
-                {p && (
-                  <small>
-                    {hasPending(team.id, p.ref) ? 'В очереди · повторим автоматически' : 'Ждём подтверждения'}
-                  </small>
-                )}
+                {p ? <AnswerStatus teamId={team.id} questionRef={p.ref} text={p.value} />
+                  : saved[i] ? <Checks saved /> : <span>—</span>}
               </>
             )}
           </div>
         )
       })}
-      <p>✓ — ответ доставлен. До закрытия можно менять выбор.</p>
+      <p>До закрытия можно менять выбор.</p>
     </div>
   )
 }

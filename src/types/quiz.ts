@@ -480,6 +480,7 @@ export interface MelodyState {
     | 'answering' | 'passed' | 'reveal' | 'done'
   order?: string[]              // очередь команд по ставкам (id)
   turn?: number                 // индекс текущей команды в order
+  answerClosed?: boolean        // ведущий закрыл ход до истечения таймера
   bidOpensAt?: string           // ISO: общий старт ставок после прослушивания (телефоны)
   deadline?: string             // ISO: когда стадия истекает (общий для всех экранов)
   /** Состояние звука на ПРОЕКТОРЕ (ADM-03, 10.27): пишет только проектор, читает пульт.

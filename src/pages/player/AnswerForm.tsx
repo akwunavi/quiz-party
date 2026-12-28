@@ -263,8 +263,8 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
           const isOpen = !collapsible || openIdx === i
           const receipt = <AnswerReceipt teamId={team.id} questionRef={`q-${q.id}`}
             choice={q.answer.mode==='choice' && q.answer.choices.some(c=>c.key===state.answers[i])}
-            complete={isComplete(q.answer, state.answers[i] ?? '')}
-            text={state.answers[i]} saved={serverText(i)} locked={isLocked || sprintOver} />
+            stake={isStakes ? stakeOf(i) : undefined} savedStake={serverRow(i)?.stake}
+            text={state.answers[i]} saved={serverText(i)} />
           const placement = grid?.words.find(w => q.answer.mode === 'crossword_word' &&
             w.word === q.answer.word.toUpperCase().replace(/Ё/g, 'Е').replace(/[^А-ЯA-Z0-9]/g, ''))
           return (
@@ -282,6 +282,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                   {!isUnlocked && <span className="dim"> · {sprintOver ? 'время вышло' : 'ещё не зачитан'}</span>}
                   {isLocked && <span className="err"> · 🔒</span>}
                 </span>
+                {(!isOpen || !isUnlocked) && receipt}
                 {collapsible && (
                   <span className="pl-preview">
                     {stakeOf(i) != null && <span className="acc"> · ст.{stakeOf(i)}</span>}
@@ -289,7 +290,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                   </span>
                 )}
               </div>
-              {(!isOpen || !isUnlocked) && receipt}
+
               {isOpen && isUnlocked && (
                 <div className="pl-card-body">
                   {q.question_text

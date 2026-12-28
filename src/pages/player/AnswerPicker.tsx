@@ -40,7 +40,7 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
           {spec.choices.map(c => {
             const pos = orderPosition(value, c.key)
             return (
-              <ChoiceOption key={c.key} badge={pos ? String(pos) : c.key} text={c.text} done={pos > 0}
+              <ChoiceOption key={c.key} badge={c.key} text={c.text} done={pos > 0}
                 disabled={locked || pos > 0} onClick={() => onChange(value + c.key)} />
             )
           })}
@@ -50,12 +50,12 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
   }
   if (spec.mode === 'order') {
     const seq = value.split('')
-    const left = spec.choices.map(c => c.key).filter(k => !seq.includes(k))
+    const left = spec.choices.map(c => c.key)
     return (
       <div>
         <div className="pl-slot">{seq.length ? seq.join(' → ') : 'Тапай по порядку'}</div>
         <div className="pl-choices">
-          {left.map(k => <button key={k} disabled={locked} onClick={() => onChange(value + k)}>{k}</button>)}
+          {left.map(k => <button key={k} className={seq.includes(k) ? 'sel' : ''} disabled={locked || seq.includes(k)} onClick={() => onChange(value + k)}>{k}</button>)}
         </div>
         {spec.choices.map(c => <div key={c.key} className="pl-legend"><b>{c.key}</b> {c.text}</div>)}
       </div>

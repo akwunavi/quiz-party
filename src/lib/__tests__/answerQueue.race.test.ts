@@ -232,3 +232,18 @@ it('отозванное устройство не повторяет запис
   await flush()
   expect(submitAnswer).toHaveBeenCalledTimes(1)
 })
+
+it('новая правка сбрасывает квитанцию, закрытый ход больше не записывается', async () => {
+  const q = await import('../answerQueue')
+  const row = { team_id: 'a', game_id: 'g', round_number: 1, question_ref: 'q-mel-0-1', answer_text: 'ABBA' }
+  await q.enqueueAnswer(row)
+  await vi.waitFor(() => expect(q.lastReceipt('a', row.question_ref)?.answer_text).toBe('ABBA'))
+  submitAnswer.mockRejectedValueOnce(new Error('offline'))
+  await q.enqueueAnswer({ ...row, answer_text: 'Queen' })
+  expect(q.lastReceipt('a', row.question_ref)).toBeUndefined()
+  await vi.waitFor(() => expect(q.receiptState('a', row.question_ref)).toBe('retry'))
+  q.bindAnswerEnd('g','a',row.question_ref,-1)
+  await q.flush()
+  expect(q.deliveryState('a', row.question_ref)).toBe('expired')
+  expect(submitAnswer).toHaveBeenCalledTimes(2)
+})

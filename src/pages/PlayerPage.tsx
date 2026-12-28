@@ -67,7 +67,7 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
 
   if (!pack || phase === 'lobby') return <Waiting team={team} message="ОЖИДАЕМ НАЧАЛА ИГРЫ" />
   if (phase === 'round_intro') return <Waiting team={team}
-    message={`РАУНД ${pack ? displayRoundNumber(pack, gameState.round_number) : ''}`} sub="Слушай правила" />
+    message={`РАУНД ${pack ? displayRoundNumber(pack, gameState.round_number) : ''}`} sub="Слушай правила · ✓ отправляется · ✓✓ доставлено · ! сообщите ведущему" />
   if (phase === 'scoreboard') return <Waiting team={team} message="ПОДВОДИМ ИТОГИ…" />
   if (phase === 'counting') return <Waiting team={team} message="СЧИТАЕМ БАЛЛЫ"
     sub="Ведущий сводит результаты — скоро объявим победителей" />

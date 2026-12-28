@@ -37,6 +37,11 @@ let memory: PendingAnswer[] | undefined
 const retries = new Set<string>()
 const unconfirmed = new Set<string>()
 const expired = new Set<string>()
+// Только ответы, подтверждённые записью или повторным чтением в этой вкладке.
+const receipts = new Map<string, PendingAnswer>()
+export function lastReceipt(team: string, ref: string) {
+  return receipts.get(JSON.stringify([team, ref]))
+}
 const key = (a: PendingAnswer) => JSON.stringify([a.team_id, a.question_ref])
 
 export function volatileQueue() { return !!memory?.length }
@@ -53,6 +58,7 @@ export function receiptState(team: string, ref: string) {
 }
 
 export function forgetQueue() {
+  receipts.clear()
   retries.clear()
   unconfirmed.clear()
   expired.clear()
@@ -97,6 +103,17 @@ function write(q: PendingAnswer[]) {
   }
 }
 
+/** Ответ мог попасть в очередь, пока трек ещё звучал. */
+export function bindAnswerEnd(game: string, team: string, ref: string, end: number) {
+  const rows = read()
+  const row = rows.find(a => a.game_id === game && a.team_id === team && a.question_ref === ref)
+  if (row && end && (row.expiresAt == null || row.expiresAt > end)) {
+    row.expiresAt = end
+    write(rows)
+    notify()
+  }
+}
+
 /** Во время чтения спринта таймера ещё нет, но ответы уже возможны. */
 export function bindSprintDeadline(game: string, team: string, round: number, deadline: number) {
   const rows = read()
@@ -131,6 +148,7 @@ export async function enqueueAnswer(a: PendingAnswer) {
     const prev = all.find(x => x.question_ref === a.question_ref && x.team_id === a.team_id)
     if (prev && 'stake' in prev) a = { ...a, stake: prev.stake }
   }
+  receipts.delete(key(a))
   retries.delete(key(a))
   unconfirmed.delete(key(a))
   expired.delete(key(a))
@@ -227,7 +245,8 @@ export async function flush() {
       const idx = fresh.findIndex(same)
       retries.delete(key(a))
       if (idx !== -1) {
-        if (!confirmed) (closed ? expired : unconfirmed).add(key(a))
+        if (confirmed) receipts.set(key(a), a)
+        else (closed ? expired : unconfirmed).add(key(a))
         fresh.splice(idx, 1)
       }
       write(fresh)
