@@ -1,3 +1,4 @@
+import {theatreManual} from '../manual'
 import { useState, useEffect, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type ComponentProps } from 'react'
 import { Stage } from '../Stage'
 import { AudioGate } from '../../components/AudioGate'
@@ -158,7 +159,7 @@ export function Puzzle({q,round,step,open,imgs,videoSlot,seconds,review}: Puzzle
   const current=nums[step]
   const down=grid?.words.find(w=>w.number===current)?.dir==='down'
   return <Stage title={round.title_lines.join(' ')} label={label} seconds={seconds} total={round.timer_seconds} className={mode==='order'?'theatre-light':''}>
-    <div className={'pz-scene pz-'+mode+(rail?' pz-with-rail':'')+(open?' pz-show':'')}>
+    {theatreManual(q,round.mechanic,open,rail) ?? <div className={'pz-scene pz-'+mode+(rail?' pz-with-rail':'')+(open?' pz-show':'')}>
       {mode==='crossword' && grid ?
         <div className="pz-cw-layout">
           <TheatreGrid grid={grid} current={eligible&&tally?null:current} shown={review||open?nums.slice(0,step+Number(open)):[]}/>
@@ -183,7 +184,7 @@ export function Puzzle({q,round,step,open,imgs,videoSlot,seconds,review}: Puzzle
           </div>
           {note&&<div className="pz-note"><Fit text={note}/></div>}
         </>}
-    </div>
+    </div>}
   </Stage>
 }
 

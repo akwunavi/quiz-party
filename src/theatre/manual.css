@@ -1,0 +1,11 @@
+.th-manual, .th-manual > .lay-area {
+  position: absolute;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+.th-manual-teams { position:absolute; container-type:size; }
+.th-manual-teams > * { width:100%; height:100%; }
+.th-manual .lay-tile { color:#fff1ce; background:#201931; border:2px solid #ca9f57; border-radius:.6em; }
+.th-manual .lay-text :is(.q-text,.q-recall,.answer-main) { color:inherit; }
+.th-manual .lay-tile .oi-text { overflow-wrap:anywhere; }

@@ -1,3 +1,4 @@
+import {theatreManual} from './manual'
 import {useEffect,useState,type ReactNode} from 'react'
 import {Stage,Fit} from './Stage'
 import {useRealTimer} from '../forest/useTimer'
@@ -28,7 +29,9 @@ export function Photos({files,video,labels}:{files:string[];video?:ReactNode;lab
   {video}
  </div>
 }
-export function Prompt({q,shown,video,entries}:{q:Question;shown:boolean;video?:ReactNode;entries?:Entry[]}){
+export function Prompt({q,shown,video,entries,mechanic,final}:{mechanic?:string;final?:boolean;q:Question;shown:boolean;video?:ReactNode;entries?:Entry[]}){
+ const custom=mechanic && theatreManual(q,mechanic,shown,entries?.length?<Cast entries={entries}/>:null,final)
+ if(custom)return custom
  const {questionImgs,revealImgs}=answerScreenImages(q.media)
  const files=(shown?revealImgs:q.media.hidden?[]:questionImgs).filter(p=>!/[.](ogg|m4a)$/i.test(p))
  const choices=q.answer.mode==='choice'||q.answer.mode==='order'?q.answer.choices:[]
@@ -59,7 +62,7 @@ export function TheatreQuestion({q,round,qIndex,qCount,quiet,reveal,timerStarted
  const density=(q.media.question?.length??0)>=3||q.question_text.length>140?'':q.media.question?.length||q.answer.mode==='choice'?'th-medium':'th-close'
  return <>
   <Stage key={q.id} className={density} title={round.title_lines.join(' ')} label={`Вопрос ${qIndex+1} из ${qCount}`} seconds={active?left:null} total={round.timer_seconds}>
-   <Prompt q={q} shown={shown} video={!q.media.hidden&&movie}/>
+   {theatreManual(q,round.mechanic,shown) ?? <Prompt q={q} shown={shown} video={!q.media.hidden&&movie}/>}
   </Stage>
   {q.media.hidden&&movie}{sound&&<AnswerAudio src={mediaUrl(sound)}/>}
   <AudioGate/>{effectsSlot}{actionsSlot}
