@@ -159,10 +159,11 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   const [ti, i] = (m.key ?? '0-0').split('-').map(Number)
   const track = themes[ti]?.tracks[i]
   // При паузе HostScreen размонтирует доску. Держим позицию до возврата в этот же ход.
+  const actor = m.order?.[m.turn ?? 0]
   const playback = useMemo(() => melodyPlayback(gameState, track?.audio),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gameState.id, gameState.game_id, gameState.pack_id, gameState.round_number, gameState.pause_ms,
-      m.key, m.stage, m.turn, m.order?.[m.turn ?? 0], m.startSec, track?.audio])
+      m.key, m.stage, m.turn, actor, m.startSec, track?.audio])
   useEffect(() => { if (!preview) return playback.remember }, [preview, playback])
   const progress = playback.progress
   const bidRef = `q-mel-${m.key}-bid`
@@ -278,6 +279,8 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     return next.cancel
   }, [preview, expired, m.stage, m.key, m.deadline, progress, vt.expired])
 
+  const rosterKey = teams.map(t => t.id).join('|')
+  const bidsKey = bids.map(b => [b.team_id, b.answer_text, b.accepted_at ?? b.updated_at].join(':')).join('|')
   // После паузы опросы ещё могут показывать пустой список. Закрываем торги
   // по свежей ведомости. При потере связи ждём, не стирая уже собранную очередь.
   useEffect(() => {
@@ -307,11 +310,9 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
     void close()
     return () => { cancelled = true; clearTimeout(retry) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, expired, progress, m.deadline, vt.expired, teams.map(t => t.id).join('|'),
-    bids.map(b => [b.team_id, b.answer_text, b.accepted_at ?? b.updated_at].join(':')).join('|')])
+  }, [preview, expired, progress, m.deadline, vt.expired, rosterKey, bidsKey])
 
   // Не передавать ход по устаревшему опросу или при потере связи.
-  const actor = m.order?.[m.turn ?? 0]
   const currentSession = useRef(gameState)
   useLayoutEffect(() => { currentSession.current = gameState }, [gameState])
   useEffect(() => {
@@ -539,7 +540,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   // Один таймер для музыки разбора и автоперехода во всех темах.
   useEffect(() => {
     if (preview || m.stage !== 'reveal') return
-    const next = melodyTransition(gameState, guardMelody(
+    const next = melodyTransition(currentSession.current, guardMelody(
       { key: m.key, stage: 'reveal' }, cur => melodyToBoard(cur),
     ))
     const since = performance.now()

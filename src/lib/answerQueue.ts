@@ -111,13 +111,46 @@ function write(q: PendingAnswer[]) {
 // на момент отправки и сверяем его с текущей игрой и раундом.
 let snapshot: { game: string; round: number; pauseMs: number; at: number; paused: boolean; sprint?: PendingAnswer['sprint'] } | undefined
 let waitingForSession = false
+let offline = false
+let sessionEpoch = 0
+let checkedAt = 0
+let flushAfterSync = false
+
+// Снимок, запрошенный до сна телефона, может вернуться уже после пробуждения.
+// Только опрос, начатый в новом поколении, разрешает отправлять ответы со сроком.
+export const queueSessionEpoch = () => sessionEpoch
+function waitForSession() {
+  sessionEpoch++
+  waitingForSession = true
+}
+
+// При длительной заморозке ОС может сначала отдать ответ старого запроса.
+// Перепроверяем его один раз, не отбрасывая все ответы с медленной сети.
+function refreshPausedSession() {
+  waitForSession()
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('qp-session-refresh'))
+}
+
+export function queueSessionCurrent(epoch: number, requestedAt: number, paused: boolean) {
+  if (epoch !== sessionEpoch) return false
+  if (paused && !waitingForSession && Date.now() - requestedAt > 3000) {
+    refreshPausedSession()
+    return false
+  }
+  return true
+}
+
 export function syncQueueClock(game?: string, round = 0, pauseMs?: number, sprint?: PendingAnswer['sprint']) {
   const prior = snapshot
+  checkedAt = Date.now()
   snapshot = game && pauseMs != null ? { game, round, pauseMs, at: playerNow(), paused: playerClockPaused(), sprint } : undefined
   const changed = waitingForSession || prior?.paused !== snapshot?.paused || prior?.game !== game || prior?.pauseMs !== pauseMs ||
     prior?.sprint?.started !== sprint?.started || prior?.round !== round
   waitingForSession = false
-  if (snapshot && changed && read().length) void flush()
+  if (snapshot && changed && read().length) {
+    if (flushing) flushAfterSync = true
+    else void flush()
+  }
 }
 function pauseBase(game: string, round: number) {
   return snapshot?.game === game && snapshot.round === round ? snapshot.pauseMs : undefined
@@ -218,9 +251,14 @@ export async function flush() {
         && x.game_id === a.game_id && x.round_number === a.round_number
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
       const { expiresAt, verifyOnly, pauseMs, sprint, ...row } = a
+      // ОС может приостановить вкладку и без offline или pageshow. На паузе
+      // игровые часы стоят, поэтому давность опроса смотрим по обычным часам.
+      if (pauseMs != null && snapshot?.paused && !waitingForSession && Date.now() - checkedAt > 3000) {
+        refreshPausedSession()
+      }
       if (waitingForSession && (sprint || pauseMs != null)) {
         rejected.add(key(a))
-        if (!retries.has(key(a))) { retries.add(key(a)); notify(true) }
+        if (offline && !retries.has(key(a))) { retries.add(key(a)); notify(true) }
         continue
       }
       if (pauseMs != null && !snapshot) { rejected.add(key(a)); continue }
@@ -303,6 +341,7 @@ export async function flush() {
     }
   } finally {
     flushing = false
+    if (flushAfterSync) { flushAfterSync = false; void flush() }
   }
 }
 
@@ -312,6 +351,9 @@ if (typeof window !== 'undefined') {
   // После восстановления сети не расходуем на ожидание тика весь запас фазы.
   window.addEventListener('qp-clock-sync', () => { void flush() })
   // После обрыва сверяем сроки приёма. Ответы без срока не ждут.
-  window.addEventListener('offline', () => { waitingForSession = true })
-  window.addEventListener('online', () => { void flush() })
+  window.addEventListener('offline', () => { offline = true; waitForSession() })
+  window.addEventListener('pagehide', waitForSession)
+  window.addEventListener('pageshow', waitForSession)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', waitForSession)
+  window.addEventListener('online', () => { offline = false; waitForSession(); void flush() })
 }

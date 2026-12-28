@@ -9,7 +9,7 @@ import { _resetSharedAudioForTests } from '../../../lib/sharedAudio'
 
 type Change = (m: MelodyState) => MelodyState | null
 const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn(), list: vi.fn() }))
-vi.mock('../../../lib/sessionBag', () => ({ updateBoardAudio: vi.fn().mockRejectedValue(new TypeError('offline')) }))
+vi.mock('../../../lib/sessionBag', () => ({ updateBoardAudio: async () => { throw new TypeError('offline') } }))
 vi.mock('../../../lib/transport', () => ({ room: { listTeams: async () => [{ id: 'a' }, { id: 'b' }], listAnswers: io.list } }))
 vi.mock('../../../lib/melodyActions', () => ({ updateMelody: io.update, melodyClick: io.click }))
 vi.mock('../../../lib/audioSource', () => ({

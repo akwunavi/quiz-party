@@ -219,6 +219,8 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
     arenaId: raceArenaId(!preview && race.arenaId ? race : s),
   }
   const fullStage = scene.arenaId === 'night' && (running || done)
+  const resumeBlocked = wantMusic && running && resumeMusic && !allFinished && musicStatus === 'blocked'
+  const prepTrouble = preparing && (prepStatus === 'audio_blocked' || prepStatus === 'error')
   return (
     <div className={`host-screen grid-bg race-screen${fullStage ? ' race-night' : ''}`}>
       <div className="host-topbar"><span className="qnum">{round.title_lines.join(' ') || 'СКАЧКИ БУЛЬДОГОВ'}</span></div>
@@ -227,15 +229,11 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
         counts, names, scores, arena: scene,
         prep: preparing ? PREP_TEXT[prepStatus](prepMsg) : null,
       }} />
-      {wantMusic && running && resumeMusic && !allFinished && musicStatus === 'blocked' && (
+      {!preview && race.seed != null && (resumeBlocked || prepTrouble) && (
         <div className="host-actions">
-          <button onClick={() => void musicRef.current?.resume()}>🔊 Включить звук</button>
-        </div>)}
-      {!preview && preparing && race.seed != null && (prepStatus === 'audio_blocked' || prepStatus === 'error') && (
-        <div className="host-actions">
-          {prepStatus === 'audio_blocked' && <button onClick={() => void musicRef.current?.resume()}>🔊 Включить звук</button>}
-          {prepStatus === 'error' && <button onClick={() => setPrepTick(x => x + 1)}>↻ Повторить подготовку</button>}
-          <button onClick={() => void beginRace(gameState, race.seed as number, { noMusic: true })}>▶ Играть без музыки</button>
+          {(resumeBlocked || prepStatus === 'audio_blocked') && <button onClick={() => void musicRef.current?.resume()}>🔊 Включить звук</button>}
+          {prepTrouble && prepStatus === 'error' && <button onClick={() => setPrepTick(x => x + 1)}>↻ Повторить подготовку</button>}
+          {prepTrouble && <button onClick={() => void beginRace(gameState, race.seed as number, { noMusic: true })}>▶ Играть без музыки</button>}
         </div>)}
       {raceErr && <div className="mono-tag" style={{ color: 'var(--danger)' }}>Не удалось построить забег для этого сида — нажмите «Назад» и запустите заново</div>}
       {betting && (
