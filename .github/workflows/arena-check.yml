@@ -1,0 +1,59 @@
+name: Пауза в Chrome
+on:
+  push:
+    branches: [qa/pause-night-198]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          npx vite build
+          python3 -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          python3 -m pip install playwright==1.58.0
+          python3 -Bu scripts/e2e/game-pause.py dist "$RUNNER_TEMP/shots" --five --reconnect
+          python3 -Bu scripts/e2e/projector-recovery.py dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frame-check
+          retention-days: 2
+          path: ${{ runner.temp }}/shots
+  frames:
+    if: always() && github.ref == 'refs/heads/qa/pause-night-198'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs-dev
+      - uses: actions/download-artifact@v5
+        with:
+          name: frame-check
+          path: docs-dev/pause-check
+      - run: |
+          cd docs-dev/pause-check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add *.png
+          if ! git diff --cached --quiet; then
+            git commit -m 'Проверка паузы в Chrome'
+            git push origin HEAD:refs/heads/qa/pause-night-198
+          fi
