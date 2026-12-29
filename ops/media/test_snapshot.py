@@ -116,8 +116,16 @@ class Backup(unittest.TestCase):
         self.assertFalse(self.path.exists())
         self.db.write_bytes(good)
         before = s.inventory(self.store)
+        # Replace with another *valid* SQL gzip after the first inventory.
+        # This must fail the source identity check, not gzip decoding.
+        calls = 0
         def change_dump(_):
-            self.db.write_bytes(good + b'changed')
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                replacement = self.db.with_suffix('.new')
+                replacement.write_bytes(gzip.compress(b'SELECT 2;'))
+                replacement.replace(self.db)
             return before
         with patch.object(s, 'inventory', side_effect=change_dump), self.assertRaises(ValueError):
             self.save()

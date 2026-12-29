@@ -80,6 +80,18 @@ class Installer(TestCase):
         i.action('disable')
         self.assertTrue((i.ARCHIVES / 'kept').exists())
 
+    def test_stop_with_disk_missing(self):
+        i.stage()
+        i.ARCHIVES.rmdir()
+        i.action('disable')
+        self.assertIn('stop', self.run_cmd.call_args.args)
+        self.assertIn('quiz-media.service', self.run_cmd.call_args.args)
+
+    def test_failed_service_is_not_healthy(self):
+        i.stage()
+        with patch('install.subprocess.check_output', return_value=b'exit-code\\n'), self.assertRaises(ValueError):
+            i.action('status')
+
     def test_mismatch_refused(self):
         i.stage()
         (i.APP / 'snapshot.py').chmod(0o777)

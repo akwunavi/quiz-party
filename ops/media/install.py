@@ -90,11 +90,16 @@ def action(op):
     if op == 'stage':
         stage()
         return
-    verify()
     if op == 'disable':
+        for entry in planned():
+            if entry[0].parent == UNITS:
+                verified(*entry)
         run('/usr/bin/systemctl', 'disable', '--now', REMOTE, *LOCAL)
-        print('MEDIA TIMERS DISABLED')
+        run('/usr/bin/systemctl', 'stop', 'quiz-media-replica.service',
+            'quiz-media-check.service', 'quiz-media.service')
+        print('MEDIA SERVICES DISABLED')
         return
+    verify()
     check_mount()
     snapshot = (PY, '-I', APP / 'snapshot.py')
     if op == 'enable':
@@ -112,9 +117,19 @@ def action(op):
         print('MEDIA REPLICA ENABLED')
     elif op == 'status':
         run(*snapshot, 'status')
-        for timer in LOCAL:
+        for timer in (*LOCAL, REMOTE):
+            if timer == REMOTE:
+                state = subprocess.check_output(['/usr/bin/systemctl', 'show', '-p',
+                                                 'UnitFileState', '--value', timer]).strip()
+                if state == b'disabled':
+                    print('MEDIA REPLICA DISABLED')
+                    continue
+                require(state == b'enabled')
             run('/usr/bin/systemctl', 'is-active', timer)
             run('/usr/bin/systemctl', 'is-enabled', timer)
+            service = timer.replace('.timer', '.service')
+            require(subprocess.check_output(['/usr/bin/systemctl', 'show', '-p',
+                        'Result', '--value', service]).strip() == b'success')
     else:
         raise ValueError('invalid operation')
 
@@ -125,11 +140,14 @@ def main():
     os.umask(0o077)
     os.environ.clear()
     os.environ.update(PATH='/usr/sbin:/usr/bin:/bin', HOME='/root')
-    for folder in (APP.parent, ARCHIVES.parent, UNITS, Path('/run')):
+    for folder in (UNITS, Path('/run')):
         directory(folder)
     fd = os.open('/run/quiz-media-install.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'r+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if sys.argv[1] != 'disable':
+            directory(APP.parent)
+            directory(ARCHIVES.parent)
         action(sys.argv[1])
 
 
