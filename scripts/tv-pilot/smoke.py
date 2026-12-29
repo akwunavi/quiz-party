@@ -26,7 +26,7 @@ def start():
 
 
 def scan(role):
-    for _ in range(20):
+    for _ in range(32):
         picture = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p")))
         for barcode in zxingcpp.read_barcodes(picture.convert("RGB")):
             match = re.fullmatch(r"http://([0-9.]+):7331/#" + role + r"=([0-9a-f]{48})", barcode.text)
@@ -35,6 +35,11 @@ def scan(role):
                 print("Decoded " + role + " QR from the Android TV display", flush=True)
                 return match.groups()
         time.sleep(1)
+    # Only public status information on failure. Never emit a screenshot or token.
+    status = adb("shell", "dumpsys", "window", "windows").decode(errors="replace")
+    print([line for line in status.splitlines() if "mCurrentFocus" in line][:1])
+    logs = adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "chromium:W", "*:S").decode(errors="replace")
+    print(re.sub(r"[a-f0-9]{32,}", "[redacted]", logs[-1200:]))
     print(adb("shell", "wm", "size").decode())
     print(adb("shell", "getprop", "ro.build.version.release").decode())
     raise RuntimeError("Did not see " + role + " QR in the running TV app")

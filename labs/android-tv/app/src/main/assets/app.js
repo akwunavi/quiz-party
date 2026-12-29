@@ -44,11 +44,17 @@ function notice(text, permanent = false) {
 
 function enter() {
   if (link && link[1] === 'screen') document.body.className = 'screen'
+  if (!window.AbortController || !window.fetch) {
+    root.textContent = 'Для игры обнови браузер или Android System WebView.'
+    return
+  }
   try {
     auth = credentials()
     if (auth && auth.pending) remember()
   } catch (error) {
-    root.textContent = 'Разреши хранение данных в браузере и открой QR-код заново.'
+    root.textContent = error.name === 'SecurityError'
+      ? 'Разреши хранение данных в браузере и открой QR-код заново.'
+      : 'Не удалось открыть пульт. Отсканируй QR-код заново.'
     return
   }
   if (!auth) {
@@ -121,7 +127,7 @@ async function request(body) {
   } catch (error) {
     if (body.action === 'answer') uncertainAnswer = body
     $('notice').dataset.offline = '1'
-    notice('Нет связи с ТВ. Подключаемся…', true)
+    notice(error.name === 'AbortError' ? 'ТВ не отвечает. Повторяем…' : 'Нет связи с ТВ. Подключаемся…', true)
     delay = 1500
     // A pairing or registration retry uses the very same device identity.
     // Never replay an operator command after losing the response.
