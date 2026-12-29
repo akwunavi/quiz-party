@@ -1,0 +1,180 @@
+/* Full-stage lighting behind the set. Keep a single coordinate system when the grid unmounts. */
+.th-stage.th-melody .th-content { animation: none }
+.th-melody .th-silk { z-index: 2; pointer-events: none }
+.th-melody :is(.th-act, .th-ticket, .th-stageLeft, .th-watch) { z-index: 3 }
+.th-melody :is(.th-spill, .th-fillLight) { display: none !important }
+.melody-scene, .melody-grid { position: absolute; inset: 0 }
+.melody-scene {
+  isolation: isolate;
+  line-height: 1.12;
+  text-shadow: 0 .4cqh .9cqh #16081c, 0 0 2cqh #12031b;
+}
+.melody-grid { text-shadow: none }
+.melody-grid[aria-hidden=true] { pointer-events: none }
+.melody-grid[aria-hidden=true] .boards-beam { opacity: 0; transition: opacity .2s }
+.melody-lights {
+  position: absolute;
+  inset: -20.513% -9.524% -7.692%;
+  z-index: -1;
+  background: #0703172b;
+  pointer-events: none;
+}
+.melody-lights i {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity .6s, transform .74s var(--ease);
+}
+.melody-lights i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(transparent 8%, black 15%, #0009 44%, #0005 76%, transparent 93%);
+}
+.melody-lights i:first-child {
+  background:
+    radial-gradient(ellipse 10% 12% at 50% 14%, #fff0c1a8, #ffae3666 42%, transparent),
+    radial-gradient(ellipse 20% 3.5% at 50% 91%, #ffda828a, transparent),
+    radial-gradient(ellipse 37% 7% at 50% 91%, #ffa42485, transparent);
+}
+.melody-lights i:first-child::before {
+  background: conic-gradient(from 147deg at 50% 9%, transparent, #ffb82c4d 6deg,
+    #ffda7c57 30deg 36deg, #ffb82c4d 60deg, transparent 66deg);
+}
+.melody-scene:is([data-stage=listen],[data-stage=snippet],[data-stage=reveal]) .melody-lights i:first-child { opacity: 1 }
+.melody-scene[data-stage=reveal] .melody-lights {
+  background: radial-gradient(ellipse 42% 42% at 50% 64%,#e56b1840,transparent), #0703172b;
+}
+.melody-lights i:not(:first-child) {
+  --beam: 255 170 61;
+  --mirror: 1;
+  transform-origin: 50% 14%;
+  transform: scaleX(var(--mirror)) skewX(-23deg);
+  background:
+    radial-gradient(ellipse 6% 6% at 11.5% 15%, #ffecbbce, rgb(var(--beam) / .56) 40%, transparent),
+    radial-gradient(ellipse 22% 5% at 61% 91%, rgb(var(--beam) / .57), transparent);
+}
+.melody-lights i:last-child { --beam: 177 119 255; --mirror: -1 }
+.melody-lights i:not(:first-child)::before {
+  background: conic-gradient(from 121deg at 11.5% 14%, transparent, rgb(var(--beam) / .46) 6deg,
+    rgb(var(--beam) / .44) 17deg, transparent 24deg);
+}
+.melody-scene:is([data-stage=answering],[data-stage=passed]) .melody-lights i:not(:first-child) {
+  opacity: 1;
+  transform: scaleX(var(--mirror));
+}
+
+/* The topic and its original numbered lens stay in place through the auction. */
+.melody-track {
+  position: absolute;
+  inset: 7% 3% auto;
+  height: 19%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  color: #ffe5ab;
+}
+.melody-topic { width: max-content; max-width: 67%; height: 100%; font-size: min(4cqw,7.3cqh) }
+.melody-lens {
+  --lens: min(10cqw,17cqh);
+  flex: none;
+  position: relative;
+  color: #381b16;
+  text-shadow: none;
+  font-size: calc(var(--lens) * .51);
+  background: var(--bright-lens);
+  box-shadow: 0 0 0 .25cqh #fff3c6, 0 0 4cqh .55cqh #ffb63894;
+}
+.melody-multiplier { flex: none; font-size: min(3.6cqw,6cqh); white-space: nowrap; color: #ffce75 }
+.melody-scene :is(.melody-turn, .melody-result, .melody-audio, .rev-bids) {
+  display: grid;
+  position: absolute;
+  inset: 29% 7% 2%;
+  grid-template-columns: minmax(0,1fr);
+}
+.melody-turn { grid-template-rows: 29% 11% 9% 34% 17% }
+.melody-result { grid-template-rows: 25% 44% 9% 22% }
+.melody-audio { grid-template-rows: 61% 28% 11% }
+.melody-team { font-size: min(5.5cqw,9.3cqh) }
+.melody-stake { color: #ffdc94; font: 600 4.2cqh/1.12 TheatreText }
+.melody-guess, .melody-correct { color: #ffdf88; font-size: min(8.2cqw,15cqh) }
+.melody-wait, .melody-verdict { font-size: min(4.5cqw,7.5cqh) }
+.melody-turn .melody-verdict { font-size: 4.4cqh }
+.melody-verdict .boards-positive { color: #bbffd2 }
+.melody-verdict .boards-negative { color: #ffb69e }
+.melody-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  color: #ffd584;
+  font-size: 3.8cqh;
+  text-shadow: 0 0 1.7cqh #ffb350;
+}
+.melody-rule::before, .melody-rule::after {
+  content: '';
+  width: 23%;
+  height: max(1px,.24cqh);
+  background: linear-gradient(90deg,transparent,#ffda88);
+}
+.melody-rule::after { transform: scaleX(-1) }
+
+/* Keep the decorative staff steady until the projector really plays audio. */
+.melody-wave {
+  position: relative;
+  display: flex;
+  width: 86%;
+  height: 100%;
+  margin: auto;
+  justify-content: space-between;
+  align-items: center;
+}
+.melody-wave::before {
+  content: '';
+  position: absolute;
+  inset: 40% -2% auto;
+  height: calc(8cqh + 1px);
+  background: repeating-linear-gradient(#ffcf7875 0 1px, transparent 1px 2cqh);
+  mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent);
+}
+.melody-wave i {
+  width: .74%;
+  border-radius: 2cqh;
+  background: linear-gradient(#eca235,#fff0b0 38%,#fff5c3 55%,#e89231);
+  box-shadow: 0 0 1.7cqh #ffad2e99;
+  transform: scaleY(.065);
+}
+.melody-wave[data-playing=true] i { transform: scaleY(.86) }
+
+.melody-scene .rev-bids {
+  inset-inline: 5%;
+  height: auto;
+  padding: 0;
+  grid-template-rows: minmax(0,1fr) 13%;
+}
+.melody-scene .rev-bids .rev-note { height: 100%; font-size: 3.4cqh }
+.melody-scene .rev-solo { padding: 2cqh 1cqw; gap: 1.5cqh }
+.melody-lead { width: 100%; height: 35%; font-size: min(3.7cqw,7cqh) }
+.melody-scene .rev-cast { min-width: 0 }
+.melody-scene .rev-bids .rev-line { grid-template-columns: minmax(0,1fr) auto; min-height: 0; height: 7cqh }
+.melody-scene .rev-bids .rev-cast[data-dense=true] .rev-line { height: 10cqh }
+.melody-bidder { height: 100%; text-wrap: initial }
+.melody-scene .rev-solo b { font-size: 4.4cqh }
+
+@media (prefers-reduced-motion: no-preference) {
+  .th-melody[data-lamps] :is(.th-stageLeft, .th-ticket, .th-watch) {
+    animation: melody-lower .52s var(--ease) both;
+  }
+  .melody-scene :is(.melody-turn, .melody-result, .melody-audio, .rev-bids, .melody-guess, .melody-multiplier) {
+    animation: melody-fade .38s ease-out both;
+  }
+  .melody-scene[data-lifting] :is(.melody-audio, .melody-multiplier) { animation-delay: .52s }
+  .melody-wave[data-playing=true] i {
+    animation: melody-pulse calc(.31s + var(--phase) * .021s) ease-in-out infinite alternate;
+    animation-delay: calc(-.17s * var(--phase));
+  }
+}
+@keyframes melody-lower { from { translate: 0 -105% } to { translate: 0 0 } }
+@keyframes melody-fade { from { opacity: 0; transform: translateY(2cqh) } }
+@keyframes melody-pulse { from { transform: scaleY(.16) } to { transform: scaleY(1) } }

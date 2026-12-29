@@ -93,12 +93,12 @@
 }
 .th-stageLeft,.th-fillLight{display:none;pointer-events:none;position:absolute}
 /* Both props share one scale, including the inset for the painted bezel. */
-.th-stage.playing[data-pair] :is(.th-stageLeft,.th-watch){width:38cqh;height:19.22cqh;top:0}
-.th-stage.playing[data-pair] .th-stageLeft{display:block;left:.5%;transform:scaleX(-1)}
+.th-stage.playing[data-lamps] :is(.th-stageLeft,.th-watch){width:38cqh;height:19.22cqh;top:0}
+.th-stage.playing[data-lamps] .th-stageLeft{display:block;left:.5%;transform:scaleX(-1)}
 .th-stage.playing[data-pair] .th-watch{right:.5%}
 [data-pair][data-lighting="0"] .th-spill:before{top:17%;height:77%;left:calc(86% - 19cqh)}
 [data-pair][data-lighting="0"] .th-spill:after{right:calc(34cqh - 12.5%)}
-.th-stage.playing[data-pair] .th-ticket{padding:0;top:8.45%;height:7.45%;width:20.6cqh;left:calc(.5% + 8.7cqh);font-size:3.2cqh;color:#fff4ce;line-height:1;background:none;text-wrap:balance;transition:none}
+.th-stage.playing[data-lamps] .th-ticket{padding:0;top:8.45%;height:7.45%;width:20.6cqh;left:calc(.5% + 8.7cqh);font-size:3.2cqh;color:#fff4ce;line-height:1;background:none;text-wrap:balance;transition:none}
 .th-stage[data-pair] .th-ticket span{max-width:100%;white-space:normal;text-align:center}
 .th-stage.playing[data-pair][data-lighting="0"][data-cue]:not([data-cue=end]) .th-fillLight{
  display:block;top:17%;height:77%;width:27%;left:calc(19cqh - 13%);transform-origin:50% 0;transform:skewX(12deg);

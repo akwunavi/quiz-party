@@ -176,13 +176,6 @@
   inset: 0;
   pointer-events: none;
 }
-.boards-ear {
-  position: absolute;
-  inset: -2% 14% -1%;
-  background: url(/theatre/boards-arch.webp) center / 100% 100% no-repeat;
-  filter: drop-shadow(0 0 3cqh #461526bb);
-  opacity: 0.9;
-}
 .boards-turntable {
   position: absolute;
   inset: 89% 4% 0;
@@ -204,21 +197,8 @@
   text-align: center;
   animation: boards-open-in 530ms cubic-bezier(0.18, 0.7, 0.27, 1) both;
 }
-.boards-mel-open:not(.boards-list-layout):not(.boards-reveal) .boards-sheet {
-  width: 63%;
-}
-.boards-mel-open:not(.boards-list-layout):not(.boards-reveal):not(:has(.boards-ear)) .boards-sheet {
-  width: 85%;
-}
 .boards-open:has(.boards-ear) .boards-sheet {
   padding-top: 12cqh;
-}
-.boards-mel-open:not(:has(.boards-ear)) .boards-sheet {
-  box-shadow: inset 0 0 3cqh #d48e6826, 0 1.4cqh 4cqh #130914a8;
-  border-block: 0.46cqh solid #c69360;
-  background:
-    radial-gradient(ellipse at 50% 12%, #603344e9, #30192bea 60%, #201421fa),
-    url(/theatre/drape.webp) center / cover;
 }
 .boards-jp-open .boards-sheet {
   width: 91%;
@@ -470,10 +450,6 @@
     transform: none;
   }
 }
-.boards-mel-open.boards-reveal:has(.boards-ear) .boards-sheet{width:53%;padding:14cqh 0 0}
-.boards-mel-open.boards-reveal .boards-sheet>.boards-answer{line-height:1.2;text-wrap:balance}
-.boards-mel-open.boards-reveal .boards-sheet>.boards-answer[data-dense=true]{font-size:6.25cqh}
-.boards-mel-open .boards-sheet .boards-hero-name{font-size:min(3.9cqw,7.2cqh);line-height:1.18}
 .rev-bids{display:grid;grid-template-rows:10% 81% 9%;align-items:center;height:100%;padding-inline:6%;text-align:center}
 .rev-interior{height:100%;display:flex;align-items:center;justify-content:center;gap:4%}
 .rev-note{color:#ffcb87;font:600 3.8cqh TheatreText}
@@ -508,7 +484,6 @@
 .theatre-board .boards-jp .boards-theme { text-shadow:none; }
 .boards-jp-open .boards-sheet { text-shadow:none; }
 .boards-jp-open .boards-answer[data-dense=true] {font-size:4.7cqh}
-.boards-mel-open.boards-reveal:has(.boards-ear) .boards-sheet{max-width:56%}
 .boards-meta {overflow-wrap:anywhere}
 .boards-meta span {max-width:75%}
 .rev-bids { padding-block: 1cqh; --amber:#ebbd79; color:#fff0d4; grid-template-rows:auto minmax(0,1fr) auto; gap:1.2cqh; }

@@ -33,18 +33,18 @@ export function Fit({children,className=''}:{children:ReactNode;className?:strin
  return <div ref={ref} className={'th-fit '+className}><div>{children}</div></div>
 }
 
-type Props={children:ReactNode;title:string;label:string;seconds?:number|null;total?:number;className?:string}
+type Props={children:ReactNode;title:string;label:string;seconds?:number|null;total?:number;className?:string;soloLamp?:boolean}
 function Lamp(){return <svg viewBox="0 1005 1024 518" aria-hidden="true"><image href={asset('timer.webp')} width="1024" height="1536"/></svg>}
-export function Stage({title,label,seconds,total,children,className=''}:Props){
+export function Stage({title,label,seconds,total,children,className='',soloLamp=false}:Props){
  const paired=seconds!=null && Number.isFinite(seconds)
  const left=Math.max(0,Math.ceil(seconds??0))
  const remaining=Math.min(1,left/Math.max(1,total??left))
  const cue=!left?'end':left<=5?'last':remaining<=.5?'half':'open'
- return <section className={'th-stage playing '+className} data-pair={paired?'':undefined} data-cue={paired?cue:undefined} data-lighting="0" style={{'--remaining':remaining} as CSSProperties}>
+ return <section className={'th-stage playing '+className} data-pair={paired?'':undefined} data-lamps={paired||soloLamp?'':undefined} data-cue={paired?cue:undefined} data-lighting="0" style={{'--remaining':remaining} as CSSProperties}>
    <div className="th-night"/><div className="th-silk"/>
-   {paired&&<><div className="th-spill"/><div className="th-fillLight"/>
-    <div className="th-stageLeft"><Lamp/></div>
-    <div className="th-watch" role="timer"><Lamp/><Fit className="th-read">{left}<small> сек</small></Fit></div></>}
+   {paired&&<><div className="th-spill"/><div className="th-fillLight"/></>}
+   {(paired||soloLamp)&&<div className="th-stageLeft"><Lamp/></div>}
+   {paired&&<div className="th-watch" role="timer"><Lamp/><Fit className="th-read">{left}<small> сек</small></Fit></div>}
    {label&&<Fit className="th-ticket">{label}</Fit>}
    {title&&<Fit className="th-act">{title}</Fit>}
    <div className="th-content">{children}</div>

@@ -2,8 +2,9 @@ import { melodyGuard, melodyPlayback, melodyTransition } from '../../lib/melodyR
 import { bidSchedule } from '../../lib/liveWindow'
 import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
-import { Board, Wave, useBoardPage } from '../../theatre/boards/Board'
-import { Stage } from '../../theatre/Stage'
+import { Board, useBoardPage } from '../../theatre/boards/Board'
+import { Fit, Stage } from '../../theatre/Stage'
+import { MelodyScene, MelodyWave } from '../../theatre/boards/MelodyScene'
 import { nyNavEnabled } from '../../ny/config'
 // ═══ «УГАДАЙ МЕЛОДИЮ»: аукцион секунд ═══
 // Состояние — в game_state.melody, единый автомат с ДЕДЛАЙНАМИ (не setTimeout),
@@ -1183,23 +1184,19 @@ function TheatreMelodyBoard(props: BoardProps) {
   const full = m.stage === 'bidding' ? s.bidSec ?? 10 : m.stage === 'answering' ? s.answerSec ?? 30
     : m.stage === 'passed' ? s.passAnswerSec ?? 10 : m.stage === 'snippet' ? m.snippetSec ?? 5 : total
   return <div style={{ display: 'contents' }} onPointerDown={preview ? undefined : unlockAudio}>
-    <Stage title={round.title_lines.join(' ') || 'Угадай мелодию'} label={theatreLabels[m.stage ?? 'idle']}
+    <Stage className="th-melody" soloLamp={!idle && !spin}
+      title={round.title_lines.join(' ') || 'Угадай мелодию'} label={theatreLabels[m.stage ?? 'idle']}
       seconds={!idle && !spin && deadline && m.stage !== 'listen' ? left : null} total={Math.max(1, full, left)}>
-      {idle || spin ? <Board themes={themes.map(t => ({ name: t.name, labels: t.tracks.map((_, i) => i + 1) }))}
-        played={played} hot={highlighted} landed={landed} starOf={b.starOf}
-        pick={nav && idle && b.manualPick && !b.starsActive ? b.pickManually : undefined} /> :
-        m.stage === 'bidding' || m.stage === 'bids' ? <TheatreBids key={`${m.key}-${m.stage}`} b={b} /> :
-          <TheatreSong key={`${m.key}-${m.stage}`} b={b} />}
-
+      <MelodyScene stage={m.stage ?? 'idle'} trackKey={m.key}
+        topic={themes[b.ti]?.name || `Тема ${b.ti + 1}`} number={b.i + 1} multiplier={b.curMult}
+        board={<Board themes={themes.map(t => ({ name: t.name, labels: t.tracks.map((_, i) => i + 1) }))}
+          played={played} hot={m.stage === 'listen' ? m.key : highlighted} landed={m.stage === 'listen' || landed}
+          starOf={b.starOf} pick={nav && idle && b.manualPick && !b.starsActive ? b.pickManually : undefined} />}>
+        {m.stage === 'bidding' || m.stage === 'bids' ? <TheatreBids key={`${m.key}-${m.stage}`} b={b} /> :
+          <TheatreSong key={m.key} b={b} preview={!!preview} />}
+      </MelodyScene>
       {nav && <div className="theatre-board-actions"><ForestMelodyActions b={b} pack={pack} gameState={gameState} /></div>}
     </Stage>
-  </div>
-}
-
-function TheatreMeta({ b }: { b: MelodyBoardData }) {
-  return <div className="boards-meta">
-    <span>{b.themes[b.ti]?.name}</span><b>Трек {b.i + 1}</b>
-    {b.curMult > 1 && <span className="boards-star">★ ×{b.curMult}</span>}
   </div>
 }
 
@@ -1211,63 +1208,65 @@ function TheatreBids({ b }: { b: MelodyBoardData }) {
   const cast = receiving ? ids : ids.slice(1)
   const name = (id: string) => teams.find(t => t.id === id)?.name ?? '—'
   const sent = (id: string) => bids.some(a => a.team_id === id)
-  const dense = cast.some(id => name(id).length > 32) || ruleLines.length > 0
+  const dense = cast.some(id => name(id).length > 26) || ruleLines.length > 0
   const { start, end, note } = useBoardPage(cast.length, dense ? 5 : 8)
   const bid = (id: string) => {
     const value = bidView(m, bids, id)
     return <>{value.was ? <><s>{value.was}</s> </> : null}{value.sec ?? '—'} с{value.void && id !== lead ? ' · совпала' : ''}</>
   }
   return <div className="rev-bids solo">
-    <TheatreMeta b={b} />
     <div className="rev-interior">
       {ids.length ? <>
         <div className="rev-solo">
           <small>{receiving ? 'Ставки приняты' : 'Играет'}</small>
-          <strong>{receiving ? `${ids.filter(sent).length} из ${ids.length}` : name(lead)}</strong>
+          <Fit className="melody-lead">{receiving ? `${ids.filter(sent).length} из ${ids.length}` : name(lead)}</Fit>
           <b>{receiving ? 'За сколько секунд угадаете?' : bid(lead)}</b>
         </div>
         <div className="rev-cast" data-dense={dense}>
           {cast.slice(start, end).map(id => <div key={id} className={`rev-line${!receiving && bidView(m, bids, id).void ? ' boards-muted' : ''}`}>
-            <span>{name(id)}</span><b>{receiving ? sent(id) ? '✓ Принята' : '…' : bid(id)}</b>
+            <Fit className="melody-bidder">{name(id)}</Fit><b>{receiving ? sent(id) ? '✓ Принята' : '…' : bid(id)}</b>
           </div>)}
         </div>
       </> : receiving ? 'Ждём ставки' : 'Ставок нет'}
     </div>
-    <div className="rev-note">{receiving ? [MELODY_POINTS_LINE, ...ruleLines].join(' · ') : voidNote}{note}</div>
+    <Fit className="rev-note">{receiving ? [MELODY_POINTS_LINE, ...ruleLines].join(' · ') : voidNote}{note}</Fit>
   </div>
 }
 
-function TheatreSong({ b }: { b: MelodyBoardData }) {
+function TheatreSong({ b, preview }: { b: MelodyBoardData; preview: boolean }) {
   const { m, track, ans, currentTeam, bidSec, curMult, teams, judgeMiss, judgeChecking } = b
   const reveal = m.stage === 'reveal'
   const passed = m.stage === 'passed'
   const listen = m.stage === 'listen'
   const passNext = (m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
   const points = starPoints(passed ? 0.5 : melodyPoints(bidSec, true), curMult)
-  return <div className={`boards-open boards-mel-open${reveal ? ' boards-reveal' : ''}`}>
-    <div className="boards-scenery" aria-hidden><div className="boards-ear" /></div>
-    <section className={`boards-sheet${b.playbackActive ? ' boards-playing' : ''}`}>
-      <TheatreMeta b={b} />
-      {listen || m.stage === 'snippet' ? <>
-        <Wave /><h2>{listen ? '1 секунда' : `${bidSec} с`}</h2>
-        {!listen && <p className="boards-hero-name">{currentTeam?.name}</p>}
-      </> : reveal ? <>
-        <div className={`boards-verdict${m.wonTeam ? ' boards-positive' : ''}`}>
-          {m.wonTeam ? `✓ Верно · +${(m.wonPts ?? 0).toLocaleString('ru')}` : 'Правильный ответ'}
-        </div>
-        <h2 className="boards-answer" data-dense={(track?.correct?.length ?? 0) > 38}>{track?.correct}</h2>
-        {m.wonTeam ? <p className="boards-hero-name">{teams.find(t => t.id === m.wonTeam)?.name ?? '—'}</p> :
-          <p className="boards-note">Никто не угадал</p>}
-      </> : <>
-        <h2 className="boards-hero-name">{currentTeam?.name ?? '—'}</h2>
-        <p className="boards-note">{passed ? 'Ход передан' : `Ставка ${bidSec} с`} · за верный ответ +{points.toLocaleString('ru')}</p>
-        {ans?.answer_text ? <p className="boards-phrase">{ans.answer_text}</p> : <p className="boards-note">Ждём ответ</p>}
-        {judgeChecking && <div className="boards-verdict">Проверяем ответ…</div>}
-        {ans?.is_correct === true && <div className="boards-verdict boards-positive">✓ Верно · {track?.correct}</div>}
-        {(ans?.is_correct === false || judgeMiss) && <div className="boards-verdict boards-negative">
-          ✗ Неверно · {passNext ? 'Ход переходит второй команде' : 'Дальше — правильный ответ'}
-        </div>}
-      </>}
-    </section>
+
+  if (listen || m.stage === 'snippet') return <div className="melody-audio">
+    <MelodyWave active={preview || b.playbackActive} />
+    <Fit className="melody-team">{listen ? '1 секунда' : currentTeam?.name}</Fit>
+    {!listen && <Fit className="melody-stake">{bidSec} с</Fit>}
+  </div>
+
+  if (reveal) return <div className="melody-result">
+    <Fit className="melody-team">{m.wonTeam ? teams.find(t => t.id === m.wonTeam)?.name ?? '—' : 'Никто не угадал'}</Fit>
+    <Fit className="melody-correct">{track?.correct}</Fit>
+    <div className="melody-rule" aria-hidden>✦</div>
+    <Fit className="melody-verdict">
+      {m.wonTeam ? `✓ Верно · +${(m.wonPts ?? 0).toLocaleString('ru')}` : 'Правильный ответ'}
+    </Fit>
+  </div>
+
+  return <div className="melody-turn">
+    <Fit className="melody-team">{currentTeam?.name ?? '—'}</Fit>
+    <Fit className="melody-stake">{passed ? 'Ход передан' : `Ставка ${bidSec} с`} · за верный ответ +{points.toLocaleString('ru')}</Fit>
+    <div className="melody-rule" aria-hidden>✦</div>
+    <Fit className={ans?.answer_text ? 'melody-guess' : 'melody-wait'}>{ans?.answer_text || 'Ждём ответ'}</Fit>
+    <Fit className="melody-verdict">
+      {judgeChecking && 'Проверяем ответ…'}
+      {ans?.is_correct === true && <span className="boards-positive">✓ Верно · {track?.correct}</span>}
+      {(ans?.is_correct === false || judgeMiss) && <span className="boards-negative">
+        ✗ Неверно · {passNext ? 'Ход переходит второй команде' : 'Дальше — правильный ответ'}
+      </span>}
+    </Fit>
   </div>
 }
