@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Угадай мелодию · Свет на сцене</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:#080516}body{display:grid;place-items:center}
+canvas{display:block;width:min(100vw,177.77778vh);height:auto;max-height:100vh;touch-action:manipulation;cursor:pointer}
+</style>
+<canvas id="scene" width="1920" height="1080" role="img" aria-label="Угадай мелодию. Третий номер в теме «Школьная дискотека». Нажмите, чтобы остановить или продолжить."></canvas>
+<script type="module">
+const root='../../../../public/theatre/'
+const img=async name=>{const im=new Image(); im.src=root+name+'.webp';await im.decode();return im}
+const [night,curtain,lamp,sign]=await Promise.all(['night','drape','timer','team-sign'].map(img))
+for(const charset of ['latin','cyrillic']){
+ const face=new FontFace('Scene','url('+root+'lora-'+charset+'-700-normal.woff2)',{weight:'700'})
+ await face.load();document.fonts.add(face)
+}
+const screen=document.querySelector('canvas'),g=screen.getContext('2d',{alpha:false})
+const W=1280,H=720,S=screen.width/W, PI=Math.PI,TAU=2*PI
+const cut=x=>Math.min(1,Math.max(0,x)),mix=(a,b,q)=>a+(b-a)*q, ease=q=>q*q*(3-2*q)
+const e=(t,a,b)=>ease(cut((t-a)/(b-a))),out=(t,a,b)=>1-(1-cut((t-a)/(b-a)))**3
+const fade=(t,a,b,c,d)=>e(t,a,b)*(1-e(t,c,d))
+const gold='#ffd986',cream='#fff0ce',ink='#301421'
+const behind=(w,h,render)=>{let v=document.createElement('canvas');v.width=w*S;v.height=h*S;let c=v.getContext('2d');c.scale(S,S);render(c);return v}
+const circle=(ctx,x,y,r)=>{ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.closePath()}
+const stops=(gr,ar)=>{for(const [k,v] of ar)gr.addColorStop(k,v);return gr}
+function text(ctx,msg,x,y,px,color=cream,max=1240,shadow=0){
+ ctx.save();ctx.font='700 '+px+'px Scene,Georgia,serif';ctx.textAlign='center';ctx.textBaseline='alphabetic'
+ const metrics=ctx.measureText(msg)
+ if(shadow){ctx.shadowColor='#080319ec';ctx.shadowBlur=shadow*S;ctx.shadowOffsetY=shadow*.23*S}
+ ctx.fillStyle=color
+ ctx.fillText(msg,x,y+(metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)*.5,max)
+ ctx.restore()
+}
+const set=(a,cb)=>{if(a<=.001)return;g.save();g.globalAlpha*=cut(a);cb();g.restore()}
+function flare(x,y,w,h,tint,amp=1){
+ set(amp,()=>{g.translate(x,y);g.scale(w,h);let grad=stops(g.createRadialGradient(0,0,0,0,0,1),[[0,tint],[.43,tint+'70'],[1,tint+'00']]);g.fillStyle=grad;g.fillRect(-1,-1,2,2)})
+}
+const back=behind(W,H,c=>{
+ c.drawImage(night,0,0,W,H);c.fillStyle='#09051c2b';c.fillRect(0,0,W,H)
+ c.fillStyle=stops(c.createLinearGradient(0,0,0,H),[[0,'#03031622'],[.7,'#04021b0a'],[1,'#08041942']]);c.fillRect(0,0,W,H)
+})
+const top=behind(W,215,c=>{c.drawImage(curtain,-90,-27,W+180,768);c.drawImage(sign,410,11,460,80);text(c,'УГАДАЙ МЕЛОДИЮ',640,51,33,ink,404)})
+const drape=behind(W,H,c=>{c.drawImage(curtain,-90,-27,W+180,768);c.clearRect(0,0,W,215)})
+function lensImage(on,spent){
+ return behind(130,130,c=>{
+  c.translate(65,65)
+  const metal=stops(c.createLinearGradient(-34,-37,32,41),[[0,'#59230a'],[.10,'#ffc450'],[.18,'#fff6b8'],[.29,'#c16e24'],[.4,'#53240c'],[.65,'#d79834'],[.76,'#ffe8a2'],[.94,'#9b4618'],[1,'#451411']])
+  c.fillStyle=stops(c.createLinearGradient(-12,0,12,0),[[0,'#552311'],[.18,'#df9f44'],[.4,'#74330e'],[.56,'#401918'],[.9,'#ffd174'],[1,'#5a240f']])
+  c.fillRect(-12,-44,24,12);c.strokeStyle='#ffdc90';c.lineWidth=.8;c.strokeRect(-11,-44,22,10)
+  c.shadowBlur=10;c.shadowOffsetY=7;c.shadowColor='#07021bd0'
+  circle(c,0,0,39);c.fillStyle=metal;c.fill();c.shadowColor='transparent'
+  for(const [r,col,w] of [[38,'#ffde82',1.2],[35,'#623114',2.4],[32.5,'#ffcf68',1.8],[30.5,'#421d10',2.1]]){
+    circle(c,0,0,r);c.strokeStyle=col;c.lineWidth=w;c.stroke()
+  }
+  circle(c,0,0,29.8)
+  c.fillStyle=spent?'#241429':stops(c.createRadialGradient(-3,-5,2,0,0,31),on?[[0,'#fffeed'],[.5,'#fff69c'],[.83,'#ffbd30'],[1,'#f77a0b']]:[[0,'#fff9e2'],[.67,'#ffe5ae'],[.92,'#de9d4c'],[1,'#925020']]);c.fill()
+  c.beginPath();c.arc(0,2,28,PI*1.14,PI*1.87);c.lineWidth=2;c.strokeStyle='#fff9d682';c.stroke()
+ })
+}
+const lenses=[lensImage(false,false),lensImage(true,false),lensImage(false,true)]
+function bulb(x,y,n,k=1,lit=0,spent=false){
+ set(1,()=>{
+  g.translate(x,y);g.scale(k,k)
+  if(lit){g.globalCompositeOperation='screen';flare(0,0,94,94,'#ff930e',lit*.74);flare(0,0,56,56,'#ffde80',lit*.86);g.globalCompositeOperation='source-over'}
+  g.drawImage(lenses[spent?2:0],-65,-65,130,130)
+  set(lit,()=>g.drawImage(lenses[1],-65,-65,130,130))
+  text(g,spent?'—':String(n),0,1,spent?24:38,spent?'#bc9878':ink)
+ })
+}
+function rule(x,y,r,alpha,star=false){
+ set(alpha,()=>{const grad=stops(g.createLinearGradient(x-r,0,x+r,0),[[0,'#faa02a00'],[.25,'#d69d4c'],[.5,'#fff0ab'],[.75,'#d69d4c'],[1,'#faa02a00']])
+ g.fillStyle=grad;g.fillRect(x-r,y-.6,2*r,1.2)
+ if(star){g.save();g.translate(x,y);g.beginPath();g.moveTo(0,-12);g.quadraticCurveTo(1,-2,11,0);g.quadraticCurveTo(1,2,0,12);g.quadraticCurveTo(-1,2,-11,0);g.quadraticCurveTo(-1,-2,0,-12);g.fill();g.restore()}
+ })
+}
+const themes=[['Альтернатива','современная'],['Школьная дискотека'],['Альтернатива 2000-х'],['Числа в названии'],['Дуэты']]
+const tx=i=>520+i*139,ty=i=>181+i*98
+function row(c,i){
+ if(i!==1){
+  const words=themes[i];words.forEach((v,j)=>{c.font='700 28px Scene';const width=Math.min(338,c.measureText(v).width);text(c,v,431-width/2,55+(j-(words.length-1)*.5)*31,28,cream,338,5)})
+ }
+ c.fillStyle=stops(c.createLinearGradient(442,0,1150,0),[[0,'#bf772a00'],[.09,'#dbad64a8'],[.92,'#dbad64a8'],[1,'#bf772a00']])
+ for(let l=-2;l<=2;l++)c.fillRect(436,55+l*8,718,.9)
+ for(let j=0;j<5;j++)if(i!==1||j!==2){c.drawImage(lenses[0],tx(j)-65,-10,130,130);text(c,j+1,tx(j),56,38,ink)}
+}
+const strips=themes.map((_,i)=>behind(W,114,c=>row(c,i)))
+// Each beam uses a soft cross-section along its own axis. Specular dust stays behind the lettering.
+function beam(sx,sy,ex,ey,width,tint,power,core=9){
+ if(power<=.001)return
+ set(power,()=>{
+ const d=Math.hypot(ex-sx,ey-sy),cx=(sx+ex)/2,cy=(sy+ey)/2
+ g.translate(sx,sy);g.rotate(Math.atan2(ey-sy,ex-sx)-PI/2)
+ g.globalCompositeOperation='screen'
+ const color=n=>'rgba('+tint+','+n+')'
+ let a=stops(g.createLinearGradient(0,0,0,d),[[0,color(.18)],[.12,color(.136)],[.45,color(.067)],[.9,color(.022)],[1,color(0)]])
+ g.fillStyle=a
+ for(let j=0;j<7;j++){
+  const w=width*(.58+j*.085)
+  g.beginPath();g.moveTo(-core,0);g.lineTo(core,0);g.lineTo(w,d);g.lineTo(-w,d);g.closePath();g.fill()
+ }
+ })
+}
+function dust(t,x,y,size,alpha){
+ set(alpha,()=>{g.globalCompositeOperation='screen';for(let i=0;i<80;i++){
+  const h=((17.39*i-8*t)%490+490)%490
+  const dx=(Math.sin(i*17.53)*.94+Math.sin(.6*t+.7*i)*.06)*size*(.15+.85*h/490)
+  const r=.5+.38*Math.sin(i*87)+.28*Math.cos(t*2.7+.13*i)
+  if(r<=0)continue
+  const f=(.4+.34*Math.sin(2*t+i*21))*Math.sin(h/490*PI)
+  g.fillStyle='rgba(255,215,146,'+f+')';circle(g,x+dx,y+h,r);g.fill()
+ }})
+}
+function spotlight(t,focus,side,win,board){
+ g.save();g.globalCompositeOperation='screen'
+ const sway=6*Math.sin(t*1.65)
+ beam(640,76,640+sway,676,335,'255,172,54',focus*.76,28)
+ flare(640,103,156,98,'#ffb53b',focus*.61)
+ flare(640,106,70,72,'#fff0c1',focus*.5)
+ flare(640,652,460,47,'#ffa424',focus*.74)
+ flare(640,658,236,25,'#ffda82',focus*.76)
+ dust(t,640,94,255,focus*.82)
+ const angle=e(side,0,1)
+ for(const dir of [-1,1]){
+  const sx=640+dir*491,ey=677
+  const end=640+dir*(mix(275,-143,angle)+18*Math.cos(1.47*t+dir))
+  beam(sx,94,end,ey,202,dir<0?'255,163,39':'174,103,255',side*.77,21)
+  const tint=dir<0?'#ffa12f':'#a077ff'
+  flare(sx,106,70,47,tint,side*.8);flare(sx,110,30,27,'#fff5b1',side*.82)
+  flare(end,652,260,32,tint,side*.74)
+ }
+ dust(t,638,130,418,side*.88)
+ flare(640,447,490,300,'#e56b18',win*.40)
+ flare(640,660,515,60,'#ff9b08',win*.65)
+ g.restore()
+ set(.4*(1-board),()=>{g.fillStyle=stops(g.createLinearGradient(0,105,0,642),[[0,'#09051d00'],[.42,'#11081d96'],[.82,'#1c0c208c'],[1,'#13062200']]);g.fillRect(220,100,840,545)})
+}
+const path=[[.34,0,0],[.57,0,2],[.76,1,1],[.94,3,2],[1.10,4,4],[1.26,2,4],[1.42,1,3],[1.6,2,1],[1.81,3,0],[2.04,4,2],[2.3,3,3],[2.59,2,2],[2.98,1,2]]
+function spin(t){
+ if(t<.34||t>=3.84)return
+ let idx=0;while(idx+1<path.length && path[idx+1][0]<=t)idx++
+ const [at,r,c]=path[idx],previous=path[Math.max(0,idx-1)]
+ const move=e(t,at,at+Math.min(.125,(path[idx+1]?.[0]-at||.23)*.63))
+ const x=mix(tx(previous[2]),tx(c),move),y=mix(ty(previous[1]),ty(r),move)
+ const alpha=fade(t,.34,.51,3.54,3.84)
+ beam(1170,45,x,y+34,48,'255,181,64',alpha*.98,7)
+ set(alpha,()=>{
+  g.globalCompositeOperation='screen'
+  flare(x,y,112,86,'#fc9619',.64);flare(1151,67,85,65,'#feac2a',.58)
+ })
+ if(idx<path.length-1)set(alpha*e(t,at,at+.08),()=>bulb(tx(c),ty(r),c+1,1.08,1))
+}
+const freq=[.025,.053,.092,.13,.14,.12,.08,.11,.21,.33,.41,.35,.17,.12,.18,.46,.61,.43,.23,.17,.2,.29,.21,.4,.68,.49,.28,.59,1,.48,.28,.25,.16,.28,.49,.57,.32,.23,.18,.38,.42,.3,.11,.13,.29,.36,.25,.15,.18,.16,.11,.08,.12,.08,.06,.04,.03]
+function wave(t,y,start,stop){
+ const show=fade(t,start-.18,start+.13,stop-.08,stop+.33)
+ if(show<.001)return
+ const energy=fade(t,start,start+.22,stop-.22,stop+.09)
+ set(show,()=>{
+  g.save();g.globalCompositeOperation='screen'
+  flare(640,y,478,54,'#ec650f',.36)
+  for(let j=-2;j<=2;j++)rule(640,y+j*13,462,j===0?1:.27)
+  const pt=(t-start)*TAU
+  let bars=[]
+  for(let j=0;j<81;j++){
+   const k=j/80*(freq.length-1),lo=Math.floor(k),i=j-40
+   const v=mix(freq[lo],freq[lo+1]||0,k-lo)
+   const f=.5+.5*Math.sin(pt*2.17-.27*i+2.6*Math.cos(.14*i+pt*.53))
+   const b=.5+.5*Math.sin(pt*1.08-.42*i)
+   const a=.5+.5*Math.cos(pt*3.47+.37*i)
+   const env=Math.max(0,1-Math.abs(i)/40)**.6
+   const h=2+energy*Math.min(118,(75*v+62*env*(.2+.49*f+.31*b))*(.45+.32*f+.33*a+.21*b))
+   bars.push([640+i*8.46,h])
+  }
+  g.lineCap='round'
+  for(const [w,col,blur] of [[7,'#ff5802ae',18],[4,'#ffad18',6],[2.1,'#fff2a1',0]]){
+   g.beginPath();g.strokeStyle=col;g.lineWidth=w;g.shadowBlur=blur*S;g.shadowColor='#ff6b00'
+   for(const [x,h] of bars){g.moveTo(x,y-h);g.lineTo(x,y+h)}
+   g.stroke()
+  }
+  g.restore()
+ })
+}
+function hud(t){
+ const l=out(t,3.49,4.27)*(1-e(t,17.1,17.57))
+ const r=out(t,8.06,8.58)*(1-e(t,15.46,15.96))
+ const entry=v=>-133*(1-v)+3*Math.sin(v*PI)
+ if(t<4.2||t>17.15){
+   const y=-94*(e(t,3.45,3.88)*(1-e(t,17.27,17.83)))
+   g.drawImage(sign,12,12+y,281,74)
+   text(g,t<.31||t>17?'Выбор трека':'Рулетка',153,48+y,26,ink,248)
+ }
+ const panel=(x,k,label,size,lines=false)=>{
+  if(k<=0)return;const y=entry(k)
+  g.drawImage(lamp,0,1005,1024,520,x-135,y-6,270,137)
+  if(lines){text(g,'Время',x,y+67,24,cream,149);text(g,'на ответ',x,y+93,24,cream,159)}
+  else text(g,label,x,y+80,size,cream,171)
+ }
+ const timeLeft=t<12.5?Math.min(4,Math.ceil(12.5-t)):Math.max(1,Math.ceil(32.5-t))
+ panel(143,l,t<6.56?'Слушаем':t<8.4?'Играет':t<12.5?'Отрывок':t<15.65?'':'Ответ',25,t>=12.5&&t<15.65)
+ panel(1137,r,timeLeft+' сек',34)
+}
+function message(t,alpha,label,y,px,max=870,color=cream,dy=12){
+ set(alpha,()=>text(g,label,640,y+dy*(1-alpha),px,color,max,8))
+}
+const length=19.5
+function draw(t){
+ g.setTransform(S,0,0,S,0,0);g.imageSmoothingQuality='high';g.drawImage(back,0,0,W,H)
+ const dock=e(t,3.8,4.89)*(1-e(t,17.4,18.48))
+ const lift=e(t,3.74,4.86)*(1-e(t,17.44,18.58))
+ const first=fade(t,4.19,5.27,6.43,6.95)
+ const bid=fade(t,6.46,6.88,8.05,8.4)
+ const sing=fade(t,8.12,8.55,12.41,12.94)
+ const side=fade(t,12.39,13.16,15.55,16.2)
+ const win=fade(t,15.46,16.06,17.08,17.55)
+ const focus=Math.min(1,first+.3*bid+sing+win)
+ const dim=fade(t,2.95,3.28,4.19,5.1)
+ set(.17+.37*dim,()=>{g.fillStyle='#070317';g.fillRect(0,0,W,H)})
+ spotlight(t,focus,side,win,1-lift)
+ // The battens travel straight upstage behind the red valance. A short recoil precedes the lift.
+ const shift=-682*lift+9*fade(t,3.56,3.74,3.74,4.1)+8*fade(t,18.29,18.59,18.59,18.89)
+ const dark=(1-.63*dim)*(1-.77*e(t,3.72,4.75)*(1-e(t,17.49,18.34)))
+ const spent=t>17.15
+ if(lift<.999){
+  set(dark,()=>{
+   for(let i=0;i<5;i++){
+    const y=ty(i)+shift
+    if(y< -60)continue
+    g.drawImage(strips[i],0,y-55,W,114)
+   }
+  })
+  set(1-e(t,3.24,3.7)+e(t,18.25,18.71),()=>{
+   flare(640,654,270,30,'#1b0926',.9)
+   text(g,'Осталось треков · '+(spent?24:25),640,654,24,cream,430,6)
+  })
+ }
+ spin(t)
+ // Move the winning category and the numbered lens, with a damped stop.
+ const lock=e(t,3.0,3.28)*(1-e(t,17.43,18.32))
+ const bump=Math.sin(PI*e(t,3.09,3.61))
+ const x=mix(tx(2),882,dock)+36*Math.sin(PI*dock)
+ const y=mix(ty(1),209,dock)-23*Math.sin(PI*dock)
+ const pulse=lock*(.88+.12*Math.sin(4*t))
+ const cat='Школьная дискотека'
+ g.font='700 28px Scene'
+ const start=431-Math.min(g.measureText(cat).width,338)/2
+ const nameX=mix(start,587,dock), nameY=mix(ty(1),209,dock)+5*Math.sin(PI*dock)
+ set(.99,()=>{text(g,cat,nameX,nameY,28+13*dock,lock>.5?'#ffe5ab':cream,mix(338,488,dock),7)})
+ set(spent?.66:1,()=>bulb(x,y,3,1+.17*lock+.15*bump,spent?0:pulse,spent))
+ set(1,()=>{
+  g.globalCompositeOperation='screen'
+  const flash=fade(t,2.98,3.18,3.2,3.61)
+  flare(x,y,146,3,'#ffd56d',flash);flare(x,y,6,117,'#fff78b',.52*flash)
+ })
+ if(first>.001){
+  const u=e(t,4.35,5.31)
+  set(first*(1-e(t,5.27,5.53)),()=>{for(let j=-2;j<=2;j++)rule(640,391+j*12,404*u,.44)})
+  wave(t,393,5.38,6.38)
+  message(t,first,'1 секунда',548,48,630)
+ }
+ message(t,bid,'Северное сияние',374,72)
+ set(bid,()=>rule(640,452,243,1,true))
+ message(t,bid,'Ставка 4 с',524,44,580,gold)
+ wave(t,389,8.5,12.5)
+ message(t,fade(t,8.29,8.65,15.58,15.87),'Северное сияние',mix(551,361,e(t,12.5,13.13)),52)
+ set(side,()=>rule(640,430,202*e(t,12.55,13.16),1,true))
+ message(t,fade(t,12.96,13.31,13.8,14.07),'Ждём ответ',523,44,630,cream)
+ const answer=fade(t,13.99,14.39,17.09,17.49)
+ const inkGold=stops(g.createLinearGradient(0,411,0,580),[[0,'#fffae4'],[.46,'#ffeba0'],[1,'#ffb83b']])
+ message(t,answer,'Руки Вверх!',mix(524,430,e(t,15.67,16.14)),88,820,inkGold,26)
+ set(win,()=>rule(640,515,195,1,true))
+ message(t,win,'Верно · +2',577,39,740,'#fff3d4')
+ g.drawImage(drape,0,0,W,H)
+ g.drawImage(top,0,0,W,215)
+ hud(t)
+}
+window.draw=draw;window.lengthSeconds=length
+draw(0)
+if(!new URLSearchParams(location.search).has('render')){
+ let current=0,stamp=performance.now(),paused=false
+ function frame(ts){current=(current+(ts-stamp)/1000)%length;stamp=ts;draw(current);if(!paused)requestAnimationFrame(frame)}
+ requestAnimationFrame(frame)
+ screen.onclick=()=>{paused=!paused;if(!paused){stamp=performance.now();requestAnimationFrame(frame)}}
+}
+</script></html>

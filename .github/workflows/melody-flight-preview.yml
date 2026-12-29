@@ -1,0 +1,53 @@
+name: Theatre motion study
+on:
+  push:
+    branches: [design/melody-flight]
+    paths: ['docs-dev/mockups/theatre/melody-flight/stage.html', 'docs-dev/mockups/theatre/melody-flight/capture.py', '.github/workflows/melody-flight-preview.yml']
+permissions: {}
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            public/theatre
+            docs-dev/mockups/theatre/melody-flight
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          python3 -m pip install -q playwright==1.58.0 imageio-ffmpeg==0.6.0
+          python3 -Bu docs-dev/mockups/theatre/melody-flight/capture.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motion-preview
+          retention-days: 1
+          path: ${{ runner.temp }}/rendered
+  preview:
+    needs: render
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/design/melody-flight'
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs-dev/mockups/theatre/melody-flight
+      - uses: actions/download-artifact@v5
+        with:
+          name: motion-preview
+          path: docs-dev/mockups/theatre/melody-flight
+      - run: |
+          cd docs-dev/mockups/theatre/melody-flight
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add melody.mp4 melody.gif still*.jpg
+          if ! git diff --cached --quiet; then
+            git commit -m 'Угадай мелодию · переход от выбора трека к ответу'
+            git push origin HEAD:refs/heads/design/melody-flight
+          fi
