@@ -46,7 +46,7 @@ jobs:
           cd docs-dev/mockups/theatre/melody-flight
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add melody.mp4 melody.gif still*.jpg
+          git add melody.mp4 melody.gif flight.gif still*.jpg
           if ! git diff --cached --quiet; then
             git commit -m 'Угадай мелодию · переход от выбора трека к ответу'
             git push origin HEAD:refs/heads/design/melody-flight

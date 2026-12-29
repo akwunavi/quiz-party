@@ -31,7 +31,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),Local) as srv, sync_playwright() as pw:
     frames=round(page.evaluate('window.lengthSeconds')*fps)
     enc=get_ffmpeg_exe()
     video=out/'melody.mp4'
-    with subprocess.Popen([enc,'-loglevel','error','-y','-f','image2pipe','-framerate',str(fps),'-c:v','mjpeg','-i','pipe:0','-an','-vf','scale=1920:1080:in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:v','libx264','-preset','veryfast','-threads','3','-crf','16','-movflags','+faststart',str(video)],stdin=subprocess.PIPE) as proc:
+    small=out.parent/'lossless.mkv'
+    with subprocess.Popen([enc,'-loglevel','error','-y','-filter_threads','1','-f','image2pipe','-framerate',str(fps),'-c:v','mjpeg','-i','pipe:0','-an','-vf','scale=1920:1080:in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:v','libx264','-preset','veryfast','-threads','3','-crf','16','-movflags','+faststart',str(video),'-map','0:v:0','-an','-vf','fps=10,scale=544:306:flags=lanczos','-c:v','ffv1','-pix_fmt','bgr0',str(small)],stdin=subprocess.PIPE) as proc:
         for i in range(frames):
             proc.stdin.write(base64.b64decode(page.evaluate(capture,i/fps)))
             if i%90==0:print('Frames',i,frames,flush=True)
@@ -39,7 +40,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),Local) as srv, sync_playwright() as pw:
         assert proc.wait()==0
     assert not errors,errors
     browser.close();srv.shutdown()
-subprocess.run([enc,'-loglevel','error','-y','-i',str(video),'-filter_complex','fps=12,scale=656:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=full:reserve_transparent=1[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle','-loop','0',str(out/'melody.gif')],check=True)
-for path in [video,out/'melody.gif']:
+subprocess.run([enc,'-loglevel','error','-y','-i',str(small),'-filter_complex','split[a][b];[a]palettegen=stats_mode=full:reserve_transparent=1[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle','-loop','0',str(out/'melody.gif')],check=True)
+subprocess.run([enc,'-loglevel','error','-y','-i',str(out/'melody.gif'),'-t','6.4','-c:v','copy','-loop','0',str(out/'flight.gif')],check=True)
+for path in [video,out/'melody.gif',out/'flight.gif']:
     subprocess.run([enc,'-v','error','-xerror','-i',str(path),'-f','null','-'],check=True)
     print(path.name,path.stat().st_size)
