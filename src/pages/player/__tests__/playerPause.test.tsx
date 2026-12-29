@@ -6,6 +6,7 @@ import { forgetQueue, syncQueueClock } from '../../../lib/answerQueue'
 import { syncPlayerClock } from '../../../lib/playerClock'
 import type { LoadedRound } from '../../../lib/packLoader'
 import type { GameState, Team } from '../../../types/quiz'
+import { ClosingNotice } from '../ClosingNotice'
 import { MelodyPlayer } from '../MelodyPlayer'
 import { RevealPlayer } from '../RevealPlayer'
 
@@ -99,4 +100,14 @@ it('на последней фазе трёх попыток отправляе�
   await act(async () => { el.querySelector<HTMLButtonElement>('.pl-send')!.click() })
   expect(io.submitAnswer).toHaveBeenCalledWith(expect.objectContaining({ question_ref: 'q-one', answer_text: 'Рим', stake: 3 }))
   expect(el.querySelector('.qp-checks')?.getAttribute('data-state')).toBe('saved')
+})
+
+it('при возобновлении сразу показывает остаток без прибавки паузы даже до следующего тика', async () => {
+  const { render, el } = mount()
+  syncPlayerClock(iso(10000))
+  await render(<ClosingNotice end={25000} answered={false} />)
+  expect(el.querySelector('[role=timer]')?.textContent).toBe('Осталось 15 с')
+  syncPlayerClock()
+  await render(<ClosingNotice end={50000} answered={false} />)
+  expect(el.querySelector('[role=timer]')?.textContent).toBe('Осталось 10 с')
 })

@@ -115,6 +115,7 @@ let offline = false
 let sessionEpoch = 0
 let checkedAt = 0
 let flushAfterSync = false
+let verifyOnSession = false
 
 // Снимок, запрошенный до сна телефона, может вернуться уже после пробуждения.
 // Только опрос, начатый в новом поколении, разрешает отправлять ответы со сроком.
@@ -144,9 +145,10 @@ export function syncQueueClock(game?: string, round = 0, pauseMs?: number, sprin
   const prior = snapshot
   checkedAt = Date.now()
   snapshot = game && pauseMs != null ? { game, round, pauseMs, at: playerNow(), paused: playerClockPaused(), sprint } : undefined
-  const changed = waitingForSession || prior?.paused !== snapshot?.paused || prior?.game !== game || prior?.pauseMs !== pauseMs ||
+  const changed = verifyOnSession || waitingForSession || prior?.paused !== snapshot?.paused || prior?.game !== game || prior?.pauseMs !== pauseMs ||
     prior?.sprint?.started !== sprint?.started || prior?.round !== round
   waitingForSession = false
+  verifyOnSession = false
   if (snapshot && changed && read().length) {
     if (flushing) flushAfterSync = true
     else void flush()
@@ -274,6 +276,9 @@ export async function flush() {
       // свежего времени, чтобы не потерять ответ, который ещё принимается.
       if (!replaced && pauseMs != null && total != null && shifted != null && playerNow() >= shifted &&
           snapshot && !snapshot.paused && (!clockSynced() || snapshot.at < shifted) && !verifyOnly) {
+        // При сетевом сбое без события online ревизия сессии часто не меняется.
+        // Как только придёт свежая сессия, сверим ответ без ожидания тика очереди.
+        if (snapshot.at < shifted) verifyOnSession = true
         rejected.add(key(a))
         continue
       }

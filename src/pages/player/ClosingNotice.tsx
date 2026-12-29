@@ -11,7 +11,10 @@ function enabled() {
 /** Сигнал только у открытой формы. Вибрация может быть недоступна
  * или запрещена браузером, поэтому оставшееся время видно всегда. */
 export function ClosingNotice({ end, answered }: { end: number; answered: boolean }) {
-  const now = useNow(200)
+  // Тики обновляют отсчёт. Новый срок после паузы приходит между тиками,
+  // и его сразу надо сравнить с размороженными часами.
+  useNow(200)
+  const now = playerNow()
   const [on, setOn] = useState(enabled)
   const signalled = useRef(0)
   const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
