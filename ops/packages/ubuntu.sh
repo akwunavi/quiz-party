@@ -128,6 +128,10 @@ client check publish | grep -Fx "0030 $id VERIFIED"
 remote operator "apply $id" </dev/null | grep -Fx VERIFIED
 publish_check | grep -Fx VERIFIED
 sql < ops/audit/compare.sql | cmp - "$dir/after"
+sql -c 'GRANT quiz_schema_writer TO authenticated'
+if publish_check; then exit 1; fi
+sql -c 'REVOKE quiz_schema_writer FROM authenticated'
+publish_check | grep -Fx VERIFIED
 sql -c 'ALTER TABLE public.package_fixture DISABLE ROW LEVEL SECURITY'
 if publish_check; then exit 1; else test "$?" = 1; fi
 sql -c 'ALTER TABLE public.package_fixture ENABLE ROW LEVEL SECURITY'
@@ -229,4 +233,8 @@ if remote operator "plan $id" </dev/null; then exit 1; else test "$?" = 64; fi
 if publish_check; then exit 1; else test "$?" = 1; fi
 sudo test -s "$data/$backup/postgres.dump"
 sql -c 'SELECT max(version) FROM quiz_release.packages' | grep -Fx 31
+sudo /usr/bin/python3 -I "$dir/setup" reactivate | grep -Fx REACTIVATED
+publish_check | grep -Fx VERIFIED
+if sudo /usr/bin/python3 -I "$dir/setup" reactivate; then exit 1; fi
+sudo /usr/bin/python3 -I "$dir/setup" disable
 echo 'UBUNTU PACKAGE SSH RESTORE DISABLE OK'

@@ -116,9 +116,10 @@ def main():
         sys.exit(64)
     config, port = '/etc/ssh/sshd_config', 22
     installing = sys.argv[1:] == ["--pending"]
+    before = sys.argv[1:] == ["--before-install"]
     if len(sys.argv) == 3 and sys.argv[1] == '--lab-config':
         config, port = sys.argv[2], 41298
-    elif not installing and len(sys.argv) != 1:
+    elif not installing and not before and len(sys.argv) != 1:
         sys.exit(64)
     checks = {
         'runtime': lambda: sys.version_info >= (3, 11) and all(os.access('/usr/bin/' + tool, os.X_OK)
@@ -127,13 +128,13 @@ def main():
                                                        Path('/etc/sudoers.d'))),
         'postgres17-ledger0029-space': database,
     }
-    if os.path.lexists(APP):
+    if not before and os.path.lexists(APP):
         if not installing:
             checks['packages-enabled'] = enabled
         checks['role-keys'] = keyset
     for role in ROLES:
         checks['sshd-local-' + role] = lambda r=role: ssh(r, config, port)
-        if os.path.lexists(APP):
+        if not before and os.path.lexists(APP):
             checks['account-' + role] = lambda r=role: account(r)
         else:
             print('PENDING account-' + role)
@@ -145,7 +146,7 @@ def main():
             ok = False
         failed |= not ok
         print('OK' if ok else 'REVIEW', label)
-    return int(failed or not os.path.lexists(APP))
+    return int(failed or (not before and not os.path.lexists(APP)))
 
 
 if __name__ == '__main__':

@@ -57,6 +57,8 @@ def setup(paths, mode):
         files[name + '/.ssh/authorized_keys'] = ('restrict,command="quiz-package-' + hashlib.sha256(key.encode()).hexdigest() + '" ' + key + '\n', 0o644)
         sudo += f'{name} ALL=(root) NOPASSWD: NOSETENV: {APP}/worker.py {role}\n'
     files['sudoers'] = (sudo, 0o440)
+    if not LAB:
+        command('/usr/bin/python3', '-I', '-c', FILES['preflight.py'], '--before-install')
     command('/usr/sbin/visudo', '-c')
     command('/opt/quiz-release-0029/runner.py', 'check-0026')
     live = subprocess.check_output(['/usr/bin/docker', 'exec', '-i', 'supabase-db', 'psql',
@@ -150,9 +152,30 @@ if __name__ == '__main__':
         if sys.argv[1:] == ['disable']:
             with (DATA / 'lock').open('a') as operations:
                 fcntl.flock(operations, fcntl.LOCK_EX)
-                for marker in ('pending', 'enabled'):
-                    (APP / marker).unlink(missing_ok=True)
+                if (APP / 'enabled').is_file():
+                    if os.path.lexists(APP / 'disabled'):
+                        sys.exit(64)
+                    (APP / 'enabled').rename(APP / 'disabled')
+                elif not (APP / 'disabled').is_file():
+                    sys.exit('No enabled installation')
                 print('DISABLED')
+        elif sys.argv[1:] == ['reactivate']:
+            with (DATA / 'lock').open('a') as operations:
+                fcntl.flock(operations, fcntl.LOCK_EX)
+                check(APP, 0o711)
+                marker = APP / 'disabled'
+                token = marker.read_text()
+                if (not re.fullmatch('[a-f0-9]{32}', token)
+                        or os.path.lexists(APP / 'pending') or os.path.lexists(APP / 'enabled')):
+                    sys.exit(64)
+                check(marker, 0o600, token)
+                for name, body in FILES.items():
+                    check(APP / name, {'worker.py': 0o700, 'gate': 0o755}.get(name, 0o600), body)
+                check(RULE, 0o440, (APP / 'sudoers').read_text())
+                if not LAB:
+                    command('/usr/bin/python3', '-I', APP / 'preflight.py', '--pending')
+                marker.rename(APP / 'enabled')
+                print('REACTIVATED')
         elif len(sys.argv) == len(ROLES) + 3 and sys.argv[1] in (
                 ('prepare-lab', 'install-lab', 'resume-lab') if LAB else ('install', 'resume')):
             setup(sys.argv[2:], sys.argv[1])

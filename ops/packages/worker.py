@@ -65,7 +65,7 @@ def main(role):
                 if base.query("""SELECT NOT rolcanlogin AND NOT rolsuper AND NOT rolcreaterole
                          AND NOT rolcreatedb AND NOT rolbypassrls AND NOT rolreplication
                          AND has_schema_privilege(oid,'public','CREATE')
-                         AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=pg_roles.oid)
+                         AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=pg_roles.oid OR roleid=pg_roles.oid)
                          FROM pg_roles WHERE rolname='quiz_schema_writer'""") != 't':
                     sys.exit('Unexpected database role')
                 return 'RESUMED'

@@ -18,13 +18,41 @@ permissions:
   contents: write           # нужно, чтобы закоммитить docs/ обратно в main
 
 jobs:
+  requirement:
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      target: ${{ steps.pin.outputs.target }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: ops/packages
+          persist-credentials: false
+      - id: pin
+        run: python3 -IB ops/packages/target.py >> "$GITHUB_OUTPUT"
   database:
+    needs: requirement
+    if: needs.requirement.outputs.target == 'legacy'
     permissions: {}
     uses: ./.github/workflows/timeweb-release.yml
     secrets:
       QUIZ_RELEASE_KEY: ${{ secrets.QUIZ_RELEASE_KEY }}
+  package:
+    needs: requirement
+    if: needs.requirement.outputs.target != 'legacy'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/timeweb-packages.yml
+    with:
+      target: ${{ needs.requirement.outputs.target }}
   deploy:
-    needs: database
+    needs: [requirement, database, package]
+    if: >-
+      always() && !cancelled() && needs.requirement.result == 'success' &&
+      ((needs.requirement.outputs.target == 'legacy' && needs.database.result == 'success' && needs.package.result == 'skipped') ||
+       (needs.requirement.outputs.target != 'legacy' && needs.package.result == 'success' && needs.database.result == 'skipped'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

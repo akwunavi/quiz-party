@@ -115,7 +115,7 @@ TABLE_RIGHTS = """DO $$ BEGIN
              IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='quiz_schema_writer'
                AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
                AND NOT rolbypassrls AND NOT rolreplication AND has_schema_privilege(oid,'public','CREATE')
-               AND NOT EXISTS(SELECT FROM pg_auth_members WHERE member=pg_roles.oid))
+               AND NOT EXISTS(SELECT FROM pg_auth_members WHERE member=pg_roles.oid OR roleid=pg_roles.oid))
              OR EXISTS (SELECT FROM pg_class c
                WHERE c.relnamespace='public'::regnamespace
                AND c.relowner='quiz_schema_writer'::regrole AND c.relkind IN ('r','p')

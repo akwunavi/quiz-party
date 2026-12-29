@@ -4,11 +4,25 @@ from unittest import TestCase, main
 from unittest.mock import Mock
 
 from client import execute, validate
+from target import target
 from verify import digest, manifest
 from stage import encode
 
 
 class Client(TestCase):
+    def test_fail_closed_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'target'
+            with self.assertRaises(ValueError):
+                target(path)
+            for bad in [b'', b'0029\n', b'legacy\nextra\n', b'0'*64, b'A'*64+b'\n']:
+                path.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    target(path)
+            for pin in ('legacy', 'f'*64):
+                path.write_text(pin + '\n')
+                self.assertEqual(target(path), pin)
+
     def test_exact_package(self):
         before = (Path(__file__).parent.parent / 'release29/reference-0029.txt').read_bytes()
         sql = b'CREATE TABLE public.item (id bigint PRIMARY KEY);'
