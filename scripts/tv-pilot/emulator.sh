@@ -74,8 +74,25 @@ adb shell getprop ro.build.version.release
 adb shell dumpsys webviewupdate | grep -i 'Current WebView package' || true
 # All installs and resets below are confined to this disposable, freshly-created AVD.
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || exit 1
-adb install -t QuizParty-TV-debug.apk
-adb install -t SizeProbe.apk
+if [[ "$TV_DEVICE" == older ]]; then
+  adb install -t QuizParty-TV-debug.apk
+  adb install -t SizeProbe.apk
+fi
+# AVD network assignment and first-boot setup can continue after BOOT_COMPLETED.
+# Require a stable LAN address before starting an IP-bound game.
+last=""
+for _ in {1..18}; do
+  ips=$(adb shell ip -4 addr show | awk '$1 == "inet" && $2 !~ /^127\./ {print $2}' | sort)
+  if [[ -n "$ips" && "$ips" == "$last" ]]; then
+    stable=$((stable+1))
+    if (( stable >= 5 )); then break; fi
+  else
+    stable=0
+    last="$ips"
+  fi
+  sleep 4
+done
+[[ "$stable" -ge 5 ]] || { echo "AVD network still changing"; exit 1; }
 python3 -m venv "$RUNNER_TEMP/vision"
 "$RUNNER_TEMP/vision/bin/pip" install --quiet zxing-cpp==2.3.0 pillow==11.3.0
 "$RUNNER_TEMP/vision/bin/python" scripts/tv-pilot/smoke.py

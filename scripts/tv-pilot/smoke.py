@@ -6,6 +6,7 @@ import json
 import re
 import secrets
 import subprocess
+import sys
 import time
 
 from PIL import Image
@@ -54,6 +55,18 @@ def scan(role):
 
 
 def request(identity, action, **args):
+    # Retry only TCP refusal (nothing sent). Never replay a command if a
+    # response could have got lost after the server received the request.
+    for attempt in range(6):
+        try:
+            return send(identity, action, **args)
+        except ConnectionRefusedError:
+            print("Connection refused while testing", action, "attempt", attempt + 1, flush=True)
+            time.sleep(1)
+    raise ConnectionError("Server did not come back")
+
+
+def send(identity, action, **args):
     # Connect from the emulator's own private network. Keep stdin open until
     # NanoHTTPD closes the response. No forwarding or public listener on the runner.
     payload = json.dumps(dict(action=action, **args)).encode()
@@ -61,13 +74,15 @@ def request(identity, action, **args):
                "Content-Type: application/json\r\nX-Quiz: " + identity +
                "\r\nConnection: close\r\nContent-Length: " + str(len(payload)) + "\r\n\r\n")
     cmd = ["adb", "shell", "-T", "toybox", "nc", "-w", "5", address, "7331"]
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as nc:
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as nc:
         nc.stdin.write(headers.encode() + payload)
         nc.stdin.flush()
         nc.wait(timeout=12)
         response = nc.stdout.read()
+        if not response and b"Connection refused" in nc.stderr.read():
+            raise ConnectionRefusedError()
     if not response:
-        raise ConnectionError("TV listener not ready")
+        raise RuntimeError("Server returned an empty response")
     status = response.split(b"\r\n", 1)[0].decode(errors="replace")
     assert status.startswith("HTTP/1.1 200"), f"LAN request failed: {action} ({status})"
     return json.loads(response.split(b"\r\n\r\n", 1)[1])
@@ -91,20 +106,14 @@ def footprint(label):
 
 def fresh_trial(label):
     global address
-    footprint(label + " · installed")
+    if os.getenv("TV_DEVICE") == "older":
+        footprint(label + " · installed")
     # Measure only across actual process boundaries. Killing WebView to
     # measure the lobby would interrupt pairing and invalidate that test.
     start()
     host, player = secrets.token_hex(24), secrets.token_hex(24)
-    for _ in range(10):
-        address, pairing = scan("host")
-        try:
-            request(host, "pair", code=pairing)
-            break
-        except ConnectionError:
-            time.sleep(1)
-    else:
-        raise RuntimeError("Host QR never reached a live server")
+    address, pairing = scan("host")
+    request(host, "pair", code=pairing)
     assert request(host, "state")["phase"] == "lobby"
     joining_address, joining = scan("join")
     assert joining_address == address
@@ -138,14 +147,33 @@ if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
     raise RuntimeError("Use a disposable emulator")
 rows = ["### Android StorageStats · bytes", "| Stage | Code | Data without cache | Cache | Total |",
         "|---|---:|---:|---:|---:|"]
-debug_host, debug_player = fresh_trial("Debug")
-adb("install", "-r", "-t", "QuizParty-TV.apk")
-resume(debug_host, debug_player)
-print("Same signer replacement retained the game", flush=True)
-footprint("After replacement")
-# The one-off replacement is separate from the clean compact install.
-# Only remove this run's own pilot from the disposable emulator.
-assert b"Success" in adb("uninstall", APP)
+
+
+def diagnostics(kind, error, trace):
+    print("AVD diagnostics at failure", flush=True)
+    adb("shell", "getprop", "sys.boot_completed")
+    subprocess.run(["adb", "shell", "pidof", APP], check=False)
+    print(adb("shell", "ip", "-4", "-o", "addr", "show").decode(), flush=True)
+    focus = adb("shell", "dumpsys", "window").decode(errors="replace")
+    print([line for line in focus.splitlines() if "mCurrentFocus" in line][:1])
+    logs = adb("logcat", "-d", "-t", "800", "AndroidRuntime:E", "ActivityManager:I",
+               "chromium:W", "*:S").decode(errors="replace")
+    events = [line for line in logs.splitlines() if APP in line or "AndroidRuntime" in line]
+    print(re.sub(r"[a-f0-9]{32,}", "[redacted]", "\n".join(events[-16:])))
+    sys.__excepthook__(kind, error, trace)
+
+
+sys.excepthook = diagnostics
+# A/B storage comparison and in-place upgrade on the older model.
+# The newer model boots directly into the distributed APK, with no
+# instrumentation running before its first round.
+if os.getenv("TV_DEVICE") == "older":
+    debug_host, debug_player = fresh_trial("Debug")
+    adb("install", "-r", "-t", "QuizParty-TV.apk")
+    resume(debug_host, debug_player)
+    print("Same signer replacement retained the game", flush=True)
+    footprint("After replacement")
+    assert b"Success" in adb("uninstall", APP)
 assert b"Success" in adb("install", "-t", "QuizParty-TV.apk")
 assert b"Success" in adb("install", "-t", "-r", "SizeProbe.apk")
 host, player = fresh_trial("Compact")
