@@ -198,7 +198,15 @@ async function run() {
           if (origin && i === 2) {
             // Different from the 503 on first load. Force a decoder error
             // during playback and check that recovery keeps the timer paused.
-            await tv.locator('#stage-media video').dispatchEvent('error')
+            await tv.locator('#stage-media video').evaluate(el => {
+              el.dispatchEvent(new Event('error')) // Poster error has no MediaError.
+            })
+            await tv.waitForTimeout(800)
+            assert.equal(await host.locator('#retry').count(), 0)
+            await tv.locator('#stage-media video').evaluate(el => {
+              Object.defineProperty(el, 'error', { value: { code: 3 } }) // MEDIA_ERR_DECODE
+              el.dispatchEvent(new Event('error'))
+            })
             await host.waitForSelector('#retry')
             assert.equal(await host.locator('#time').innerText(), 'Пауза')
             await host.click('#retry')

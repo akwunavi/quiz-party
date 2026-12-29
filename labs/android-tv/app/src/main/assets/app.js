@@ -276,7 +276,14 @@ function media(s) {
       current.alarm = setTimeout(() => fail(current.ready ? 'buffering' : 'timeout'), ms)
     }
     function ready() { current.ready = true; signal() }
-    el.onerror = fail
+    // Old Android WebView can also dispatch error for its built-in
+    // poster, with no MediaError on the video. Use a same-origin poster.
+    // Wait for canplay or the watchdog if the decoder has no error.
+    if (kind === 'video') el.poster = '/poster.svg'
+    el.onerror = event => {
+      if (kind === 'video' && !el.error && el.networkState !== el.NETWORK_NO_SOURCE) return
+      fail(event)
+    }
     if (kind === 'image') el.onload = ready
     else {
       el.preload = 'auto'

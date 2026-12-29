@@ -71,6 +71,8 @@ class LanServer extends NanoHTTPD {
             switch (path) {
                 case "/": return asset("index.html", "text/html; charset=utf-8");
                 case "/library.js": return asset("library.js", "application/javascript; charset=utf-8");
+                case "/poster.svg": return newFixedLengthResponse(Response.Status.OK, "image/svg+xml",
+                        "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>");
                 case "/app.js": return asset("app.js", "application/javascript; charset=utf-8");
                 case "/app.css": return asset("app.css", "text/css; charset=utf-8");
                 case "/house.webp": return asset("house.webp", "image/webp");
