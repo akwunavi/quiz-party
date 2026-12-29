@@ -14,7 +14,7 @@ function BackupRows({ report: r }: { report: Report }) {
   const remote = r.remote === 'disabled' ? 'Выключена' : r.remote === 'failed' ? 'Ошибка' :
     r.remote === 'ok' ? when(r.replica) : 'Нет данных'
   return <>
-    <dt>Дамп БД</dt><dd>{when(r.dump)}</dd>
+    <dt>Копия БД</dt><dd>{when(r.dump)}</dd>
     <dt>БД и медиа</dt><dd>{when(r.media)}</dd>
     <dt>Проверка копии</dt><dd>{local}</dd>
     <dt>Внешняя копия</dt><dd>{remote}</dd>
@@ -83,7 +83,7 @@ function Panel({ ownerId }: { ownerId: string }) {
         {owner ? <>
           <dl>
             <dt>База данных</dt><dd>Доступна</dd>
-            <dt>Медиатека</dt><dd>{owner.storage ? 'Доступна' : 'Нет связи'}</dd>
+            <dt>Список медиа</dt><dd>{owner.storage ? 'Доступен' : 'Нет связи'}</dd>
             {report && <BackupRows report={report} />}
           </dl>
           {report ? <p>Отчёт сервера от {when(report.at)}. Время на этом устройстве.</p> :

@@ -39,11 +39,19 @@ export function parseReport(value: unknown): Report | null {
 export function warnings(r: Report): string[] {
   const issues: string[] = []
   const old = (ts: number | null) => ts !== null && r.at - ts > 27 * 3600
-  if (old(r.dump)) issues.push('Давно нет дампа БД')
+  const due = r.media !== null && r.at - r.media > 4 * 3600
+  if (r.dump === null) issues.push('Не найдена копия БД')
+  else if (old(r.dump)) issues.push('Копия БД устарела')
   if (r.backup === 'failed') issues.push('Ошибка резервного копирования')
   else if (r.backup !== 'disabled' && (old(r.media) || old(r.check))) issues.push('Нет свежей проверенной копии')
+  else if (due && r.backup !== 'disabled' && (r.backup !== 'ok' || !r.check || r.check < (r.media ?? 0))) {
+    issues.push('Проверка копии не подтверждена')
+  }
   if (r.remote === 'failed') issues.push('Ошибка внешней копии')
   else if (r.remote !== 'disabled' && old(r.replica)) issues.push('Внешняя копия устарела')
+  else if (due && r.remote !== 'disabled' && (r.remote !== 'ok' || !r.replica || r.replica < (r.media ?? 0))) {
+    issues.push('Внешняя копия не подтверждена')
+  }
   if (r.disk !== null && r.disk <= 10) issues.push('Мало места на диске')
   return issues
 }

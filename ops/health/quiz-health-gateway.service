@@ -4,6 +4,7 @@ After=network.target quiz-health.service
 
 [Service]
 DynamicUser=yes
+SupplementaryGroups=quiz-health-read
 ExecStart=/usr/bin/python3 -I /opt/quiz-health/gateway.py
 Restart=on-failure
 RestartSec=10s

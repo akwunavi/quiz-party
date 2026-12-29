@@ -6,6 +6,7 @@ After=quiz-health.service network-online.target
 [Service]
 Type=oneshot
 DynamicUser=yes
+SupplementaryGroups=quiz-health-read
 LoadCredential=owner.url:/etc/quiz-health/owner.url
 StateDirectory=quiz-health-alert
 StateDirectoryMode=0700

@@ -28,7 +28,29 @@ def incident(row):
             return 'overdue-' + field
     if row['dump'] is None:
         return 'no-daily-dump'
+    pending = row['backup'] != 'disabled' and (
+        row['backup'] != 'ok' or not row['check'] or not row['media'] or row['check'] < row['media'])
+    offsite = row['remote'] != 'disabled' and (
+        row['remote'] != 'ok' or not row['replica'] or (row['media'] and row['replica'] < row['media']))
+    # Allow creation and verification to run at different times. Never turn
+    # an absent receipt into a recovery, even during the waiting period.
+    if pending or offsite:
+        if row['media'] and row['at'] - row['media'] > 4 * 3600:
+            return 'unconfirmed-local' if pending else 'unconfirmed-remote'
+        return None
     return 'ok'
+
+
+def confirmed(row, previous):
+    if not row:
+        return False
+    if previous in ('local-backup-failed', 'overdue-media', 'overdue-check', 'unconfirmed-local'):
+        return row['backup'] == 'ok' and bool(row['check'])
+    if previous in ('remote-backup-failed', 'overdue-replica', 'unconfirmed-remote'):
+        return row['remote'] == 'ok' and bool(row['replica'])
+    if previous == 'low-space':
+        return row['disk'] is not None and row['disk'] > 10
+    return True
 
 
 def post(url, event):
@@ -47,9 +69,11 @@ def post(url, event):
         conn.close()
 
 
-def deliver(state, current, send):
+def deliver(state, current, send, row):
     now = int(time.time())
     previous, sent = state.read_text().split() if state.exists() else ('ok', '0')
+    if current is None or (current == 'ok' and not confirmed(row, previous)):
+        return
     if previous == current and (current == 'ok' or 0 <= now - int(sent) < 86400):
         return
     send(current)
@@ -65,6 +89,6 @@ if __name__ == '__main__':
         except (OSError, ValueError):
             row = None
         url = (Path(os.environ['CREDENTIALS_DIRECTORY']) / 'owner.url').read_text().strip()
-        deliver(Path(os.environ['STATE_DIRECTORY']) / 'event', incident(row), lambda event: post(url, event))
+        deliver(Path(os.environ['STATE_DIRECTORY']) / 'event', incident(row), lambda event: post(url, event), row)
     except Exception:
         sys.exit('OWNER ALERT FAILED')

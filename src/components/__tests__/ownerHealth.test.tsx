@@ -82,5 +82,8 @@ it('rejects invalid reports and detects delayed backups', () => {
   expect(parseReport({ ...normal, migration: '29' })).toBeNull()
   expect(parseReport({ ...normal, replica: tick + 20 })).toBeNull()
   expect(warnings(normal)).toEqual([])
+  expect(warnings({ ...normal, dump: null })).toContain('Не найдена копия БД')
+  expect(warnings({ ...normal, backup: 'unknown', check: null, media: tick-15000 }))
+    .toContain('Проверка копии не подтверждена')
   expect(warnings({ ...normal, disk: 0, remote: 'failed', dump: tick - 100000 })).toHaveLength(3)
 })

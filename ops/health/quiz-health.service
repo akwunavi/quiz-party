@@ -5,7 +5,8 @@ After=docker.service
 [Service]
 Type=oneshot
 RuntimeDirectory=quiz-health
-RuntimeDirectoryMode=0755
+RuntimeDirectoryMode=0750
+Group=quiz-health-read
 RuntimeDirectoryPreserve=yes
 ExecStart=/usr/bin/python3 -I /opt/quiz-health/collect.py
 TimeoutStartSec=90s

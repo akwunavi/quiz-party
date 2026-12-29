@@ -135,7 +135,7 @@ class Health(unittest.TestCase):
     def test_atomic_private_directory(self):
         runtime = self.folder / 'run'
         runtime.mkdir()
-        runtime.chmod(0o755)
+        runtime.chmod(0o750)
         dest = runtime / 'status.json'
         old = self.folder / 'existing'
         old.write_text('untouched')
@@ -145,7 +145,7 @@ class Health(unittest.TestCase):
         self.assertFalse(dest.is_symlink())
         self.assertEqual(old.read_text(), 'untouched')
         self.assertEqual(json.loads(dest.read_bytes()), report)
-        self.assertEqual(dest.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(dest.stat().st_mode & 0o777, 0o640)
         with patch.object(c.os, 'replace', side_effect=OSError), self.assertRaises(OSError):
             c.publish({}, runtime)
         self.assertEqual(json.loads(dest.read_bytes()), report)

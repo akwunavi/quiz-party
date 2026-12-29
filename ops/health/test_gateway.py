@@ -19,7 +19,7 @@ class Health(TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.directory = Path(tmp.name)
-        self.directory.chmod(0o755)
+        self.directory.chmod(0o750)
         self.path = self.directory / 'status.json'
         self.now = int(time.time())
         self.data = dict(schema=1, at=self.now, disk=55, migration='0029', dump=self.now-3000,
@@ -28,6 +28,7 @@ class Health(TestCase):
         self.write(self.data)
         self.enterContext(patch.object(gw, 'DIRECTORY', str(self.directory)))
         self.enterContext(patch.object(gw, 'ROOT_UID', os.geteuid()))
+        self.enterContext(patch.object(gw, 'read_group', return_value=os.getegid()))
         self.rpc = self.enterContext(patch.object(gw, 'HTTPConnection'))
         self.reply = self.rpc.return_value.getresponse.return_value
         self.reply.status = 200
@@ -43,7 +44,7 @@ class Health(TestCase):
 
     def write(self, data):
         self.path.write_text(json.dumps(data))
-        self.path.chmod(0o644)
+        self.path.chmod(0o640)
 
     def request(self, method='GET', path=gw.ROUTE, headers=None, extra=()):
         conn = HTTPConnection(*self.server.server_address, timeout=3)
@@ -140,12 +141,12 @@ class Health(TestCase):
     def test_unsafe_stale_and_missing_files(self):
         self.directory.chmod(0o777)
         self.assertEqual(self.request()[0], 503)
-        self.directory.chmod(0o755)
+        self.directory.chmod(0o750)
         with patch.object(gw, 'ROOT_UID', os.geteuid() + 1):
             self.assertEqual(self.request()[0], 503)
         self.path.chmod(0o666)
         self.assertEqual(self.request()[0], 503)
-        self.path.chmod(0o644)
+        self.path.chmod(0o640)
         for stamp in (self.now - 901, self.now + 300):
             os.utime(self.path, (stamp, stamp))
             self.assertEqual(self.request()[0], 503)

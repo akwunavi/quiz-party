@@ -172,15 +172,15 @@ def publish(report, folder=RUNTIME):
     if folder.resolve(strict=True) != folder:
         raise ValueError('Unsafe runtime directory')
     info = folder.lstat()
-    if not (stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o755
-            and info.st_uid == os.geteuid()):
+    if not (stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o750
+            and info.st_uid == os.geteuid() and info.st_gid == os.getegid()):
         raise ValueError('Unsafe runtime directory')
     with tempfile.NamedTemporaryFile('w', dir=folder, delete=False) as out:
         try:
             json.dump(report, out, sort_keys=True, separators=(',', ':'))
             out.write('\n')
             out.flush()
-            os.fchmod(out.fileno(), 0o644)
+            os.fchmod(out.fileno(), 0o640)
             os.fsync(out.fileno())
             os.replace(out.name, folder / 'status.json')
         finally:

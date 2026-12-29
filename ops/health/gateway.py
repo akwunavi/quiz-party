@@ -2,6 +2,7 @@
 """Loopback reader for the owner's status panel. Run as an unprivileged user."""
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import grp
 import json
 import os
 import re
@@ -30,20 +31,28 @@ def unique(pairs):
     return obj
 
 
+def read_group():
+    try:
+        return grp.getgrnam('quiz-health-read').gr_gid
+    except KeyError:
+        raise ValueError('missing group') from None
+
+
 def report():
+    gid = read_group()
     # The collector publishes one small regular file atomically. Pin both descriptors.
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     folder = os.open(DIRECTORY, flags | os.O_DIRECTORY)
     try:
         info = os.fstat(folder)
-        require(info.st_uid == ROOT_UID and stat.S_IMODE(info.st_mode) == 0o755)
+        require(info.st_uid == ROOT_UID and info.st_gid == gid and stat.S_IMODE(info.st_mode) == 0o750)
         fd = os.open('status.json', flags, dir_fd=folder)
     finally:
         os.close(folder)
     try:
         info = os.fstat(fd)
-        require(stat.S_ISREG(info.st_mode) and info.st_uid == ROOT_UID and info.st_nlink == 1
-                and stat.S_IMODE(info.st_mode) == 0o644 and 0 < info.st_size <= 1024)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == ROOT_UID and info.st_gid == gid and info.st_nlink == 1
+                and stat.S_IMODE(info.st_mode) == 0o640 and 0 < info.st_size <= 1024)
         raw = os.read(fd, 1025)
         require(len(raw) == info.st_size)
     finally:
