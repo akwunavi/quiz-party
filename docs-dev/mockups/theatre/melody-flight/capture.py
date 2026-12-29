@@ -5,7 +5,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from imageio_ffmpeg import get_ffmpeg_exe
 
-folder=Path(__file__).parent
+folder=Path(__file__).resolve().parent.relative_to(Path.cwd().resolve())
 out=Path(os.environ['RUNNER_TEMP']) / 'rendered'
 out.mkdir(exist_ok=True)
 class Local(SimpleHTTPRequestHandler):
