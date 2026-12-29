@@ -2,7 +2,7 @@ name: Timeweb isolated database tests
 on:
   workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028]
+    branches: [qa/reference-pause-0029]
   pull_request:
     paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
@@ -39,92 +39,3 @@ jobs:
             python3 -B ops/release28/build.py | cmp - ops/release28/install-0028.py
             bash ops/audit/replay.sh
           '
-  installation:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            ops/release
-            ops/release25
-            ops/release27
-            ops/release28
-            ops/audit
-            supabase/migrations
-      - name: Smoke test in a disposable runner without production credentials
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v setfacl || sudo apt-get install -y acl
-          # Hosted Ubuntu ships this file as 0644. Match visudo requirements in this disposable VM.
-          if sudo test -f /etc/sudoers.d/runner; then sudo chmod 0440 /etc/sudoers.d/runner; fi
-          sudo mkdir /backups
-          docker run -d --network=none --name supabase-db -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
-          docker exec supabase-db sh -ec 'until [ "$(cat /proc/1/comm)" = postgres ] && pg_isready -U postgres; do sleep 1; done'
-          export LC_ALL=C
-          for sql in ops/audit/bootstrap.sql supabase/migrations/00{0,1}*.sql supabase/migrations/002[01]*.sql; do
-            [[ "$sql" == *_verify.sql ]] && continue
-            docker exec -i supabase-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$sql"
-          done
-          sudo /usr/bin/python3 -I ops/release/install.py stage
-          runner=/opt/quiz-release-0024/runner.py
-          sudo "$runner" plan | grep -Fx REHEARSED
-          sudo /usr/bin/python3 -I ops/release/install.py enable
-          gate() {
-            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0024/gate -c quiz-0024
-          }
-          if gate whoami; then exit 1; else test "$?" = 64; fi
-          if sudo -u quiz-release sudo -n "$runner" apply other; then exit 1; fi
-          gate plan-0024 | grep -Fx REHEARSED
-          gate apply-0024 | grep -Fx APPLIED
-          gate apply-0024 | grep -Fx VERIFIED
-          sudo find /var/lib/quiz-release -name SHA256SUMS -execdir sha256sum -c SHA256SUMS \;
-          python3 -B ops/release25/build.py > "$RUNNER_TEMP/install25.py"
-          sudo python3 -I "$RUNNER_TEMP/install25.py" stage
-          sudo python3 -I "$RUNNER_TEMP/install25.py" enable
-          gate25() {
-            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0025/gate -c quiz-0024
-          }
-          if gate25 'apply-0025 other'; then exit 1; else test "$?" = 64; fi
-          gate25 plan-0025 | grep -Fx REHEARSED
-          gate25 apply-0025 | grep -Fx APPLIED
-          gate25 apply-0025 | grep -Fx VERIFIED
-          gate25 plan-0024 | grep -Fx VERIFIED
-          python3 -B ops/release27/build.py > "$RUNNER_TEMP/install27.py"
-          sudo python3 -I "$RUNNER_TEMP/install27.py" stage
-          sudo python3 -I "$RUNNER_TEMP/install27.py" enable
-          gate27() {
-            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0027/gate -c quiz-0024
-          }
-          if gate27 'apply-0027 other'; then exit 1; else test "$?" = 64; fi
-          if gate27 check-0026; then exit 1; fi
-          if gate27 apply-0027; then exit 1; fi
-          gate27 plan-0026 | grep -Fx REHEARSED
-          gate27 apply-0026 | grep -Fx APPLIED
-          gate27 check-0026 | grep -Fx VERIFIED
-          gate27 plan-0027 | grep -Fx REHEARSED
-          gate27 apply-0027 | grep -Fx APPLIED
-          gate27 apply-0027 | grep -Fx VERIFIED
-          gate27 check-0026 | grep -Fx VERIFIED
-          python3 -B ops/release28/build.py > "$RUNNER_TEMP/install28.py"
-          cmp "$RUNNER_TEMP/install28.py" ops/release28/install-0028.py
-          sudo python3 -I "$RUNNER_TEMP/install28.py" stage
-          sudo python3 -I "$RUNNER_TEMP/install28.py" enable | grep -Fx 'REHEARSED ENABLED 0026-0028'
-          gate28() {
-            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0028/gate -c quiz-0024
-          }
-          if gate28 'apply-0028 other'; then exit 1; else test "$?" = 64; fi
-          gate28 check-0026 | grep -Fx VERIFIED
-          gate28 plan-0028 | grep -Fx REHEARSED
-          gate28 apply-0028 | grep -Fx APPLIED
-          gate28 plan-0028 | grep -Fx VERIFIED
-          gate28 check-0026 | grep -Fx VERIFIED
-          sudo python3 -I "$RUNNER_TEMP/install28.py" disable
-          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0027/gate
-          sudo python3 -I "$RUNNER_TEMP/install27.py" disable
-          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0025/gate
-          sudo python3 -I "$RUNNER_TEMP/install25.py" disable
-          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0024/gate

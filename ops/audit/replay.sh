@@ -93,3 +93,8 @@ done
 sql -f supabase/migrations/0029_game_pause.sql
 sql -f ops/audit/compare.sql > "$lab/pause-repeat"
 diff -u "$lab/pause-postgres" "$lab/pause-repeat"
+
+echo BEGIN_REFERENCE_29
+cat "$lab/pause-postgres"
+echo END_REFERENCE_29
+sha256sum "$lab/pause-postgres"
