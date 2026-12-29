@@ -23,14 +23,16 @@ public class BrowserTest {
         LanServer app = new LanServer("127.0.0.1", 17331, name -> {
             File file = new File(assets, name);
             return new FileInputStream(packed != null || file.exists() ? file : new File(theatre, name));
-        }, disk, System::currentTimeMillis);
+        }, disk, System::currentTimeMillis,
+                new PackShelf(java.nio.file.Files.createTempDirectory("stage").toFile()),
+                new RemotePacks("http://127.0.0.1:17332/manifest.json"), (file, type) -> file.isFile());
         app.start(5000, true);
         try {
             ProcessBuilder pb = new ProcessBuilder("node", "scripts/tv-pilot/check.cjs");
             pb.directory(new File(root)).inheritIO();
             pb.environment().put("SCREEN_URL", app.screenUrl());
             Process run = pb.start();
-            if (!run.waitFor(100, TimeUnit.SECONDS)) {
+            if (!run.waitFor(190, TimeUnit.SECONDS)) {
                 run.destroyForcibly();
                 fail("Timed out waiting for the TV rehearsal");
             }

@@ -46,9 +46,9 @@ jobs:
       - name: Build control and compact pilot
         working-directory: labs/android-tv
         run: |
-          if ! command -v cwebp >/dev/null; then
+          if ! command -v cwebp >/dev/null || ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
-            sudo apt-get -y install --no-install-recommends webp
+            sudo apt-get -y install --no-install-recommends webp ffmpeg
           fi
           cwebp -version
           gradle --no-daemon assembleDebug assembleCompact assembleCompactAndroidTest
@@ -63,10 +63,15 @@ jobs:
           done
           sha256sum QuizParty-TV.apk > SHA256SUMS
           python3 ../../scripts/tv-pilot/size.py QuizParty-TV-debug.apk QuizParty-TV.apk "$RUNNER_TEMP/packed"
+      - name: Build and verify portable sample, update, standalone editor and streaming source
+        env:
+          NODE_PATH: ${{ runner.temp }}/tv/node_modules
+        run: node scripts/tv-pilot/pack/build.cjs "$RUNNER_TEMP/quizpack"
       - name: Test the room and rehearse using the compact APK's actual assets
         working-directory: labs/android-tv
         env:
           QUIZ_TV_TEST_ROOT: ${{ github.workspace }}
+          QUIZ_TV_PACKS: ${{ runner.temp }}/quizpack
           QUIZ_TV_PACKED: ${{ runner.temp }}/packed
           NODE_PATH: ${{ runner.temp }}/tv/node_modules
           SHOTS: ${{ runner.temp }}/tv-screens
@@ -76,6 +81,12 @@ jobs:
         with:
           name: TV-rehearsal
           path: ${{ runner.temp }}/tv-screens/*.png
+          retention-days: 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuizParty-packs
+          path: ${{ runner.temp }}/quizpack
+          if-no-files-found: error
           retention-days: 10
       - uses: actions/upload-artifact@v4
         with:
@@ -113,6 +124,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: emulator-test-only
+      - uses: actions/download-artifact@v4
+        with:
+          name: QuizParty-packs
+          path: quizpack
       - name: Compare installed footprints and restore a saved game
         env:
           TV_DEVICE: ${{ matrix.device }}

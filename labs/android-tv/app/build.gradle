@@ -25,6 +25,14 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
+    applicationVariants.all { variant ->
+        if (variant.buildType.name == 'compact') {
+            variant.outputs.all {
+                versionCodeOverride = 2
+                versionNameOverride = '0.2'
+            }
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

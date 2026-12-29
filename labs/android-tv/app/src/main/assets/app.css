@@ -94,3 +94,64 @@ body.screen {
 .screen table { width: 80%; font-size: 4vh; margin: 1.5vh auto; font-family: Lora, serif; font-weight: 700 }
 .screen td { padding: .42em .75em; background: #160e24ca }
 .screen tr:first-child td { background: #79223cdd }
+
+.shelf-open, .shelf-open body { overflow: hidden }
+#shelf {
+  position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none;
+  padding: 0; margin: 0; border: 0; color: #fff3da; background: #100e22;
+  overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
+#shelf > div {
+  max-width: 560px; margin: auto; padding: 0 16px 24px;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+#shelf .strip {
+  position: sticky; top: 0; z-index: 1; background: #100e22; padding: 12px 0;
+  padding-top: max(12px, env(safe-area-inset-top)); border-bottom: 1px solid #ffffff26;
+}
+#shelf h2, #shelf h3 { margin: 0; font: 700 22px/1.2 Lora, serif }
+#shelf h3 { margin-top: 20px; font-size: 19px }
+#shelf section h3 { margin-top: 0 }
+#shelf p { margin: 8px 0 12px; font-size: 15px }
+#shelf small, #shelf-status { color: #99e5c7; font-weight: 650 }
+#shelf small { display: block; margin-bottom: 6px }
+#shelf-status:not(:empty) { margin: 16px 0 12px }
+#shelf-status.error, #shelf [data-remove] { color: #ffafb7 }
+#shelf section {
+  margin: 12px 0; padding: 14px; background: #251b34; border: 1px solid #49334c; border-radius: 14px;
+}
+#shelf section p:last-child { margin-bottom: 0 }
+#shelf input { min-width: 0; margin: 14px 0 0; font-weight: 400 }
+#shelf [hidden] { display: none }
+#shelf button { min-height: 46px; padding: 10px 12px; font-size: 16px }
+#shelf #shelf-close { width: auto }
+#shelf button + button { margin-top: 10px }
+#shelf .actions { margin-top: 12px; flex-wrap: wrap }
+#shelf .actions button { flex: 1 1 100px; margin: 0 }
+#shelf progress { display: block; width: 100%; margin: 12px 0; accent-color: #efc783 }
+
+.pack { text-align: left; overflow-wrap: anywhere }
+#library { width: auto; font-size: 15px; padding: 9px 16px; min-height: 44px }
+#retry + button { margin-top: 12px }
+.tile span, .eyebrow { overflow-wrap: anywhere; min-width: 0 }
+.tile b { flex-shrink: 0 }
+#stage-media { display: none }
+.screen.has-media #stage-media {
+  display: grid; place-items: center; position: absolute; left: 8vw; top: 21vh;
+  width: 38vw; height: 58vh; color: #fed493; font: 700 20vh Lora,serif;
+  border-radius: 2vh; overflow: hidden; background: #100e22b8;
+  box-shadow: 0 1vh 4vh #07041777; outline: 1px solid #efc78370;
+}
+#stage-media img, #stage-media video { width: 38vw; height: 58vh; object-fit: contain }
+.screen.has-media main { margin: 0 0 0 auto; width: 42vw }
+.screen.has-media h1 { font-size: 4.4vh; margin: 1.8vh auto 2.8vh }
+.screen.has-media .options { grid-template-columns: 1fr; gap: 1.3vh }
+.screen.has-media .tile { font-size: 3.6vh; padding: 1vh 1.3vw; min-height: 8.5vh }
+.screen.has-media .tile b { width: 5vh; height: 5vh }
+.screen .dense h1 { font-size: 3.5vh; margin: 1.2vh auto }
+.screen .dense .tile { font-size: 3vh; padding: .8vh 1vw; min-height: 7vh }
+.screen .dense .stats { margin: 1vh auto }
+.screen .compact h1 { font-size: 2.8vh }
+.screen .compact .tile { font-size: 2.4vh; min-height: 6vh }
+.screen .compact .tile b { width: 4vh; height: 4vh }
+.screen .compact .options { gap: .8vh }

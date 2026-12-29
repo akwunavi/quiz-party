@@ -15,12 +15,54 @@ const tvSize = { width: 1280, height: 720 }
 const phone = { width: 375, height: 667 }
 const shots = process.env.SHOTS
 
+// Only the local JVM fixture may reach this test origin. Browsers must use the TV proxy.
+function packOrigin(folder, manifest) {
+  const files = new Map([['/manifest.json', { mime: 'application/json', file: 'manifest.json' }]])
+  for (const { hash, mime } of manifest.files) {
+    assert.match(hash, /^[a-f0-9]{64}$/)
+    files.set('/' + hash, { mime, file: hash })
+  }
+  const state = { broken: true, failed: 0, served: new Set() }
+  state.server = require('node:http').createServer((req, res) => {
+    const item = files.get(req.url)
+    if (!item || !['HEAD', 'GET'].includes(req.method)) return res.writeHead(404).end()
+    const { file, mime } = item
+    if (file !== 'manifest.json' && state.broken) {
+      state.failed++
+      return res.writeHead(503, { 'Content-Length': 0, 'Cache-Control': 'no-store' }).end()
+    }
+    const source = path.join(folder, file)
+    const length = fs.statSync(source).size
+    let start = 0, end = length - 1
+    const range = req.headers.range
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range)
+      if (match && match[1]) {
+        start = Number(match[1])
+        if (match[2]) end = Math.min(end, Number(match[2]))
+      } else if (match && match[2]) start = Math.max(0, length - Number(match[2]))
+      else start = length
+      if (start > end) return res.writeHead(416, { 'Content-Range': 'bytes */' + length }).end()
+      res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + length)
+    }
+    res.writeHead(range ? 206 : 200, {
+      'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1,
+      'Content-Type': mime, 'Cache-Control': 'no-store',
+    })
+    if (req.method === 'HEAD') return res.end()
+    if (file !== 'manifest.json') state.served.add(file)
+    fs.createReadStream(source, { start, end }).on('error', () => res.destroy()).pipe(res)
+  })
+  return state
+}
+
 async function run() {
   const screen = new URL(process.env.SCREEN_URL)
   assert.equal(screen.hostname, '127.0.0.1')
   fs.mkdirSync(shots, { recursive: true })
   const errors = []
-  const browser = await chromium.launch()
+  let testingOutage = false
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
   try {
     async function open(url, viewport) {
       assert.equal(new URL(url).origin, screen.origin)
@@ -36,7 +78,11 @@ async function run() {
       const page = await context.newPage()
       page.setDefaultTimeout(9000)
       page.on('pageerror', e => errors.push(e.message))
-      page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+      page.on('console', m => {
+        if (m.type() !== 'error') return
+        if (!mobile && testingOutage && /^Failed to load resource:/.test(m.text())) return
+        errors.push(m.text())
+      })
       await page.goto(url)
       return page
     }
@@ -47,10 +93,12 @@ async function run() {
         const view = document.documentElement
         if (view.scrollWidth > innerWidth + 1) return 'horizontal overflow'
         if (innerWidth > 1000 && view.scrollHeight > innerHeight + 1) return 'TV overflow'
-        for (const el of document.querySelectorAll('button, input, #qr, #final tr, [data-choice]')) {
+        const shelf = document.getElementById('shelf')
+        if (shelf && shelf.scrollWidth > shelf.clientWidth + 1) return 'library overflow'
+        for (const el of (shelf || document).querySelectorAll('button, input, #qr, #final tr, [data-choice], #stage-media img, #stage-media video')) {
           const r = el.getBoundingClientRect()
           if (!r.width || !r.height) continue
-          if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) {
+          if (r.left < -1 || r.right > innerWidth + 1 || !shelf && (r.top < -1 || r.bottom > innerHeight + 1)) {
             return el.id || el.tagName
           }
         }
@@ -88,20 +136,22 @@ async function run() {
       assert.equal(background[2], true)
     }
     const host = await open(await qr('host'), phone)
-    const join = await qr('join')
-    const players = await Promise.all(teams.map(async ([name]) => {
-      const player = await open(join, phone)
-      await player.fill('#name', name)
-      await player.click('#join')
-      return player
-    }))
+    async function joinTeams() {
+      const join = await qr('join')
+      return Promise.all(teams.map(async ([name]) => {
+        const player = await open(join, phone)
+        await player.fill('#name', name)
+        await player.click('#join')
+        return player
+      }))
+    }
+    let players = await joinTeams()
     await host.waitForSelector('#count:text-is("5")')
     await host.reload()
     await host.waitForSelector('#count:text-is("5")')
     await host.click('#start')
 
-    const pages = [tv, host, ...players]
-    const phase = (name, i) => Promise.all(pages.map(page => page.waitForSelector(
+    const phase = (name, i) => Promise.all([tv, host, ...players].map(page => page.waitForSelector(
       'body[data-phase="' + name + '"]' + (i == null ? '' : '[data-index="' + i + '"]')
     )))
     async function capture(name) {
@@ -112,37 +162,178 @@ async function run() {
       await snapshot(host, 'host-' + name)
       await snapshot(players[1], 'player-' + name)
     }
-    for (let i = 0; i < 3; i++) {
-      await phase('question', i)
-      await Promise.all(players.map(async (page, k) => {
-        const choice = '[data-choice="' + teams[k][1][i] + '"]'
-        assert.equal(await page.locator('[data-choice]').count(), 4)
-        await page.click(choice)
-        await page.waitForSelector(choice + '[aria-pressed="true"] .receipt')
-        if (k === 1 && i === 0) {
-          await page.reload()
-          await page.waitForSelector(choice + '[aria-pressed="true"] .receipt')
+    async function play(mode, manifest, origin) {
+      if (manifest) {
+        players = await joinTeams()
+        await host.waitForSelector('#count:text-is("5")')
+        if (origin) testingOutage = true
+        await host.click('#start')
+        if (origin) {
+          await host.waitForSelector('#retry', { timeout: 20000 })
+          assert.ok(origin.failed > 0, 'First online media failed at the origin')
+          await snapshot(host, 'host-online-retry')
+          origin.broken = false
+          await host.click('#retry')
         }
-        assert.equal(await page.locator('[data-choice][aria-pressed="true"]').count(), 1)
-      }))
-      await host.waitForSelector('#received:text-is("5")')
-      if (i === 0) await capture('question')
-      await host.click('#close')
-      await phase('reveal', i)
-      await host.click('#next')
-      console.log('Question ' + (i + 1) + ' complete')
+      }
+      for (let i = 0; i < 3; i++) {
+        await phase('question', i)
+        testingOutage = false
+        if (manifest) {
+          const hash = manifest.questions[i].media
+          if (hash) {
+            const file = manifest.files.find(f => f.hash === hash)
+            const tag = file.mime.startsWith('image/') ? 'img' : file.mime.split('/')[0]
+            await tv.waitForFunction(selector => {
+              const el = document.querySelector(selector)
+              return el && (el.tagName === 'IMG' ? el.naturalWidth > 0 : el.readyState >= 2)
+            }, '#stage-media ' + tag)
+          }
+          for (const phone of [host, ...players]) {
+            assert.equal(await phone.locator('#stage-media img, audio, video').count(), 0)
+          }
+          await capture(mode + '-q' + (i + 1))
+          if (i === 0) {
+            await host.click('#pause')
+            await host.waitForSelector('#resume')
+          }
+        }
+        await Promise.all(players.map(async (page, k) => {
+          const choice = '[data-choice="' + teams[k][1][i] + '"]'
+          assert.equal(await page.locator('[data-choice]').count(), 4)
+          await page.click(choice)
+          await page.waitForSelector(choice + '[aria-pressed="true"] .receipt')
+          if (k === 1 && i === 0) {
+            await page.reload()
+            await page.waitForSelector(choice + '[aria-pressed="true"] .receipt')
+          }
+          assert.equal(await page.locator('[data-choice][aria-pressed="true"]').count(), 1)
+        }))
+        await host.waitForSelector('#received:text-is("5")')
+        if (i === 0) {
+          if (manifest) {
+            await host.click('#resume')
+            await host.waitForSelector('#pause')
+          } else await capture('question')
+        }
+        await host.click('#close')
+        await phase('reveal', i)
+        await host.click('#next')
+        console.log(mode + ' question ' + (i + 1) + ' complete')
+      }
+      await phase('final')
+      await capture(manifest ? mode + '-result' : 'result')
+      const rows = tv.locator('#final tr[data-name]')
+      assert.equal(await rows.count(), teams.length)
+      for (const [name, , expected] of teams) {
+        const score = tv.locator('#final tr[data-name="' + name + '"] td.score')
+        assert.equal((await score.innerText()).trim(), String(expected), name)
+      }
+      assert.deepEqual(errors, [])
+      console.log(mode + ': TV, host and five independent teams passed. All 15 answers and scores checked.')
     }
 
-    await phase('final')
-    await capture('result')
-    const rows = tv.locator('#final tr[data-name]')
-    assert.equal(await rows.count(), teams.length)
-    for (const [name, , expected] of teams) {
-      const score = tv.locator('#final tr[data-name="' + name + '"] td.score')
-      assert.equal((await score.innerText()).trim(), String(expected), name)
+    await play('demo')
+    const packs = process.env.QUIZ_TV_PACKS
+    if (!packs) return
+    const online = path.join(packs, 'online')
+    const manifest = JSON.parse(fs.readFileSync(path.join(online, 'manifest.json'), 'utf8'))
+    assert.equal(manifest.id, 'tv-senses')
+    assert.deepEqual(manifest.questions.map(q => q.correct), [1, 2, 0])
+    const pack = '[data-select="tv-senses"]'
+    const remove = '[data-remove="tv-senses"]'
+    const uploads = []
+    host.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname.startsWith('/file/')) uploads.push(url.pathname.slice(6))
+    })
+
+    async function library() {
+      await host.click('#library')
+      await host.waitForSelector('#shelf-url')
     }
-    assert.deepEqual(errors, [])
-    console.log('TV, host and five independent teams passed. All 15 answers and scores checked.')
+    async function again() {
+      await Promise.all(players.map(page => page.context().close()))
+      host.once('dialog', d => d.accept())
+      await host.click('#again')
+      await host.waitForSelector('#count:text-is("0")')
+      await library()
+    }
+    async function select(selector) {
+      await host.click(selector)
+      await host.waitForSelector('#shelf', { state: 'detached' })
+      await host.reload()
+      await host.waitForSelector('#library')
+    }
+    async function install(revision) {
+      const listing = host.waitForResponse(r => new URL(r.url()).pathname === '/library' &&
+        r.request().postDataJSON().action === 'list')
+      if (revision === 2) host.once('dialog', d => d.accept())
+      await host.click('#shelf-download')
+      const result = await (await listing).json()
+      const item = result.items.find(it => it.id === 'tv-senses')
+      assert.ok(item)
+      if (revision) assert.equal(item.revision, revision)
+      await host.waitForSelector(pack)
+    }
+    async function link() {
+      await host.fill('#shelf-url', 'http://127.0.0.1:17332/manifest.json')
+      await host.click('#shelf-plan')
+      await host.waitForSelector('#shelf-online')
+    }
+
+    await again()
+    await host.setInputFiles('#shelf-file', path.join(packs, 'sample.qptv'))
+    await host.waitForSelector('#shelf-download')
+    assert.equal(await host.locator('#shelf-online').count(), 0)
+    await install(1)
+    const hashes = manifest.files.map(f => f.hash).sort()
+    assert.deepEqual(uploads.slice().sort(), hashes)
+    await snapshot(host, 'host-library')
+    await host.setInputFiles('#shelf-file', path.join(packs, 'update.qptv'))
+    await install(2)
+    assert.deepEqual(uploads.slice().sort(), hashes, 'Same media must not be sent twice')
+    await select(pack)
+    await play('offline', manifest)
+
+    await again()
+    assert.equal(await host.locator(remove).count(), 0, 'Active package is protected')
+    await select('[data-select="demo"]')
+    await library()
+    host.once('dialog', d => d.accept())
+    await host.click(remove)
+    await host.waitForSelector('#shelf-status:text-is("Пакет удалён")')
+    assert.equal(await host.locator(pack).count(), 0)
+
+    const origin = packOrigin(online, manifest)
+    await new Promise((resolve, reject) => {
+      origin.server.once('error', reject)
+      origin.server.listen(17332, '127.0.0.1', resolve)
+    })
+    try {
+      await link()
+      await snapshot(host, 'host-library-choice')
+      await select('#shelf-online')
+      assert.equal(origin.failed, 0, 'Selecting online must not download media')
+      await play('online', manifest, origin)
+      assert.deepEqual([...origin.served].sort(), hashes)
+
+      await again()
+      assert.equal(await host.locator(pack).count(), 0, 'Online play must not install a local package')
+      origin.served.clear()
+      await link()
+      await install()
+      assert.deepEqual([...origin.served].sort(), hashes, 'Full offline copy downloaded from link')
+      assert.deepEqual(uploads.slice().sort(), hashes, 'No media relayed via phone')
+      await snapshot(host, 'host-library-downloaded')
+      assert.deepEqual(errors, [])
+      console.log('Offline repeats, recovery from 503, streaming and explicit download passed.')
+    } finally {
+      await new Promise(resolve => {
+        origin.server.close(resolve)
+        origin.server.closeAllConnections?.()
+      })
+    }
   } finally {
     await browser.close()
   }

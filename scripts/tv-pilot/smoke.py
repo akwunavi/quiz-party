@@ -3,6 +3,7 @@ import io
 import os
 import ipaddress
 import json
+from pathlib import Path
 import re
 import secrets
 import subprocess
@@ -66,12 +67,17 @@ def request(identity, action, **args):
     raise ConnectionError("Server did not come back")
 
 
-def send(identity, action, **args):
+def send(identity, action, *, path="/api", upload=None, plan=None, **args):
     # Connect from the emulator's own private network. Keep stdin open until
     # NanoHTTPD closes the response. No forwarding or public listener on the runner.
-    payload = json.dumps(dict(action=action, **args)).encode()
-    headers = ("POST /api HTTP/1.1\r\nHost: " + address + ":7331\r\n"
-               "Content-Type: application/json\r\nX-Quiz: " + identity +
+    if upload is None:
+        payload = json.dumps(dict(action=action, **args), ensure_ascii=False).encode()
+        content = "application/json"
+    else:
+        payload = upload
+        content = "application/octet-stream\r\nX-Plan: " + plan
+    headers = ("POST " + path + " HTTP/1.1\r\nHost: " + address + ":7331\r\n"
+               "Content-Type: " + content + "\r\nX-Quiz: " + identity +
                "\r\nConnection: close\r\nContent-Length: " + str(len(payload)) + "\r\n\r\n")
     cmd = ["adb", "shell", "-T", "toybox", "nc", "-w", "5", address, "7331"]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as nc:
@@ -143,6 +149,72 @@ def resume(host, player):
     raise RuntimeError("Answer or pause lost")
 
 
+def media_trial(host, player):
+    # The last footprint probe stopped the paused demo with replacement QR open.
+    resume(host, player)
+    scan("host")
+    adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+    state = request(host, "state")
+    for _ in range(state["total"]):
+        state = request(host, "close", rev=state["rev"])
+        state = request(host, "next", rev=state["rev"])
+    assert state["phase"] == "final"
+    state = request(host, "again", rev=state["rev"])
+    assert state["phase"] == "lobby"
+    source = Path("quizpack/online")
+    manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    media = {item["hash"]: item["mime"] for item in manifest["files"]}
+    assert set(media.values()) == {"image/webp", "audio/wav", "video/webm"}
+
+    def library(action, **args):
+        return request(host, action, path="/library", rev=state["rev"], **args)
+
+    plan = library("plan", manifest=manifest)
+    print("TV plan in bytes", {k: plan[k] for k in ("free", "required", "download") if k in plan}, flush=True)
+    assert plan["ready"] and sorted(plan["missing"]) == sorted(media)
+    for digest in plan["missing"]:
+        assert re.fullmatch("[a-f0-9]{64}", digest)
+        data = (source / digest).read_bytes()
+        result = request(host, "upload", path="/file/" + digest, upload=data, plan=plan["ticket"])
+        assert result["ok"]
+        print("Uploaded", media[digest], len(data), "bytes", flush=True)
+    assert library("commit", ticket=plan["ticket"])["ok"]
+
+    # A cold start must recover the library and host identity. The same quiz
+    # should install again with no media transfer before it becomes active.
+    start()
+    state = request(host, "state")
+    assert state["phase"] == "lobby"
+    plan = library("plan", manifest=manifest)
+    assert plan["ready"] and plan["missing"] == []
+    assert library("commit", ticket=plan["ticket"])["ok"]
+    assert library("select", id=manifest["id"], revision=manifest["revision"])["ok"]
+    joining_address, joining = scan("join")
+    assert joining_address == address
+    request(player, "join", code=joining, name="Команда ТВ")
+    state = request(host, "state")
+    state = request(host, "start", rev=state["rev"])
+    for index, question in enumerate(manifest["questions"]):
+        mime = media[question["media"]]
+        deadline = time.monotonic() + 30
+        while state["phase"] == "loading":
+            assert not state.get("failed"), "TV failed to decode " + mime
+            assert time.monotonic() < deadline, "TV loading timeout for " + mime
+            time.sleep(0.35)
+            state = request(host, "state")
+        assert state["phase"] == "question" and not state.get("failed"), mime
+        assert state["index"] == index and state["text"] == question["text"]
+        choice = question["correct"]
+        reply = request(player, "answer", index=index, choice=choice, previous=-1)
+        assert reply["choice"] == choice and "correct" not in reply
+        state = request(host, "close", rev=state["rev"])
+        assert state["phase"] == "reveal" and state["correct"] == choice
+        state = request(host, "next", rev=state["rev"])
+        print("TV WebView ready, answer accepted and revealed", mime, flush=True)
+    assert state["phase"] == "final" and state["rows"][0]["score"] == len(manifest["questions"])
+    print("Compact passed: local import, cold restart, deduplication and media game", flush=True)
+
+
 if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
     raise RuntimeError("Use a disposable emulator")
 rows = ["### Android StorageStats · bytes", "| Stage | Code | Data without cache | Cache | Total |",
@@ -184,3 +256,4 @@ footprint("Compact · 10 more starts")
 if os.getenv("GITHUB_STEP_SUMMARY"):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
         print("\n".join(rows), file=out)
+media_trial(host, player)

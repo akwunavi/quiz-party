@@ -1,0 +1,159 @@
+package ru.quizparty.tv;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+
+import static org.junit.Assert.*;
+
+/** Real files, controlled free-space readings. Media decoding is a separate layer. */
+public class PackShelfTest {
+    @Rule public TemporaryFolder temp = new TemporaryFolder();
+    private final byte[] a = {1, 2, 3}, b = {4, 5, 6, 7};
+    private File dir;
+    private PackShelf shelf;
+    private long free = 2L << 30;
+
+    @Before public void init() throws Exception {
+        dir = temp.newFolder();
+        reopen();
+    }
+
+    private void reopen() throws Exception {
+        shelf = new PackShelf(dir, () -> free);
+    }
+
+    private static String hash(byte[] bytes) throws Exception {
+        StringBuilder text = new StringBuilder();
+        for (byte value : MessageDigest.getInstance("SHA-256").digest(bytes))
+            text.append(String.format("%02x", value & 255));
+        return text.toString();
+    }
+
+    private static JSONObject pack(String id, int revision, byte[]... items) throws Exception {
+        JSONArray files = new JSONArray(), questions = new JSONArray();
+        for (byte[] bytes : items) {
+            files.put(new JSONObject().put("hash", hash(bytes)).put("bytes", bytes.length)
+                    .put("mime", "image/png"));
+            questions.put(new JSONObject().put("text", "Вопрос " + (questions.length() + 1))
+                    .put("options", new JSONArray(new String[]{"Январь", "Март", "Май", "Июль"}))
+                    .put("correct", 0).put("media", hash(bytes)));
+        }
+        return new JSONObject().put("format", 1).put("id", id).put("title", "Квиз " + id)
+                .put("seconds", 30).put("revision", revision).put("questions", questions).put("files", files);
+    }
+
+    private void put(byte[] bytes) throws Exception {
+        shelf.put(hash(bytes), bytes.length, new ByteArrayInputStream(bytes));
+    }
+
+    private void installFirst() throws Exception {
+        JSONObject first = pack("alpha", 1, a);
+        assertTrue(shelf.plan(first).getBoolean("ready"));
+        put(a);
+        shelf.commit(first);
+    }
+
+    @Test public void sharedMediaAndMetadataOnlyUpdate() throws Exception {
+        installFirst();
+        JSONObject renamed = pack("alpha", 2, a).put("title", "Другое название");
+        assertEquals(0, shelf.plan(renamed).getLong("download"));
+        shelf.commit(renamed);
+        shelf.commit(renamed);
+        JSONObject second = pack("beta", 1, a, b);
+        assertEquals(b.length, shelf.plan(second).getLong("download"));
+        put(b);
+        shelf.commit(second);
+        reopen();
+        assertEquals(2, shelf.list().length());
+        assertEquals(0, shelf.list().getJSONObject(0).getLong("reclaim"));
+        assertEquals(b.length, shelf.list().getJSONObject(1).getLong("reclaim"));
+        shelf.remove("alpha");
+        assertNull(shelf.get("alpha"));
+        shelf.verify(shelf.get("beta"));
+        assertEquals(a.length + b.length, shelf.list().getJSONObject(0).getLong("reclaim"));
+        shelf.remove("beta");
+        assertFalse(shelf.file(hash(a)).exists());
+        assertFalse(shelf.file(hash(b)).exists());
+    }
+
+    @Test public void partialRetryCancelAndRestart() throws Exception {
+        installFirst();
+        JSONObject update = pack("alpha", 2, b);
+        shelf.plan(update);
+        assertThrows(Room.Refused.class, () -> put(a));
+        assertThrows(Room.Refused.class, () -> shelf.put(hash(b), b.length, new ByteArrayInputStream(a)));
+        assertThrows(Room.Refused.class, () -> shelf.put(hash(b), b.length, new ByteArrayInputStream(new byte[4])));
+        assertFalse(new File(dir, "upload.part").exists());
+        assertThrows(Room.Refused.class, () -> shelf.commit(update));
+        put(b);
+        assertEquals(0, shelf.plan(update).getJSONArray("missing").length());
+        shelf.cancel();
+        assertFalse(shelf.file(hash(b)).exists());
+        shelf.plan(update);
+        put(b);
+        PackShelf stale = shelf;
+        reopen();
+        assertThrows(Room.Refused.class, () -> stale.commit(update));
+        assertEquals(1, shelf.get("alpha").getInt("revision"));
+        assertFalse(shelf.file(hash(b)).exists());
+        shelf.verify(shelf.get("alpha"));
+    }
+
+    @Test public void noDowngradeNoTamperingAndNoOrphans() throws Exception {
+        installFirst();
+        JSONObject next = pack("alpha", 2, b);
+        assertThrows(Room.Refused.class, () -> shelf.file("../pilot.json"));
+        assertThrows(Room.Refused.class, () -> shelf.plan(pack("alpha", 1, b)));
+        shelf.plan(next);
+        put(b);
+        shelf.verify(next);
+        Files.write(shelf.file(hash(b)).toPath(), new byte[b.length]);
+        assertThrows(Room.Refused.class, () -> shelf.commit(next));
+        shelf.verify(shelf.get("alpha"));
+        assertEquals(1, shelf.get("alpha").getInt("revision"));
+        assertEquals(b.length, shelf.plan(next).getLong("download"));
+        put(b);
+        shelf.commit(next);
+        assertFalse(shelf.file(hash(a)).exists());
+        assertThrows(Room.Refused.class, () -> shelf.plan(pack("alpha", 1, a)));
+        assertThrows(Room.Refused.class, () -> shelf.plan(pack("alpha", 2, b).put("title", "Подмена")));
+        shelf.get("alpha").put("revision", 200);
+        assertEquals(2, shelf.get("alpha").getInt("revision"));
+    }
+
+    @Test public void reserveAtPlanUploadAndPublication() throws Exception {
+        installFirst();
+        JSONObject next = pack("alpha", 2, b);
+        long peak = shelf.plan(next).getLong("required");
+        assertTrue(peak >= (512L << 20) + b.length);
+        free = peak - 1;
+        assertFalse(shelf.plan(next).getBoolean("ready"));
+        assertThrows(Room.Refused.class, () -> put(b));
+        free = peak;
+        assertTrue(shelf.plan(next).getBoolean("ready"));
+        put(b);
+        free = PackShelf.RESERVE;
+        assertThrows(Room.Refused.class, () -> shelf.commit(next));
+        reopen();
+        assertEquals(1, shelf.get("alpha").getInt("revision"));
+        assertArrayEquals(a, Files.readAllBytes(shelf.file(hash(a)).toPath()));
+    }
+
+    @Test public void brokenIndexNeverTriggersCollection() throws Exception {
+        installFirst();
+        File index = new File(dir, "alpha.json");
+        Files.write(index.toPath(), new byte[]{'{'});
+        assertThrows(Exception.class, this::reopen);
+        assertArrayEquals(a, Files.readAllBytes(shelf.file(hash(a)).toPath()));
+        assertArrayEquals(new byte[]{'{'}, Files.readAllBytes(index.toPath()));
+    }
+}

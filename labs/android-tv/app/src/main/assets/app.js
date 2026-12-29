@@ -172,22 +172,31 @@ function button(action, title, secondary = false, disabled = false) {
     '"' + (disabled ? ' disabled' : '') + '>' + title + '</button>'
 }
 
+function title(s) {
+  return escapeText(s.packTitle) + (s.online ? ' · онлайн' : '')
+}
+
 function lobby(s) {
   if (s.role === 'screen') {
-    return '<div class="connect"><div><p class="eyebrow">Разминка · 3 вопроса</p><h1>' +
+    return '<div class="connect"><div><p class="eyebrow">' + title(s) + ' · Вопросов ' + s.total + '</p><h1>' +
       (s.pairing ? 'Пульт ведущего' : 'Вход в игру') + '</h1><p>' +
       (s.pairing ? 'Ведущий, отсканируй код камерой телефона.' :
         'Один телефон на команду. Подключитесь к той же сети, что и телевизор.') +
       '</p>' + (s.pairing ? '' : list(s)) + '</div><canvas id="qr" aria-label="QR-код"></canvas></div>'
   }
   if (s.role === 'host') {
-    return '<h1>Команды · <span id="count">' + s.count + '</span></h1>' +
+    return '<div class="strip pack"><span>' + title(s) + '</span>' + button('library', 'Пакеты', true) + '</div><h1>Команды · <span id="count">' + s.count + '</span></h1>' +
       (s.count ? list(s) : '<p>Ждём подключения игроков</p>') + button('start', 'Начать игру', false, !s.count)
   }
   return '<p class="eyebrow">Команда в игре</p><h1>' + escapeText(s.name) + '</h1><p>Ждём первый вопрос</p>'
 }
 
 function question(s) {
+  if (s.phase === 'loading') {
+    return '<p class="eyebrow">Вопрос ' + (s.index + 1) + ' из ' + s.total + '</p><h1>' +
+      (s.failed ? 'Не удалось открыть медиа' : 'Загружаем вопрос…') + '</h1>' +
+      (s.role === 'host' && s.failed ? button('retry', 'Повторить загрузку') + button('close', 'Показать ответ', true) : '')
+  }
   const reveal = s.phase === 'reveal'
   const player = s.role === 'player'
   const canAnswer = player && s.phase === 'question'
@@ -203,7 +212,7 @@ function question(s) {
   if (s.role === 'host') {
     control = reveal ? button('next', s.index + 1 === s.total ? 'Итоги' : 'Следующий вопрос') :
       '<div class="actions">' + (s.phase === 'question' ?
-        button(s.paused ? 'resume' : 'pause', s.paused ? 'Продолжить' : 'Пауза', true) : '') +
+        s.failed ? button('retry', 'Повторить загрузку') : button(s.paused ? 'resume' : 'pause', s.paused ? 'Продолжить' : 'Пауза', true) : '') +
         button('close', 'Показать ответ') + '</div>'
   }
   return '<div class="strip"><span>Вопрос ' + (s.index + 1) + ' из ' + s.total + '</span>' +
@@ -216,7 +225,7 @@ function question(s) {
 
 function result(s) {
   let rank = 0
-  return '<p class="eyebrow">Разминка</p><h1>Итоги игры</h1><table id="final"><tbody>' +
+  return '<p class="eyebrow">' + title(s) + '</p><h1>Итоги игры</h1><table id="final"><tbody>' +
     s.rows.map((t, i) => {
       if (!i || s.rows[i-1].score !== t.score) rank = i + 1
       return '<tr data-name="' + escapeText(t.name) + '"><td>' + rank + '</td><td>' +
@@ -224,11 +233,88 @@ function result(s) {
     }).join('') + '</tbody></table>' + (s.role === 'host' ? button('again', 'Новая игра') : '')
 }
 
+// A receipt must not replay the clip or refetch it. Keep the element
+// outside the polled view. Only the TV can acknowledge readiness.
+let playing
+function media(s) {
+  const box = $('stage-media')
+  const item = !s.pairing && !s.failed && s.media
+  if (playing && (!item || playing.key !== item.key)) {
+    const { el, alarm } = playing
+    playing = null
+    clearTimeout(alarm)
+    if (el.pause) el.pause()
+    el.removeAttribute('src')
+    if (el.load) el.load()
+    box.textContent = ''
+  }
+  if (!item) return
+  if (!playing) {
+    const kind = item.mime.split('/')[0]
+    const el = document.createElement(kind === 'image' ? 'img' : kind)
+    const current = playing = { key: item.key, el, alarm: null, ready: false, error: false }
+    function signal() {
+      if (current !== playing) return
+      clearTimeout(current.alarm)
+      if (current.error || state.phase === 'loading') {
+        request({ action: current.error ? 'problem' : 'ready', key: item.key })
+      }
+    }
+    function fail() { current.error = true; signal() }
+    function watch() {
+      clearTimeout(current.alarm)
+      current.alarm = setTimeout(fail, 12000)
+    }
+    function ready() { current.ready = true; signal() }
+    el.onerror = fail
+    if (kind === 'image') el.onload = ready
+    else {
+      el.preload = 'auto'
+      el.playsInline = true
+      el.oncanplay = ready
+      el.onwaiting = () => { if (!el.paused) watch() }
+      el.onplaying = () => clearTimeout(current.alarm)
+      el.onended = () => clearTimeout(current.alarm)
+      if (kind === 'audio') box.textContent = '♫'
+    }
+    box.appendChild(el)
+    watch()
+    el.src = '/media/' + item.key
+    return
+  }
+  const current = playing
+  // A state poll retries a lost ready/problem acknowledgement.
+  if (current.error || current.ready && s.phase === 'loading') {
+    request({ action: current.error ? 'problem' : 'ready', key: item.key })
+    return
+  }
+  const el = current.el
+  if (el.play && s.phase === 'question') {
+    if (s.paused) {
+      el.pause()
+      if (current.ready) clearTimeout(current.alarm)
+    } else if (el.paused && !el.ended && !current.starting) {
+      current.starting = true
+      el.play().catch(error => {
+        if (error.name !== 'AbortError') el.onerror()
+      }).then(() => { current.starting = false })
+    }
+  }
+}
+
+function fitStage() {
+  const max = window.innerHeight * .74
+  if (root.offsetHeight <= max) return
+  root.classList.add('dense')
+  if (root.offsetHeight > max) root.classList.add('compact')
+}
+
 function render(s) {
   const key = JSON.stringify({ ...s, ms: undefined, qr: undefined })
   if (key !== lastRender) {
     lastRender = key
     document.body.className = s.role
+    root.className = ''
     document.body.dataset.phase = s.phase
     document.body.dataset.index = String(s.index)
     $('role').textContent = s.role === 'host' ? 'Пульт' : s.role === 'screen' ? 'TV' : s.name
@@ -239,13 +325,21 @@ function render(s) {
     else if (s.phase === 'final') root.innerHTML = result(s)
     else root.innerHTML = question(s)
     if ($('qr')) paintQr(s)
+    if (s.role === 'screen' && s.media && !s.pairing && !s.failed && s.phase === 'question')
+      document.body.classList.add('has-media')
+    if (s.role === 'screen') fitStage()
   }
+  if (s.role === 'screen') media(s)
   tick()
 }
 
 root.addEventListener('click', e => {
   const el = e.target.closest('button')
   if (!el || !state || el.disabled) return
+  if (el.id === 'library') {
+    window.openShelf(auth.id, state.rev, () => request({ action: 'state' }))
+    return
+  }
   if (pending) {
     if (el.dataset.choice != null) notice("Отправляем ответ…")
     return

@@ -1,0 +1,310 @@
+/* global document, window, XMLHttpRequest, TextDecoder, URL */
+'use strict'
+
+// Only on the host's phone. The lobby is replaced by polling, even during a transfer.
+;(function () {
+  const size = n => {
+    const unit = n >= 1073741824 ? 3 : n >= 1048576 ? 2 : n >= 1024 ? 1 : 0
+    return Number((n / 1024 ** unit).toFixed(2)).toLocaleString('ru') + ' ' + ['Б', 'КБ', 'МБ', 'ГБ'][unit]
+  }
+
+  async function unpack(file) {
+    // Read only the bounded header. Media are sent directly from slices of the original file.
+    try {
+      const length = new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0, true)
+      let offset = length + 4
+      if (!length || length > 65536 || offset > file.size) throw new Error()
+      const bytes = await file.slice(4, offset).arrayBuffer()
+      const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+      if (manifest.format !== 1 || !Array.isArray(manifest.files)) throw new Error()
+      const parts = new Map()
+      for (const entry of manifest.files) {
+        const { hash, bytes } = entry
+        if (!/^[a-f0-9]{64}$/.test(hash) || parts.has(hash) ||
+            !Number.isSafeInteger(bytes) || bytes < 1 || offset + bytes > file.size) throw new Error()
+        parts.set(hash, file.slice(offset, offset + bytes))
+        offset += bytes
+      }
+      if (offset !== file.size) throw new Error()
+      return { manifest, parts }
+    } catch {
+      throw new Error('Проверь файл. Нужен целый пакет .qptv.')
+    }
+  }
+
+  function add(parent, tag, text, id) {
+    const node = document.createElement(tag)
+    node.textContent = text
+    if (id) node.id = 'shelf-' + id
+    parent.appendChild(node)
+    return node
+  }
+
+  function button(parent, label, action, id, secondary = false) {
+    const b = add(parent, 'button', label, id)
+    b.type = 'button'
+    if (secondary) b.className = 'secondary'
+    b.onclick = action
+    return b
+  }
+
+  window.openShelf = (key, rev, refresh) => {
+    if (document.getElementById('shelf')) return
+    const panel = add(document.body, 'dialog', '')
+    panel.id = 'shelf'
+    panel.setAttribute('aria-labelledby', 'shelf-title')
+    const wrap = add(panel, 'div', '')
+    const bar = add(wrap, 'div', '')
+    bar.className = 'strip'
+    add(bar, 'h2', 'Пакеты', 'title')
+    const close = button(bar, 'Закрыть', dismiss, 'close', true)
+    const status = add(wrap, 'div', '', 'status')
+    status.setAttribute('role', 'status')
+    const body = add(wrap, 'div', '')
+    let ticket, transfer, list, busy = false, stopped = false
+    document.documentElement.classList.add('shelf-open')
+    if (panel.showModal) panel.showModal()
+    else panel.setAttribute('open', '')
+    panel.oncancel = e => { e.preventDefault(); dismiss() }
+
+    function finish() {
+      if (!panel.isConnected) return
+      if (panel.close) panel.close()
+      panel.remove()
+      document.documentElement.classList.remove('shelf-open')
+      const previous = document.getElementById('library')
+      if (previous) previous.focus()
+      refresh()
+    }
+
+    function dismiss() {
+      if (close.disabled) return
+      if (transfer) transfer.abort()
+      if (ticket) cancel().catch(() => {})
+      finish()
+    }
+
+    function post(action, params = {}, blob, progress) {
+      return new Promise((resolve, reject) => {
+        const req = new XMLHttpRequest()
+        req.open('POST', blob ? '/file/' + params.hash : '/library')
+        req.responseType = 'json'
+        req.timeout = action === 'fetch' || blob ? 120000 : 30000
+        req.setRequestHeader('X-Quiz', key)
+        req.setRequestHeader('Content-Type', blob ? 'application/octet-stream' : 'application/json')
+        if (blob) {
+          req.setRequestHeader('X-Plan', params.ticket)
+          req.upload.onprogress = e => progress(e.loaded)
+        }
+        if (action === 'fetch' || blob) transfer = req
+        req.onerror = req.ontimeout = () => reject(new Error('Нет ответа от ТВ. Проверь связь.'))
+        req.onabort = () => reject(new Error('Загрузка отменена'))
+        req.onload = () => {
+          if (req.status >= 200 && req.status < 300 && req.response) resolve(req.response)
+          else reject(new Error((req.response && req.response.error) || 'ТВ не принял запрос'))
+        }
+        req.send(blob || JSON.stringify({ action, rev, ...params }))
+      })
+    }
+
+    function cancel() {
+      const old = ticket
+      ticket = null
+      return post('cancel', { ticket: old })
+    }
+
+    function view(message) {
+      status.textContent = message
+      status.className = ''
+      body.textContent = ''
+      panel.scrollTop = 0
+    }
+
+    async function run(message, task, lock = false, retry) {
+      if (busy || !panel.isConnected) return
+      busy = true
+      close.disabled = lock
+      view(message)
+      try {
+        await task()
+      } catch (error) {
+        if (!panel.isConnected) return
+        if (stopped) {
+          close.disabled = true
+          try {
+            await cancel()
+            await showList('Загрузка отменена')
+            return
+          } catch (failure) {
+            view(failure.message)
+          }
+        } else view(error.message)
+        status.className = 'error'
+        if (retry && ticket) button(body, 'Повторить', retry, 'retry')
+        button(body, ticket ? 'Отменить' : 'К пакетам', back, 'cancel', true)
+      } finally {
+        transfer = null
+        stopped = busy = close.disabled = false
+      }
+    }
+
+    function back() {
+      run('Обновляем список…', async () => {
+        if (ticket) await cancel()
+        await showList()
+      })
+    }
+
+    function selected(id) {
+      return !list.online && list.selected === id
+    }
+
+    function local(item) {
+      const { id, revision, title } = item
+      const card = add(body, 'section', '')
+      const chosen = selected(id)
+      if (chosen) add(card, 'small', '✓ Выбран')
+      add(card, 'h3', title)
+      add(card, 'p', 'Вопросов · ' + item.count + ' · ' + (id === 'demo' ? 'Встроенный' : size(item.bytes)))
+      if (chosen) return
+      const row = add(card, 'div', '')
+      row.className = 'actions'
+      button(row, 'Выбрать', () => run('Выбираем пакет…', async () => {
+        await post('select', { id, revision })
+        finish()
+      }, true), '', true).dataset.select = id
+      if (id === 'demo') return
+      const remove = button(row, 'Удалить', () => {
+        if (!window.confirm('Удалить «' + title + '» с ТВ? Освободится ' + size(item.reclaim) + '.')) return
+        run('Удаляем пакет…', async () => {
+          await post('remove', { id, revision })
+          await showList('Пакет удалён')
+        }, true)
+      }, '', true)
+      remove.dataset.remove = id
+    }
+
+    async function showList(message = '', recent) {
+      list = await post('list')
+      if (!panel.isConnected) return
+      view(message)
+      add(body, 'p', 'Свободно на ТВ ' + size(list.free) + ' · резерв ' + size(list.reserve))
+      if (list.online) {
+        const card = add(body, 'section', '')
+        add(card, 'small', '✓ Выбран · онлайн')
+        add(card, 'h3', list.title)
+      }
+      const form = add(body, 'form', '')
+      const url = add(form, 'input', '', 'url')
+      url.type = 'url'
+      url.required = true
+      url.autocomplete = 'off'
+      url.placeholder = 'https://…/manifest.json'
+      url.setAttribute('aria-label', 'Ссылка на пакет')
+      add(form, 'p', 'ТВ откроет только доверенные HTTPS-ссылки проекта.')
+      const submit = add(form, 'button', 'Открыть по ссылке', 'plan')
+      submit.type = 'submit'
+      form.onsubmit = e => {
+        e.preventDefault()
+        const link = url.value.trim()
+        let valid
+        try {
+          const u = new URL(link)
+          valid = (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password
+        } catch { valid = false }
+        if (valid) prepare({ url: link })
+        else {
+          status.textContent = 'Нужна HTTPS-ссылка на пакет без логина и пароля.'
+          status.className = 'error'
+          url.focus()
+        }
+      }
+      const file = add(form, 'input', '', 'file')
+      // A custom extension in accept can grey out otherwise valid files on iOS.
+      file.type = 'file'
+      file.hidden = true
+      file.onchange = () => {
+        if (file.files[0]) prepare({ file: file.files[0] })
+      }
+      button(form, 'С телефона · .qptv', () => file.click(), '', true)
+      add(body, 'h3', 'На телевизоре')
+      const first = list.items.find(i => recent ? i.id === recent : selected(i.id))
+      if (first) local(first)
+      list.items.forEach(item => { if (item !== first) local(item) })
+    }
+
+    function prepare(source) {
+      run('Проверяем пакет…', async () => {
+        const { manifest, parts } = source.file ? await unpack(source.file) : {}
+        if (!panel.isConnected) return
+        const plan = await post('plan', manifest ? { manifest } : { url: source.url })
+        ticket = plan.ticket
+        if (!panel.isConnected) return cancel()
+        view('')
+        add(body, 'h3', plan.title)
+        const existing = list.items.find(i => i.id === plan.id)
+        if (!parts) {
+          const online = add(body, 'section', '')
+          add(online, 'p', 'Без сохранения пакета. Во время игры телевизору нужен интернет.')
+          button(online, 'Играть онлайн', () => run('Подключаем пакет…', async () => {
+            await post('online', { ticket })
+            ticket = null
+            finish()
+          }, true), 'online')
+        }
+        const local = add(body, 'section', '')
+        const allowed = plan.id !== 'demo' && !selected(plan.id)
+        if (!allowed) {
+          add(local, 'p', plan.id === 'demo' ? 'Встроенный пакет нельзя заменить.' :
+            'Для обновления сначала выбери другой пакет.')
+        } else {
+          add(local, 'p', (parts ? 'Передать на ТВ ' : 'Скачать на ТВ ') + size(plan.download) +
+            ' · свободно ' + size(plan.free))
+          if (!parts && plan.ready) add(local, 'p', 'После загрузки можно играть без интернета.')
+          if (!plan.ready) add(local, 'p', 'Освободи ещё ' + size(Math.max(0, plan.required - plan.free)) +
+            '. Резерв ТВ ' + size(plan.reserve) + '.')
+          button(local, parts ? 'Сохранить на ТВ' : 'Скачать заранее', () => {
+            if (existing && !window.confirm('Заменить пакет «' + existing.title + '» на ТВ?')) return
+            install(source, parts, plan)
+          }, 'download', !parts).disabled = !plan.ready
+        }
+        button(body, 'Отменить', back, 'cancel', true)
+      }, false, () => prepare(source))
+    }
+
+    function install(source, parts, plan) {
+      run('Загружаем…', async () => {
+        const n = plan.missing.length
+        const progress = add(body, 'progress', '', 'progress')
+        progress.max = parts ? Math.max(1, plan.download) : Math.max(1, n)
+        progress.value = 0
+        progress.setAttribute('aria-label', 'Загрузка на ТВ')
+        const stop = button(body, 'Отменить', () => {
+          if (transfer) {
+            stopped = true
+            transfer.abort()
+          }
+        }, 'cancel', true)
+        let uploaded = 0
+        for (let i = 0; i < n; i++) {
+          const hash = plan.missing[i]
+          const blob = parts && parts.get(hash)
+          if (parts && !blob) throw new Error('В пакете не хватает файла')
+          status.textContent = 'Файл ' + (i + 1) + ' из ' + n
+          await post('fetch', { ticket, hash }, blob, loaded => { progress.value = uploaded + loaded })
+          transfer = null
+          if (!panel.isConnected) return
+          if (parts) uploaded += blob.size
+          progress.value = parts ? uploaded : i + 1
+        }
+        stop.disabled = close.disabled = true
+        view('Сохраняем на ТВ…')
+        await post('commit', { ticket })
+        ticket = null
+        await showList('Пакет сохранён на ТВ', plan.id)
+      }, false, () => prepare(source))
+    }
+
+    back()
+  }
+})()

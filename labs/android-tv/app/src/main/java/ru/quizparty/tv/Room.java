@@ -41,7 +41,67 @@ final class Room {
         {"Струны", "Клавиши", "Смычок", "Педали"}
     };
     private static final int[] KEY = {1, 2, 0};
-    private static final long DURATION = 30_000L;
+    private static JSONObject demo() throws Exception {
+        JSONArray qs = new JSONArray();
+        for (int i = 0; i < TEXT.length; i++) qs.put(new JSONObject().put("text", TEXT[i])
+                .put("options", new JSONArray(OPTIONS[i])).put("correct", KEY[i]));
+        return new JSONObject().put("id", "demo").put("revision", 1).put("title", "Разминка")
+                .put("seconds", 30).put("questions", qs).put("files", new JSONArray());
+    }
+
+    private JSONObject pack;
+    private String source = "";
+    private boolean modifying;
+    private final PackShelf shelf;
+
+    private JSONArray questions() throws Exception { return pack.getJSONArray("questions"); }
+
+    synchronized void begin(String id, int rev, boolean allowScreen) throws Exception {
+        require(id != null && !id.isEmpty() && (state.getString("host").equals(id)
+                || (allowScreen && screen.equals(id))), "Нужен пульт ведущего");
+        require(!modifying && "lobby".equals(state.getString("phase")) && rev == state.getInt("rev"),
+                "Библиотека доступна только в лобби. Обнови список");
+        modifying = true;
+    }
+
+    synchronized void release() { modifying = false; }
+
+    synchronized String selected() throws Exception { return pack.getString("id"); }
+
+    synchronized boolean local(String id) throws Exception { return source.isEmpty() && selected().equals(id); }
+
+    synchronized JSONObject catalog() throws Exception {
+        JSONObject demo = demo();
+        JSONArray items = new JSONArray().put(new JSONObject().put("id", "demo").put("revision", 1)
+                .put("title", demo.getString("title")).put("count", TEXT.length).put("bytes", 0).put("reclaim", 0));
+        JSONArray local = shelf.list();
+        for (int i = 0; i < local.length(); i++) items.put(local.getJSONObject(i));
+        return new JSONObject().put("selected", selected()).put("online", !source.isEmpty())
+                .put("title", pack.getString("title")).put("items", items)
+                .put("free", shelf.free()).put("reserve", PackShelf.RESERVE);
+    }
+
+    synchronized void select(JSONObject next, String url) throws Exception {
+        require(modifying, "Сначала открой библиотеку");
+        if (next == null) next = demo();
+        JSONObject draft = new JSONObject(state.toString());
+        draft.put("selected", next.getString("id")).put("edition", next.getInt("revision"))
+                .put("source", url).put("remote", url.isEmpty() ? null : next).put("rev", state.getInt("rev") + 1);
+        disk.save(draft.toString());
+        state = draft;
+        source = url;
+        pack = next;
+    }
+
+    // The random resource URL appears only in the TV projection, and expires
+    // with this turn. No endpoint enumerates future media or answer keys.
+    synchronized JSONObject media(String key) throws Exception {
+        String p = phase(state, clock.now());
+        require(!key.isEmpty() && key.equals(state.optString("mediaKey")) &&
+                (p.equals("loading") || p.equals("question")), "Файл недоступен");
+        String hash = questions().getJSONObject(state.getInt("index")).getString("media");
+        return new JSONObject(PackSpec.find(pack, hash).toString()).put("source", source);
+    }
     private static final SecureRandom RANDOM = new SecureRandom();
 
     static String token() {
@@ -62,6 +122,12 @@ final class Room {
     private JSONArray qr;
 
     Room(String origin, Store disk, Clock clock) throws Exception {
+        this(origin, disk, clock, null);
+    }
+
+    Room(String origin, Store disk, Clock clock, PackShelf shelf) throws Exception {
+        this.shelf = shelf;
+        pack = demo();
         this.origin = origin;
         this.disk = disk;
         this.clock = clock;
@@ -71,9 +137,17 @@ final class Room {
             disk.save(state.toString());
         } else {
             state = new JSONObject(old);
+            source = state.optString("source", "");
+            String selected = state.optString("selected", "demo");
+            if (!"demo".equals(selected)) {
+                pack = source.isEmpty() ? shelf.get(selected) : state.getJSONObject("remote");
+                PackSpec.validate(pack);
+                require(pack.getString("id").equals(selected) &&
+                        pack.getInt("revision") == state.getInt("edition"), "Не найдена версия квиза");
+            }
             // Never replace an unreadable game with a blank one.
             if (state.getInt("format") != 1 || state.getInt("index") < 0 ||
-                    state.getInt("index") >= KEY.length) throw new IllegalStateException("Snapshot format");
+                    state.getInt("index") >= questions().length()) throw new IllegalStateException("Snapshot format");
             state.getJSONArray("teams");
             state.getString("pair");
             state.getString("join");
@@ -130,6 +204,7 @@ final class Room {
         require(id.matches("[a-f0-9]{48}"), "Подключись по QR-коду");
         String action = body.getString("action");
         if (!action.equals("state")) {
+            require(!modifying || action.equals("join"), "Дождись завершения работы с пакетом");
             JSONObject draft = new JSONObject(state.toString());
             change(draft, id, action, body, now);
             disk.save(draft.toString());
@@ -181,7 +256,7 @@ final class Room {
             require(team != null, "Нужна команда");
             require(p.equals("question") && b.getInt("index") == q, "Приём ответов закрыт");
             int choice = b.getInt("choice");
-            require(choice >= 0 && choice < OPTIONS[q].length, "Выбери вариант");
+            require(choice >= 0 && choice < 4, "Выбери вариант");
             JSONArray sheet = team.getJSONArray("answers");
             int previous = sheet.optInt(q, -1);
             if (previous == choice) return;
@@ -190,29 +265,53 @@ final class Room {
             return;
         }
 
+        if (action.equals("ready") || action.equals("problem")) {
+            require(screen.equals(id) && !s.optString("mediaKey").isEmpty() && b.getString("key").equals(s.optString("mediaKey"))
+                    && (p.equals("loading") || p.equals("question")), "Вопрос уже сменился");
+            if (action.equals("ready")) {
+                require(!s.optBoolean("failed"), "Повтори загрузку медиа");
+                if (p.equals("question")) return;
+                s.put("phase", "question").put("boot", clock.boot()).put("failed", false)
+                        .put("deadline", now + pack.getInt("seconds") * 1000L);
+            } else {
+                if (s.optBoolean("failed")) return;
+                if (p.equals("question")) s.put("paused", remaining(s, now));
+                s.put("failed", true);
+            }
+            s.put("rev", s.getInt("rev") + 1);
+            return;
+        }
         require(host, "Нужен пульт ведущего");
         int rev = s.getInt("rev");
         require(b.getInt("rev") == rev, "Игра уже перешла дальше");
         switch (action) {
             case "start":
                 require(p.equals("lobby") && teams.length() > 0, "Ждём команды");
-                open(s, 0, now);
+                // The selected revision was verified before activation. A
+                // missing or unreadable local object still blocks this start.
+                if (source.isEmpty() && !"demo".equals(selected())) shelf.checkSizes(pack);
+                open(s, 0, clock.now());
                 break;
             case "pause":
                 require(p.equals("question") && s.getLong("paused") == 0, "Таймер уже остановлен");
                 s.put("paused", remaining(s, now));
                 break;
+            case "retry":
+                require((p.equals("loading") || p.equals("question")) && s.optBoolean("failed"),
+                        "Медиа уже доступно");
+                s.put("failed", false).put("mediaKey", token());
+                break;
             case "resume":
-                require(p.equals("question") && s.getLong("paused") > 0, "Таймер не на паузе");
+                require(p.equals("question") && !s.optBoolean("failed") && s.getLong("paused") > 0, "Таймер не на паузе");
                 s.put("boot", clock.boot()).put("deadline", now + s.getLong("paused")).put("paused", 0L);
                 break;
             case "close":
-                require(p.equals("question") || p.equals("closed"), "Вопрос уже закрыт");
-                s.put("phase", "reveal").put("deadline", 0L).put("paused", 0L);
+                require(p.equals("question") || p.equals("closed") || p.equals("loading"), "Вопрос уже закрыт");
+                s.put("phase", "reveal").put("failed", false).put("mediaKey", "").put("deadline", 0L).put("paused", 0L);
                 break;
             case "next":
                 require(p.equals("reveal"), "Сначала покажи ответ");
-                if (q + 1 == KEY.length) s.put("phase", "final");
+                if (q + 1 == questions().length()) s.put("phase", "final");
                 else open(s, q + 1, now);
                 break;
             case "again":
@@ -225,7 +324,10 @@ final class Room {
     }
 
     private void open(JSONObject s, int index, long now) throws Exception {
-        s.put("boot", clock.boot()).put("index", index).put("phase", "question").put("deadline", now + DURATION).put("paused", 0L);
+        boolean waiting = questions().getJSONObject(index).has("media");
+        s.put("boot", clock.boot()).put("index", index).put("phase", waiting ? "loading" : "question")
+                .put("deadline", waiting ? 0L : now + pack.getInt("seconds") * 1000L).put("paused", 0L)
+                .put("failed", false).put("mediaKey", waiting ? token() : "");
     }
 
     private JSONObject view(String id, long now) throws Exception {
@@ -238,8 +340,9 @@ final class Room {
         int q = state.getInt("index");
         boolean lobby = p.equals("lobby"), end = p.equals("final"), reveal = p.equals("reveal");
         JSONObject out = new JSONObject().put("role", tv ? "screen" : host ? "host" : "player")
-                .put("index", q).put("total", KEY.length).put("phase", p).put("count", teams.length());
-        if (host) out.put("rev", state.getInt("rev"));
+                .put("index", q).put("total", questions().length())
+                .put("packTitle", pack.getString("title")).put("online", !source.isEmpty()).put("phase", p).put("count", teams.length());
+        if (host || tv) out.put("rev", state.getInt("rev")).put("packId", selected());
         if (tv) {
             boolean pairing = !state.getString("pair").isEmpty();
             out.put("pairing", pairing).put("paired", !state.getString("host").isEmpty());
@@ -253,9 +356,16 @@ final class Room {
             }
         }
         if (!lobby && !end) {
-            out.put("text", TEXT[q]).put("options", new JSONArray(OPTIONS[q]))
-                    .put("ms", remaining(state, now)).put("paused", state.getLong("paused") > 0);
-            if (reveal) out.put("correct", KEY[q]);
+            JSONObject item = questions().getJSONObject(q);
+            out.put("failed", state.optBoolean("failed")).put("ms", remaining(state, now))
+                    .put("paused", state.getLong("paused") > 0);
+            if (!p.equals("loading") || tv || host)
+                out.put("text", item.getString("text")).put("options", item.getJSONArray("options"));
+            if (tv && item.has("media") && (p.equals("loading") || p.equals("question"))) {
+                String mime = PackSpec.find(pack, item.getString("media")).getString("mime");
+                out.put("media", new JSONObject().put("key", state.getString("mediaKey")).put("mime", mime));
+            }
+            if (reveal) out.put("correct", item.getInt("correct"));
         }
         if (mine != null) {
             out.put("name", mine.getString("name")).put("choice", mine.getJSONArray("answers").optInt(q, -1));
@@ -270,8 +380,8 @@ final class Room {
                 JSONObject row = new JSONObject().put("name", team.getString("name"));
                 if (end) {
                     int score = 0;
-                    for (int j = 0; j < KEY.length; j++)
-                        if (answers.optInt(j, -1) == KEY[j]) score++;
+                    for (int j = 0; j < questions().length(); j++)
+                        if (answers.optInt(j, -1) == questions().getJSONObject(j).getInt("correct")) score++;
                     row.put("score", score);
                 }
                 rows.add(row);
