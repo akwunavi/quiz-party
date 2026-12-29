@@ -1,6 +1,9 @@
-name: Verify published Quiz Party 10.197.8
+name: Verify published Quiz Party
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/verify-197.yml']
   workflow_run:
     workflows: [deploy]
     branches: [main]
@@ -9,7 +12,12 @@ permissions:
   contents: read
 jobs:
   site:
-    if: (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
+    # The PR check reads public files from main, never code from the PR.
+    if: >-
+      github.repository == 'akwunavi/quiz-party' &&
+      (github.event_name == 'pull_request' ||
+       (github.ref == 'refs/heads/main' &&
+        (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -22,25 +30,30 @@ jobs:
             docs/index.html
             docs/sw.js
             public/sw.js
+            src/version.ts
           sparse-checkout-cone-mode: false
       - name: Compare live HTML, service worker and JavaScript with this commit
         shell: bash
         run: |
           set -euo pipefail
           base=https://akwunavi.github.io/quiz-party
-          grep -Fq "const VERSION = '10.197.8'" docs/sw.js
+          version=$(sed -nE "s/^export const VERSION = '([0-9]+[.][0-9]+[.][0-9]+)'.*/\\1/p" src/version.ts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "Checking Quiz Party $version"
+          grep -Fq "const VERSION = '$version'" docs/sw.js
           cmp public/sw.js docs/sw.js
           entry=$(grep -oE '/quiz-party/assets/index-[a-zA-Z0-9_-]+\.js' docs/index.html | head -1)
-          grep -Fq '10.197.8' "docs/${entry#/quiz-party/}"
+          grep -Fq "$version" "docs/${entry#/quiz-party/}"
           matches() {
-            curl -fsS --max-time 15 "$base/$1?v=$GITHUB_SHA" -o "$RUNNER_TEMP/live" &&
+            curl -fsS --max-time 15 "$base/$1?v=$GITHUB_SHA&try=$attempt" -o "$RUNNER_TEMP/live" &&
               cmp -s "$RUNNER_TEMP/live" "docs/${1:-index.html}"
           }
           for attempt in {1..16}; do
             if matches sw.js && matches '' && matches "${entry#/quiz-party/}"; then
-              echo "Published 10.197.8 $entry"
+              echo "Published $version $entry"
               exit 0
             fi
             sleep 8
           done
+          echo "::error::Pages did not serve the expected HTML, service worker and JavaScript for $version"
           exit 1
