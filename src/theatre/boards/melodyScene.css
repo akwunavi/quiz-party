@@ -105,6 +105,8 @@
 }
 .melody-turn { grid-template-rows: 29% 11% 9% 34% 17% }
 .melody-result { grid-template-rows: 25% 44% 9% 22% }
+.melody-result :is(.melody-team, .melody-correct) { padding-block: 1.4cqh }
+.melody-turn .melody-team { padding-bottom: 1cqh }
 .melody-audio { grid-template-rows: 61% 28% 11% }
 .melody-team { font-size: min(5.5cqw,9.3cqh) }
 .melody-stake { color: #ffdc94; font: 600 4.2cqh/1.12 TheatreText }
@@ -134,7 +136,7 @@
 .melody-wave {
   position: relative;
   display: flex;
-  width: 86%;
+  width: 75%;
   height: 100%;
   margin: auto;
   justify-content: space-between;
@@ -149,10 +151,10 @@
   mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent);
 }
 .melody-wave i {
-  width: .74%;
+  width: .77%;
   border-radius: 2cqh;
   background: linear-gradient(#eca235,#fff0b0 38%,#fff5c3 55%,#e89231);
-  box-shadow: 0 0 1.7cqh #ffad2e99;
+  box-shadow: 0 0 .45cqh #ff9125, 0 0 1.6cqh #ffad2ea8;
   transform: scaleY(.065);
 }
 .melody-wave[data-playing=true] i { transform: scaleY(.86) }
@@ -187,4 +189,27 @@
 }
 @keyframes melody-lower { from { translate: 0 -20cqh } to { translate: 0 0 } }
 @keyframes melody-fade { from { opacity: 0; transform: translateY(2cqh) } }
-@keyframes melody-pulse { from { transform: scaleY(.16) } to { transform: scaleY(1) } }
+@keyframes melody-pulse { from { transform: scaleY(.32) } to { transform: scaleY(1) } }
+
+/* The editor's phase controls sit outside the projection, including on narrow screens. */
+.pv-backdrop:has(.th-melody) {
+  display: grid;
+  grid-template: 52px minmax(0,1fr) / minmax(0,1fr) 52px;
+}
+.pv-backdrop:has(.th-melody) > .pv-stages:not(.pv-lay) {
+  position: static;
+  grid-area: 1 / 1;
+  max-width: none;
+  padding-inline: 8px;
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: auto;
+}
+.pv-backdrop:has(.th-melody) .pv-stage { flex: none; white-space: nowrap }
+.pv-backdrop:has(.th-melody) > .pv-close { position: static; grid-area: 1 / 2; place-self: center }
+.pv-backdrop > .theme-theatre:has(.th-melody) {
+  grid-area: 2 / 1 / 3 / -1;
+  place-self: center;
+  width: min(100%, (100dvh - 52px) * 16 / 9);
+  height: min(100%, 56.25vw);
+}
