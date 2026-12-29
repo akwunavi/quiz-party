@@ -11,6 +11,19 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1'
+        testInstrumentationRunner 'ru.quizparty.tv.SizeProbe'
+    }
+    // The test-only measurement APK targets the same package and disposable
+    // CI signer for both variants. No diagnostics or extra permissions ship.
+    testBuildType 'compact'
+    buildTypes {
+        compact {
+            initWith release
+            signingConfig signingConfigs.debug
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -27,6 +40,23 @@ def art = tasks.register('stageTheatre', Sync) {
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/theatre'))
 tasks.named('preBuild').configure { dependsOn(art) }
+
+// At packaging time only. Higher priority than main assets, so one backdrop
+// goes into the APK. No transcoder, second resolution or network fetch on TV.
+def compactArtDir = layout.buildDirectory.dir('generated/compactTheatre')
+def background = file('../../../public/theatre/house.webp')
+def packBackground = tasks.register('packTvBackground', Exec) {
+    inputs.file(background)
+    inputs.property('width', 1280)
+    inputs.property('quality', 78)
+    def target = compactArtDir.get().file('house.webp').asFile
+    outputs.file(target)
+    doFirst { target.parentFile.mkdirs() }
+    commandLine 'cwebp', '-quiet', '-resize', '1280', '0', '-m', '6',
+            '-q', '78', '-metadata', 'none', background.absolutePath, '-o', target.absolutePath
+}
+android.sourceSets.compact.assets.srcDir(compactArtDir)
+tasks.matching { it.name == 'preCompactBuild' }.configureEach { dependsOn(packBackground) }
 
 dependencies {
     implementation 'org.nanohttpd:nanohttpd:2.3.1'

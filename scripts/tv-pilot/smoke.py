@@ -1,5 +1,6 @@
 """Black-box test of the installed APK on a disposable Android TV emulator."""
 import io
+import os
 import ipaddress
 import json
 import re
@@ -62,20 +63,72 @@ def request(identity, action, **args):
     return json.loads(response.split(b"\r\n\r\n", 1)[1])
 
 
-start()
-address, pairing = scan("host")
-host, player = secrets.token_hex(24), secrets.token_hex(24)
-request(host, "pair", code=pairing)
-_, joining = scan("join")
-request(player, "join", code=joining, name="Команда ТВ")
-request(host, "start", rev=0)
-assert request(player, "answer", index=0, choice=1, previous=-1)["choice"] == 1
-request(host, "pause", rev=1)
-adb("shell", "am", "force-stop", APP)
-start()
-assert request(player, "state")["choice"] == 1
-assert request(host, "state")["paused"] is True
-adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
-_, replacement = scan("host")
-assert replacement != pairing
-print("Android TV passed: pairing, registration, answer, pause, process restart, D-pad")
+def footprint(label):
+    # Instrumentation stops the target process. Always restart explicitly.
+    result = adb("shell", "am", "instrument", "-w", APP + ".test/ru.quizparty.tv.SizeProbe").decode()
+    values = {k: int(v) for k, v in re.findall(r"INSTRUMENTATION_RESULT: (\w+Bytes)=(\d+)", result)}
+    if len(values) != 3:
+        raise RuntimeError("StorageStats unavailable: " + result[-500:])
+    app, data, cache = (values[key] for key in ("appBytes", "dataBytes", "cacheBytes"))
+    assert app > 0 and data >= cache
+    row = f"| {label} | {app} | {data - cache} | {cache} | {app + data} |"
+    print(row, flush=True)
+    rows.append(row)
+
+
+def fresh_trial(label):
+    global address
+    footprint(label + " · installed")
+    start()
+    address, _ = scan("host")
+    footprint(label + " · lobby")
+    start()
+    address, pairing = scan("host")
+    host, player = secrets.token_hex(24), secrets.token_hex(24)
+    request(host, "pair", code=pairing)
+    _, joining = scan("join")
+    request(player, "join", code=joining, name="Команда ТВ")
+    request(host, "start", rev=0)
+    assert request(player, "answer", index=0, choice=1, previous=-1)["choice"] == 1
+    request(host, "pause", rev=1)
+    adb("shell", "am", "force-stop", APP)
+    footprint(label + " · saved")
+    resume(host, player)
+    adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+    _, replacement = scan("host")
+    assert replacement != pairing
+    print(label + " passed: pairing, answer, pause, process restart, D-pad", flush=True)
+    return host, player
+
+
+def resume(host, player):
+    start()
+    for _ in range(10):
+        try:
+            if request(player, "state")["choice"] == 1 and request(host, "state")["paused"] is True:
+                return
+        except (AssertionError, OSError):
+            pass
+        time.sleep(1)
+    raise RuntimeError("Answer or pause lost")
+
+
+if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
+    raise RuntimeError("Use a disposable emulator")
+rows = ["### Android StorageStats · bytes", "| Stage | Code | Data without cache | Cache | Total |",
+        "|---|---:|---:|---:|---:|"]
+debug_host, debug_player = fresh_trial("Debug")
+adb("install", "-r", "-t", "QuizParty-TV.apk")
+resume(debug_host, debug_player)
+print("Same signer replacement retained the game", flush=True)
+footprint("After replacement")
+# Clean trial with the same package and ART/webview environment.
+adb("shell", "pm", "clear", APP)
+host, player = fresh_trial("Compact")
+for _ in range(10):
+    adb("shell", "am", "force-stop", APP)
+    resume(host, player)
+footprint("Compact · 10 more starts")
+if os.getenv("GITHUB_STEP_SUMMARY"):
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+        print("\n".join(rows), file=out)

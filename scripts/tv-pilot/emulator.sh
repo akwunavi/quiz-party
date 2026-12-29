@@ -6,7 +6,13 @@ export ANDROID_USER_HOME="$HOME/.android"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 sdkmanager --list > "$RUNNER_TEMP/packages"
-image=$(awk '$1 ~ /^system-images;android-3[0-5];android-tv;x86(_64)?$/ {print $1}' "$RUNNER_TEMP/packages" | sort -Vr | head -n1)
+images=$(awk '$1 ~ /^system-images;android-[0-9]+;android-tv;x86(_64)?$/ {print $1}' "$RUNNER_TEMP/packages" | sort -Vu)
+if [[ "${TV_DEVICE:-current}" == older ]]; then
+  # API 29 is Android 10. Only use TV images, not phone system images.
+  image=$(grep -E 'android-(29|30|31);' <<< "$images" | head -n1)
+else
+  image=$(grep -E 'android-3[2-5];' <<< "$images" | tail -n1)
+fi
 if [[ -z "$image" ]]; then
   echo 'No supported Android TV image available'
   exit 1
@@ -45,7 +51,12 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put global window_animation_scale 0
-adb install -r QuizParty-TV-debug.apk
+adb shell getprop ro.build.version.release
+adb shell dumpsys webviewupdate | grep -i 'Current WebView package' || true
+# All installs and resets below are confined to this disposable, freshly-created AVD.
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || exit 1
+adb install -t QuizParty-TV-debug.apk
+adb install -t SizeProbe.apk
 python3 -m venv "$RUNNER_TEMP/vision"
 "$RUNNER_TEMP/vision/bin/pip" install --quiet zxing-cpp==2.3.0 pillow==11.3.0
 "$RUNNER_TEMP/vision/bin/python" scripts/tv-pilot/smoke.py

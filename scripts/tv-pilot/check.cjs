@@ -73,6 +73,20 @@ async function run() {
     }
     await qr('host')
     await tv.reload()
+    await qr('host')
+    const background = await tv.evaluate(async () => {
+      const image = new Image()
+      image.src = '/house.webp'
+      await image.decode()
+      await document.fonts.ready
+      return [image.naturalWidth, image.naturalHeight, document.fonts.check('700 24px Lora', 'Игра')]
+    })
+    console.log('Theatre background', background)
+    if (process.env.QUIZ_TV_PACKED) {
+      assert.equal(background[0], 1280)
+      assert.ok(Math.abs(background[1] - 720) < 2)
+      assert.equal(background[2], true)
+    }
     const host = await open(await qr('host'), phone)
     const join = await qr('join')
     const players = await Promise.all(teams.map(async ([name]) => {

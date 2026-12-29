@@ -12,7 +12,8 @@ public class BrowserTest {
     @Test public void offlinePhones() throws Exception {
         String root = System.getenv("QUIZ_TV_TEST_ROOT");
         Assume.assumeTrue(root != null);
-        File assets = new File(root, "labs/android-tv/app/src/main/assets");
+        String packed = System.getenv("QUIZ_TV_PACKED");
+        File assets = packed == null ? new File(root, "labs/android-tv/app/src/main/assets") : new File(packed);
         File theatre = new File(root, "public/theatre");
         Room.Store disk = new Room.Store() {
             String state;
@@ -21,7 +22,7 @@ public class BrowserTest {
         };
         LanServer app = new LanServer("127.0.0.1", 17331, name -> {
             File file = new File(assets, name);
-            return new FileInputStream(file.exists() ? file : new File(theatre, name));
+            return new FileInputStream(packed != null || file.exists() ? file : new File(theatre, name));
         }, disk, System::currentTimeMillis);
         app.start(5000, true);
         try {

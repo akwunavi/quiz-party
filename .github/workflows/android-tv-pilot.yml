@@ -43,41 +43,64 @@ jobs:
           if [ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ] || [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           fi
-      - name: Test room and build Android TV debug APK
+      - name: Build control and compact pilot
+        working-directory: labs/android-tv
+        run: |
+          if ! command -v cwebp >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get -y install --no-install-recommends webp
+          fi
+          cwebp -version
+          gradle --no-daemon assembleDebug assembleCompact assembleCompactAndroidTest
+          cp app/build/outputs/apk/compact/app-compact.apk QuizParty-TV.apk
+          cp app/build/outputs/apk/debug/app-debug.apk QuizParty-TV-debug.apk
+          cp app/build/outputs/apk/androidTest/compact/*androidTest.apk SizeProbe.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in QuizParty-TV-debug.apk QuizParty-TV.apk; do
+            "$tools/apksigner" verify "$apk"
+            "$tools/aapt" dump badging "$apk" > /tmp/quiz-tv-badging
+            grep -F 'leanback-launchable-activity:' /tmp/quiz-tv-badging
+          done
+          sha256sum QuizParty-TV.apk > SHA256SUMS
+          python3 ../../scripts/tv-pilot/size.py QuizParty-TV-debug.apk QuizParty-TV.apk "$RUNNER_TEMP/packed"
+      - name: Test the room and rehearse using the compact APK's actual assets
         working-directory: labs/android-tv
         env:
           QUIZ_TV_TEST_ROOT: ${{ github.workspace }}
+          QUIZ_TV_PACKED: ${{ runner.temp }}/packed
           NODE_PATH: ${{ runner.temp }}/tv/node_modules
           SHOTS: ${{ runner.temp }}/tv-screens
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
+        run: gradle --no-daemon testCompactUnitTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: TV-rehearsal
           path: ${{ runner.temp }}/tv-screens/*.png
           retention-days: 10
-      - name: Verify the debug signature and TV launcher
-        working-directory: labs/android-tv
-        run: |
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          "$tools/apksigner" verify "$apk"
-          "$tools/aapt" dump badging "$apk" > /tmp/quiz-tv-badging
-          grep -F 'leanback-launchable-activity:' /tmp/quiz-tv-badging
-          cp "$apk" QuizParty-TV-debug.apk
-          sha256sum QuizParty-TV-debug.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: QuizParty-TV-debug
+          name: QuizParty-TV
           path: |
-            labs/android-tv/QuizParty-TV-debug.apk
+            labs/android-tv/QuizParty-TV.apk
             labs/android-tv/SHA256SUMS
           if-no-files-found: error
           retention-days: 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-test-only
+          path: |
+            labs/android-tv/QuizParty-TV-debug.apk
+            labs/android-tv/SizeProbe.apk
+          if-no-files-found: error
+          retention-days: 1
 
   television:
     needs: apk
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [current, older]
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
@@ -86,8 +109,13 @@ jobs:
           sparse-checkout: scripts/tv-pilot
       - uses: actions/download-artifact@v4
         with:
-          name: QuizParty-TV-debug
-      - name: Run installed APK on Android TV
+          name: QuizParty-TV
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-test-only
+      - name: Compare installed footprints and restore a saved game
+        env:
+          TV_DEVICE: ${{ matrix.device }}
         run: |
           sha256sum --check SHA256SUMS
           bash scripts/tv-pilot/emulator.sh
