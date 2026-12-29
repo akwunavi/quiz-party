@@ -46,6 +46,7 @@ python3 -B ops/release25/test_release.py
 python3 -B ops/release27/test_release.py
 python3 -B ops/release28/build.py >/dev/null
 python3 -B ops/release28/test_release.py
+python3 -B ops/release29/test_release.py
 sql -d legacy -f ops/audit/compare.sql > "$lab/upgrade"
 diff -u "$lab/initial" "$lab/upgrade"
 sql -d legacy -c "select 'upgrade',1/((count(*)=1 and bool_and(a.accepted_at=a.updated_at and a.answer_text='fixture'))::int) from answers a join pack_plays h using(game_id)"
@@ -88,7 +89,7 @@ for db in postgres legacy restored; do
   sql -d "$db" -f ops/audit/access.sql
   sql -d "$db" -f ops/audit/melody.sql
   sql -d "$db" -f ops/audit/compare.sql > "$lab/pause-$db"
-  diff -u "$lab/pause-postgres" "$lab/pause-$db"
+  diff -u ops/release29/reference-0029.txt "$lab/pause-$db"
 done
 sql -f supabase/migrations/0029_game_pause.sql
 sql -f ops/audit/compare.sql > "$lab/pause-repeat"

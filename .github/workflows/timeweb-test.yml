@@ -2,9 +2,9 @@ name: Timeweb isolated database tests
 on:
   workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028]
+    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028, ops/release-pause-0029]
   pull_request:
-    paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
+    paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/release29/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,7 @@ jobs:
             ops/release25
             ops/release27
             ops/release28
+            ops/release29
             ops/audit
             supabase/migrations
       - run: python3 ops/release/test_batch.py
@@ -37,6 +38,7 @@ jobs:
             python3 -B ops/release27/test_install.py
             python3 -B ops/release27/build.py | cmp - ops/release27/install-0027.py
             python3 -B ops/release28/build.py | cmp - ops/release28/install-0028.py
+            python3 -B ops/release29/build.py | cmp - ops/release29/install-0029.py
             bash ops/audit/replay.sh
           '
   installation:
@@ -52,6 +54,7 @@ jobs:
             ops/release25
             ops/release27
             ops/release28
+            ops/release29
             ops/audit
             supabase/migrations
       - name: Smoke test in a disposable runner without production credentials
@@ -122,6 +125,25 @@ jobs:
           gate28 apply-0028 | grep -Fx APPLIED
           gate28 plan-0028 | grep -Fx VERIFIED
           gate28 check-0026 | grep -Fx VERIFIED
+          python3 -B ops/release29/build.py > "$RUNNER_TEMP/install29.py"
+          cmp "$RUNNER_TEMP/install29.py" ops/release29/install-0029.py
+          sudo python3 -I "$RUNNER_TEMP/install29.py" stage
+          sudo python3 -I "$RUNNER_TEMP/install29.py" enable | grep -Fx 'REHEARSED ENABLED 0026-0029'
+          gate29() {
+            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0029/gate -c quiz-0024
+          }
+          if gate29 'apply-0029 other'; then exit 1; else test "$?" = 64; fi
+          gate29 check-0026 | grep -Fx VERIFIED
+          gate29 plan-0029 | grep -Fx REHEARSED
+          sudo python3 -I "$RUNNER_TEMP/install29.py" disable
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0028/gate
+          sudo python3 -I "$RUNNER_TEMP/install29.py" enable | grep -Fx 'REHEARSED ENABLED 0026-0029'
+          gate29 apply-0029 | grep -Fx APPLIED
+          gate29 plan-0029 | grep -Fx VERIFIED
+          gate29 check-0026 | grep -Fx VERIFIED
+          # End the disposable installation test. No production rollback.
+          sudo python3 -I "$RUNNER_TEMP/install29.py" disable
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0028/gate
           sudo python3 -I "$RUNNER_TEMP/install28.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0027/gate
           sudo python3 -I "$RUNNER_TEMP/install27.py" disable
