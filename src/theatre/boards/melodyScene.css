@@ -64,6 +64,16 @@
   transform: scaleX(var(--mirror));
 }
 
+.th-melody:not([data-pair]) .melody-scene .melody-lights i:last-child { opacity: 0 }
+.melody-track[aria-hidden=true] { pointer-events: none }
+.melody-track[aria-hidden=true] .melody-lens {
+  color: transparent;
+  background: #251622;
+  box-shadow: inset 0 0 0 .45cqh #836442;
+  transition: color .45s, background .6s, box-shadow .6s;
+}
+.melody-track[aria-hidden=true] .melody-topic { color: #fff0d4 }
+
 /* The topic and its original numbered lens stay in place through the auction. */
 .melody-track {
   position: absolute;
@@ -175,6 +185,6 @@
     animation-delay: calc(-.17s * var(--phase));
   }
 }
-@keyframes melody-lower { from { translate: 0 -105% } to { translate: 0 0 } }
+@keyframes melody-lower { from { translate: 0 -20cqh } to { translate: 0 0 } }
 @keyframes melody-fade { from { opacity: 0; transform: translateY(2cqh) } }
 @keyframes melody-pulse { from { transform: scaleY(.16) } to { transform: scaleY(1) } }

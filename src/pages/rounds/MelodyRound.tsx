@@ -1183,10 +1183,11 @@ function TheatreMelodyBoard(props: BoardProps) {
   const nav = !preview && nyNavEnabled()
   const full = m.stage === 'bidding' ? s.bidSec ?? 10 : m.stage === 'answering' ? s.answerSec ?? 30
     : m.stage === 'passed' ? s.passAnswerSec ?? 10 : m.stage === 'snippet' ? m.snippetSec ?? 5 : total
+  const timed = m.stage === 'bidding' || m.stage === 'snippet' || m.stage === 'answering' || m.stage === 'passed'
   return <div style={{ display: 'contents' }} onPointerDown={preview ? undefined : unlockAudio}>
     <Stage className="th-melody" soloLamp={!idle && !spin}
       title={round.title_lines.join(' ') || 'Угадай мелодию'} label={theatreLabels[m.stage ?? 'idle']}
-      seconds={!idle && !spin && deadline && m.stage !== 'listen' ? left : null} total={Math.max(1, full, left)}>
+      seconds={timed && deadline ? left : null} total={Math.max(1, full, left)}>
       <TheatreMelodyScene stage={m.stage ?? 'idle'} trackKey={m.key}
         topic={themes[b.ti]?.name || `Тема ${b.ti + 1}`} number={b.i + 1} multiplier={b.curMult}
         board={<Board themes={themes.map(t => ({ name: t.name, labels: t.tracks.map((_, i) => i + 1) }))}
