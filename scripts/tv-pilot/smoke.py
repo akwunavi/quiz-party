@@ -197,12 +197,16 @@ def media_trial(host, player):
     for index, question in enumerate(manifest["questions"]):
         mime = media[question["media"]]
         deadline = time.monotonic() + 30
-        while state["phase"] == "loading":
-            assert not state.get("failed"), "TV failed to decode " + mime
-            assert time.monotonic() < deadline, "TV loading timeout for " + mime
+        while True:
+            status = (mime, state["phase"], state.get("failed"), state.get("reason"),
+                      state.get("played"), state.get("ms"))
+            assert not state.get("failed"), status
+            if state["phase"] == "question" and (mime.startswith("image/") or state.get("played")):
+                print("Verified TV playback state", status, flush=True)
+                break
+            assert state["phase"] in ("loading", "question") and time.monotonic() < deadline, status
             time.sleep(0.35)
             state = request(host, "state")
-        assert state["phase"] == "question" and not state.get("failed"), mime
         assert state["index"] == index and state["text"] == question["text"]
         choice = question["correct"]
         reply = request(player, "answer", index=index, choice=choice, previous=-1)
@@ -232,6 +236,9 @@ def diagnostics(kind, error, trace):
                "chromium:W", "*:S").decode(errors="replace")
     events = [line for line in logs.splitlines() if APP in line or "AndroidRuntime" in line]
     print(re.sub(r"[a-f0-9]{32,}", "[redacted]", "\n".join(events[-16:])))
+    media_logs = adb("logcat", "-d", "-t", "1000", "MediaCodec:W", "chromium:W",
+                     "CCodec:W", "ACodec:W", "cr_media:E", "*:S").decode(errors="replace")
+    print(re.sub(r"[a-f0-9]{32,}", "[redacted]", media_logs[-2000:]))
     sys.__excepthook__(kind, error, trace)
 
 
@@ -253,7 +260,8 @@ for _ in range(10):
     adb("shell", "am", "force-stop", APP)
     resume(host, player)
 footprint("Compact · 10 more starts")
+media_trial(host, player)
+footprint("Compact · media game")
 if os.getenv("GITHUB_STEP_SUMMARY"):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
         print("\n".join(rows), file=out)
-media_trial(host, player)

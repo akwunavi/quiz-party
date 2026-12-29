@@ -212,7 +212,8 @@ function question(s) {
   if (s.role === 'host') {
     control = reveal ? button('next', s.index + 1 === s.total ? 'Итоги' : 'Следующий вопрос') :
       '<div class="actions">' + (s.phase === 'question' ?
-        s.failed ? button('retry', 'Повторить загрузку') : button(s.paused ? 'resume' : 'pause', s.paused ? 'Продолжить' : 'Пауза', true) : '') +
+        s.failed ? button('retry', 'Повторить загрузку') :
+          s.recovering ? button('waiting', 'Загрузка…', true, true) : button(s.paused ? 'resume' : 'pause', s.paused ? 'Продолжить' : 'Пауза', true) : '') +
         button('close', 'Показать ответ') + '</div>'
   }
   return '<div class="strip"><span>Вопрос ' + (s.index + 1) + ' из ' + s.total + '</span>' +
@@ -238,7 +239,11 @@ function result(s) {
 let playing
 function media(s) {
   const box = $('stage-media')
-  const item = !s.pairing && !s.failed && s.media
+  const item = !s.failed && s.media
+  if (s.pairing && item) {
+    if (playing && playing.el.pause) playing.el.pause()
+    return
+  }
   if (playing && (!item || playing.key !== item.key)) {
     const { el, alarm } = playing
     playing = null
@@ -256,14 +261,19 @@ function media(s) {
     function signal() {
       if (current !== playing) return
       clearTimeout(current.alarm)
-      if (current.error || state.phase === 'loading') {
-        request({ action: current.error ? 'problem' : 'ready', key: item.key })
+      if (!state.pairing && (current.error || state.phase === 'loading' || state.recovering)) {
+        request({ action: current.error ? 'problem' : 'ready', key: item.key, reason: current.reason })
       }
     }
-    function fail() { current.error = true; signal() }
-    function watch() {
+    function fail(reason) {
+      current.reason = typeof reason === 'string' ? reason : el.error ? 'media' + el.error.code : 'unknown'
+      current.error = true
+      signal()
+    }
+    current.fail = fail
+    function watch(ms = 12000) {
       clearTimeout(current.alarm)
-      current.alarm = setTimeout(fail, 12000)
+      current.alarm = setTimeout(() => fail(current.ready ? 'buffering' : 'timeout'), ms)
     }
     function ready() { current.ready = true; signal() }
     el.onerror = fail
@@ -272,9 +282,14 @@ function media(s) {
       el.preload = 'auto'
       el.playsInline = true
       el.oncanplay = ready
-      el.onwaiting = () => { if (!el.paused) watch() }
+      el.onwaiting = () => { if (!el.paused && current.ready) watch(350) }
       el.onplaying = () => clearTimeout(current.alarm)
       el.onended = () => clearTimeout(current.alarm)
+      el.ontimeupdate = () => {
+        if (current === playing && el.currentTime > 0 && state.phase === 'question' && !state.played) {
+          request({ action: 'playing', key: item.key })
+        }
+      }
       if (kind === 'audio') box.textContent = '♫'
     }
     box.appendChild(el)
@@ -284,8 +299,8 @@ function media(s) {
   }
   const current = playing
   // A state poll retries a lost ready/problem acknowledgement.
-  if (current.error || current.ready && s.phase === 'loading') {
-    request({ action: current.error ? 'problem' : 'ready', key: item.key })
+  if (current.error || current.ready && (s.phase === 'loading' || s.recovering)) {
+    request({ action: current.error ? 'problem' : 'ready', key: item.key, reason: current.reason })
     return
   }
   const el = current.el
@@ -296,7 +311,7 @@ function media(s) {
     } else if (el.paused && !el.ended && !current.starting) {
       current.starting = true
       el.play().catch(error => {
-        if (error.name !== 'AbortError') el.onerror()
+        if (error.name !== 'AbortError') current.fail(error.name)
       }).then(() => { current.starting = false })
     }
   }
@@ -319,14 +334,16 @@ function render(s) {
     document.body.dataset.index = String(s.index)
     $('role').textContent = s.role === 'host' ? 'Пульт' : s.role === 'screen' ? 'TV' : s.name
     $('foot').textContent = s.role === 'screen' ?
+      (s.phase === 'lobby' ? '← → Пакеты на ТВ　 ·　 ' : '') +
       (s.pairing ? (s.paired ? 'ОК на пульте ТВ — скрыть код' : 'Телевизор и телефон должны быть в одной сети') :
         'ОК на пульте ТВ — сменить ведущего') : ''
+    if (browse && (s.phase !== 'lobby' || browse.rev !== s.rev)) hideShelf()
     if (s.phase === 'lobby' || s.pairing) root.innerHTML = lobby(s)
     else if (s.phase === 'final') root.innerHTML = result(s)
     else root.innerHTML = question(s)
     if ($('qr')) paintQr(s)
-    if (s.role === 'screen' && s.media && !s.pairing && !s.failed && s.phase === 'question')
-      document.body.classList.add('has-media')
+    if (s.role === 'screen' && s.media && !s.pairing && !s.failed)
+      document.body.classList.add(s.recovering || s.phase === 'loading' ? 'preload' : 'has-media')
     if (s.role === 'screen') fitStage()
   }
   if (s.role === 'screen') media(s)
@@ -351,7 +368,63 @@ root.addEventListener('click', e => {
     request({ action: el.id, rev: state.rev })
   }
 })
-window.tvOk = () => {
+// Viewing and choosing installed packs is safe with just the D-pad.
+let browse, browsing = false, hideTimer
+function hideShelf() {
+  clearTimeout(hideTimer)
+  browse = null
+  $('tv-shelf').hidden = true
+}
+async function tvLibrary(action, rev, data) {
+  const response = await fetch('/library', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quiz': auth.id },
+    body: JSON.stringify({ action, rev, ...data }),
+  })
+  const value = await response.json()
+  if (!response.ok) throw new Error(value.error)
+  return value
+}
+window.tvBrowse = async step => {
+  if (!state || state.role !== 'screen' || state.phase !== 'lobby' || browsing) return
+  const rev = state.rev
+  browsing = true
+  try {
+    if (!browse) {
+      const library = await tvLibrary('list', rev)
+      if (!state || state.phase !== 'lobby' || rev !== state.rev) return
+      const items = library.items
+      if (library.online) items.unshift({ title: library.title, online: true })
+      const index = library.online ? 0 : items.findIndex(item => item.id === library.selected)
+      browse = { items, index, rev, free: library.free }
+    }
+    const items = browse.items
+    browse.index = (browse.index + step + items.length) % items.length
+    const item = items[browse.index], box = $('tv-shelf')
+    box.innerHTML = '<div><p class="eyebrow">Пакеты · ' + (browse.index + 1) + ' из ' + items.length +
+      '</p><h1>‹　' + escapeText(item.title) + '　›</h1><p>' + (item.online ? 'Онлайн' :
+        (item.id === 'demo' ? 'Встроенный' : 'На ТВ · ' + (item.bytes / 1048576).toFixed(1) + ' МБ') +
+        ' · Вопросов ' + item.count) + '</p><p>Свободно ' + Math.floor(browse.free / 1048576) +
+        ' МБ</p><strong>← → Листать　 ·　 ОК ' + (item.online || !state.online && item.id === state.packId ?
+          'Вернуться' : 'Выбрать') + '</strong></div>'
+    box.hidden = false
+    clearTimeout(hideTimer)
+    hideTimer = setTimeout(hideShelf, 10000)
+  } catch (e) { notice(e.message) } finally { browsing = false }
+}
+window.tvOk = async () => {
+  if (browsing) return
+  if (browse) {
+    const { items, index, rev } = browse
+    const item = items[index]
+    hideShelf()
+    if (item.online || !state || !state.online && item.id === state.packId) return
+    browsing = true
+    try {
+      await tvLibrary('select', rev, { id: item.id, revision: item.revision })
+      request({ action: 'state' })
+    } catch (e) { notice(e.message) } finally { browsing = false }
+    return
+  }
   if (state && state.role === 'screen' && state.paired) {
     request({ action: state.pairing ? 'cancelPair' : 'reconnect' })
   }

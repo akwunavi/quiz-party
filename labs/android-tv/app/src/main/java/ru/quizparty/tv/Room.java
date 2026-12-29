@@ -78,7 +78,7 @@ final class Room {
         for (int i = 0; i < local.length(); i++) items.put(local.getJSONObject(i));
         return new JSONObject().put("selected", selected()).put("online", !source.isEmpty())
                 .put("title", pack.getString("title")).put("items", items)
-                .put("free", shelf.free()).put("reserve", PackShelf.RESERVE);
+                .put("damaged", shelf.damaged()).put("free", shelf.free()).put("reserve", PackShelf.RESERVE);
     }
 
     synchronized void select(JSONObject next, String url) throws Exception {
@@ -119,6 +119,7 @@ final class Room {
     final String screen = token();
     private JSONObject state;
     private String qrLink;
+    private String playback;
     private JSONArray qr;
 
     Room(String origin, Store disk, Clock clock) throws Exception {
@@ -165,6 +166,13 @@ final class Room {
                     && !clock.boot().equals(state.optString("boot"))) {
                 state.put("phase", "closed").put("deadline", 0L).put("rev", state.getInt("rev") + 1);
                 disk.save(state.toString());
+            } else if ("question".equals(phase(state, clock.now())) &&
+                    questions().getJSONObject(state.getInt("index")).has("media")) {
+                // A fresh WebView no longer owns the previous decoder. Freeze
+                // the remaining time until the host chooses to play again.
+                state.put("paused", remaining(state, clock.now())).put("recovering", true)
+                        .put("mediaKey", token()).put("failed", false).put("rev", state.getInt("rev") + 1);
+                disk.save(state.toString());
             }
         }
     }
@@ -203,7 +211,12 @@ final class Room {
         long now = clock.now();
         require(id.matches("[a-f0-9]{48}"), "Подключись по QR-коду");
         String action = body.getString("action");
-        if (!action.equals("state")) {
+        if (action.equals("playing")) {
+            require(screen.equals(id) && !state.optString("mediaKey").isEmpty()
+                    && state.getString("mediaKey").equals(body.getString("key"))
+                    && "question".equals(phase(state, now)), "Вопрос уже сменился");
+            playback = body.getString("key");
+        } else if (!action.equals("state")) {
             require(!modifying || action.equals("join"), "Дождись завершения работы с пакетом");
             JSONObject draft = new JSONObject(state.toString());
             change(draft, id, action, body, now);
@@ -228,6 +241,9 @@ final class Room {
         }
         if (action.equals("reconnect")) {
             require(screen.equals(id), "Нужен телевизор");
+            if (p.equals("question") && s.getLong("paused") == 0) {
+                s.put("paused", remaining(s, now)).put("rev", s.getInt("rev") + 1);
+            }
             s.put("pair", token());
             // The old host stays connected until the replacement actually pairs.
             return;
@@ -270,13 +286,21 @@ final class Room {
                     && (p.equals("loading") || p.equals("question")), "Вопрос уже сменился");
             if (action.equals("ready")) {
                 require(!s.optBoolean("failed"), "Повтори загрузку медиа");
-                if (p.equals("question")) return;
-                s.put("phase", "question").put("boot", clock.boot()).put("failed", false)
-                        .put("deadline", now + pack.getInt("seconds") * 1000L);
+                if (p.equals("question")) {
+                    if (!s.optBoolean("recovering")) return;
+                    s.put("recovering", false);
+                } else {
+                    require(s.getString("pair").isEmpty(), "Сначала вернись к вопросу");
+                    s.put("phase", "question").put("boot", clock.boot()).put("failed", false)
+                            .put("deadline", now + pack.getInt("seconds") * 1000L);
+                }
             } else {
                 if (s.optBoolean("failed")) return;
                 if (p.equals("question")) s.put("paused", remaining(s, now));
-                s.put("failed", true);
+                String reason = b.optString("reason", "");
+                s.put("failed", true).put("recovering", false)
+                        .put("reason", reason.matches("media[1-4]|timeout|buffering|NotAllowedError|NotSupportedError")
+                                ? reason : "unknown");
             }
             s.put("rev", s.getInt("rev") + 1);
             return;
@@ -299,15 +323,17 @@ final class Room {
             case "retry":
                 require((p.equals("loading") || p.equals("question")) && s.optBoolean("failed"),
                         "Медиа уже доступно");
-                s.put("failed", false).put("mediaKey", token());
+                s.put("failed", false).put("recovering", p.equals("question")).put("mediaKey", token());
                 break;
             case "resume":
-                require(p.equals("question") && !s.optBoolean("failed") && s.getLong("paused") > 0, "Таймер не на паузе");
+                require(p.equals("question") && s.getLong("paused") > 0, "Таймер не на паузе");
+                require(!s.optBoolean("failed") && !s.optBoolean("recovering") && s.getString("pair").isEmpty(),
+                        "Дождись показа вопроса на ТВ");
                 s.put("boot", clock.boot()).put("deadline", now + s.getLong("paused")).put("paused", 0L);
                 break;
             case "close":
                 require(p.equals("question") || p.equals("closed") || p.equals("loading"), "Вопрос уже закрыт");
-                s.put("phase", "reveal").put("failed", false).put("mediaKey", "").put("deadline", 0L).put("paused", 0L);
+                s.put("phase", "reveal").put("recovering", false).put("failed", false).put("mediaKey", "").put("deadline", 0L).put("paused", 0L);
                 break;
             case "next":
                 require(p.equals("reveal"), "Сначала покажи ответ");
@@ -327,7 +353,7 @@ final class Room {
         boolean waiting = questions().getJSONObject(index).has("media");
         s.put("boot", clock.boot()).put("index", index).put("phase", waiting ? "loading" : "question")
                 .put("deadline", waiting ? 0L : now + pack.getInt("seconds") * 1000L).put("paused", 0L)
-                .put("failed", false).put("mediaKey", waiting ? token() : "");
+                .put("failed", false).put("recovering", false).put("mediaKey", waiting ? token() : "");
     }
 
     private JSONObject view(String id, long now) throws Exception {
@@ -357,10 +383,15 @@ final class Room {
         }
         if (!lobby && !end) {
             JSONObject item = questions().getJSONObject(q);
-            out.put("failed", state.optBoolean("failed")).put("ms", remaining(state, now))
+            out.put("failed", state.optBoolean("failed")).put("recovering", state.optBoolean("recovering"))
+                    .put("ms", remaining(state, now))
                     .put("paused", state.getLong("paused") > 0);
             if (!p.equals("loading") || tv || host)
                 out.put("text", item.getString("text")).put("options", item.getJSONArray("options"));
+            if ((host || tv) && item.has("media")) {
+                out.put("played", state.optString("mediaKey").equals(playback));
+                if (state.optBoolean("failed")) out.put("reason", state.optString("reason", "unknown"));
+            }
             if (tv && item.has("media") && (p.equals("loading") || p.equals("question"))) {
                 String mime = PackSpec.find(pack, item.getString("media")).getString("mime");
                 out.put("media", new JSONObject().put("key", state.getString("mediaKey")).put("mime", mime));

@@ -36,6 +36,7 @@ final class PackShelf {
     private final Map<String, Long> missing = new HashMap<>();
     private JSONObject pending;
     private boolean retired;
+    private final Set<String> damaged = new HashSet<>();
 
     PackShelf(File dir) throws Exception { this(dir, dir::getUsableSpace); }
 
@@ -51,12 +52,16 @@ final class PackShelf {
             Files.createDirectories(dir.toPath());
             for (File entry : entries()) {
                 if (!entry.getName().endsWith(".json")) continue;
-                require(entry.length() <= (1L << 20), "Повреждён список квизов");
-                JSONObject pack = new JSONObject(new String(Files.readAllBytes(entry.toPath()), StandardCharsets.UTF_8));
-                PackSpec.validate(pack);
-                String id = pack.getString("id");
-                require(entry.equals(index(id)), "Повреждён список квизов");
-                packs.put(id, pack);
+                try {
+                    require(entry.length() <= PackSpec.LIMIT, "Повреждён список квизов");
+                    JSONObject pack = PackSpec.parse(Files.readAllBytes(entry.toPath()));
+                    PackSpec.validate(pack);
+                    String id = pack.getString("id");
+                    require(entry.equals(index(id)), "Повреждён список квизов");
+                    packs.put(id, pack);
+                } catch (Exception unreadable) {
+                    damaged.add(entry.getName());
+                }
             }
             // Never collect blobs before every manifest has been read successfully.
             cleanupLaterOnFailure();
@@ -120,7 +125,7 @@ final class PackShelf {
             long bytes = 0, reclaim = 0;
             for (Map.Entry<String, Long> f : assets(pack).entrySet()) {
                 bytes += f.getValue();
-                if (refs.get(f.getKey()) == 1) reclaim += file(f.getKey()).length();
+                if (!damaged() && refs.get(f.getKey()) == 1) reclaim += file(f.getKey()).length();
             }
             rows.put(new JSONObject().put("id", pack.getString("id")).put("title", pack.getString("title"))
                     .put("revision", pack.getInt("revision")).put("count", pack.getJSONArray("questions").length())
@@ -129,9 +134,13 @@ final class PackShelf {
         return rows;
     }
 
+    boolean damaged() { return !damaged.isEmpty(); }
+
     private static long rounded(long size) { return ((size + BLOCK - 1) / BLOCK) * BLOCK; }
 
-    private long required() {
+    private long required() { return required(pending, missing); }
+
+    private static long required(JSONObject pending, Map<String, Long> missing) {
         // Old revision is already charged to free space. A .part becomes
         // the final asset by rename; count the bytes only once.
         long total = RESERVE + BLOCK + rounded(pending.toString().getBytes(StandardCharsets.UTF_8).length);
@@ -140,9 +149,32 @@ final class PackShelf {
     }
 
     private void version(JSONObject proposed) throws Exception {
+        require(!damaged.contains(index(proposed.getString("id")).getName()), "Повреждена запись квиза на ТВ");
         JSONObject old = packs.get(proposed.getString("id"));
         require(old == null || proposed.getInt("revision") > old.getInt("revision")
                 || old.toString().equals(proposed.toString()), "Для изменений нужна новая версия квиза");
+    }
+
+    // Network play needs neither a writable disk for assets nor a full pass
+    // over a same-named local edition. Hash only after the user picks download.
+    synchronized JSONObject estimate(JSONObject manifest) throws Exception {
+        live();
+        try { version(manifest); }
+        catch (Room.Refused unavailable) {
+            return new JSONObject().put("blocked", unavailable.getMessage());
+        }
+        Map<String, Long> absent = new HashMap<>();
+        long bytes = 0;
+        for (Map.Entry<String, Long> f : assets(manifest).entrySet()) {
+            File local = file(f.getKey());
+            if (!local.isFile() || local.length() != f.getValue()) {
+                absent.put(f.getKey(), f.getValue());
+                bytes += f.getValue();
+            }
+        }
+        long free = free(), required = required(manifest, absent);
+        return new JSONObject().put("download", bytes).put("required", required)
+                .put("free", free).put("reserve", RESERVE).put("ready", free >= required);
     }
 
     synchronized JSONObject plan(JSONObject manifest) throws Exception {
@@ -313,7 +345,7 @@ final class PackShelf {
         for (File f : entries()) {
             String name = f.getName();
             if (name.equals("manifest.part") || name.equals("upload.part")
-                    || name.matches("[a-f0-9]{64}") && !keep.contains(name)) {
+                    || !damaged() && name.matches("[a-f0-9]{64}") && !keep.contains(name)) {
                 if (!synced) {
                     syncDirectory();
                     synced = true;

@@ -136,7 +136,8 @@ body.screen {
 .tile span, .eyebrow { overflow-wrap: anywhere; min-width: 0 }
 .tile b { flex-shrink: 0 }
 #stage-media { display: none }
-.screen.has-media #stage-media {
+.screen.preload #stage-media { opacity: 0; pointer-events: none }
+.screen.preload #stage-media, .screen.has-media #stage-media {
   display: grid; place-items: center; position: absolute; left: 8vw; top: 21vh;
   width: 38vw; height: 58vh; color: #fed493; font: 700 20vh Lora,serif;
   border-radius: 2vh; overflow: hidden; background: #100e22b8;
@@ -155,3 +156,11 @@ body.screen {
 .screen .compact .tile { font-size: 2.4vh; min-height: 6vh }
 .screen .compact .tile b { width: 4vh; height: 4vh }
 .screen .compact .options { gap: .8vh }
+
+#tv-shelf:not([hidden]) {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: #0c081ddd; text-align: center;
+}
+#tv-shelf div { background: #201631; padding: 5vh 6vw; border: .2vh solid #ce9c63; border-radius: 2vh }
+#tv-shelf strong { color: #efc783 }
+#tv-shelf h1 { max-width: 62vw; margin: 2vh auto }

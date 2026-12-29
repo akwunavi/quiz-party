@@ -39,6 +39,60 @@ public class PackLibraryTest {
         assertThrows(Room.Refused.class, () -> PackSpec.validate(quiz().put("notes", "hidden")));
     }
 
+    @Test public void mediaRequiresReadyAndNeverRestartsAClockOnRecovery() throws Exception {
+        final long[] now = {1000};
+        Room.Store disk = new Room.Store() {
+            String state;
+            public String read() { return state; }
+            public void save(String value) { state = value; }
+        };
+        PackShelf shelf = new PackShelf(temp.newFolder(), () -> 2L << 30);
+        Room room = new Room("http://tv", disk, () -> now[0], shelf);
+        String host = Room.token(), team = Room.token();
+        room.call(host, command("pair", 0).put("code", new JSONObject(disk.read()).getString("pair")));
+        room.call(team, command("join", 0).put("code", new JSONObject(disk.read()).getString("join")).put("name", "А"));
+        String hash = "a".repeat(64);
+        JSONObject pack = quiz();
+        pack.getJSONArray("questions").getJSONObject(0).put("media", hash);
+        pack.getJSONArray("files").put(new JSONObject().put("hash", hash).put("mime", "video/webm").put("bytes", 100));
+        room.begin(host, 0, false);
+        try {
+            room.select(pack, "https://ivan-quiz-party.ru/tv-packs/demo/v1/manifest.json");
+        } finally { room.release(); }
+        assertEquals("loading", room.call(host, command("start", 1)).getString("phase"));
+        now[0] += 16000;
+        JSONObject waiting = room.call(team, command("state", 2));
+        for (String field : new String[]{"text", "options", "correct", "media", "source", "remote", "packId"})
+            assertFalse(waiting.has(field));
+        String key = room.call(room.screen, command("state", 2)).getJSONObject("media").getString("key");
+        assertThrows(Room.Refused.class, () -> room.call(team, command("ready", 2).put("key", key)));
+        assertEquals(10000L, room.call(room.screen, command("ready", 2).put("key", key)).getLong("ms"));
+        now[0] += 3000;
+        assertTrue(room.call(room.screen, command("problem", 3).put("key", key)).getBoolean("failed"));
+        now[0] += 20000;
+        assertEquals(7000L, room.call(team, command("answer", 4).put("index", 0)
+                .put("previous", -1).put("choice", 0)).getLong("ms"));
+        room.call(host, command("retry", 4));
+        assertThrows(Room.Refused.class, () -> room.call(host, command("resume", 5)));
+        assertThrows(Room.Refused.class, () -> room.call(room.screen, command("ready", 5).put("key", key)));
+        assertThrows(Room.Refused.class, () -> room.media(key));
+        String fresh = room.call(room.screen, command("state", 5)).getJSONObject("media").getString("key");
+        assertTrue(room.call(room.screen, command("ready", 5).put("key", fresh)).getBoolean("paused"));
+        room.call(host, command("resume", 6));
+        now[0] += 1000;
+        assertTrue(room.call(room.screen, command("reconnect", 7)).getBoolean("paused"));
+        assertThrows(Room.Refused.class, () -> room.call(host, command("resume", 8)));
+        room.call(room.screen, command("cancelPair", 8));
+        assertEquals(6000L, room.call(host, command("resume", 8)).getLong("ms"));
+        now[0] += 1500;
+        Room restored = new Room("http://tv", disk, () -> now[0], shelf);
+        JSONObject still = restored.call(team, command("state", 0));
+        assertTrue(still.getBoolean("paused"));
+        assertTrue(still.getBoolean("recovering"));
+        assertEquals(0, still.getInt("choice"));
+        assertEquals(4500L, still.getLong("ms"));
+    }
+
     @Test public void onlyHostCanInstallAndNoEditsAfterStart() throws Exception {
         PackShelf shelf = new PackShelf(temp.newFolder(), () -> 2L << 30);
         Room.Store disk = new Room.Store() {

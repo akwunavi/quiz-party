@@ -18,6 +18,7 @@ final class PackLibrary {
     private String ticket, owner, url;
     private int revision;
     private JSONObject candidate;
+    private boolean installing;
 
     PackLibrary(Room room, PackShelf shelf, RemotePacks remote, Probe probe) {
         this.room = room;
@@ -52,7 +53,8 @@ final class PackLibrary {
                 JSONObject pack = link.isEmpty() ? body.getJSONObject("manifest") : remote.manifest(link);
                 PackSpec.validate(pack);
                 ticket = null;
-                JSONObject plan = shelf.plan(pack);
+                installing = link.isEmpty();
+                JSONObject plan = installing ? shelf.plan(pack) : shelf.estimate(pack);
                 candidate = pack;
                 url = link;
                 owner = host;
@@ -81,8 +83,13 @@ final class PackLibrary {
             valid(host, body.getString("ticket"));
             check(rev == revision, "Повтори выбор пакета");
             switch (op) {
-                case "fetch":
+                case "prepare":
                     check(!url.isEmpty(), "Нужна ссылка на пакет");
+                    JSONObject prepared = shelf.plan(candidate);
+                    installing = true;
+                    return prepared;
+                case "fetch":
+                    check(installing && !url.isEmpty(), "Нужна ссылка на пакет");
                     String hash = body.getString("hash");
                     JSONObject file = PackSpec.find(candidate, hash);
                     long bytes = file.getLong("bytes");
@@ -91,6 +98,7 @@ final class PackLibrary {
                     }
                     return ok;
                 case "commit":
+                    check(installing, "Сначала подготовь пакет");
                     check(!room.local(candidate.getString("id")), "Сначала выбери другой пакет");
                     JSONArray files = candidate.getJSONArray("files");
                     for (int i = 0; i < files.length(); i++) {

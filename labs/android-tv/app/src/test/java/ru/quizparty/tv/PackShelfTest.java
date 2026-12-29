@@ -148,11 +148,41 @@ public class PackShelfTest {
         assertArrayEquals(a, Files.readAllBytes(shelf.file(hash(a)).toPath()));
     }
 
+    @Test public void estimateLargePackAgainstTwoGigabytesAndExtraFiles() throws Exception {
+        JSONObject heavy = pack("film", 1, a);
+        JSONArray files = heavy.getJSONArray("files");
+        JSONArray questions = heavy.getJSONArray("questions");
+        for (int i = 0; i < 8; i++) {
+            String id = hash(new byte[]{(byte) i});
+            files.put(i, new JSONObject().put("hash", id).put("bytes", 128L << 20).put("mime", "video/mp4"));
+            questions.put(i, new JSONObject(questions.getJSONObject(0).toString()).put("media", id));
+        }
+        PackSpec.validate(heavy);
+        JSONObject estimate = shelf.estimate(heavy);
+        assertEquals(1L << 30, estimate.getLong("download"));
+        assertTrue(estimate.getBoolean("ready"));
+        assertTrue(estimate.getLong("required") > (1536L << 20));
+        assertEquals(estimate.getLong("required"), shelf.plan(heavy).getLong("required"));
+        free = 1536L << 20;
+        assertFalse(shelf.estimate(heavy).getBoolean("ready"));
+        assertFalse(shelf.plan(heavy).getBoolean("ready"));
+        assertEquals(0, dir.listFiles().length);
+    }
+
     @Test public void brokenIndexNeverTriggersCollection() throws Exception {
         installFirst();
         File index = new File(dir, "alpha.json");
         Files.write(index.toPath(), new byte[]{'{'});
-        assertThrows(Exception.class, this::reopen);
+        reopen();
+        assertTrue(shelf.damaged());
+        assertNull(shelf.get("alpha"));
+        assertThrows(Room.Refused.class, () -> shelf.plan(pack("alpha", 1, a)));
+        JSONObject other = pack("beta", 1, b);
+        shelf.plan(other);
+        put(b);
+        shelf.commit(other);
+        reopen();
+        shelf.verify(shelf.get("beta"));
         assertArrayEquals(a, Files.readAllBytes(shelf.file(hash(a)).toPath()));
         assertArrayEquals(new byte[]{'{'}, Files.readAllBytes(index.toPath()));
     }

@@ -188,9 +188,28 @@ async function run() {
               const el = document.querySelector(selector)
               return el && (el.tagName === 'IMG' ? el.naturalWidth > 0 : el.readyState >= 2)
             }, '#stage-media ' + tag)
+            if (tag !== 'img') {
+              await tv.waitForFunction(t => document.querySelector('#stage-media ' + t)?.currentTime > 0, tag)
+            }
           }
           for (const phone of [host, ...players]) {
             assert.equal(await phone.locator('#stage-media img, audio, video').count(), 0)
+          }
+          if (origin && i === 2) {
+            // Different from the 503 on first load. Force a decoder error
+            // during playback and check that recovery keeps the timer paused.
+            await tv.locator('#stage-media video').dispatchEvent('error')
+            await host.waitForSelector('#retry')
+            assert.equal(await host.locator('#time').innerText(), 'Пауза')
+            await host.click('#retry')
+            await host.waitForSelector('#resume')
+            await tv.waitForFunction(() => {
+              const video = document.querySelector('#stage-media video')
+              return video && video.readyState >= 2 && video.paused
+            })
+            await host.click('#resume')
+            await tv.waitForFunction(() => document.querySelector('#stage-media video')?.currentTime > 0)
+            console.log('TV resumed playback only after media recovery and host confirmation.')
           }
           await capture(mode + '-q' + (i + 1))
           if (i === 0) {
@@ -293,17 +312,18 @@ async function run() {
     await host.setInputFiles('#shelf-file', path.join(packs, 'update.qptv'))
     await install(2)
     assert.deepEqual(uploads.slice().sort(), hashes, 'Same media must not be sent twice')
-    await select(pack)
+    await host.click('#shelf-close')
+    await tv.evaluate(() => window.tvBrowse(1))
+    await tv.waitForSelector('#tv-shelf:visible')
+    assert.match(await tv.locator('#tv-shelf h1').innerText(), /Цвет и звук/)
+    await tv.evaluate(() => window.tvOk())
+    await host.waitForSelector('.pack:has-text("Цвет и звук")')
     await play('offline', manifest)
 
     await again()
     assert.equal(await host.locator(remove).count(), 0, 'Active package is protected')
     await select('[data-select="demo"]')
     await library()
-    host.once('dialog', d => d.accept())
-    await host.click(remove)
-    await host.waitForSelector('#shelf-status:text-is("Пакет удалён")')
-    assert.equal(await host.locator(pack).count(), 0)
 
     const origin = packOrigin(online, manifest)
     await new Promise((resolve, reject) => {
@@ -312,20 +332,30 @@ async function run() {
     })
     try {
       await link()
-      await snapshot(host, 'host-library-choice')
+      assert.equal(await host.locator('#shelf-download').count(), 0, 'No downgrade of local v2 from v1 URL')
+      await snapshot(host, 'host-library-older')
       await select('#shelf-online')
       assert.equal(origin.failed, 0, 'Selecting online must not download media')
       await play('online', manifest, origin)
       assert.deepEqual([...origin.served].sort(), hashes)
 
       await again()
-      assert.equal(await host.locator(pack).count(), 0, 'Online play must not install a local package')
+      await host.waitForSelector(remove)
+      assert.match(await host.locator('#shelf').innerText(), /редакция 2/, 'Online play preserved local revision')
+      host.once('dialog', d => d.accept())
+      await host.click(remove)
+      await host.waitForSelector('#shelf-status:text-is("Пакет удалён")')
+      assert.equal(await host.locator(pack).count(), 0)
       origin.served.clear()
       await link()
+      await snapshot(host, 'host-library-choice')
       await install()
       assert.deepEqual([...origin.served].sort(), hashes, 'Full offline copy downloaded from link')
       assert.deepEqual(uploads.slice().sort(), hashes, 'No media relayed via phone')
       await snapshot(host, 'host-library-downloaded')
+      await select(pack)
+      await host.waitForSelector('.pack:has-text("Цвет и звук")')
+      assert.doesNotMatch(await host.locator('.pack').innerText(), /онлайн/)
       assert.deepEqual(errors, [])
       console.log('Offline repeats, recovery from 503, streaming and explicit download passed.')
     } finally {

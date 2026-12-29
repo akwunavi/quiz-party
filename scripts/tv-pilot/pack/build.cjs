@@ -39,7 +39,9 @@ function project(pack, roundNumber, revision) {
   })
   // Distinct IDs prevent two rounds of one package from overwriting one another.
   const id = pack.rounds.length === 1 ? pack.id : round.id
-  return { id, revision, title: pack.name, seconds: round.timer_seconds ?? pack.settings?.timer_seconds ?? 30, questions }
+  const title = pack.rounds.length === 1 ? pack.name :
+    ('Р' + roundNumber + ' · ' + pack.name).slice(0, 50).replace(/[\uD800-\uDBFF]$/, '').trim()
+  return { id, revision, title, seconds: round.timer_seconds ?? pack.settings?.timer_seconds ?? 30, questions }
 }
 
 function reader(directory) {
@@ -75,9 +77,9 @@ function fixture(dir) {
     ['-frames:v', '1', '-c:v', 'libwebp', '-lossless', '1'])
   render('noise.wav', 'anoisesrc=c=pink:a=0.35:d=2:r=16000:s=42,afade=t=out:st=0.4:d=1.6',
     ['-ac', '1', '-c:a', 'pcm_s16le'])
-  render('color.webm', 'color=c=red:s=320x180:r=8:d=1[r];color=c=blue:s=320x180:r=8:d=1[b];' +
-    'color=c=lime:s=320x180:r=8:d=1[g];[r][b][g]concat=n=3:v=1:a=0',
-    ['-an', '-c:v', 'libvpx', '-pix_fmt', 'yuv420p', '-b:v', '75k', '-g', '8'])
+  render('color.webm', 'color=c=red:s=320x192:r=16:d=1[r];color=c=blue:s=320x192:r=16:d=1[b];' +
+    'color=c=lime:s=320x192:r=16:d=1[g];[r][b][g]concat=n=3:v=1:a=0',
+    ['-an', '-c:v', 'libvpx', '-pix_fmt', 'yuv420p', '-b:v', '75k', '-g', '16', '-lag-in-frames', '0', '-auto-alt-ref', '0'])
 
   const questions = prompts.map(([question_text, options, correct, media], i) => ({
     id: 'q' + i, round_id: 'r1', position: i, question_text, hidden: false, status: 'ready',

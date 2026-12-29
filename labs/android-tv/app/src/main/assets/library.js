@@ -89,7 +89,7 @@
         const req = new XMLHttpRequest()
         req.open('POST', blob ? '/file/' + params.hash : '/library')
         req.responseType = 'json'
-        req.timeout = action === 'fetch' || blob ? 120000 : 30000
+        req.timeout = action === 'list' || action === 'online' ? 30000 : 310000
         req.setRequestHeader('X-Quiz', key)
         req.setRequestHeader('Content-Type', blob ? 'application/octet-stream' : 'application/json')
         if (blob) {
@@ -166,6 +166,7 @@
       if (chosen) add(card, 'small', '✓ Выбран')
       add(card, 'h3', title)
       add(card, 'p', 'Вопросов · ' + item.count + ' · ' + (id === 'demo' ? 'Встроенный' : size(item.bytes)))
+      if (id !== 'demo') add(card, 'p', id + ' · редакция ' + revision)
       if (chosen) return
       const row = add(card, 'div', '')
       row.className = 'actions'
@@ -175,7 +176,8 @@
       }, true), '', true).dataset.select = id
       if (id === 'demo') return
       const remove = button(row, 'Удалить', () => {
-        if (!window.confirm('Удалить «' + title + '» с ТВ? Освободится ' + size(item.reclaim) + '.')) return
+        if (!window.confirm('Удалить «' + title + '» (' + id + ') с ТВ? Освободится ' + size(item.reclaim) +
+          '. Для возврата понадобится исходный файл или ссылка.')) return
         run('Удаляем пакет…', async () => {
           await post('remove', { id, revision })
           await showList('Пакет удалён')
@@ -189,6 +191,7 @@
       if (!panel.isConnected) return
       view(message)
       add(body, 'p', 'Свободно на ТВ ' + size(list.free) + ' · резерв ' + size(list.reserve))
+      if (list.damaged) add(body, 'p', 'Часть пакетов повреждена. Очистка общих файлов приостановлена.')
       if (list.online) {
         const card = add(body, 'section', '')
         add(card, 'small', '✓ Выбран · онлайн')
@@ -201,7 +204,7 @@
       url.autocomplete = 'off'
       url.placeholder = 'https://…/manifest.json'
       url.setAttribute('aria-label', 'Ссылка на пакет')
-      add(form, 'p', 'ТВ откроет только доверенные HTTPS-ссылки проекта.')
+      add(form, 'p', 'Ссылки только для открытых демо. Для закрытой игры выбери файл с телефона.')
       const submit = add(form, 'button', 'Открыть по ссылке', 'plan')
       submit.type = 'submit'
       form.onsubmit = e => {
@@ -245,7 +248,7 @@
         const existing = list.items.find(i => i.id === plan.id)
         if (!parts) {
           const online = add(body, 'section', '')
-          add(online, 'p', 'Без сохранения пакета. Во время игры телевизору нужен интернет.')
+          add(online, 'p', 'Медиа загружаются по ходу игры. Телевизору нужен интернет.')
           button(online, 'Играть онлайн', () => run('Подключаем пакет…', async () => {
             await post('online', { ticket })
             ticket = null
@@ -254,12 +257,15 @@
         }
         const local = add(body, 'section', '')
         const allowed = plan.id !== 'demo' && !selected(plan.id)
-        if (!allowed) {
+        if (plan.blocked) {
+          add(local, 'p', plan.blocked)
+        } else if (!allowed) {
           add(local, 'p', plan.id === 'demo' ? 'Встроенный пакет нельзя заменить.' :
             'Для обновления сначала выбери другой пакет.')
         } else {
           add(local, 'p', (parts ? 'Передать на ТВ ' : 'Скачать на ТВ ') + size(plan.download) +
             ' · свободно ' + size(plan.free))
+          add(local, 'p', 'На время установки нужно ' + size(plan.required - plan.reserve) + ' сверх резерва.')
           if (!parts && plan.ready) add(local, 'p', 'После загрузки можно играть без интернета.')
           if (!plan.ready) add(local, 'p', 'Освободи ещё ' + size(Math.max(0, plan.required - plan.free)) +
             '. Резерв ТВ ' + size(plan.reserve) + '.')
@@ -274,6 +280,12 @@
 
     function install(source, parts, plan) {
       run('Загружаем…', async () => {
+        if (!parts) {
+          const checked = await post('prepare', { ticket })
+          if (!panel.isConnected) return
+          if (!checked.ready) throw new Error('Для загрузки не хватает ' + size(checked.required - checked.free))
+          plan = checked
+        }
         const n = plan.missing.length
         const progress = add(body, 'progress', '', 'progress')
         progress.max = parts ? Math.max(1, plan.download) : Math.max(1, n)
