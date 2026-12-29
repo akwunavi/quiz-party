@@ -54,9 +54,10 @@ def fixture():
         scene('race', 'Гонка булей'),
         scene('anagram', 'Скрембл', [q('letters', 'На ней выступают артисты', 'anagram',
                                       phrase='СЦЕНА', order=[1, 3, 2, 4, 0])], hintIntervalSec=100),
-        scene('sprint', 'Блиц', [q('one', 'Цвет неба?'), q('two', 'Цвет травы?')]),
+        scene('sprint', 'Спринт', [q('one', 'Цвет неба?'), q('two', 'Цвет травы?')]),
         scene('stakes_free', 'Финал', [q('double', 'Какая планета ближе всех к Солнцу?')]),
         scene('jeopardy', 'Своя игра', themes=[dict(title='Премьеры', tiles=[dict(value=100, audio='', correct='Март')])]),
+        scene('blitz', 'Блиц', [q('lamp', 'Что освещает сцену?', correct='Прожектор')]),
     ]
 
 
@@ -101,7 +102,7 @@ def run(browser, origin, pin, api, width, height, out):
         data = page.evaluate(AUDIT)
         print(width, tag, data)
         report.append(dict(screen=tag, **data))
-        if data['overflow'] > 2 or data['clipped'] or data['viewport'][0] != width:
+        if data['overflow'] > 2 or data['clipped'] or data['covered'] or data['viewport'][0] != width:
             failures.append(f'{tag}: {data}')
 
     def saved():
@@ -151,6 +152,11 @@ def run(browser, origin, pin, api, width, height, out):
         row = stored('choice', 'Г')
         saved()
         shot('choice-saved')
+        assert loc('.pl-opt.sel').evaluate("""button => {
+          const tick = getComputedStyle(button, '::after')
+          return tick.content !== 'none' && tick.maskImage !== 'none' &&
+            parseFloat(tick.bottom) <= 5 && parseFloat(tick.right) <= 5
+        }""")
         api('answers/' + row['id'], dict(is_correct=True), 'PATCH')
 
     def pause():
@@ -192,6 +198,8 @@ def run(browser, origin, pin, api, width, height, out):
         stored('order', 'ВАБГ', 5)
         saved()
         shot('stakes')
+        assert loc('.pl-stakes button').evaluate_all(
+            'buttons => new Set(buttons.map(b => b.offsetTop)).size === 1')
 
     def three():
         move(2, melody=dict(rv=dict(qid='three', phase=1, phaseSec=120, startedAt=stamp())))
@@ -291,6 +299,25 @@ def run(browser, origin, pin, api, width, height, out):
         saved()
         shot('jeopardy')
 
+    def blitz():
+        team_id = api('teams')[0]['id']
+        state = dict(order=[team_id], turn=0, left={team_id: 60000}, correct={team_id: 0},
+                     missed={team_id: 0}, used=[], current=None, finished=False)
+        endpoint = 'blitz?round=10&game=test'
+        api(endpoint, state, 'PUT')
+        move(10)
+        loc('.pl-blitz.ready').wait_for()
+        shot('blitz-ready')
+        state.update(used=['lamp'], current=dict(questionId='lamp', attempts=0, shownAt=int(time.time()*1000)))
+        api(endpoint, state, 'PUT')
+        loc('.pl-bz-skip').wait_for()
+        shot('blitz')
+        loc('.pl-blitz input').fill('Прожектор')
+        loc('.pl-bz-send').tap()
+        stored('lamp', 'Прожектор')
+        saved()
+        shot('blitz-saved')
+
     def results():
         for phase, text in [('counting', 'СЧИТАЕМ БАЛЛЫ'), ('scoreboard', 'ПОДВОДИМ ИТОГИ'),
                             ('break', 'ПЕРЕРЫВ'), ('finale', 'ИГРА ЗАВЕРШЕНА')]:
@@ -300,7 +327,7 @@ def run(browser, origin, pin, api, width, height, out):
 
     try:
         for step in (register, choice, pause, review, order, three, crossword, melody, race, anagram,
-                     sprint, double, jeopardy, results):
+                     sprint, double, jeopardy, blitz, results):
             try:
                 step()
             except Exception as exc:

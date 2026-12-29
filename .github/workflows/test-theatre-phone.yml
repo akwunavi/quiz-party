@@ -29,7 +29,7 @@ jobs:
         run: |
           docker build -t quiz-browser-test - <<'DOCKER'
           FROM node:22-bookworm-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation python3-venv ca-certificates \
+          RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-dejavu-core fonts-noto-color-emoji python3-venv ca-certificates \
               && python3 -m venv /opt/qa && /opt/qa/bin/pip install --no-cache-dir playwright==1.58.0 imageio-ffmpeg==0.6.0
           ENV PATH="/opt/qa/bin:${PATH}" HOME=/tmp LANG=C.UTF-8
           USER node
@@ -75,7 +75,7 @@ jobs:
         run: |
           docker build -t quiz-browser-test - <<'DOCKER'
           FROM node:22-bookworm-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation python3-venv ca-certificates \
+          RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-dejavu-core fonts-noto-color-emoji python3-venv ca-certificates \
               && python3 -m venv /opt/qa && /opt/qa/bin/pip install --no-cache-dir playwright==1.58.0 imageio-ffmpeg==0.6.0
           ENV PATH="/opt/qa/bin:${PATH}" HOME=/tmp LANG=C.UTF-8
           USER node
@@ -101,12 +101,47 @@ jobs:
             "$FFMPEG" -loglevel error -f lavfi -i testsrc2=size=240x134:rate=15 -t 25 -an -c:v libvpx -speed 8 -threads 2 -g 15 /tmp/silent.webm
             python3 -Bu scripts/e2e/projector-recovery.py dist /tmp/silent.webm
           '
-      - name: Шпион на телефоне
-        if: always() && steps.chrome.outcome == 'success'
-        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/spy.py dist /report/spy'
-      - name: Ставки на телефоне
-        if: always() && steps.chrome.outcome == 'success'
-        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/wager.py dist /report/wager'
+  feedback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Локальная сборка
+        env:
+          VITE_SUPABASE_URL: https://test.supabase.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+        run: |
+          npx vite build
+          mkdir -p "$RUNNER_TEMP/qp-report"
+      - name: Подготовить изолированный Chromium
+        id: chrome
+        run: |
+          docker build -t quiz-browser-test - <<'DOCKER'
+          FROM node:22-bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-dejavu-core fonts-noto-color-emoji python3-venv ca-certificates \
+              && python3 -m venv /opt/qa && /opt/qa/bin/pip install --no-cache-dir playwright==1.58.0 imageio-ffmpeg==0.6.0
+          ENV PATH="/opt/qa/bin:${PATH}" HOME=/tmp LANG=C.UTF-8
+          USER node
+          WORKDIR /repo
+          DOCKER
+          cat >"$RUNNER_TEMP/qa" <<'SHELL'
+          #!/bin/bash
+          set -euo pipefail
+          docker run --rm --network=none --shm-size=1g --user "$(id -u):$(id -g)" \
+            -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/qp-report:/report" quiz-browser-test "$@"
+          SHELL
+          chmod +x "$RUNNER_TEMP/qa"
+      - name: Регистрация, перенос, оценки и комментарии с имитацией облака
+        run: |
+          "$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/player-feedback.py dist /report/theatre theatre
+          "$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/player-feedback.py dist /report/classic classic
   frames:
     needs: browsers
     if: always() && github.ref == 'refs/heads/qa/theatre-player-198-2'
