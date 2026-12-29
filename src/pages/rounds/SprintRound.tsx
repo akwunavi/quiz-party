@@ -2,10 +2,10 @@
 // Поток: слайд → пауза startDelaySec → таймер + фоновая музыка →
 // таймер вышел → пауза afterTimerSec → фаза разбора (по одному вопросу).
 import { isPackPicture } from '../../lib/packMediaKind'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { mediaUrl, lenClass } from '../../lib/media'
-import { startTimer, gotoAnswers } from '../../lib/gameActions'
-import { navFrom, quietStale } from '../../lib/navGuard'
+import { gotoAnswers } from '../../lib/gameActions'
+import { navFrom, patchSessionFrom, quietStale, StaleNavError } from '../../lib/navGuard'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { GameState, SprintSettings, Question } from '../../types/quiz'
 import { createAudio } from '../../lib/audioSource'
@@ -13,7 +13,74 @@ import type { PreviewCtx } from '../../lib/previewState'
 import { isForestTheme } from '../../forest/config'
 import { TheatreSprintBoard } from '../../theatre/speed/Speed'
 import { ForestSprintBoard } from '../../forest/rounds/ForestRounds'
-import { serverNow } from '../../lib/serverClock'
+import { serverIso, serverNow } from '../../lib/serverClock'
+
+interface SprintStart {
+  key: string
+  rev?: number
+  pause: number
+  due: number
+}
+
+// Проектор на паузе размонтирует экран. Храним только местную задержку
+// активной вкладки, сам таймер всегда запускается защищённой записью.
+let waiting: SprintStart | undefined
+
+function useSprintStart(gs: GameState, delay: number, enabled: boolean) {
+  const { game_id, pack_id, phase, round_number, question_index, state_rev, pause_ms } = gs
+  const active = enabled && phase === 'question' && !gs.paused_at && !gs.timer_started_at && !gs.reveal
+  const [countdown, setCountdown] = useState(delay)
+  const mountedStart = useRef<SprintStart>()
+  useEffect(() => {
+    if (!active) { mountedStart.current = undefined; return }
+    const key = JSON.stringify([game_id, pack_id, round_number, question_index, delay])
+    const pause = pause_ms ?? 0
+    const prior = mountedStart.current ?? waiting
+    // Две ревизии подряд означают паузу и продолжение. При повторном
+    // входе в раунд с другим состоянием начинаем полную задержку.
+    const reuse = prior?.key === key && (
+      (prior === mountedStart.current && prior.pause === pause) ||
+      (prior.rev != null && state_rev === prior.rev + 2 && pause > prior.pause)
+    )
+    const due = prior && reuse ? prior.due + pause - prior.pause : Date.now() + delay * 1000
+    mountedStart.current = waiting = { key, rev: state_rev, pause, due }
+    const from = { game_id, pack_id, phase, round_number, question_index, pause_ms, reveal: false, timer_started_at: null }
+    let timer: number
+    let cancelled = false
+    let sending = false
+    const tick = () => {
+      clearTimeout(timer)
+      if (cancelled || sending) return
+      const left = Math.max(0, due - Date.now())
+      setCountdown(Math.ceil(left / 1000))
+      if (document.hidden) return
+      if (left > 0) {
+        timer = window.setTimeout(tick, left % 1000 || 1000)
+        return
+      }
+      sending = true
+      // Единственная попытка по исходной ревизии. Если за время чтения
+      // прошла пауза, новый экран самостоятельно запланирует свой старт.
+      void patchSessionFrom(from, {}, 1, async (fresh, patch) => {
+        if (cancelled || (state_rev != null && fresh.state_rev !== state_rev)) throw new StaleNavError()
+        patch.timer_started_at = serverIso()
+      }).catch(error => {
+        quietStale(error)
+        if (cancelled || error instanceof StaleNavError) return
+        sending = false
+        timer = window.setTimeout(tick, 1500)
+      })
+    }
+    tick()
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [active, delay, game_id, pack_id, phase, round_number, question_index, pause_ms, state_rev])
+  return countdown
+}
 
 export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
   pack: LoadedPack; round: LoadedRound; gameState: GameState
@@ -33,11 +100,7 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
   // в админке, как и у обычных вопросов.
   const manualStart = pack.settings?.play_mode === 'paper'
 
-  useEffect(() => {
-    if (preview || manualStart || gameState.timer_started_at || document.hidden) return
-    const t = setTimeout(() => { void startTimer() }, startDelay * 1000)
-    return () => clearTimeout(t)
-  }, [preview, gameState.timer_started_at, manualStart])
+  const countdown = useSprintStart(gameState, startDelay, !preview && !manualStart)
 
   useEffect(() => {
     if (preview || !gameState.timer_started_at || !bgMusic || document.hidden) return
@@ -62,13 +125,6 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
     const t = setTimeout(() => { void gotoAnswers(0, false, from).catch(quietStale) }, Math.max(0, ms))
     return () => clearTimeout(t)
   }, [preview, gameState.timer_started_at])
-
-  const [countdown, setCountdown] = useState(startDelay)
-  useEffect(() => {
-    if (preview || manualStart || gameState.timer_started_at) return
-    const t = setInterval(() => setCountdown(c => Math.max(0, c - 1)), 1000)
-    return () => clearInterval(t)
-  }, [preview, gameState.timer_started_at, manualStart])
 
   if (pack.theme === 'theatre') {
     return <TheatreSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNow } from '../../hooks/useNow'
-import { serverNow } from '../../lib/serverClock'
+import { playerClockPaused, playerNow } from '../../lib/playerClock'
 
 const preference = 'qp-closing-vibration'
 function enabled() {
@@ -17,9 +17,9 @@ export function ClosingNotice({ end, answered }: { end: number; answered: boolea
   const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
   const seconds = Math.max(0, Math.ceil((end - now) / 1000))
   useEffect(() => {
-    if (seconds !== 5 || signalled.current === end) return
+    if (playerClockPaused() || seconds !== 5 || signalled.current === end) return
     signalled.current = end
-    const left = end - serverNow()
+    const left = end - playerNow()
     if (!canVibrate || !on || answered || document.hidden || left <= 4000 || left > 5000) return
     try { navigator.vibrate([80, 80, 80]) } catch { /* Системный запрет */ }
   }, [answered, canVibrate, end, on, seconds])

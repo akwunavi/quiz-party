@@ -31,7 +31,7 @@ const fakeRoom = {
 vi.mock('../transport', () => ({ get room() { return fakeRoom } }))
 
 const { repeatTimer, startTimer, gotoQuestion, startAnswerTime, gotoRound, revealAnswer, startGame } = await import('../gameActions')
-const { StaleNavError, navFrom } = await import('../navGuard')
+const { StaleNavError, navFrom, patchSessionFrom } = await import('../navGuard')
 
 const base = (over: Partial<GameState> = {}): GameState => ({
   id: 1, game_id: 'g', pack_id: 'p', phase: 'question', round_number: 2, question_index: 8,
@@ -40,6 +40,34 @@ const base = (over: Partial<GameState> = {}): GameState => ({
 
 describe('переходы «откуда жали» (9.78)', () => {
   beforeEach(() => { session = base(); beforeCas = null })
+
+  it('после паузы старое нажатие отклоняется ещё до побочных действий', async () => {
+    const from = navFrom(base({ pause_ms: 0 }))
+    session = base({ pause_ms: 1000 })
+    const before = vi.fn()
+    await expect(patchSessionFrom(from, { question_index: 9 }, 3, before)).rejects.toBeInstanceOf(StaleNavError)
+    expect(before).not.toHaveBeenCalled()
+  })
+
+  it('задержавшееся «Дальше» не перелистывает вопрос после паузы на другом пульте', async () => {
+    session = base({ pause_ms: 0, paused_at: null })
+    const from = navFrom(session)
+    beforeCas = () => {
+      session = base({ state_rev: 12, pause_ms: 1500, paused_at: null, timer_started_at: 'shifted' })
+    }
+    await expect(patchSessionFrom(from, { phase: 'question', question_index: 9 })).rejects.toBeInstanceOf(StaleNavError)
+    expect(session.question_index).toBe(8)
+    expect(session.timer_started_at).toBe('shifted')
+    await patchSessionFrom(navFrom(session), { phase: 'question', question_index: 9 })
+    expect(session.question_index).toBe(9)
+  })
+
+  it('пульт не меняет вопрос, пока второй ведущий держит паузу', async () => {
+    const from = navFrom(base({ pause_ms: 0, paused_at: null }))
+    session = base({ pause_ms: 0, paused_at: '2026-12-24T11:00:00Z' })
+    await expect(patchSessionFrom(from, { phase: 'question', question_index: 9 })).rejects.toBeInstanceOf(StaleNavError)
+    expect(session.question_index).toBe(8)
+  })
 
   it('пульт с экрана ставок не прерывает гонку после старта с проектора', async () => {
     session = base({ melody: { race: { stage: 'betting' } } })

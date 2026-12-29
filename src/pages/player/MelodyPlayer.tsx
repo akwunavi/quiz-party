@@ -16,6 +16,7 @@ import { MELODY_BIDS, topFor, topLeft, topLimitsOf, topButtonState, normalizeBid
 import { currentJudge, judgeScopeOf } from '../../lib/melodyJudgeFlow'
 import { starMultFor, starPoints, starVisible } from '../../lib/melodyStars'
 import { serverNow } from '../../lib/serverClock'
+import { playerNow } from '../../lib/playerClock'
 import { resolveStake } from '../../lib/stakesPenalty'
 import type { Team } from '../../types/quiz'
 import { PlayerHeader } from './PlayerHeader'
@@ -57,7 +58,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   const stage = m.stage ?? 'idle'
   const start = stage === 'bidding' && m.bidOpensAt ? Date.parse(m.bidOpensAt) : 0
   const end = stage === 'bidding' && m.deadline ? Date.parse(m.deadline) : 0
-  const bidWindow = useLiveWindow(start, end)
+  const bidWindow = useLiveWindow(start, end, 'bid')
   useLiveTiming('bid', end, bidWindow, serverRow?.accepted_at ?? serverRow?.updated_at, start)
   // «звёздная плитка» ×N (10.88); с 10.91 видна только после закрытия ставок
   const mult = starVisible(m, gameState.round_number, gameState.game_id, m.key) ? starMultFor(m, gameState.round_number, gameState.game_id, m.key) : 1
@@ -79,7 +80,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
   }, [gameState.game_id, team.id, m.key, ansRef, answerEnd, myTurn])
   const send = () => {
     const text = draft.trim()
-    if (!text || !myTurn || windowState(serverNow(), 0, answerEnd) !== 'open') return
+    if (!text || !myTurn || windowState(playerNow(), 0, answerEnd) !== 'open') return
     void enqueueAnswer({
       team_id: team.id, game_id: gameState.game_id, question_ref: ansRef,
       round_number: gameState.round_number, answer_text: text,
@@ -132,7 +133,7 @@ export function MelodyPlayer({ team, gameState, roundLabel, voidTies, autoJudge 
                         onClick={() => {
                           // 10.100: кончившаяся топ-ставка недоступна (заблюрена, `pointer-events: none`, подпись «0 осталось»);
                           // страховка на случай клика мимо CSS — ставка не уходит. Сверх лимита всё равно засчитается как 6 (applyAuction)
-                          if (st === 'spent' || windowState(serverNow(), start, end) !== 'open') return
+                          if (st === 'spent' || windowState(playerNow(), start, end) !== 'open') return
                           markTiming('bid', 'tap', end, start)
                           setBid(v)
                           bidSetAt.current = serverNow()

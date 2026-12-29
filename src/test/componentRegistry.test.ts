@@ -42,12 +42,12 @@ it('периодическое чтение серверных часов ост
   })
   const clocks: string[] = []
   for (const [path, source] of Object.entries({ ...sources, ...hooks })) {
-    if (!source.includes('setInterval') || !source.includes('serverNow')) continue
+    if (!source.includes('setInterval') || !/(server|player)Now/.test(source)) continue
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
     function visit(node: ts.Node) {
       // Не включаем условные таймеры, которые сами завершают игровую фазу.
       if (ts.isCallExpression(node) && node.expression.getText(file).endsWith('setInterval') &&
-          /=>\s*\w+\(\s*serverNow\(\)\s*\)/.test(node.arguments[0]?.getText(file) ?? '')) {
+          /=>\s*\w+\(\s*(?:server|player)Now\(\)\s*\)/.test(node.arguments[0]?.getText(file) ?? '')) {
         clocks.push(path)
       }
       ts.forEachChild(node, visit)

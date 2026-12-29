@@ -15,6 +15,7 @@ import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
 import { retryRoundTransition } from '../../lib/roundTransition'
 import { failedSnippet, reportSnippet } from '../../lib/snippetRecovery'
+import { snippetPosition } from '../../lib/snippetPosition'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
@@ -212,7 +213,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       const cs = mazeOf(gsRef.current.melody, mazeScopeOf(gsRef.current))
       const c = cs?.cur
       if (!cs || !c || (cs.stage !== 'pause' && cs.stage !== 'listen')) return
-      listenSec = c.listenSec ?? mazePickListen(cfgRef.current, Math.random)
+      listenSec = cs.snippet?.listenSec ?? c.listenSec ?? mazePickListen(cfgRef.current, Math.random)
       startSec = c.startSec ?? ((url ? loudStartFor(url, listenSec) : null) ?? Math.floor(Math.random() * 30))
       if (cs.stage === 'pause') {
         cancelStart = retryRoundTransition(
@@ -220,9 +221,12 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
           { retries: 10, retryMs: 1500 },
         )
       }
-      const h = url ? playShared(url, { startAt: startSec, keepTail: listenSec }) : null
-      void h?.result.then(r => { if (r.ok && r.startAt != null) startSec = r.startAt }, () => {})
-      cancelSnippet = watchSnippet(h, listenSec, until => {
+      const pos = snippetPosition(cs.snippet, serverNow(), startSec, listenSec)
+      if (!pos.remaining) return
+      startSec = pos.origin
+      const h = url ? playShared(url, { startAt: pos.startAt, keepTail: pos.keepTail }) : null
+      void h?.result.then(r => { if (!pos.resumed && r.ok && r.startAt != null) startSec = r.startAt }, () => {})
+      cancelSnippet = watchSnippet(h, pos.remaining, until => {
         soundEnd.current = until
         cancelReport = reportSnippet(gameState, 'maze', 'playing', { until, startSec, listenSec })
       }, finish, (reason, until) => {

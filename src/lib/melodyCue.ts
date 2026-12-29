@@ -70,7 +70,7 @@ function audioCtx(): AudioContext | null {
 }
 
 /** Запустить сигнал. Возвращает отмену (гасит ещё не сыгранные ноты). */
-export function playListenCue(leadMs: number = MELODY_LISTEN_LEAD_MS): () => void {
+export function playListenCue(leadMs: number = MELODY_LISTEN_LEAD_MS, elapsedMs = 0): () => void {
   const c = audioCtx()
   if (!c) return () => {}
   const wall0 = performance.now()
@@ -80,7 +80,7 @@ export function playListenCue(leadMs: number = MELODY_LISTEN_LEAD_MS): () => voi
   // расписание на реально прошедшее время — «го» остаётся на своём месте по настенным часам, а не уезжает на время ожидания
   const schedule = () => {
     if (cancelled) return
-    const elapsed = performance.now() - wall0
+    const elapsed = elapsedMs + performance.now() - wall0
     const t0 = c.currentTime + 0.05
     for (const n of cueRemaining(listenCueSchedule(leadMs), elapsed)) {
       try {

@@ -234,12 +234,12 @@ export const supabaseTransport: RoomTransport = {
     return st && Array.isArray(st.order) ? st : null
   },
 
-  async writeBlitz(gameId, roundNumber, state) {
+  async writeBlitz(gameId, roundNumber, state, createOnly) {
     await withNetResilience(async signal => {
       const { error } = await supabase.from('blitz_state').upsert({
         game_id: gameId, round_number: roundNumber,
         state, updated_at: new Date().toISOString(),
-      }, { onConflict: 'game_id,round_number' }).abortSignal(signal)
+      }, { onConflict: 'game_id,round_number', ...(createOnly && { ignoreDuplicates: true }) }).abortSignal(signal)
       if (error) throw error
     })
   },

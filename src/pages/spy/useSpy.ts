@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { serverNow } from '../../lib/serverClock'
+import { playerNow } from '../../lib/playerClock'
 export function useClock() {
-  const [now, set] = useState(serverNow)
+  const [now, set] = useState(playerNow)
   useEffect(() => {
-    const tick = () => set(serverNow())
+    const tick = () => set(playerNow())
     const id = setInterval(tick, 100)
     document.addEventListener('visibilitychange', tick)
     return () => {

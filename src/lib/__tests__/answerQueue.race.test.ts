@@ -247,3 +247,157 @@ it('новая правка сбрасывает квитанцию, закры�
   expect(q.deliveryState('a', row.question_ref)).toBe('expired')
   expect(submitAnswer).toHaveBeenCalledTimes(2)
 })
+
+it('восстанавливает отправку после перезагрузки и паузы дольше остатка времени', async () => {
+  const { flush, syncQueueClock, hasPending } = await import('../answerQueue')
+  const row = { team_id:'t', game_id:'g', question_ref:'q-one', round_number:2, answer_text:'Рим' }
+  localStorage.setItem('qp-answer-queue', JSON.stringify([{ ...row, expiresAt:Date.now()-20000, pauseMs:3000 }]))
+  await flush()
+  expect(hasPending('t','q-one')).toBe(true)
+  expect(submitAnswer).not.toHaveBeenCalled()
+  syncQueueClock('g',2,33000)
+  await vi.waitFor(() => expect(hasPending('t','q-one')).toBe(false))
+  expect(submitAnswer).toHaveBeenCalledWith({ ...row, updated_at: expect.any(String) })
+})
+
+it('не переносит просроченную ставку в другой раунд', async () => {
+  const { syncQueueClock, hasPending } = await import('../answerQueue')
+  const row = { team_id:'t', game_id:'g', question_ref:'q-mel-0-0-bid', round_number:2, answer_text:'2' }
+  localStorage.setItem('qp-answer-queue', JSON.stringify([{ ...row, expiresAt:Date.now()-20000, pauseMs:0 }]))
+  syncQueueClock('g',3,30000)
+  await vi.waitFor(() => expect(hasPending('t',row.question_ref)).toBe(false))
+  expect(submitAnswer).not.toHaveBeenCalled()
+})
+
+describe('спринт после возврата в сеть', () => {
+  it.each([
+    { edit: 5000, pause: 0, left: -2000, sent: true },
+    { edit: -5000, pause: 0, left: 2000, sent: false },
+    { edit: 5000, pause: 10000, left: -12000, sent: true },
+    { edit: 5000, pause: 10000, left: -18000, sent: false },
+  ])('считает сдвиг $edit и паузу $pause ровно один раз', async ({ edit, pause, left, sent }) => {
+    const clock = await import('../serverClock')
+    const synced = vi.spyOn(clock, 'clockSynced').mockReturnValue(true)
+    const { syncQueueClock, deliveryState } = await import('../answerQueue')
+    const expiresAt = Date.now() + left
+    const started = expiresAt - 120000
+    const origin = started - 3000
+    localStorage.setItem('qp-answer-queue', JSON.stringify([{
+      ...sample, expiresAt, pauseMs: 3000, sprint: { origin, started },
+    }]))
+    syncQueueClock('g', 0, 3000 + pause, { origin, started: started + edit + pause })
+    await vi.waitFor(() => expect(deliveryState('a','q-1')).toBe(sent ? 'idle' : 'expired'))
+    expect(submitAnswer).toHaveBeenCalledTimes(sent ? 1 : 0)
+    if (sent) expect(submitAnswer).toHaveBeenCalledWith({ ...sample, updated_at: expect.any(String) })
+    synced.mockRestore()
+  })
+
+  it('ровно 5 с между стартами без метки правки не продлевают истёкший ответ при повторе', async () => {
+    const { syncQueueClock, deliveryState } = await import('../answerQueue')
+    const started = Date.now() - 122000
+    localStorage.setItem('qp-answer-queue', JSON.stringify([{
+      ...sample, expiresAt: started + 120000, pauseMs: 0, sprint: { origin: started, started },
+    }]))
+    syncQueueClock('g', 0, 0, { origin: started + 5000, started: started + 5000 })
+    await vi.waitFor(() => expect(deliveryState('a', 'q-1')).toBe('expired'))
+    expect(submitAnswer).not.toHaveBeenCalled()
+    expect(listAnswers).toHaveBeenCalledOnce()
+  })
+
+  it('подхватывает +5 после сбоя отправки без перезагрузки', async () => {
+    const { syncQueueClock, enqueueAnswer, receiptState } = await import('../answerQueue')
+    const started = Date.now() - 118000
+    const sprint = { started, origin: started }
+    syncQueueClock('g', 0, 0, sprint)
+    submitAnswer.mockRejectedValueOnce(new Error('offline'))
+    await enqueueAnswer({ ...sample, sprint, expiresAt: started + 120000 })
+    await vi.waitFor(() => expect(receiptState('a', 'q-1')).toBe('retry'))
+    syncQueueClock('g', 0, 0, { origin: started, started: started + 5000 })
+    await vi.waitFor(() => expect(receiptState('a', 'q-1')).toBe('idle'))
+    expect(submitAnswer).toHaveBeenCalledTimes(2)
+  })
+})
+
+it('при возвращении после обрыва ждёт свежую сессию до отправки и не переносит ответ на повтор', async () => {
+  const events = new EventTarget()
+  vi.stubGlobal('window', events)
+  const interval = vi.spyOn(globalThis, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>)
+  try {
+    const { syncQueueClock, enqueueAnswer, receiptState } = await import('../answerQueue')
+    interval.mockRestore()
+    const started = Date.now() - 15000
+    const sprint = { started, origin: started }
+    syncQueueClock('g', 0, 0, sprint)
+    events.dispatchEvent(new Event('offline'))
+    await enqueueAnswer({ ...sample, sprint, expiresAt: started + 120000 })
+    events.dispatchEvent(new Event('online'))
+    expect(receiptState('a','q-1')).toBe('retry')
+    expect(submitAnswer).not.toHaveBeenCalled()
+    syncQueueClock('g', 0, 0, { started: started + 5000, origin: started + 5000 })
+    await vi.waitFor(() => expect(receiptState('a', 'q-1')).toBe('expired'))
+    expect(submitAnswer).not.toHaveBeenCalled()
+  } finally {
+    interval.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+describe('приём мелодии при общей паузе', () => {
+  const song = { team_id: 'a', game_id: 'g', round_number: 1, question_ref: 'q-mel-0-1', answer_text: 'ABBA' }
+
+  it('пишет ответ в открытом окне и сохраняет реальную метку времени записи', async () => {
+    const clock = await import('../playerClock')
+    const q = await import('../answerQueue')
+    const frozen = Date.now() - 30000
+    clock.syncPlayerClock(new Date(frozen).toISOString())
+    q.syncQueueClock('g', 1, 2000)
+    await q.enqueueAnswer({ ...song, expiresAt: frozen + 1 })
+    await vi.waitFor(() => expect(q.lastReceipt('a', song.question_ref)?.answer_text).toBe('ABBA'))
+    expect(submitAnswer).toHaveBeenCalledWith({ ...song, updated_at: expect.any(String) })
+    expect(Date.parse(submitAnswer.mock.calls[0][0].updated_at)).toBeGreaterThan(frozen + 1)
+    expect(clock.playerNow()).toBe(frozen)
+    clock.syncPlayerClock(null)
+    expect(clock.playerClockPaused()).toBe(false)
+    expect(clock.playerNow()).toBeGreaterThan(frozen + 1)
+  })
+
+  it('после закрытия даже с паузой только читает сохранённый ответ', async () => {
+    const clock = await import('../playerClock')
+    const q = await import('../answerQueue')
+    const end = Date.now() - 30000
+    clock.syncPlayerClock(new Date(end).toISOString())
+    q.syncQueueClock('g', 1, 0)
+    await q.enqueueAnswer({ ...song, expiresAt: end })
+    await vi.waitFor(() => expect(q.deliveryState('a', song.question_ref)).toBe('expired'))
+    expect(submitAnswer).not.toHaveBeenCalled()
+    expect(listAnswers).toHaveBeenCalledOnce()
+  })
+
+  it('привязывает срок к ответу из фрагмента, затем учитывает паузу только один раз', async () => {
+    const q = await import('../answerQueue')
+    q.syncQueueClock('g', 1, 5000)
+    submitAnswer.mockRejectedValueOnce(new Error('offline'))
+    await q.enqueueAnswer(song)
+    await vi.waitFor(() => expect(q.receiptState('a', song.question_ref)).toBe('retry'))
+    const end = Date.now() - 20000
+    q.bindAnswerEnd('g', 'a', song.question_ref, end)
+    expect(q.pendingAnswer('a', song.question_ref)).toMatchObject({ expiresAt: end, pauseMs: 5000 })
+    q.syncQueueClock('g', 1, 35000)
+    q.bindAnswerEnd('g', 'a', song.question_ref, end + 30000)
+    await vi.waitFor(() => expect(q.lastReceipt('a', song.question_ref)?.answer_text).toBe('ABBA'))
+    expect(submitAnswer).toHaveBeenCalledTimes(2)
+    expect(submitAnswer).toHaveBeenLastCalledWith({ ...song, updated_at: expect.any(String) })
+  })
+
+  it('смена хода окончательно закрывает запись при несверенных часах', async () => {
+    const q = await import('../answerQueue')
+    q.syncQueueClock('g', 1, 5000)
+    submitAnswer.mockRejectedValueOnce(new Error('offline'))
+    await q.enqueueAnswer({ ...song, expiresAt: Date.now() + 20000 })
+    await vi.waitFor(() => expect(q.receiptState('a', song.question_ref)).toBe('retry'))
+    q.bindAnswerEnd('g', 'a', song.question_ref, -1)
+    q.syncQueueClock('g', 1, 35000)
+    await vi.waitFor(() => expect(q.deliveryState('a', song.question_ref)).toBe('expired'))
+    expect(submitAnswer).toHaveBeenCalledOnce()
+  })
+})

@@ -1,4 +1,4 @@
-name: Timeweb release 0026–0028
+name: Timeweb release 0026–0029
 on:
   workflow_call:
     secrets:
@@ -8,11 +8,11 @@ on:
     inputs:
       operation:
         type: choice
-        options: [check-0026, plan-0026, apply-0026, plan-0027, apply-0027, plan-0028, apply-0028]
+        options: [check-0026, plan-0026, apply-0026, plan-0027, apply-0027, plan-0028, apply-0028, plan-0029, apply-0029]
         default: plan-0026
         required: true
       confirm:
-        description: 'Только для apply между играми при наличии резервных копий — APPLY-0026, PHONES-UPDATED-0027 или MELODY-0028'
+        description: 'Только для apply между играми при наличии резервных копий — APPLY-0026, PHONES-UPDATED-0027, MELODY-0028 или PAUSE-0029'
         type: string
         required: false
 concurrency:
@@ -45,10 +45,11 @@ jobs:
         run: |
           set -euo pipefail
           case "$OP" in
-            check-0026|plan-0026|plan-0027|plan-0028) ;;
+            check-0026|plan-0026|plan-0027|plan-0028|plan-0029) ;;
             apply-0026) [[ "$CONFIRM" == APPLY-0026 ]] ;;
             apply-0027) [[ "$CONFIRM" == PHONES-UPDATED-0027 ]] ;;
             apply-0028) [[ "$CONFIRM" == MELODY-0028 ]] ;;
+            apply-0029) [[ "$CONFIRM" == PAUSE-0029 ]] ;;
             *) exit 64 ;;
           esac
           [[ "$TARGET" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
@@ -96,6 +97,6 @@ jobs:
             exit 1
           fi
           case "$OP:$report" in
-            plan-002[678]:REHEARSED|apply-002[678]:APPLIED|*:VERIFIED) echo "$report" ;;
+            plan-002[6789]:REHEARSED|apply-002[6789]:APPLIED|*:VERIFIED) echo "$report" ;;
             *) echo "::error::Unexpected status. Check server journal"; exit 1 ;;
           esac

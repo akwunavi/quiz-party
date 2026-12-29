@@ -3,10 +3,11 @@
 // Прогоняет реальный http.createServer на эфемерном порту (`listen(0)`) —
 // не мок, настоящий сетевой цикл Node. Данные — во временной папке
 // scratch-каталога, вычищаемой после каждого теста.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pausePatch } from './gamePause.mjs'
 import { createServer, safeDecode, sanitizePack, MAX_PLAYER_STAKE } from './server.mjs'
 
 const TEST_PIN = '424242'
@@ -285,7 +286,7 @@ describe('локальный сервер: старый state.json без state_
 
     const session = await api('session?since=-1')
     expect(session.status).toBe(200)
-    expect(session.body.state_rev).toBe(0)
+    expect(session.body).toMatchObject({ state_rev: 0, paused_at: null, pause_ms: 0 })
 
     // и CAS с версией 0 должен нормально сработать дальше
     const r = await api('session?ifStateRev=0', { method: 'PATCH', body: JSON.stringify({ phase: 'question' }) })
@@ -569,4 +570,151 @@ it('спринт закрывается по серверным часам с у
   await patch(timing)
   expect((await send('Париж')).status).toBe(410)
   expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['Рим'])
+})
+
+describe('общая пауза на локальном сервере', () => {
+  const post = data => ({ method: 'POST', body: JSON.stringify(data) })
+  const patch = (data, rev) => api('session' + (rev == null ? '' : '?ifStateRev=' + rev), { ...post(data), method: 'PATCH' })
+  const state = async () => (await api('session')).body
+  const pause = async () => patch({ paused_at: iso(-6000) }, (await state()).state_rev)
+  const resume = async () => patch({ paused_at: null }, (await state()).state_rev)
+  const send = (question_ref, answer_text, team_id = 'a') => guest('answers', post([{
+    game_id: 'g', round_number: 0, team_id, question_ref, answer_text,
+  }]))
+  const now = 1700000000000
+  const iso = delta => new Date(now + delta).toISOString()
+  let clock
+  beforeEach(async () => {
+    await api('arm', post({}))
+    await patch({ game_id: 'g', phase: 'question', pack_id: 'p' })
+    clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  })
+  afterEach(() => clock?.mockRestore())
+
+  it('только ведущий с актуальной ревизией может остановить часы и продолжить игру', async () => {
+    const rev = (await state()).state_rev
+    const freeze = { paused_at: iso(0) }
+    expect((await guest('session?ifStateRev=' + rev, { ...post(freeze), method: 'PATCH' })).status).toBe(403)
+    expect((await patch(freeze)).status).toBe(409)
+    expect((await pause()).status).toBe(200)
+    expect((await state()).paused_at).toBe(iso(0))
+    expect((await patch({ paused_at: null }, rev)).status).toBe(412)
+    expect((await patch({ phase: 'finale' })).status).toBe(409)
+    expect((await pause()).status).toBe(409)
+    clock.mockReturnValue(now + 9000)
+    expect((await patch({ paused_at: null, pause_ms: 0, melody: { fake: true } }, rev + 1)).status).toBe(200)
+    expect(await state()).toMatchObject({ pause_ms: 9000, paused_at: null, state_rev: rev + 2 })
+    expect((await state()).melody).toEqual({})
+  })
+
+  it('спринт сохраняет время текущего запуска при перезагрузке, после нуля окно закрыто', async () => {
+    await api('pack/p', post({ id: 'p', rounds: [{ id: 'r', mechanic: 'sprint', timer_seconds: 5 }] }))
+    const hold = { id: 'r', started: iso(-7000).replace('Z', '+00:00'), values: { timer_seconds: 10 } }
+    await patch({ timer_started_at: iso(-7000), melody: { remoteTiming: { game: 'g', hold } } })
+    await pause()
+    await new Promise(resolve => server.close(resolve))
+    server = createServer({ dataDir, appDir, pin: TEST_PIN }).server
+    await new Promise(resolve => server.listen(0, resolve))
+    baseUrl = 'http://127.0.0.1:' + server.address().port
+    expect((await state()).paused_at).toBe(iso(0))
+    clock.mockReturnValue(now + 60000)
+    expect((await send('q-one', 'А')).status).toBe(200)
+    await resume()
+    expect((await state()).melody.remoteTiming.hold.started).toBe(iso(53000))
+    clock.mockReturnValue(now + 62999)
+    expect((await send('q-one', 'Б')).status).toBe(200)
+    clock.mockReturnValue(now + 63000)
+    await pause()
+    expect((await send('q-one', 'В')).status).toBe(410)
+    clock.mockReturnValue(now + 90000)
+    await resume()
+    expect((await state()).pause_ms).toBe(87000)
+    expect((await send('q-one', 'Г')).status).toBe(410)
+    expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['Б'])
+  })
+
+  it('правила 0028 сохраняют ход, закрытие ведущим и границу времени мелодии', async () => {
+    const melody = { key: '0-1', stage: 'answering', deadline: iso(2000), order: ['a', 'b'], turn: 0 }
+    const answer = (text, team) => send('q-mel-0-1', text, team)
+    await patch({ melody })
+    await pause()
+    clock.mockReturnValue(now + 20000)
+    await answer('раньше срока')
+    await answer('чужая очередь', 'b')
+    const rows = (await api('answers')).body
+    expect(rows.map(a => a.answer_text)).toEqual(['раньше срока'])
+    await resume()
+    expect((await state()).melody.deadline).toBe(iso(22000))
+    clock.mockReturnValue(now + 22000)
+    await pause()
+    await answer('слишком поздно')
+    clock.mockReturnValue(now + 30000)
+    await resume()
+    await answer('срок уже истёк')
+    await patch({ melody: { ...melody, deadline: iso(60000), answerClosed: true } })
+    await pause()
+    await answer('закрыто вручную')
+    expect((await api('answers')).body).toEqual(rows)
+    await resume()
+    await patch({ melody: { ...melody, stage: 'passed', turn: 1, deadline: undefined } })
+    await pause()
+    await answer('полное прослушивание', 'b')
+    expect((await api('answers')).body[1].answer_text).toBe('полное прослушивание')
+  })
+
+  it('Блиц не тратит время проверки, устаревшие команды не перезаписывают состояние', async () => {
+    const route = 'blitz?round=0&game=g'
+    const put = (data, url = route) => api(url, { ...post(data), method: 'PUT' })
+    const current = { shownAt: now - 900, pausedAt: now - 100, verdict: 'no' }
+    await put({ current, __pauseMs: 0 })
+    await pause()
+    expect((await put({ current: null })).status).toBe(409)
+    clock.mockReturnValue(now + 20000)
+    await resume()
+    expect((await put({ __pauseMs: 0 })).status).toBe(409)
+    expect((await put({}, 'blitz?round=0&game=old')).status).toBe(409)
+    expect((await put({}, route + '&init=1')).status).toBe(200)
+    expect((await api(route)).body).toEqual({ current: {
+      shownAt: current.shownAt + 20000, pausedAt: current.pausedAt + 20000, verdict: 'no',
+    } })
+  })
+
+  it('приём ставок до старта и закрытие после старта сохраняются вместе с ареной', async () => {
+    const race = { game: 'g', round: 0, arenaId: 'winter' }
+    await patch({ melody: { race: { ...race, stage: 'betting' } } })
+    await pause()
+    await send('q-race-0', '3')
+    await resume()
+    const run = { ...race, stage: 'running', seed: 328, D: 42, preparingAt: iso(-4000), startedAt: iso(-2000) }
+    await patch({ melody: { race: run } })
+    await pause()
+    clock.mockReturnValue(now + 8000)
+    await send('q-race-0', '5')
+    await resume()
+    expect((await api('answers')).body.map(a => a.answer_text)).toEqual(['3'])
+    expect((await state()).melody.race).toEqual({ ...run, preparingAt: iso(4000), startedAt: iso(6000) })
+  })
+})
+
+it('сдвигает только текущие игровые часы и конец играющего фрагмента, не трогает историю', () => {
+  const iso = t => new Date(t).toISOString()
+  const snippet = { attempt: 2, status: 'playing', until: 6000, startSec: 8, listenSec: 3 }
+  const game = { game_id: 'g', round_number: 1, state_rev: 1, paused_at: iso(3000), timer_started_at: null }
+  const melody = {
+    bidOpensAt: iso(2000), rv: { startedAt: iso(1000) },
+    duel: { game: 'g', deadline: iso(3000), snippet },
+    maze: { round: 1, cur: { nextAt: iso(4000) }, snippet: { ...snippet, status: 'interrupted' } },
+    race: { round: 0, startedAt: iso(1000) }, raceDone: { old: { startedAt: iso(200) } },
+    spy: { game: 'g', round: 1, start: 2000, deadline: 0, ends: [600] },
+    wagers: { 0: { game: 'g', deadline: 50 }, 1: { game: 'g', deadline: 5000 } },
+  }
+  const next = pausePatch({ ...game, melody }, 13000).melody
+  expect(next).toEqual({
+    ...melody, rv: { startedAt: iso(11000) },
+    duel: { ...melody.duel, deadline: iso(13000), snippet: { ...snippet, until: 16000 } },
+    maze: { ...melody.maze, cur: { nextAt: iso(14000) } }, spy: { ...melody.spy, start: 12000 },
+    wagers: { 0: melody.wagers[0], 1: { game: 'g', deadline: 15000 } },
+  })
+  expect(melody.duel.snippet.until).toBe(6000)
+  expect(pausePatch({ ...game, melody: { bidOpensAt: iso(5000) } }, 13000).melody.bidOpensAt).toBe(iso(15000))
 })

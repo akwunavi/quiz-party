@@ -4,7 +4,7 @@ import type { useGameState } from '../../hooks/useGameState'
 import { useTeams } from '../../hooks/useTeams'
 import { runAction } from '../../lib/actionStatus'
 import { countsByDog, raceOf, raceRef } from '../../lib/bulldog/bets'
-import { courseSeconds, dogNames } from '../../lib/bulldog/config'
+import { courseSeconds, dogNames, raceArenaId } from '../../lib/bulldog/config'
 import type { LoadedPack } from '../../lib/packLoader'
 import { beginRace, startRace } from '../../lib/raceActions'
 import type { RaceSettings } from '../../types/quiz'
@@ -54,7 +54,7 @@ export function RaceControls({ gameState, round }: {
       <div className="adm-dim">После старта изменить выбор нельзя.</div>
       <div className="adm-dim">{counts.map((c, i) => `№${i + 1} ${names[i]}: ${c}`).join(' · ')}</div>
       <MainButton className="adm-btn primary" disabled={bets.length === 0}
-        onClick={() => void runAction('начало забега', () => startRace(gameState, courseSeconds(round.settings as RaceSettings)))}>
+        onClick={() => void runAction('начало забега', () => startRace(gameState, courseSeconds(round.settings as RaceSettings), raceArenaId(round.settings as RaceSettings)))}>
         Начать забег
       </MainButton>
     </div>

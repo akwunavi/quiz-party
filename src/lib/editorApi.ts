@@ -11,6 +11,7 @@ import type { RatingRow } from './ratings'
 import { shownKey } from './exportCsv'
 import { DUEL_ROUND_DEFAULTS } from './duelEditor'
 import { MAZE_ROUND_DEFAULTS } from './mazeEditor'
+import { DOG_NAMES, DEFAULT_COURSE_SEC, raceArenaId } from './bulldog/config'
 
 async function log(entity: string, entity_id: string, action: string, diff?: unknown) {
   const { data } = await supabase.auth.getUser()
@@ -139,7 +140,7 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
     : mechanic === 'sprint'
       ? { pointsPerQuestion: 2, allCorrectBonus: 5, startDelaySec: 5, afterTimerSec: 5 }
     : mechanic === 'race'
-      ? { dogs: ['Фрэнк', 'Зефир', 'Рокки', 'Пупс', 'Луна'], betSec: 30, courseSec: 42 }
+      ? { dogs: [...DOG_NAMES], betSec: 30, courseSec: DEFAULT_COURSE_SEC, arenaId: raceArenaId(undefined) }
     : mechanic === 'melody'
       ? { themes: [], spinSec: 5, bidSec: 10, answerSec: 30, passAnswerSec: 10, topLimit: 'auto', voidTies: true }   // 10.91: новые раунды — топ-ставки «авто» + гашение; старые не меняются
     : mechanic === 'blitz'

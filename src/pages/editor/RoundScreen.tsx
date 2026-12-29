@@ -14,7 +14,7 @@ import { QuestionPreview } from './QuestionPreview'
 import { MECH_SHORT, RowMenu } from './EditorApp'
 import type { EditorUser } from '../../lib/auth'
 import { MediaSlot } from './QuestionForm'
-import type { CrosswordGrid, JeopardyTheme } from '../../types/quiz'
+import type { CrosswordGrid, JeopardyTheme, RaceSettings } from '../../types/quiz'
 import { swapQuestions } from '../../lib/editorApi'
 import { NumField } from './NumField'
 import { moveTrack, nudgeTrack, moveTrackToTheme, swapTiles, nudgeTile, type Pos } from '../../lib/trackMove'
@@ -29,7 +29,7 @@ import { mazeSettingsView } from '../../lib/mazeEditor'
 import { estimateRoundMinutes } from '../../lib/duration'
 import { useHint, Hint } from '../../components/Hint'
 import { stakesSetProblem, stakeValuesOf, visibleQuestions, STAKES_PENALTY_RULE } from '../../lib/stakesPenalty'
-import { dogNames, DEFAULT_COURSE_SEC, COURSE_SEC_MIN, COURSE_SEC_MAX } from '../../lib/bulldog/config'
+import { dogNames, raceArenaId, DEFAULT_COURSE_SEC, COURSE_SEC_MIN, COURSE_SEC_MAX } from '../../lib/bulldog/config'
 
 // ═══ Экран раунда: настройки механики + вопросы ═══
 
@@ -51,7 +51,9 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
   pack: LoadedPack; roundIdx: number; user: EditorUser
   onBack: () => void; onChanged: () => void
 }) {
-  const round = pack.rounds[roundIdx]
+  const saved = pack.rounds[roundIdx]
+  const [raceDraft, setRaceDraft] = useState<RaceSettings | null>(null)
+  const round = saved.mechanic === 'race' && raceDraft ? { ...saved, settings: raceDraft } : saved
   const [openQIdx, setOpenQIdx] = useState<number | null>(null)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
   const [bankDialog, setBankDialog] = useState<{ roundId: string; sendId: string | null } | null>(null)
@@ -97,7 +99,47 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
   const isSpy = round.mechanic === 'spy'
   const ownTracks = isDuel || isMaze || isSpy
 
+  // У забега один JSON для арены, кличек и музыки. Не теряем правки, сделанные
+  // до ответа на предыдущую запись, и сразу показываем выбранную арену в просмотре.
+  const latestRace = useRef(saved.settings as RaceSettings)
+  const confirmedRace = useRef(latestRace.current)
+  const writingRace = useRef(false)
+  const [raceError, setRaceError] = useState(false)
+  useEffect(() => {
+    if (saved.mechanic === 'race' && !writingRace.current) {
+      confirmedRace.current = saved.settings as RaceSettings
+      latestRace.current = confirmedRace.current
+      setRaceDraft(null)
+    }
+  }, [saved.settings, saved.mechanic])
+  const setRace = async (changes: RaceSettings) => {
+    if (locked || saved.mechanic !== 'race') return
+    latestRace.current = { ...latestRace.current, ...changes }
+    setRaceDraft(latestRace.current)
+    if (writingRace.current) return
+    writingRace.current = true
+    setRaceError(false)
+    let settings: RaceSettings
+    do {
+      settings = latestRace.current
+      try {
+        await updateRound(saved.id, { settings })
+        // Пакет перечитается только после всей очереди. До этого подтверждённая
+        // запись может быть новее saved.settings из начала запроса.
+        confirmedRace.current = settings
+      } catch {
+        if (settings !== latestRace.current) continue
+        setRaceError(true)
+        latestRace.current = confirmedRace.current
+        setRaceDraft(confirmedRace.current)
+        break
+      }
+    } while (settings !== latestRace.current)
+    writingRace.current = false
+    onChanged()
+  }
   const patch = async (p: Parameters<typeof updateRound>[1]) => {
+    if (saved.mechanic === 'race' && p.settings) return setRace(p.settings as RaceSettings)
     await updateRound(round.id, p); onChanged()
   }
 
@@ -328,7 +370,8 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
       {round.mechanic === 'melody' &&
         <MelodyEditor addThemeRef={addThemeRef} pack={pack} round={round} locked={locked} onChanged={onChanged} setOpen={setOpen} />}
       {round.mechanic === 'race' &&
-        <RaceEditor setOpen pack={pack} round={round} locked={locked} onChanged={onChanged} />}
+        <RaceEditor pack={pack} round={round} locked={locked} set={setRace} />}
+      {raceError && <p role="alert" className="ed-hint">Не удалось сохранить настройки забега.</p>}
       {round.mechanic === 'four_pics' &&
         <RevealEditor setOpen={setOpen} round={round} locked={locked} onChanged={onChanged} />}
       {isAnagram &&
@@ -1122,43 +1165,54 @@ function MelodyEditor({ pack, round, locked, onChanged, setOpen, addThemeRef }: 
 }
 
 
-// ── «Скачки бульдогов»: клички и длительность ──
-function RaceEditor({ pack, round, locked, onChanged, setOpen }: {
-  pack: LoadedPack; round: LoadedRound; locked: boolean; onChanged: () => void
-  /** карточка — часть настроек раунда: видна, когда «Настройки» тулбара открыты */
-  setOpen: boolean
+// ── «Скачки бульдогов» ──
+function RaceEditor({ pack, round, locked, set }: {
+  pack: LoadedPack; round: LoadedRound; locked: boolean; set: (patch: RaceSettings) => void
 }) {
-  const s = round.settings as { dogs?: string[]; courseSec?: number }
+  const s = round.settings as RaceSettings
   const dogs = dogNames(s)
-  const set = (patch: Record<string, unknown>) =>
-    void updateRound(round.id, { settings: { ...round.settings, ...patch } as never }).then(onChanged)
+  // Пробел в конце и пустое поле нужны во время ввода. Прежние пакеты
+  // с заменённым набором кличек продолжают показывать имена с проектора.
+  const values = dogs.map((name, i) => {
+    const raw = s.dogs?.[i]
+    return typeof raw === 'string' && (!raw.trim() || raw.trim() === name) ? raw : name
+  })
   return (
-    <div className="ed-card ed-melset" hidden={!setOpen}><h4>«Скачки бульдогов»</h4>
+    <div className="ed-card ed-melset"><h4>«Скачки бульдогов»</h4>
       <div className="ed-hint">Финал-лотерея: команды выбирают бульдога 1–5 (Фрэнк, Зефир, Рокки, Пупс, Луна), забег решает
         случайный сид, который создаётся в момент нажатия «Старт!» — победителя не знает
         никто, включая ведущего. Баллы: 1 место — 5, 2 — 4, 3 — 3, 4 — 2, 5 — 1.</div>
       <div className="ed-grid2">
+        <div className="ed-field">
+          <label htmlFor="race-arena">Арена</label>
+          <select id="race-arena" aria-label="Арена" value={raceArenaId(s)} disabled={locked}
+            onChange={e => set({ arenaId: e.target.value === 'winter' ? 'winter' : 'night' })}>
+            <option value="night">Ночной забег</option>
+            <option value="winter">Новогодняя</option>
+          </select>
+        </div>
         {dogs.map((name, i) => (
-          <div className="ed-field" key={i}><label>Бульдог №{i + 1}</label>
-            <input value={name} disabled={locked}
-              onChange={e => set({ dogs: dogs.map((x, xi) => xi === i ? e.target.value : x) })} />
+          <div className="ed-field" key={i}><label htmlFor={`race-dog-${i}`}>Бульдог №{i + 1}</label>
+            <input id={`race-dog-${i}`} value={values[i]} placeholder={name} disabled={locked}
+              onChange={e => set({ dogs: values.map((x, xi) => xi === i ? e.target.value : x) })} />
           </div>
         ))}
-        <div className="ed-field"><label>Музыка забега</label>
-          <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
-            paths={(round.settings as { race_music?: string }).race_music
-              ? [(round.settings as { race_music?: string }).race_music!] : []}
-            onChange={paths => set({ race_music: paths[0] ?? '' })} />
+        <div className="ed-field" role="group" aria-labelledby="race-music">
+          <span id="race-music">Музыка забега</span>
+          {locked ? <div>{s.race_music?.split(/[?#]/)[0].split('/').pop() || '—'}</div> :
+            <MediaSlot label="" packId={pack.id} accept="audio/*" max={1}
+              paths={s.race_music ? [s.race_music] : []}
+              onChange={paths => set({ race_music: paths[0] ?? '' })} />}
           <div className="ed-hint">Играет, пока бегут. Пусто — возьмётся общая фоновая музыка пакета</div>
         </div>
-        <div className="ed-field"><label>Время дистанции, сек (20–120)</label>
-          <NumField
+        <div className="ed-field"><label>Время дистанции, сек (20–120)
+            <NumField
               value={s.courseSec ?? DEFAULT_COURSE_SEC}
               min={COURSE_SEC_MIN}
               max={COURSE_SEC_MAX}
               disabled={locked}
-              onCommit={v => set({ courseSec: v || DEFAULT_COURSE_SEC })}
-              />
+              onCommit={v => set({ courseSec: v || DEFAULT_COURSE_SEC })} />
+          </label>
           <div className="ed-hint">За это время дистанцию пробежит бульдог с обычным темпом; весь забег с остановками ≈ 1,3–1,8 раза дольше (по умолчанию 42 → ≈ 1–1,5 минуты)</div>
         </div>
       </div>

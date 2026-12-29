@@ -36,7 +36,10 @@ describe('MazeRound: предпросмотр не пишет и не играе
     expect(src.slice(ret)).not.toMatch(/\buse(State|Effect|Memo|Ref|LayoutEffect)\(/)
   })
   it('звук — playShared с отменой своего отрывка, не глобальный stopShared', () => {
-    expect(src).toContain('cancelSnippet = watchSnippet(h, listenSec,')
+    expect(src).toContain('const pos = snippetPosition(cs.snippet, serverNow(), startSec, listenSec)')
+    expect(src).toContain('if (!pos.remaining) return')
+    expect(src).toContain('playShared(url, { startAt: pos.startAt, keepTail: pos.keepTail })')
+    expect(src).toContain('cancelSnippet = watchSnippet(h, pos.remaining,')
     expect(src).toContain('cancelSnippet?.()')
     expect(src).not.toContain('stopShared(')
   })

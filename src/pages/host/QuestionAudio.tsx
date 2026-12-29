@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { questionMediaStart } from '../../lib/questionMedia'
 import { createAudio, stopAllAudio } from '../../lib/audioSource'
 import { watchStalls } from '../../lib/audioStall'
 import { quietStale } from '../../lib/navGuard'
@@ -41,7 +42,8 @@ function release(audio: HTMLAudioElement | null) {
 
 /** HostScreen монтирует новый экземпляр для каждой игры, раунда, вопроса и режима.
  * Уже идущий при подключении таймер не должен перезапускать озвучку. */
-export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds, manual = false, gameId, roundNumber, questionIndex }: {
+export function QuestionAudio({ q, round, timerRunning, revealed = false, pack, startedAt, seconds, manual = false, gameId, roundNumber, questionIndex }: {
+  revealed?: boolean
   startedAt?: string | null
   seconds?: number
   q: LoadedPack['rounds'][number]['questions'][number]
@@ -57,15 +59,21 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
 }) {
   const hasOwnAV = (q.media.question ?? []).some(isPackAudioVideo)
   const voiceRef = useRef<HTMLAudioElement | null>(null)
-  const [alreadyRunning] = useState(timerRunning)
+  // При входе на уже показанный ответ отсчёта может не быть вовсе.
+  const [restoring] = useState(timerRunning || revealed)
+  const [resumeFrom] = useState(() => !revealed && timerRunning && startedAt
+    ? questionMediaStart(startedAt, seconds ?? round.timer_seconds ?? 60) : null)
   const waitForHost = manual && !hasOwnAV
   // Получение собственного timer_started_at не должно оборвать трек.
-  const enabled = waitForHost ? timerRunning : !alreadyRunning
-  const voice = q.media.voice
   const own = q.media.question?.find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+  const resume = !!own && resumeFrom != null
+  const enabled = restoring ? resume : !waitForHost || timerRunning
+  const voice = resume ? undefined : q.media.voice
   const reverse = !!q.media.reverse
 
-  useEffect(() => { stopAllAudio() }, [q.id])
+  // В «Театре» видео стоит до effectsSlot. Останавливаем старые плееры
+  // до любых эффектов play(), иначе сбросим и только что открытый ролик.
+  useLayoutEffect(() => { stopAllAudio() }, [q.id])
 
   useEffect(() => {
     if (!enabled) return
@@ -74,19 +82,24 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
     let track: HTMLAudioElement | null = null
     let unwatch: (() => void) | undefined
 
+    function attach(a: HTMLAudioElement) {
+      track = a
+      if (resumeFrom != null) a.currentTime = resumeFrom
+    }
+
     function runQuestion() {
       // Ошибка элемента и отказ play() могут прийти для одной озвучки.
       if (cancelled || started) return
       started = true
       if (own && reverse) {
-        startReversedOwn(q.id, own, () => cancelled, a => { track = a })
+        startReversedOwn(q.id, own, () => cancelled, attach)
       } else if (own) {
         const a = createAudio()
-        track = a
         a.src = voiceSrc(own)
+        attach(a)
         void a.play().then(() => { if (cancelled) release(a) }).catch(() => {})
       }
-      if (!waitForHost) {
+      if (!waitForHost && !restoring) {
         void startTimer(gameId && roundNumber != null
           ? { gameId, roundNumber, questionIndex, questionRef: `q-${q.id}` } : undefined).catch(quietStale)
       }
@@ -115,14 +128,14 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
       voiceRef.current = null
       release(track)
     }
-  }, [enabled, waitForHost, voice, own, reverse, q.id, gameId, roundNumber, questionIndex])
+  }, [enabled, waitForHost, restoring, resumeFrom, voice, own, reverse, q.id, gameId, roundNumber, questionIndex])
 
   // ── Страховка: таймер обязан пойти ──
   // Запрос на старт мог не дойти (у команд и проектора связь рвётся), а
   // повторить его было некому: эффект выше срабатывает один раз на вопрос.
   // Здесь проверяем результат и повторяем попытку, пока таймер не пошёл.
   useEffect(() => {
-    if (timerRunning) return
+    if (timerRunning || revealed) return
     // В баре таймер запускает ведущий — страховке тут делать нечего,
     // иначе она сама пустит время через две секунды после показа вопроса.
     if (manual) return
@@ -137,16 +150,23 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
         ? { gameId, roundNumber, questionIndex, questionRef: `q-${q.id}` } : undefined).catch(quietStale)
     }, 2000)
     return () => clearInterval(t)
-  }, [q.id, timerRunning, manual, gameId, roundNumber, questionIndex])
+  }, [q.id, timerRunning, revealed, manual, gameId, roundNumber, questionIndex])
 
   // фоновая музыка раунда, пока тикает таймер
   const background = useRef<HTMLAudioElement | null>(null)
   const bg = (round.settings as { bg_music?: string }).bg_music ?? pack?.settings?.bg_music
   useEffect(() => {
-    if (!timerRunning || !bg || hasOwnAV) return
+    if (!timerRunning || !bg || hasOwnAV || own || (restoring && resumeFrom == null)) return
     let cancelled = false
     const a = createAudio(); a.src = mediaUrl(bg)
     a.loop = true; a.volume = 0.6
+    // Фон бывает короче вопроса. Восстанавливаем позицию внутри его цикла.
+    if (resumeFrom != null && resumeFrom > 0) {
+      a.onloadedmetadata = () => {
+        a.onloadedmetadata = null
+        if (!cancelled && Number.isFinite(a.duration) && a.duration > 0) a.currentTime = resumeFrom % a.duration
+      }
+    }
     // play() асинхронный — та же гонка, что и с озвучкой вопроса: пауза до
     // реального старта ничего не делает, и трек всё равно заиграет уже над
     // следующим вопросом.
@@ -156,10 +176,11 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
     background.current = a
     return () => {
       cancelled = true
+      a.onloadedmetadata = null
       background.current = null
       try { a.pause(); a.src = '' } catch { /* уже мёртв */ }
     }
-  }, [timerRunning, q.id, bg, hasOwnAV])
+  }, [timerRunning, q.id, bg, hasOwnAV, own, restoring, resumeFrom])
 
   // Сдвиг отсчёта с пульта меняет момент затухания без перезапуска трека.
   useEffect(() => {
@@ -178,7 +199,7 @@ export function QuestionAudio({ q, round, timerRunning, pack, startedAt, seconds
     return () => {
       clearTimeout(stop); if (fade) clearInterval(fade)
     }
-  }, [timerRunning, q.id, startedAt, seconds, round.timer_seconds, bg, hasOwnAV])
+  }, [timerRunning, q.id, startedAt, seconds, round.timer_seconds, bg, hasOwnAV, own])
 
   return null
 }

@@ -13,7 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
-  [[ $f == */0026_* || $f == */0027_* || $f == */0028_* ]] && continue
+  [[ $f == */002[6789]_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -46,6 +46,7 @@ python3 -B ops/release25/test_release.py
 python3 -B ops/release27/test_release.py
 python3 -B ops/release28/build.py >/dev/null
 python3 -B ops/release28/test_release.py
+python3 -B ops/release29/test_release.py
 sql -d legacy -f ops/audit/compare.sql > "$lab/upgrade"
 diff -u "$lab/initial" "$lab/upgrade"
 sql -d legacy -c "select 'upgrade',1/((count(*)=1 and bool_and(a.accepted_at=a.updated_at and a.answer_text='fixture'))::int) from answers a join pack_plays h using(game_id)"
@@ -68,9 +69,28 @@ sql -d restored -f ops/audit/records.sql
 for db in postgres legacy restored; do
   for f in supabase/migrations/002[678]_*.sql; do
     sql -d "$db" -f "$f"
+    if [[ $db == postgres && $f == */0027_* ]]; then
+      if sql -d "$db" -f supabase/migrations/0029_game_pause.sql >"$lab/skipped-0028" 2>&1; then
+        echo '0029 accepted without 0028' >&2
+        exit 1
+      fi
+      grep -q 'team_submit.*0028' "$lab/skipped-0028"
+    fi
   done
   sql -d "$db" -f ops/audit/access.sql
   sql -d "$db" -f ops/audit/melody.sql
   sql -d "$db" -f ops/audit/compare.sql > "$lab/access-$db"
   diff -u "$lab/access-postgres" "$lab/access-$db"
 done
+# Проверяем паузу после 0028 и повторяем все проверки доступа команд.
+for db in postgres legacy restored; do
+  sql -d "$db" -f supabase/migrations/0029_game_pause.sql
+  sql -d "$db" -f ops/audit/pause.sql
+  sql -d "$db" -f ops/audit/access.sql
+  sql -d "$db" -f ops/audit/melody.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/pause-$db"
+  diff -u ops/release29/reference-0029.txt "$lab/pause-$db"
+done
+sql -f supabase/migrations/0029_game_pause.sql
+sql -f ops/audit/compare.sql > "$lab/pause-repeat"
+diff -u "$lab/pause-postgres" "$lab/pause-repeat"

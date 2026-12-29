@@ -12,6 +12,7 @@ import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
 import { retryRoundTransition } from '../../lib/roundTransition'
 import { failedSnippet, reportSnippet } from '../../lib/snippetRecovery'
+import { snippetPosition } from '../../lib/snippetPosition'
 import { watchSnippet } from '../../lib/snippetTimer'
 import { playShared, unlockAudio } from '../../lib/sharedAudio'
 import { mediaUrl } from '../../lib/media'
@@ -155,8 +156,12 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
       }
       requested = loudPick.current.start
     }
-    const h = url ? playShared(url, { startAt: requested, keepTail: second ? (d.win?.sec ?? sec) : sec }) : null   // вторая — с ТОЙ ЖЕ точки: тот же `keepTail`, что у первой
-    let finalStart = requested
+    const pos = snippetPosition(d.snippet, serverNow(), requested, sec, second ? (d.win?.sec ?? sec) : sec)
+    // Истечение until без подтверждения плеера не доказывает, что звук прошёл.
+    // Действующий проектор завершит ход, при сбое остаётся восстановление с пульта.
+    if (!pos.remaining) return
+    const h = url ? playShared(url, { startAt: pos.startAt, keepTail: pos.keepTail }) : null
+    let finalStart = pos.origin
     let cancelReport: (() => void) | undefined
     let cancelFinish: (() => void) | undefined
     const finish = () => {
@@ -165,8 +170,8 @@ export function DuelBoard({ pack, round, gameState, preview }: { pack: LoadedPac
         return duelSnippetDoneAt(gameState, deadline, second ? undefined : finalStart)
       })
     }
-    void h?.result.then(r => { if (r.ok && r.startAt != null) finalStart = r.startAt }, () => {})
-    const cancelSnippet = watchSnippet(h, sec, until => {
+    void h?.result.then(r => { if (!pos.resumed && r.ok && r.startAt != null) finalStart = r.startAt }, () => {})
+    const cancelSnippet = watchSnippet(h, pos.remaining, until => {
       setSnip({ key: playKey, sec, until })
       cancelReport = reportSnippet(gameState, 'duel', 'playing', { until, startSec: finalStart, listenSec: sec })
     }, finish, (reason, until) => {

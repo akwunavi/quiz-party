@@ -185,7 +185,10 @@ export interface MelodySettings {
   /** Что считать верным при «Исполнитель — Песня»: 'all' (по умолчанию) — нужно всё, часть уходит в «сомнительно»; 'any' — достаточно одной части. */
   judgeParts?: 'any' | 'all'
 }
+export type RaceArenaId = 'night' | 'winter'
 export interface RaceSettings {
+  arenaId?: RaceArenaId
+  race_music?: string
   dogs?: string[]               // клички 5 бульдогов
   betSec?: number               // окно ставок (30)
   raceSec?: number              // УСТАРЕЛО (старый упрощённый забег, 18 с) — не используется Race V3
@@ -471,6 +474,8 @@ export interface Question {
 
 // ── Игра ───────────────────────────────────────────────
 export interface MelodyState {
+  /** К какому запуску спринта относится сдвиг ±5 с. Обе метки исключают паузы. */
+  sprintShift?: { game: string; round: number; origin: number; adjusted: number }
   /** Только для текущей игры. hold фиксирует длительность уже начатого отсчёта. */
   remoteTiming?: {
     game: string
@@ -545,6 +550,8 @@ export interface MelodyState {
     prep?: { status: 'loading' | 'audio_blocked' | 'error' | 'ready'; msg?: string; at: string }
     /** Race V3: courseSec на момент старта (пишется вместе с seed — экраны считают ОДНУ и ту же гонку, даже если настройку потом правили) */
     D?: number
+    /** Арена на момент подготовки. Сохраняется и при возврате к завершённому забегу. */
+    arenaId?: RaceArenaId
     /** К какому раунду и какой игре относится это состояние (10.45). Без привязки второй раунд-гонка и новая игра в той же комнате наследовали «завершённую» гонку. Нет полей (старая запись) — считается подходящей. */
     round?: number; game?: string }
   /** Завершённые гонки по ключу `<игра>:<раунд>` — чтобы возврат к уже сыгранному раунду показывал итог, а не открывал ставки заново (слот `race` — один на комнату). */
@@ -589,6 +596,8 @@ export interface RevealState {
 }
 
 export interface GameState {
+  paused_at?: string | null
+  pause_ms?: number
   name?: string                 // имя комнаты (game_sessions)
   id: 1
   melody?: MelodyState

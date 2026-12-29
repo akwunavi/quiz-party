@@ -1,5 +1,9 @@
 // «Скачки бульдогов» (Race V3): константы раунда. Источник правды по геометрии трассы — dog4-v3-lab/layout.json (1920×1080).
-import type { RaceSettings } from '../../types/quiz'
+import type { RaceSettings, RaceArenaId } from '../../types/quiz'
+/** Выбор для новых раундов и пакетов без настройки, в том числе после импорта. */
+export function raceArenaId(settings?: Partial<RaceSettings>): RaceArenaId {
+  return settings?.arenaId === 'winter' ? 'winter' : 'night'
+}
 export const DOG_IDS = ['frenk', 'zefir', 'rocky', 'pups', 'luna'] as const
 export type DogId = typeof DOG_IDS[number]
 export const DOG_NAMES = ['Фрэнк', 'Зефир', 'Рокки', 'Пупс', 'Луна']

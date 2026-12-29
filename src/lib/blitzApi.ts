@@ -20,9 +20,10 @@ export async function loadBlitz(
 }
 
 export async function saveBlitz(
-  gameId: string, roundNumber: number, state: BlitzState,
+  gameId: string, roundNumber: number, state: BlitzState, pauseMs?: number, createOnly?: boolean,
 ): Promise<void> {
-  await room.writeBlitz(gameId, roundNumber, state)
+  const payload = pauseMs == null ? state : { ...state, __pauseMs: pauseMs }
+  await room.writeBlitz(gameId, roundNumber, payload, createOnly)
 }
 
 /** Итоги блица в общий зачёт игры (8.86 — одна функция на оба экрана).
@@ -63,17 +64,18 @@ const BLITZ_BACKOFF_STEPS = [2500, 5000]
  *  shownAt), реже — заметна задержка при передаче хода. */
 export function useBlitz(gameId: string | null, roundNumber: number) {
   const [state, setState] = useState<BlitzState | null>(null)
+  const [loaded, setLoaded] = useState('')
 
   useEffect(() => {
     if (!gameId) return
     const loop = createPollLoop(
       () => loadBlitz(gameId, roundNumber),
-      setState,
+      value => { setState(value); setLoaded(JSON.stringify([gameId, roundNumber])) },
       { intervalMs: BLITZ_POLL_MS, backoffStepsMs: BLITZ_BACKOFF_STEPS },
     )
     void loop.poll()
     return () => loop.stop()
   }, [gameId, roundNumber])
 
-  return { state, setState }
+  return { state, setState, ready: loaded === JSON.stringify([gameId, roundNumber]) }
 }

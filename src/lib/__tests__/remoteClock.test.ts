@@ -7,6 +7,8 @@ vi.mock('../room', () => ({ getRoomId: () => 'room' }))
 vi.mock('../transport', () => ({ room: mocks }))
 vi.mock('../serverClock', () => ({ serverNow: () => 10_000 }))
 import { readClock, shiftClock } from '../remoteClock'
+import { sprintClock } from '../sprintClock'
+import { applyRemoteTiming } from '../remoteTiming'
 
 function fixture(mechanic: MechanicKey = 'standard', phase = 'question') {
   const gameState: GameState = {
@@ -49,6 +51,39 @@ describe('Таймер ведущего', () => {
       timer_started_at:started,
       melody:{ played:['a'],remoteTiming:{ ...remoteTiming,hold:{ ...hold,started } } },
     })
+  })
+  it('повторный сдвиг после чтения timestamptz из облака оставляет новую длительность на следующий старт', async () => {
+    const props = fixture('sprint')
+    props.gameState.pause_ms = 0
+    const hold = { id: 'r', started: new Date(0).toISOString(), values: { timer_seconds: 30 } }
+    props.gameState.melody = { remoteTiming: { game: 'g', rounds: { r: { timer_seconds: 90 } }, hold } }
+    mocks.readSession.mockImplementation(async () => props.gameState)
+    mocks.casSession.mockResolvedValue({ ok: true })
+    for (const [i, stamp] of ['1970-01-01T00:00:05+00:00', '1970-01-01T00:00:10+00:00'].entries()) {
+      await shiftClock(props, 5)
+      const patch = mocks.casSession.mock.calls[i][2]
+      expect(patch.timer_started_at).toBe(new Date(stamp).toISOString())
+      // PostgREST форматирует столбец времени, а строку внутри JSON оставляет как есть.
+      props.gameState = { ...props.gameState, ...patch, timer_started_at: stamp, state_rev: 9 + i }
+      expect(sprintClock(props.gameState)).toEqual({ origin: 0, started: Date.parse(stamp) })
+      expect(applyRemoteTiming(props.pack, props.gameState).rounds[0].timer_seconds).toBe(30)
+    }
+    const next = { ...props.gameState, timer_started_at: new Date(11_000).toISOString() }
+    expect(sprintClock(next)?.origin).toBe(11_000)
+    expect(applyRemoteTiming(props.pack, next).rounds[0].timer_seconds).toBe(90)
+  })
+  it('сдвиг −5 после паузы оставляет прежний запуск только в этом раунде', async () => {
+    const props = fixture('sprint')
+    const game = { ...props.gameState, timer_started_at: new Date(5000).toISOString(), pause_ms: 3000,
+      melody: { sprintShift: { game: 'g', round: 0, origin: -3000, adjusted: 2000 } } }
+    mocks.readSession.mockResolvedValue(game)
+    mocks.casSession.mockResolvedValue({ ok: true })
+    await shiftClock({ ...props, gameState: game }, -5)
+    const updated = { ...game, ...mocks.casSession.mock.calls[0][2] }
+    expect(sprintClock(updated)).toEqual({ started: 0, origin: -3000 })
+    expect(sprintClock({ ...game, round_number: 1 })?.origin).toBe(2000)
+    expect(sprintClock({ ...game, game_id: 'g2' })?.origin).toBe(2000)
+    expect(sprintClock({ ...game, phase: 'show_answers' })).toBeUndefined()
   })
   it('нет повтора при конфликте между чтением и записью', async () => {
     const props = fixture()

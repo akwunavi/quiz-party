@@ -4,7 +4,7 @@ import type { LoadedRound } from '../../lib/roundMeta'
 import { useAnswers } from '../../hooks/useAnswers'
 import { AnswerStatus, Checks } from '../player/AnswerStatus'
 import { enqueueAnswer } from '../../lib/answerQueue'
-import { serverNow } from '../../lib/serverClock'
+import { playerClockPaused, playerNow } from '../../lib/playerClock'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import {
   spyState,
@@ -64,9 +64,11 @@ function Form({ team, q, d, total }: { team: Team; q: Question; d: SpyState; tot
     )
   }, [rows])
   const closed = d.phase === 'review' || d.phase === 'done'
-  const saved = (closed ? d.sheet : spySheet(d, q, rows, [team.id], d.deadline || Infinity))[team.id] ?? []
+  // Сервер ставит на ответ реальное время, даже если на телефоне отсчёт заморожен.
+  const cutoff = playerClockPaused() && playerNow() < d.deadline ? Infinity : d.deadline || Infinity
+  const saved = (closed ? d.sheet : spySheet(d, q, rows, [team.id], cutoff))[team.id] ?? []
   function send(i: number, v: Vote) {
-    if (!openSpy(d, serverNow()) || d.removed.includes(i) || v === (pending[i]?.value ?? saved[i])) return
+    if (!openSpy(d, playerNow()) || d.removed.includes(i) || v === (pending[i]?.value ?? saved[i])) return
     seq.current = Math.max(Date.now(), seq.current + 1)
     const ref = votePrefix(q) + i + '-' + device + '-' + seq.current
     setPending((prev) => ({ ...prev, [i]: { ref, value: v } }))
