@@ -1,0 +1,53 @@
+name: Quiz Party · Android TV pilot
+on:
+  pull_request:
+    paths:
+      - 'labs/android-tv/**'
+      - '.github/workflows/android-tv-pilot.yml'
+      - 'public/theatre/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tv-pilot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: true
+      - name: Test room and build Android TV debug APK
+        working-directory: labs/android-tv
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - name: Verify the debug signature and TV launcher
+        working-directory: labs/android-tv
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > /tmp/quiz-tv-badging
+          grep -F 'leanback-launchable-activity:' /tmp/quiz-tv-badging
+          cp "$apk" QuizParty-TV-debug.apk
+          sha256sum QuizParty-TV-debug.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuizParty-TV-debug
+          path: |
+            labs/android-tv/QuizParty-TV-debug.apk
+            labs/android-tv/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 10

@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'ru.quizparty.tv'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ru.quizparty.tv.pilot'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Use the existing theatre artwork. The production web build is never copied.
+def art = tasks.register('stageTheatre', Sync) {
+    from('../../../public/theatre') {
+        include 'house.webp', 'lora-cyrillic-700-normal.woff2', 'lora-latin-700-normal.woff2'
+    }
+    into(layout.buildDirectory.dir('generated/theatre'))
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/theatre'))
+tasks.named('preBuild').configure { dependsOn(art) }
+
+dependencies {
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
