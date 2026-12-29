@@ -1,0 +1,24 @@
+[Unit]
+Description=Quiz Party owner-only status on loopback
+After=network.target quiz-health.service
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -I /opt/quiz-health/gateway.py
+Restart=on-failure
+RestartSec=10s
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=Optional backup incident notification for the owner
+ConditionPathExists=/etc/quiz-health/owner.url
+After=quiz-health.service network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=owner.url:/etc/quiz-health/owner.url
+StateDirectory=quiz-health-alert
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I /opt/quiz-health/alert.py
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+TimeoutStartSec=25s
+UMask=0077

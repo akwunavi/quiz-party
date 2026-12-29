@@ -37,3 +37,18 @@ jobs:
           path: owner-*.png
           retention-days: 7
           if-no-files-found: ignore
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: ops/health
+          persist-credentials: false
+      - run: python3 -B ops/health/test_gateway.py
+      - run: python3 -B ops/health/test_collect.py
+      - run: python3 -B ops/health/test_alert.py
+      - run: systemd-analyze verify ops/health/*.service ops/health/*.timer
+      - name: Реальные службы на одноразовой Ubuntu и изолированная БД
+        if: github.event_name == 'push'
+        run: bash ops/health/ubuntu.sh
