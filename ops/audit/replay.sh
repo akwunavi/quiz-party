@@ -47,6 +47,9 @@ python3 -B ops/release27/test_release.py
 python3 -B ops/release28/build.py >/dev/null
 python3 -B ops/release28/test_release.py
 python3 -B ops/release29/test_release.py
+if [[ ${QUIZ_PACKAGE_LAB:-} == 1 ]]; then
+  python3 -B ops/packages/test_stage.py
+fi
 sql -d legacy -f ops/audit/compare.sql > "$lab/upgrade"
 diff -u "$lab/initial" "$lab/upgrade"
 sql -d legacy -c "select 'upgrade',1/((count(*)=1 and bool_and(a.accepted_at=a.updated_at and a.answer_text='fixture'))::int) from answers a join pack_plays h using(game_id)"

@@ -2,9 +2,9 @@ name: Timeweb isolated database tests
 on:
   workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028, ops/release-pause-0029]
+    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028, ops/release-pause-0029, ops/packages-0029]
   pull_request:
-    paths: ['ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/release29/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
+    paths: ['ops/packages/**', '.github/workflows/1-deploy.yaml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/release29/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
@@ -21,15 +21,19 @@ jobs:
             ops/release27
             ops/release28
             ops/release29
+            ops/packages
             ops/audit
             supabase/migrations
       - run: python3 ops/release/test_batch.py
+      - run: python3 -B ops/packages/test_verify.py
+      - run: python3 -B ops/packages/test_client.py
       - name: Replay migrations in a private PostgreSQL 17 cluster
         run: |
           set -euo pipefail
           docker build -t quiz-postgres-test - <<'DOCKER'
           FROM postgres:17-bookworm
-          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 openssh-client openssh-server
+          RUN install -d -m 755 /run/sshd && usermod -s /bin/sh postgres
           USER postgres
           DOCKER
           docker run --rm --network=none --entrypoint bash -v "$PWD:/repo:ro" -w /repo quiz-postgres-test -ec '
@@ -39,7 +43,7 @@ jobs:
             python3 -B ops/release27/build.py | cmp - ops/release27/install-0027.py
             python3 -B ops/release28/build.py | cmp - ops/release28/install-0028.py
             python3 -B ops/release29/build.py | cmp - ops/release29/install-0029.py
-            bash ops/audit/replay.sh
+            QUIZ_PACKAGE_LAB=1 QUIZ_SSH_LAB=1 bash ops/audit/replay.sh
           '
   installation:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
@@ -55,6 +59,7 @@ jobs:
             ops/release27
             ops/release28
             ops/release29
+            ops/packages
             ops/audit
             supabase/migrations
       - name: Smoke test in a disposable runner without production credentials
@@ -138,9 +143,11 @@ jobs:
           sudo python3 -I "$RUNNER_TEMP/install29.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0028/gate
           sudo python3 -I "$RUNNER_TEMP/install29.py" enable | grep -Fx 'REHEARSED ENABLED 0026-0029'
+          bash ops/packages/ubuntu.sh before
           gate29 apply-0029 | grep -Fx APPLIED
           gate29 plan-0029 | grep -Fx VERIFIED
           gate29 check-0026 | grep -Fx VERIFIED
+          bash ops/packages/ubuntu.sh after
           # End the disposable installation test. No production rollback.
           sudo python3 -I "$RUNNER_TEMP/install29.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0028/gate
@@ -150,3 +157,13 @@ jobs:
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0025/gate
           sudo python3 -I "$RUNNER_TEMP/install25.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0024/gate
+      - name: Build installer without laboratory options or keys
+        run: |
+          python3 -B ops/packages/build.py > "$RUNNER_TEMP/install-packages.py"
+          sha256sum "$RUNNER_TEMP/install-packages.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-installer
+          path: ${{ runner.temp }}/install-packages.py
+          if-no-files-found: error
+          retention-days: 7
