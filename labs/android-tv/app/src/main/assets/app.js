@@ -47,7 +47,7 @@ function enter() {
   try {
     auth = credentials()
     if (auth && auth.pending) remember()
-  } catch {
+  } catch (error) {
     root.textContent = 'Разреши хранение данных в браузере и открой QR-код заново.'
     return
   }
@@ -69,7 +69,7 @@ function enter() {
 }
 
 // Serialise all reads and writes to keep a late poll from overwriting a receipt.
-let queued = null
+let queued = null, uncertainAnswer = null
 async function request(body) {
   if (busy) {
     if (body.action !== 'state' && !pending && !queued) queued = body
@@ -107,10 +107,19 @@ async function request(body) {
       delete $('notice').dataset.offline
       notice('')
     }
+    if (uncertainAnswer && data.role === 'player') {
+      if (uncertainAnswer.index !== data.index || data.phase === 'final') {
+        notice('Не удалось подтвердить прошлый ответ')
+      } else if (uncertainAnswer.choice !== data.choice) {
+        notice(data.phase === 'question' ? 'Ответ не пришёл. Нажми ещё раз' : 'Ответ не успел дойти')
+      }
+      uncertainAnswer = null
+    }
     state = data
     receivedAt = Date.now()
     render(data)
-  } catch {
+  } catch (error) {
+    if (body.action === 'answer') uncertainAnswer = body
     $('notice').dataset.offline = '1'
     notice('Нет связи с ТВ. Подключаемся…', true)
     delay = 1500
@@ -230,7 +239,11 @@ function render(s) {
 
 root.addEventListener('click', e => {
   const el = e.target.closest('button')
-  if (!el || !state || el.disabled || pending) return
+  if (!el || !state || el.disabled) return
+  if (pending) {
+    if (el.dataset.choice != null) notice("Отправляем ответ…")
+    return
+  }
   if (el.dataset.choice != null) {
     request({ action: 'answer', choice: Number(el.dataset.choice), previous: state.choice, index: state.index })
   } else if (state.role === 'host') {

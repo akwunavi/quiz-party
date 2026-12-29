@@ -105,6 +105,21 @@ public class RoomTest {
         assertEquals("closed", action(next, "state").getString("phase"));
     }
 
+    @Test public void bootAndLanChanges() throws Exception {
+        lobby();
+        answer(one, 1);
+        String snapshot = disk.json;
+        assertThrows(Room.ChangedNetwork.class, () -> new Room("http://192.168.0.2:7331", disk, () -> 5L));
+        assertEquals(snapshot, disk.json);
+        room = new Room("http://192.168.0.10:7331", disk, new Room.Clock() {
+            public long now() { return 7; }
+            public String boot() { return "second boot"; }
+        });
+        assertEquals("closed", action(host, "state").getString("phase"));
+        assertEquals(1, action(one, "state").getInt("choice"));
+        assertThrows(Room.Refused.class, () -> answer(two, 1));
+    }
+
     @Test public void noSilentReset() {
         disk.json = "invalid";
         assertThrows(Exception.class, this::boot);

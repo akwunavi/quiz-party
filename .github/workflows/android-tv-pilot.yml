@@ -74,3 +74,20 @@ jobs:
             labs/android-tv/SHA256SUMS
           if-no-files-found: error
           retention-days: 10
+
+  television:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/tv-pilot
+      - uses: actions/download-artifact@v4
+        with:
+          name: QuizParty-TV-debug
+      - name: Run installed APK on Android TV
+        run: |
+          sha256sum --check SHA256SUMS
+          bash scripts/tv-pilot/emulator.sh

@@ -18,7 +18,14 @@ final class Room {
         String read() throws Exception;
         void save(String json) throws Exception;
     }
-    interface Clock { long now(); }
+    interface Clock {
+        long now();
+        default String boot() { return "fixture"; }
+    }
+    static final class ChangedNetwork extends Exception {
+        final String expected;
+        ChangedNetwork(String origin) { expected = origin; }
+    }
     static final class Refused extends Exception {
         Refused(String reason) { super(reason); }
     }
@@ -75,6 +82,16 @@ final class Room {
             state.getInt("rev");
             state.getLong("deadline");
             state.getLong("paused");
+            // Browser identities are scoped to one LAN origin. Never move a live
+            // roster to an address at which none of its members can sign in.
+            if (state.has("origin") && !origin.equals(state.getString("origin"))
+                    && state.getJSONArray("teams").length() > 0 && !state.getString("phase").equals("final"))
+                throw new ChangedNetwork(state.getString("origin"));
+            if ("question".equals(state.getString("phase")) && state.getLong("paused") == 0
+                    && !clock.boot().equals(state.optString("boot"))) {
+                state.put("phase", "closed").put("deadline", 0L).put("rev", state.getInt("rev") + 1);
+                disk.save(state.toString());
+            }
         }
     }
 
@@ -156,6 +173,7 @@ final class Room {
                     "Введи название до 20 символов");
             for (int i = 0; i < teams.length(); i++)
                 require(!teams.getJSONObject(i).getString("name").equalsIgnoreCase(name), "Название занято");
+            s.put("origin", origin);
             teams.put(new JSONObject().put("name", name).put("id", id).put("answers", new JSONArray()));
             return;
         }
@@ -186,7 +204,7 @@ final class Room {
                 break;
             case "resume":
                 require(p.equals("question") && s.getLong("paused") > 0, "Таймер не на паузе");
-                s.put("deadline", now + s.getLong("paused")).put("paused", 0L);
+                s.put("boot", clock.boot()).put("deadline", now + s.getLong("paused")).put("paused", 0L);
                 break;
             case "close":
                 require(p.equals("question") || p.equals("closed"), "Вопрос уже закрыт");
@@ -206,8 +224,8 @@ final class Room {
         s.put("rev", rev + 1);
     }
 
-    private static void open(JSONObject s, int index, long now) throws Exception {
-        s.put("index", index).put("phase", "question").put("deadline", now + DURATION).put("paused", 0L);
+    private void open(JSONObject s, int index, long now) throws Exception {
+        s.put("boot", clock.boot()).put("index", index).put("phase", "question").put("deadline", now + DURATION).put("paused", 0L);
     }
 
     private JSONObject view(String id, long now) throws Exception {

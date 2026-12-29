@@ -100,6 +100,11 @@ public final class MainActivity extends Activity {
             server = new TvServer(address, getApplicationContext());
             server.start(5000, true);
             showScreen(server.screenUrl());
+        } catch (Room.ChangedNetwork e) {
+            stopServer();
+            runOnUiThread(() -> message("Адрес телевизора изменился. Ответы сохранены.\n"
+                + "Верните прежнюю сеть и адрес " + Uri.parse(e.expected).getHost()
+                + " для продолжения.\nОК — проверить ещё раз"));
         } catch (Exception e) {
             stopServer();
             runOnUiThread(() -> message("Не удалось запустить игру на телевизоре.\nОК — повторить"));
@@ -129,6 +134,13 @@ public final class MainActivity extends Activity {
                 web.setSaveEnabled(false);
                 stage.addView(web);
                 web.loadUrl(url);
+                WebView display = web;
+                stage.postDelayed(() -> {
+                    if (display == web) display.evaluateJavascript("typeof window.tvOk === 'function'", result -> {
+                        if (display == web && !"true".equals(result))
+                            message("Проверьте обновления Android System WebView.\nОК — повторить");
+                    });
+                }, 12_000);
             } catch (RuntimeException e) {
                 message("Не удалось открыть экран игры. Проверьте Android System WebView.\nОК — повторить");
             }
