@@ -182,10 +182,14 @@ def expired(rows, new):
 
 
 def mark_and_rotate(settings, uploaded):
-    require(settings['RESTIC_REPOSITORY'] == DRIVE and not uploaded.verified_from)
-    run(settings, 'tag', '--add', 'verified-' + uploaded.identifier, uploaded.identifier)
+    require(settings['RESTIC_REPOSITORY'] == DRIVE)
+    if not uploaded.verified_from:
+        run(settings, 'tag', '--add', 'verified-' + uploaded.identifier, uploaded.identifier)
     rows = entries(settings)
-    current, = [r for r in rows if r.verified_from == uploaded.identifier]
+    if uploaded.verified_from:
+        current, = [r for r in rows if r == uploaded]
+    else:
+        current, = [r for r in rows if r.verified_from == uploaded.identifier]
     require((current.day, current.size, current.checksum, current.tree) ==
             (uploaded.day, uploaded.size, uploaded.checksum, uploaded.tree))
     obsolete = expired(rows, current)
@@ -225,15 +229,27 @@ def transfer(base, settings, recovery_id, status):
                 require(json.loads(z.read('manifest.json'))['format'] == 'quiz-media-2')
             source.seek(0)
             size = os.fstat(source.fileno()).st_size
+            digest = checksum(source)
+            expected = f'quiz-media:{day}:{size}:{digest}'
+            # A transfer may have finished even when the acknowledgement was lost.
+            # Reuse an identical candidate, including an unverified upload, but
+            # never grant it a receipt or remove any other day without a fresh read.
+            ref = None
             if settings['RESTIC_REPOSITORY'] == DRIVE:
-                quota(settings, size)
-            expected = f'quiz-media:{day}:{size}:{checksum(source)}'
-            source.seek(0)
-            log = run(settings, 'backup', '--json', '--stdin', '--stdin-filename', path.name,
-                      '--host', 'quiz-media', '--tag', expected, source=source)
-            summary = json.loads(log.splitlines()[-1])
-            ref = summary['snapshot_id']
-            require(summary['message_type'] == 'summary' and re.fullmatch(r'[0-9a-f]{8}|' + ID, ref))
+                rows = entries(settings)
+                require(all(row.day <= day for row in rows))
+                matches = [r for r in rows if (r.day, r.size, r.checksum) == (day, size, digest)]
+                if matches:
+                    ref = max(matches, key=lambda r: (bool(r.verified_from), r.identifier)).identifier
+                else:
+                    quota(settings, size)
+            if ref is None:
+                source.seek(0)
+                log = run(settings, 'backup', '--json', '--stdin', '--stdin-filename', path.name,
+                          '--host', 'quiz-media', '--tag', expected, source=source)
+                summary = json.loads(log.splitlines()[-1])
+                ref = summary['snapshot_id']
+                require(summary['message_type'] == 'summary' and re.fullmatch(r'[0-9a-f]{8}|' + ID, ref))
     else:
         require(re.fullmatch(ID, recovery_id))
         ref = recovery_id
@@ -244,7 +260,7 @@ def transfer(base, settings, recovery_id, status):
     uploaded = entry(item)
     full, size = uploaded.identifier, uploaded.size
     require(full.startswith(ref))
-    require(expected is None or item['tags'] == [expected])
+    require(expected is None or expected in item['tags'])
     name = f'media-{uploaded.day}.zip'
     require(shutil.disk_usage(base).free > size + 512 * 1024**2)
     # Never expand a tree supplied by the storage provider. Materialize one file only.

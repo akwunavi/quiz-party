@@ -112,8 +112,14 @@ class Drive(TestCase):
         with patch.object(snapshot, 'verify', side_effect=ValueError), self.assertRaises(ValueError):
             r.replicate(base, settings, status=lambda: today)
         self.assertEqual(r.catalog(settings), original)
+        self.assertEqual(len(r.entries(settings)), 8)
+        previous = None
         for attempt in range(2):
-            new_id = r.replicate(base, settings, status=lambda: today)
+            with patch.object(r, 'quota', side_effect=AssertionError('unexpected second upload')):
+                new_id = r.replicate(base, settings, status=lambda: today)
+            if previous:
+                self.assertEqual(new_id, previous)
+            previous = new_id
             after = r.catalog(settings)
             self.assertEqual(len(r.entries(settings)), 7)
             self.assertEqual(after[0][:2], (today.isoformat(), new_id))
