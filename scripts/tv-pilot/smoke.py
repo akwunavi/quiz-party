@@ -21,7 +21,7 @@ def adb(*args):
 
 
 def start():
-    adb("shell", "am", "start", "-W", "-n", COMPONENT)
+    adb("shell", "am", "start", "-S", "-W", "-n", COMPONENT)
     time.sleep(2)
     assert adb("shell", "pidof", APP).strip(), "TV process did not start"
 
@@ -59,12 +59,16 @@ def request(identity, action, **args):
         nc.stdin.flush()
         nc.wait(timeout=12)
         response = nc.stdout.read()
-    assert response.startswith(b"HTTP/1.1 200"), "LAN request failed: " + action
+    if not response:
+        raise ConnectionError("TV listener not ready")
+    status = response.split(b"\r\n", 1)[0].decode(errors="replace")
+    assert status.startswith("HTTP/1.1 200"), f"LAN request failed: {action} ({status})"
     return json.loads(response.split(b"\r\n\r\n", 1)[1])
 
 
 def footprint(label):
-    # Instrumentation stops the target process. Always restart explicitly.
+    # Don't allow a foreground task to auto-restart while measuring it.
+    adb("shell", "am", "force-stop", APP)
     result = adb("shell", "am", "instrument", "-w", APP + ".test/ru.quizparty.tv.SizeProbe").decode()
     values = {k: int(v) for k, v in re.findall(r"INSTRUMENTATION_RESULT: (\w+Bytes)=(\d+)", result)}
     if len(values) != 3:
@@ -73,6 +77,8 @@ def footprint(label):
     assert app > 0 and data >= cache
     row = f"| {label} | {app} | {data - cache} | {cache} | {app + data} |"
     print(row, flush=True)
+    print("Allocated blocks in bytes (subsets, not additional)", dict(re.findall(
+        r"INSTRUMENTATION_RESULT: (webviewDisk|webviewMetrics|gameDisk)=(\d+)", result)), flush=True)
     rows.append(row)
 
 
@@ -83,9 +89,16 @@ def fresh_trial(label):
     address, _ = scan("host")
     footprint(label + " · lobby")
     start()
-    address, pairing = scan("host")
     host, player = secrets.token_hex(24), secrets.token_hex(24)
-    request(host, "pair", code=pairing)
+    for _ in range(10):
+        address, pairing = scan("host")
+        try:
+            request(host, "pair", code=pairing)
+            break
+        except ConnectionError:
+            time.sleep(1)
+    else:
+        raise RuntimeError("Host QR never reached a live server")
     _, joining = scan("join")
     request(player, "join", code=joining, name="Команда ТВ")
     request(host, "start", rev=0)
@@ -122,8 +135,11 @@ adb("install", "-r", "-t", "QuizParty-TV.apk")
 resume(debug_host, debug_player)
 print("Same signer replacement retained the game", flush=True)
 footprint("After replacement")
-# Clean trial with the same package and ART/webview environment.
-adb("shell", "pm", "clear", APP)
+# The one-off replacement is separate from the clean compact install.
+# Only remove this run's own pilot from the disposable emulator.
+assert b"Success" in adb("uninstall", APP)
+assert b"Success" in adb("install", "-t", "QuizParty-TV.apk")
+assert b"Success" in adb("install", "-t", "-r", "SizeProbe.apk")
 host, player = fresh_trial("Compact")
 for _ in range(10):
     adb("shell", "am", "force-stop", APP)
