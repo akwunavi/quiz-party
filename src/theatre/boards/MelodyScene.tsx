@@ -111,7 +111,7 @@ export function MelodyScene({ stage, trackKey, topic, number, multiplier, board,
 // Decorative only. No audio analyser, timer or playback side effects.
 const bars = Array.from({ length: 77 }, (_, i) => {
   const envelope = Math.sin(i / 76 * Math.PI)
-  const height = 4 + envelope * (28 + 26 * Math.cos(i * .49) + 35 * Math.sin(i * 2.3) ** 2)
+  const height = 5 + envelope ** .66 * (48 + 27 * Math.cos(i * .34) + 19 * Math.sin(i * .73) ** 2)
   return <i key={i} style={{ height: height + '%', '--phase': i % 13 } as CSSProperties} />
 })
 

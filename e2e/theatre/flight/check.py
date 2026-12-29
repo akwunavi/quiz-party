@@ -76,9 +76,11 @@ def exercise(browser, origin, folder):
     root = origin + '/quiz-party/e2e/theatre/flight/index.html'
     scene = page.locator('.th-stage.th-melody')
 
+    findings = []
     def check(value, msg):
         if not value:
-            raise AssertionError(tag + ' ' + msg + ' ' + scene.inner_text()[:350])
+            findings.append(tag + ' ' + msg[:480])
+            print('QA FINDING', findings[-1])
 
     def shot(name):
         page.screenshot(path=folder / f'{tag}-{name}.jpg', quality=87)
@@ -108,6 +110,11 @@ def exercise(browser, origin, folder):
             shot(stage)
         issues = scene.evaluate(GEOMETRY)
         check(not issues, stage + ' ' + str(issues))
+        if tag == 'editor':
+            bar = page.locator('.pv-stages:not(.pv-lay)').bounding_box()
+            check(bar['y'] + bar['height'] <= scene.bounding_box()['y'] + 1, 'toolbar overlap')
+        if stage == 'answering':
+            check('Ставка 0 с' not in scene.inner_text(), 'missing bid')
         if stage == 'returned':
             check(not page.locator('.melody-track').count(), 'old topic stayed')
             check(page.locator('.boards-tile').nth(7).get_attribute('aria-label') == 'Сыграно',
@@ -127,7 +134,7 @@ def exercise(browser, origin, folder):
             page.locator('.rev-bids .rev-line').first.wait_for()
         if errors:
             raise AssertionError(errors)
-        print(tag, stage, 'OK')
+        print(tag, stage, 'inspected')
 
     tag = 'editor'
     try:
@@ -143,6 +150,13 @@ def exercise(browser, origin, folder):
             if stage == 'answering-check':
                 page.locator('.melody-guess').first.wait_for()
 
+        for viewport in [{'width': 390, 'height': 844}, {'width': 844, 'height': 390}]:
+            page.set_viewport_size(viewport)
+            page.get_by_role('button', name='Слушаем', exact=True).click()
+            inspect('listen', False)
+            shot('phone-' + str(viewport['width']))
+            page.get_by_role('button', name='Доска', exact=True).click()
+            inspect('board', False)
         for tag, width, search in [('720p', 1280, ''), ('1080p', 1920, '?long'), ('small', 1280, '?small')]:
             page.set_viewport_size({'width': width, 'height': width * 9 // 16})
             visit(search)
@@ -194,6 +208,8 @@ def exercise(browser, origin, folder):
         switch('bidding')
         switch('board')
         inspect('board')
+        if findings:
+            raise AssertionError(str(findings))
     except Exception:
         print('browser errors', errors)
         shot('failure')

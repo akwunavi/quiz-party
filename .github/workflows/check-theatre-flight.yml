@@ -25,7 +25,7 @@ jobs:
       - run: |
           . "$RUNNER_TEMP/flight-venv/bin/activate"
           mkdir -p "$RUNNER_TEMP/flight"
-          timeout -k 5s 110s python -Bu e2e/theatre/flight/check.py "$RUNNER_TEMP/flight"
+          timeout -k 5s 160s python -Bu e2e/theatre/flight/check.py "$RUNNER_TEMP/flight"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
