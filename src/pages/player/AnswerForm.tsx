@@ -268,6 +268,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
           const isUnlocked = unlocked(i)
           const isLocked = locked(i)
           const isOpen = !collapsible || openIdx === i
+          const toggle = collapsible && isUnlocked ? () => pickOpen(isOpen ? null : i) : undefined
           const receipt = <AnswerReceipt teamId={team.id} questionRef={`q-${q.id}`}
             choice={q.answer.mode==='choice' && q.answer.choices.some(c=>c.key===state.answers[i])}
             stake={isStakes ? stakeOf(i) : undefined} savedStake={serverRow(i)?.stake}
@@ -281,7 +282,13 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                 opacity: isUnlocked ? 1 : .45,
               }}>
               <div className="pl-card-head"
-                onClick={() => collapsible && isUnlocked && pickOpen(isOpen ? null : i)}>
+                role={toggle ? 'button' : undefined} tabIndex={toggle ? 0 : undefined}
+                aria-expanded={toggle ? isOpen : undefined} onClick={toggle}
+                onKeyDown={e => {
+                  if (!toggle || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return
+                  e.preventDefault()
+                  toggle()
+                }}>
                 <span className="pl-qlabel">
                   {placement
                     ? <>№{placement.number} {placement.dir === 'across' ? 'ПО ГОРИЗОНТАЛИ' : 'ПО ВЕРТИКАЛИ'}</>
