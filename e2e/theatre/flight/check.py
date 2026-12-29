@@ -118,10 +118,12 @@ def exercise(browser, origin, folder):
         issues = scene.evaluate(GEOMETRY)
         check(not issues, stage + ' ' + str(issues))
         if stage == 'returned':
+            check(not page.locator('.melody-track').count(), 'old topic stayed')
             check(page.locator('.boards-tile').nth(7).get_attribute('aria-label') == 'Сыграно',
                   'wrong spent tile')
             check(page.locator('.boards-spent').count() == 1, 'spent count')
         elif stage in ('reveal', 'reveal-miss'):
+            check(not page.locator('.th-watch').count(), 'fake reveal timer')
             page.locator('.melody-correct').first.wait_for()
             check('ветер' in scene.inner_text().lower() or 'оркестр' in scene.inner_text().lower(),
                   'missing correct answer')
@@ -162,10 +164,15 @@ def exercise(browser, origin, folder):
             shot('landed')
             switch('listen')
             page.wait_for_timeout(340)
+            check(scene.locator('.melody-grid[aria-hidden=true]').count() == 1, 'no departure')
             shot('flight')
             inspect('listen')
             for stage in ['bidding', 'bids', 'snippet', 'answering', 'passed', 'reveal', 'returned']:
                 switch(stage)
+                if stage == 'returned':
+                    page.wait_for_timeout(430)
+                    check(scene.locator('.melody-track[aria-hidden=true]').count() == 1, 'no return')
+                    shot('landing')
                 inspect(stage)
                 if stage == 'answering' and tag == '720p':
                     page.reload(wait_until='domcontentloaded')
