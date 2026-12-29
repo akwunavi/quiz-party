@@ -12,7 +12,7 @@ permissions:
 jobs:
   restore:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
         with:
@@ -25,10 +25,10 @@ jobs:
         run: |
           docker build -t restore-lab - <<'DOCKER'
           FROM postgres:17-bookworm
-          RUN apt-get update && apt-get install -y --no-install-recommends python3 ffmpeg restic
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 ffmpeg restic rclone
           DOCKER
           docker run --rm --network none --cap-drop=ALL --user postgres -v "$PWD/ops/media:/media-test:ro" \
-            restore-lab bash -ec 'bash /media-test/rehearse.sh && bash /media-test/test_replica.sh'
+            restore-lab bash -ec 'bash /media-test/rehearse.sh && bash /media-test/test_replica.sh && bash /media-test/test_drive_recovery.sh && python3 -B /media-test/test_drive.py'
       - name: Сборка автономного установщика и вывод контрольной суммы
         run: |
           python3 -B ops/media/build.py > "$RUNNER_TEMP/install-media.py"
