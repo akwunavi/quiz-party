@@ -34,6 +34,9 @@ jobs:
           python3 -B ops/media/build.py > "$RUNNER_TEMP/install-media.py"
           python3 -I -m py_compile "$RUNNER_TEMP/install-media.py"
           sha256sum "$RUNNER_TEMP/install-media.py"
+      - name: Проверка установки на одноразовой Ubuntu
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        run: bash ops/media/ubuntu.sh "$RUNNER_TEMP/install-media.py"
       - uses: actions/upload-artifact@v4
         with:
           name: media-installer
