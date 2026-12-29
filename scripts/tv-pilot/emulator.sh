@@ -7,18 +7,29 @@ export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 sdkmanager --list > "$RUNNER_TEMP/packages"
 images=$(awk '$1 ~ /^system-images;android-[0-9]+;android-tv;x86(_64)?$/ {print $1}' "$RUNNER_TEMP/packages" | sort -Vu)
+# Use TV system images already covered by the runner's SDK licence.
+# The API 29 preview needs a separate agreement. Do not accept it in CI.
+sdkmanager "emulator" "platform-tools" </dev/null
 if [[ "${TV_DEVICE:-current}" == older ]]; then
-  # API 29 is Android 10. Only use TV images, not phone system images.
-  image=$(grep -E 'android-(29|30|31);' <<< "$images" | head -n1)
+  candidates=$(grep -E 'android-(30|31|32|33);' <<< "$images")
 else
-  image=$(grep -E 'android-3[2-5];' <<< "$images" | tail -n1)
+  candidates=$(grep -E 'android-3[4-5];' <<< "$images" | sort -Vr)
 fi
+image=""
+while read -r candidate; do
+  echo "Checking $candidate"
+  if sdkmanager "$candidate" </dev/null > "$RUNNER_TEMP/image-install.log" 2>&1 &&
+      [[ -f "$ANDROID_HOME/${candidate//;/\/}/system.img" ]]; then
+    image=$candidate
+    break
+  fi
+  tail -n 4 "$RUNNER_TEMP/image-install.log"
+done <<< "$candidates"
 if [[ -z "$image" ]]; then
   echo 'No supported Android TV image available'
   exit 1
 fi
 echo "Testing $image"
-sdkmanager "emulator" "platform-tools" "$image"
 device=()
 if avdmanager list device | grep '"tv_1080p"' >/dev/null; then device=(--device tv_1080p); fi
 echo no | avdmanager create avd --name quiztv --package "$image" "${device[@]}" --force
@@ -38,7 +49,11 @@ if [[ ! -w /dev/kvm ]]; then
     sudo chmod g+rw /dev/kvm
   fi
 fi
-emulator @quiztv -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader \
+# Provision this fresh runner's local ADB identity before creating the virtual
+# device. Starting ADB after boot can leave the AVD waiting for pairing.
+adb start-server
+export ANDROID_SERIAL=emulator-5554
+emulator @quiztv -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader \
   -camera-back none -camera-front none -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
 emu=$!
 trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
@@ -47,6 +62,10 @@ for i in {1..120}; do
   if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
   sleep 2
 done
+if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" != 1 ]]; then
+  adb devices
+  exit 1
+fi
 adb shell getprop ro.build.version.sdk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard

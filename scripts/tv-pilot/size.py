@@ -43,6 +43,13 @@ def main():
     rows = ["### TV payload · bytes", "| Component | Debug | Compact | Saved |", "|---|---:|---:|---:|"]
     for key in full:
         rows.append(f"| {key} | {full[key]} | {slim[key]} | {full[key] - slim[key]} |")
+    # The first measured compact APK (PR #106, 3685099) is a reference,
+    # not an arbitrary size cap on future functionality.
+    baseline = 194_226
+    delta = slim["APK"] - baseline
+    rows.extend(["", f"Compact vs 3685099 ({baseline} bytes): {delta:+d} bytes"])
+    if delta >= 1024:
+        print(f"::warning::TV APK grew by {delta} bytes since 3685099. Check the payload report.")
     table = "\n".join(rows)
     print(table)
     if os.getenv("GITHUB_STEP_SUMMARY"):
