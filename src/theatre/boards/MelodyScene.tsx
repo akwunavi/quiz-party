@@ -99,7 +99,7 @@ export function MelodyScene({ stage, trackKey, topic, number, multiplier, board,
     <div className="melody-lights" aria-hidden><i /><i /><i /></div>
     {(choosing || leaving) && <div className="melody-grid" aria-hidden={leaving}>{board}</div>}
     {(!choosing || returning) &&
-      <div className="melody-track" key={heading.trackKey} aria-hidden={!!returning}>
+      <div className="melody-track" aria-hidden={!!returning}>
         <Fit className="melody-topic">{heading.topic}</Fit>
         <span className="melody-lens">{heading.number}</span>
         {!returning && multiplier > 1 && <span className="melody-multiplier">★ ×{multiplier}</span>}
