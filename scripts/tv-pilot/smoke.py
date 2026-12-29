@@ -27,7 +27,14 @@ def start():
 
 
 def scan(role):
-    for _ in range(32):
+    # Android TV can bring its launcher in front during first-boot setup.
+    # Return to the existing singleTask without restarting the game.
+    for attempt in range(32):
+        if attempt in (7, 18):
+            focus = adb("shell", "dumpsys", "window").decode(errors="replace")
+            if not any(APP in line and "mCurrentFocus" in line for line in focus.splitlines()):
+                print("Restore foreground after TV setup", flush=True)
+                adb("shell", "am", "start", "-W", "-n", COMPONENT)
         picture = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p")))
         for barcode in zxingcpp.read_barcodes(picture.convert("RGB")):
             match = re.fullmatch(r"http://([0-9.]+):7331/#" + role + r"=([0-9a-f]{48})", barcode.text)
@@ -37,7 +44,7 @@ def scan(role):
                 return match.groups()
         time.sleep(1)
     # Only public status information on failure. Never emit a screenshot or token.
-    status = adb("shell", "dumpsys", "window", "windows").decode(errors="replace")
+    status = adb("shell", "dumpsys", "window").decode(errors="replace")
     print([line for line in status.splitlines() if "mCurrentFocus" in line][:1])
     logs = adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "chromium:W", "*:S").decode(errors="replace")
     print(re.sub(r"[a-f0-9]{32,}", "[redacted]", logs[-1200:]))
@@ -85,9 +92,8 @@ def footprint(label):
 def fresh_trial(label):
     global address
     footprint(label + " · installed")
-    start()
-    address, _ = scan("host")
-    footprint(label + " · lobby")
+    # Measure only across actual process boundaries. Killing WebView to
+    # measure the lobby would interrupt pairing and invalidate that test.
     start()
     host, player = secrets.token_hex(24), secrets.token_hex(24)
     for _ in range(10):
@@ -99,14 +105,16 @@ def fresh_trial(label):
             time.sleep(1)
     else:
         raise RuntimeError("Host QR never reached a live server")
-    _, joining = scan("join")
+    assert request(host, "state")["phase"] == "lobby"
+    joining_address, joining = scan("join")
+    assert joining_address == address
     request(player, "join", code=joining, name="Команда ТВ")
     request(host, "start", rev=0)
     assert request(player, "answer", index=0, choice=1, previous=-1)["choice"] == 1
     request(host, "pause", rev=1)
-    adb("shell", "am", "force-stop", APP)
     footprint(label + " · saved")
     resume(host, player)
+    time.sleep(2)  # Server readiness precedes WebView input readiness.
     adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
     _, replacement = scan("host")
     assert replacement != pairing
