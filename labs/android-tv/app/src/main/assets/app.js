@@ -282,7 +282,7 @@ function media(s) {
       el.preload = 'auto'
       el.playsInline = true
       el.oncanplay = ready
-      el.onwaiting = () => { if (!el.paused && current.ready) watch(350) }
+      el.onwaiting = () => { if (!el.paused && current.ready) watch(el.currentTime > 0 ? 350 : 1800) }
       el.onplaying = () => clearTimeout(current.alarm)
       el.onended = () => clearTimeout(current.alarm)
       el.ontimeupdate = () => {

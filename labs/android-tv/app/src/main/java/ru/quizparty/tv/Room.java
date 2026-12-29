@@ -168,13 +168,23 @@ final class Room {
                 disk.save(state.toString());
             } else if ("question".equals(phase(state, clock.now())) &&
                     questions().getJSONObject(state.getInt("index")).has("media")) {
-                // A fresh WebView no longer owns the previous decoder. Freeze
-                // the remaining time until the host chooses to play again.
-                state.put("paused", remaining(state, clock.now())).put("recovering", true)
-                        .put("mediaKey", token()).put("failed", false).put("rev", state.getInt("rev") + 1);
-                disk.save(state.toString());
+                displayLost();
             }
         }
+    }
+
+    // Renderer death can leave the LAN server alive. Freeze immediately,
+    // revoking the old media capability before a replacement WebView opens.
+    synchronized void displayLost() throws Exception {
+        long now = clock.now();
+        if (!"question".equals(phase(state, now))) return;
+        boolean media = questions().getJSONObject(state.getInt("index")).has("media");
+        if (state.getLong("paused") > 0 && (!media || state.optBoolean("recovering"))) return;
+        JSONObject draft = new JSONObject(state.toString());
+        draft.put("paused", remaining(state, now)).put("rev", state.getInt("rev") + 1);
+        if (media) draft.put("recovering", true).put("mediaKey", token()).put("failed", false);
+        disk.save(draft.toString());
+        state = draft;
     }
 
     private static JSONObject fresh() throws Exception {

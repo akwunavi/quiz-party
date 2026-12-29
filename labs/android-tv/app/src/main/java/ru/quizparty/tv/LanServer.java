@@ -33,6 +33,8 @@ class LanServer extends NanoHTTPD {
         library = shelf == null ? null : new PackLibrary(room, shelf, remote, probe);
     }
 
+    void displayLost() throws Exception { room.displayLost(); }
+
     String screenUrl() { return origin + "/#screen=" + room.screen; }
 
     @Override public Response serve(IHTTPSession request) {

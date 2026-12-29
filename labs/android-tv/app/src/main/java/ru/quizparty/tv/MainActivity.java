@@ -84,7 +84,7 @@ public final class MainActivity extends Activity {
     private void connect(boolean retry) {
         // Keep the current LAN when a second interface comes online.
         if (server != null && address.equals(addresses.get(bound))) {
-            if (retry) showScreen(server.screenUrl());
+            if (retry && protectGame()) showScreen(server.screenUrl());
             return;
         }
         stopServer();
@@ -108,6 +108,16 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {
             stopServer();
             runOnUiThread(() -> message("Не удалось запустить игру на телевизоре.\nОК — повторить"));
+        }
+    }
+
+    private boolean protectGame() {
+        try {
+            if (server != null) server.displayLost();
+            return true;
+        } catch (Exception storage) {
+            runOnUiThread(() -> message("Не удалось сохранить паузу. Проверьте место на ТВ. ОК — повторить"));
+            return false;
         }
     }
 
@@ -166,13 +176,19 @@ public final class MainActivity extends Activity {
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) {
                 stage.post(() -> {
-                    if (view == web) message("Экран игры недоступен.\nОК — повторить");
+                    if (view == web) {
+                        io.post(MainActivity.this::protectGame);
+                        message("Экран игры недоступен.\nОК — повторить");
+                    }
                 });
             }
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            if (view == web) message("Экран игры закрылся.\nОК — открыть снова");
+            if (view == web) {
+                io.post(MainActivity.this::protectGame);
+                message("Экран игры закрылся.\nОК — открыть снова");
+            }
             return true;
         }
     }

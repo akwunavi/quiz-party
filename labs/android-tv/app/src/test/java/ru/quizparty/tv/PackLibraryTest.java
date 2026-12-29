@@ -91,6 +91,18 @@ public class PackLibraryTest {
         assertTrue(still.getBoolean("recovering"));
         assertEquals(0, still.getInt("choice"));
         assertEquals(4500L, still.getLong("ms"));
+        JSONObject screen = restored.call(restored.screen, command("state", 0));
+        String oldKey = screen.getJSONObject("media").getString("key");
+        JSONObject ready = restored.call(restored.screen, command("ready", 0).put("key", oldKey));
+        restored.call(host, command("resume", ready.getInt("rev")));
+        now[0] += 500;
+        restored.displayLost();
+        now[0] += 12000;
+        restored.displayLost();
+        assertThrows(Room.Refused.class, () -> restored.media(oldKey));
+        JSONObject paused = restored.call(team, command("state", 0));
+        assertEquals(4000L, paused.getLong("ms"));
+        assertTrue(paused.getBoolean("paused") && paused.getBoolean("recovering"));
     }
 
     @Test public void onlyHostCanInstallAndNoEditsAfterStart() throws Exception {
