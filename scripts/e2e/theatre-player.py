@@ -1,0 +1,331 @@
+"""python3 -Bu scripts/e2e/theatre-player.py dist /report. Loopback only."""
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+import shutil
+import sys
+import time
+import traceback
+
+from playwright.sync_api import expect, sync_playwright
+from local_game import local_game
+
+
+def stamp(seconds=0):
+    return datetime.fromtimestamp(time.time() + seconds, timezone.utc).isoformat()
+
+
+def q(key, text, mode='free_text', **options):
+    return dict(id=key, question_text=text, answer=dict(mode=mode, **options), media={}, service={})
+
+
+def scene(mechanic, title, questions=(), **settings):
+    for i, question in enumerate(questions):
+        question['position'] = i
+    return dict(id=mechanic, title_lines=[title], mechanic=mechanic, questions=list(questions),
+                settings=settings, rules=[], timer_seconds=120)
+
+
+def choices(*texts):
+    return [dict(key=k, text=t) for k, t in zip('АБВГ', texts)]
+
+
+def fixture():
+    grid = dict(rows=5, cols=7, words=[
+        dict(word='ТЕАТР', clue='Дом спектаклей', number=1, dir='across', row=2, col=1),
+        dict(word='СЦЕНА', clue='Площадка для актёров', number=2, dir='down', row=0, col=2)])
+    return [
+        scene('test_stop', 'Разминка', [
+            q('choice', 'Какое блюдо часто называют «салатом в зимней шубе»?', 'choice',
+              choices=choices('Оливье', 'Мимозу', 'Цезарь', 'Сельдь под шубой'),
+              correct_choice='Г', display='Сельдь под шубой'),
+            q('capital', 'Назовите столицу Италии.', correct='Рим'),
+            q('book', 'Кто написал «Маленького принца»?'),
+            q('sky', 'Как называется наша галактика?')], maxEdits=2),
+        scene('stakes_unique', 'Ставки', [
+            q('order', 'Расположите времена года по порядку, начиная с весны.', 'order',
+              choices=choices('Лето', 'Осень', 'Весна', 'Зима'), correct_order='ВАБГ', display=[]),
+            q('next', 'Назовите первый месяц зимы.')], stakesValues=[0, 1, 2, 3, 4, 5]),
+        scene('four_pics', 'Три попытки', [q('three', 'Вечный город', 'crossword_word', word='РИМ')]),
+        scene('crossword', 'Кроссворд', [
+            q('hall', 'Дом спектаклей', 'crossword_word', word='ТЕАТР'),
+            q('stage', 'Площадка для актёров', 'crossword_word', word='СЦЕНА')], grid=grid),
+        scene('melody', 'Угадай мелодию'),
+        scene('race', 'Гонка булей'),
+        scene('anagram', 'Скрембл', [q('letters', 'На ней выступают артисты', 'anagram',
+                                      phrase='СЦЕНА', order=[1, 3, 2, 4, 0])], hintIntervalSec=100),
+        scene('sprint', 'Блиц', [q('one', 'Цвет неба?'), q('two', 'Цвет травы?')]),
+        scene('stakes_free', 'Финал', [q('double', 'Какая планета ближе всех к Солнцу?')]),
+        scene('jeopardy', 'Своя игра', themes=[dict(title='Премьеры', tiles=[dict(value=100, audio='', correct='Март')])]),
+    ]
+
+
+AUDIT = """() => {
+  const clipped = [], covered = [];
+  const root = document.querySelector('.colors,.pl-emoji-groups') || document;
+  for (const el of root.querySelectorAll('button,input,.pl-slot,.pl-qlabel,.qp-checks,.pl-card-head,.pl-wait,.pl-review-row')) {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height || b.top >= innerHeight || b.bottom <= 0) continue;
+    const label = (el.className || el.tagName) + ':' + (el.innerText || '').slice(0,22);
+    if (b.left < -2 || b.right > innerWidth+2) clipped.push(label);
+    const x = b.left + b.width/2, y = b.top + b.height/2;
+    if (el.matches('button:enabled,input:enabled') && y>0 && y<innerHeight &&
+        !el.contains(document.elementFromPoint(x,y))) covered.push(label);
+  }
+  return {overflow: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth,
+          clipped, covered, viewport:[innerWidth,innerHeight]};
+}"""
+
+
+def run(browser, origin, pin, api, width, height, out):
+    failures = []
+    report = []
+    api('pack/p', dict(id='p', name='Премьера', theme='theatre', rounds=fixture(), settings=dict(play_mode='phones')))
+    page = browser.new_page(viewport=dict(width=width, height=height), is_mobile=width < 500,
+                            has_touch=True, service_workers='block', locale='ru-RU')
+    page.on('pageerror', lambda e: failures.append(str(e)))
+    page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') and
+               r.request.resource_type != 'media' else r.abort())
+    page.set_default_timeout(12000)
+    loc = page.locator
+
+    def move(n, i=0, phase='question', melody=None, started=None):
+        api('session', dict(game_id='test', pack_id='p', phase=phase, round_number=n,
+                            question_index=i, reveal=phase == 'show_answers', timer_started_at=started,
+                            melody=melody or {}), 'PATCH')
+
+    def shot(tag):
+        page.evaluate('document.fonts.ready.then(() => true)')
+        page.wait_for_timeout(240)
+        page.screenshot(path=out / f'{width}-{tag}.jpg', quality=87, animations='disabled')
+        data = page.evaluate(AUDIT)
+        print(width, tag, data)
+        report.append(dict(screen=tag, **data))
+        if data['overflow'] > 2 or data['clipped'] or data['viewport'][0] != width:
+            failures.append(f'{tag}: {data}')
+
+    def saved():
+        checks = loc('.qp-checks[data-state="saved"]').first
+        checks.wait_for(state='attached')
+        expect(checks.locator('svg path')).to_have_count(2)
+
+    def stored(key, answer, stake=None):
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            rows = [r for r in api('answers') if r['question_ref'] == 'q-' + key]
+            if len(rows) == 1 and rows[0]['answer_text'] == answer and (stake is None or rows[0]['stake'] == stake):
+                return rows[0]
+            page.wait_for_timeout(120)
+        raise AssertionError((key, rows))
+
+    def register():
+        move(0, phase='lobby')
+        page.goto(origin + '/quiz-party/#/player', wait_until='commit')
+        name = loc('.theme-theatre .pl-register input')
+        name.wait_for(timeout=45000)
+        shot('register')
+        name.fill('Изподвыподверта')
+        loc('.pl-pick').first.tap()
+        loc('.color-dot').first.wait_for()
+        shot('colors')
+        loc('.color-dot').nth(2).tap()
+        loc('.pl-pick').last.tap()
+        loc('.pl-emoji-cell').first.wait_for()
+        shot('icons')
+        loc('.pl-emoji-cell').first.tap()
+        shot('team')
+        page.get_by_role('button', name='Играть!', exact=True).tap()
+        page.get_by_text('ОЖИДАЕМ НАЧАЛА ИГРЫ').wait_for()
+        assert len(api('teams')) == 1
+        shot('lobby')
+        move(0, phase='round_intro')
+        loc('.pl-wait').filter(has_text='РАУНД').first.wait_for()
+        shot('intro')
+
+    def choice():
+        move(0)
+        opts = loc('.pl-opts button')
+        opts.first.wait_for()
+        shot('choice')
+        opts.nth(3).tap()
+        row = stored('choice', 'Г')
+        saved()
+        shot('choice-saved')
+        api('answers/' + row['id'], dict(is_correct=True), 'PATCH')
+
+    def pause():
+        move(0, 1, started=stamp())
+        field = loc('.pl-card-body input').first
+        field.wait_for()
+        field.fill('Рим')
+        shot('draft')
+        try:
+            api('session?ifStateRev=' + str(api('session')['state_rev']), dict(paused_at=stamp()), 'PATCH')
+            loc('.game-pause-note').wait_for()
+            shot('pause')
+            loc('.pl-send').first.tap()
+            stored('capital', 'Рим')
+            loc('.pl-card-body .qp-checks[data-state="saved"]').first.wait_for(state='attached')
+            saved()
+            shot('pause-saved')
+        finally:
+            state = api('session')
+            if state.get('paused_at'):
+                api('session?ifStateRev=' + str(state['state_rev']), dict(paused_at=None), 'PATCH')
+        loc('.game-pause-note').wait_for(state='detached')
+        shot('resume')
+
+    def review():
+        move(0, 3, phase='show_answers')
+        loc('.pl-review-row').first.wait_for()
+        shot('review')
+
+    def order():
+        move(1)
+        slot = loc('.pl-slot')
+        slot.first.wait_for()
+        shot('order')
+        for index in (2, 0, 1, 3):
+            loc('.pl-opts button').nth(index).tap()
+        expect(slot.first).to_have_text('В → А → Б → Г')
+        loc('.pl-stakes button').last.tap()
+        stored('order', 'ВАБГ', 5)
+        saved()
+        shot('stakes')
+
+    def three():
+        move(2, melody=dict(rv=dict(qid='three', phase=1, phaseSec=120, startedAt=stamp())))
+        word = page.get_by_placeholder('Слово')
+        word.wait_for()
+        shot('three')
+        word.fill('РИМ')
+        loc('.pl-send').first.tap()
+        row = stored('three', 'РИМ')
+        saved()
+        shot('three-saved')
+        api('answers/' + row['id'], dict(is_correct=True), 'PATCH')
+        move(2, melody=dict(rv=dict(qid='three', phase='review')))
+        page.get_by_text('Верно', exact=True).wait_for()
+        shot('three-correct')
+
+    def crossword():
+        move(3)
+        field = loc('.pl-card-open input').first
+        field.wait_for()
+        shot('crossword')
+        field.fill('ТЕАТР')
+        loc('.pl-card-open .pl-send').tap()
+        stored('hall', 'ТЕАТР')
+        saved()
+        shot('crossword-saved')
+
+    def melody():
+        move(4, melody=dict(stage='bidding', key='0-0', bidOpensAt=stamp(-1), deadline=stamp(120)))
+        keys = loc('.mel-keys button')
+        expect(keys).to_have_count(5, timeout=12000)
+        shot('melody')
+        keys.nth(1).tap()
+        loc('.mel-keys button.sel').wait_for()
+        saved()
+        shot('melody-bid')
+        turn = dict(stage='answering', key='0-0', order=[api('teams')[0]['id']], turn=0, snippetSec=4)
+        move(4, melody=dict(**turn, deadline=stamp(120)))
+        field = page.get_by_placeholder('Исполнитель')
+        field.wait_for()
+        shot('melody-turn')
+        field.fill('Оркестр')
+        loc('.pl-send').first.tap()
+        stored('mel-0-0', 'Оркестр')
+        saved()
+        shot('melody-saved')
+        move(4, melody=dict(**turn, deadline=stamp(-5)))
+        page.get_by_text('ПРИЁМ ЗАКРЫТ').wait_for()
+        shot('melody-closed')
+
+    def race():
+        move(5, melody=dict(race=dict(game='test', round=5, stage='betting')))
+        loc('.bd-picker').wait_for()
+        shot('race')
+        loc('.bd-arrow').first.tap()
+        loc('.bd-dots span:last-child.on').wait_for()
+        page.wait_for_timeout(600)
+        loc('.bd-picker .pl-send').tap()
+        stored('race-5', '5')
+        saved()
+        shot('race-saved')
+        move(5, melody=dict(race=dict(game='test', round=5, stage='running')))
+        page.get_by_text('БЕГУТ!').first.wait_for()
+        shot('running')
+
+    def anagram():
+        move(6, started=stamp())
+        loc('.pl-an-tile').first.tap()
+        loc('.pl-an-cell.filled').first.wait_for()
+        shot('anagram')
+
+    def sprint():
+        move(7, started=stamp())
+        expect(loc('.pl-send')).to_have_count(2, timeout=12000)
+        loc('.pl-input-col input').first.fill('Голубой')
+        loc('.pl-send').first.tap()
+        stored('one', 'Голубой')
+        saved()
+        shot('sprint')
+
+    def double():
+        move(8)
+        loc('.pl-x2').wait_for()
+        loc('.pl-input-col input').first.fill('Меркурий')
+        loc('.pl-send').first.tap()
+        stored('double', 'Меркурий')
+        loc('.pl-x2 span').first.tap()
+        stored('double', 'Меркурий', 2)
+        saved()
+        shot('double')
+
+    def jeopardy():
+        move(9, started=stamp())
+        loc('.pl-tile-value').wait_for()
+        loc('.pl-input-col input').first.fill('Март')
+        loc('.pl-send').first.tap()
+        saved()
+        shot('jeopardy')
+
+    def results():
+        for phase, text in [('counting', 'СЧИТАЕМ БАЛЛЫ'), ('scoreboard', 'ПОДВОДИМ ИТОГИ'),
+                            ('break', 'ПЕРЕРЫВ'), ('finale', 'ИГРА ЗАВЕРШЕНА')]:
+            move(9, phase=phase)
+            page.get_by_text(text).first.wait_for()
+            shot(phase)
+
+    try:
+        for step in (register, choice, pause, review, order, three, crossword, melody, race, anagram,
+                     sprint, double, jeopardy, results):
+            try:
+                step()
+            except Exception as exc:
+                traceback.print_exc()
+                failures.append(f'{step.__name__}: {exc}')
+                page.screenshot(path=out / f'{width}-error-{step.__name__}.jpg', quality=87)
+                if step == register:
+                    break
+    finally:
+        page.close()
+        (out / f'{width}-audit.json').write_text(json.dumps(dict(screens=report, errors=failures),
+                                                          ensure_ascii=False, indent=2), encoding='utf-8')
+    return failures
+
+
+if __name__ == '__main__':
+    target = Path(sys.argv[2])
+    target.mkdir(parents=True, exist_ok=True)
+    errors = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+        for w, h in ((390, 844), (320, 640), (1280, 800)):
+            with local_game(sys.argv[1]) as game:
+                errors.extend(run(browser, *game, w, h, target))
+        browser.close()
+    if errors:
+        raise SystemExit(f'FAIL: {len(errors)} errors. See audit reports.\n' + '\n'.join(errors))
+    print('OK')
