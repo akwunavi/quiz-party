@@ -1183,11 +1183,12 @@ function TheatreMelodyBoard(props: BoardProps) {
   const nav = !preview && nyNavEnabled()
   const full = m.stage === 'bidding' ? s.bidSec ?? 10 : m.stage === 'answering' ? s.answerSec ?? 30
     : m.stage === 'passed' ? s.passAnswerSec ?? 10 : m.stage === 'snippet' ? m.snippetSec ?? 5 : total
+  const clock = preview && m.stage === 'snippet' ? m.snippetSec ?? left : left
   const timed = m.stage === 'bidding' || m.stage === 'snippet' || m.stage === 'answering' || m.stage === 'passed'
   return <div style={{ display: 'contents' }} onPointerDown={preview ? undefined : unlockAudio}>
     <Stage className="th-melody" soloLamp={!idle && !spin}
       title={round.title_lines.join(' ') || 'Угадай мелодию'} label={theatreLabels[m.stage ?? 'idle']}
-      seconds={timed && deadline ? left : null} total={Math.max(1, full, left)}>
+      seconds={timed && deadline ? clock : null} total={Math.max(1, full, clock)}>
       <TheatreMelodyScene stage={m.stage ?? 'idle'} trackKey={m.key}
         topic={themes[b.ti]?.name || `Тема ${b.ti + 1}`} number={b.i + 1} multiplier={b.curMult}
         board={<Board themes={themes.map(t => ({ name: t.name, labels: t.tracks.map((_, i) => i + 1) }))}
@@ -1240,12 +1241,14 @@ function TheatreSong({ b, preview }: { b: MelodyBoardData; preview: boolean }) {
   const passed = m.stage === 'passed'
   const listen = m.stage === 'listen'
   const passNext = (m.turn ?? 0) === 0 && (m.order?.length ?? 0) > 1
-  const points = starPoints(passed ? 0.5 : melodyPoints(bidSec, true), curMult)
+  // Editor fixtures include the excerpt duration but only supply bid rows on the auction screen.
+  const shownBid = preview && !bidSec ? m.snippetSec ?? bidSec : bidSec
+  const points = starPoints(passed ? 0.5 : melodyPoints(shownBid, true), curMult)
 
   if (listen || m.stage === 'snippet') return <div className="melody-audio">
     <MelodyWave active={preview || b.playbackActive} />
     <Fit className="melody-team">{listen ? '1 секунда' : currentTeam?.name}</Fit>
-    {!listen && <Fit className="melody-stake">{bidSec} с</Fit>}
+    {!listen && !b.deadline && <Fit className="melody-stake">{m.snippetSec ?? shownBid} с</Fit>}
   </div>
 
   if (reveal) return <div className="melody-result">
@@ -1259,7 +1262,7 @@ function TheatreSong({ b, preview }: { b: MelodyBoardData; preview: boolean }) {
 
   return <div className="melody-turn">
     <Fit className="melody-team">{currentTeam?.name ?? '—'}</Fit>
-    <Fit className="melody-stake">{passed ? 'Ход передан' : `Ставка ${bidSec} с`} · за верный ответ +{points.toLocaleString('ru')}</Fit>
+    <Fit className="melody-stake">{passed ? 'Ход передан' : `Ставка ${shownBid} с`} · за верный ответ +{points.toLocaleString('ru')}</Fit>
     <div className="melody-rule" aria-hidden>✦</div>
     <Fit className={ans?.answer_text ? 'melody-guess' : 'melody-wait'}>{ans?.answer_text || 'Ждём ответ'}</Fit>
     <Fit className="melody-verdict">

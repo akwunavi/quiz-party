@@ -113,6 +113,8 @@ def exercise(browser, origin, folder):
         if tag == 'editor':
             bar = page.locator('.pv-stages:not(.pv-lay)').bounding_box()
             check(bar['y'] + bar['height'] <= scene.bounding_box()['y'] + 1, 'toolbar overlap')
+        if stage == 'answering':
+            check('Ставка 0 с' not in scene.inner_text(), 'missing bid')
         if stage == 'returned':
             check(not page.locator('.melody-track').count(), 'old topic stayed')
             check(page.locator('.boards-tile').nth(7).get_attribute('aria-label') == 'Сыграно',
@@ -152,6 +154,8 @@ def exercise(browser, origin, folder):
             page.set_viewport_size(viewport)
             page.get_by_role('button', name='Слушаем', exact=True).click()
             inspect('listen', False)
+            if viewport['width'] == 390:
+                check(page.locator('.pv-stages').evaluate('el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight'), 'hidden phone buttons')
             shot('phone-' + str(viewport['width']))
             page.get_by_role('button', name='Доска', exact=True).click()
             inspect('board', False)
