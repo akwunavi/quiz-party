@@ -1,0 +1,16 @@
+[Unit]
+Description=Quiz Party verify backup freshness and integrity
+After=local-fs.target
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -I /opt/quiz-media/snapshot.py status
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+TimeoutStartSec=45min
