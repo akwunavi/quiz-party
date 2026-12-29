@@ -4,7 +4,7 @@ import { useNow } from '../../hooks/useNow'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { Board, useBoardPage } from '../../theatre/boards/Board'
 import { Fit, Stage } from '../../theatre/Stage'
-import { MelodyScene, MelodyWave } from '../../theatre/boards/MelodyScene'
+import { MelodyScene as TheatreMelodyScene, MelodyWave } from '../../theatre/boards/MelodyScene'
 import { nyNavEnabled } from '../../ny/config'
 // ═══ «УГАДАЙ МЕЛОДИЮ»: аукцион секунд ═══
 // Состояние — в game_state.melody, единый автомат с ДЕДЛАЙНАМИ (не setTimeout),
@@ -1187,14 +1187,14 @@ function TheatreMelodyBoard(props: BoardProps) {
     <Stage className="th-melody" soloLamp={!idle && !spin}
       title={round.title_lines.join(' ') || 'Угадай мелодию'} label={theatreLabels[m.stage ?? 'idle']}
       seconds={!idle && !spin && deadline && m.stage !== 'listen' ? left : null} total={Math.max(1, full, left)}>
-      <MelodyScene stage={m.stage ?? 'idle'} trackKey={m.key}
+      <TheatreMelodyScene stage={m.stage ?? 'idle'} trackKey={m.key}
         topic={themes[b.ti]?.name || `Тема ${b.ti + 1}`} number={b.i + 1} multiplier={b.curMult}
         board={<Board themes={themes.map(t => ({ name: t.name, labels: t.tracks.map((_, i) => i + 1) }))}
           played={played} hot={m.stage === 'listen' ? m.key : highlighted} landed={m.stage === 'listen' || landed}
           starOf={b.starOf} pick={nav && idle && b.manualPick && !b.starsActive ? b.pickManually : undefined} />}>
         {m.stage === 'bidding' || m.stage === 'bids' ? <TheatreBids key={`${m.key}-${m.stage}`} b={b} /> :
           <TheatreSong key={m.key} b={b} preview={!!preview} />}
-      </MelodyScene>
+      </TheatreMelodyScene>
       {nav && <div className="theatre-board-actions"><ForestMelodyActions b={b} pack={pack} gameState={gameState} /></div>}
     </Stage>
   </div>
