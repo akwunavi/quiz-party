@@ -1,0 +1,39 @@
+name: Owner diagnostics
+on:
+  push:
+    branches: [feature/owner-health-198-3]
+  pull_request:
+    paths:
+      - 'ops/health/**'
+      - 'src/lib/ownerHealth.ts'
+      - 'src/components/OwnerHealth.tsx'
+      - 'src/components/ownerHealth.css'
+      - 'e2e/editor/health.mjs'
+      - '.github/workflows/owner-health.yml'
+permissions:
+  contents: read
+jobs:
+  owner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run src/components/__tests__/ownerHealth.test.tsx
+      - name: Проверка экрана в Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install chromium
+          QP_PLAYWRIGHT="$RUNNER_TEMP/qa/node_modules/playwright" node e2e/editor/health.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-health-layout
+          path: owner-*.png
+          retention-days: 7
+          if-no-files-found: ignore

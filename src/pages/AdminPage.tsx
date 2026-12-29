@@ -28,7 +28,9 @@ import { copyText } from '../lib/clipboard'
 import { Hint, useHint } from '../components/Hint'
 import { LinkBadge } from '../components/LinkBadge'
 import { RoomPicker } from './RoomPicker'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { HostOwner } from '../lib/hostOwner'
+import { OwnerHealth } from '../components/OwnerHealth'
 import { useGameState } from '../hooks/useGameState'
 import { useTeams } from '../hooks/useTeams'
 import { useAnswers } from '../hooks/useAnswers'
@@ -81,6 +83,7 @@ import { useHideAnswers } from '../hooks/useHideAnswers'
 // нижняя панель управления (назад/дальше, смена раунда, рандомайзер, сброс).
 
 export function AdminPage() {
+  const ownerId = useContext(HostOwner)
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'host')
   const [dock,setDock]=useState<HTMLDivElement|null>(null)
@@ -256,6 +259,7 @@ export function AdminPage() {
             <summary>Оформление пульта</summary>
             <div className="adm-two">{['Графит','Индиго'].map((name,i)=><button key={name} aria-pressed={blue===!!i} className={'adm-btn'+(blue===!!i?' primary':'')} onClick={()=>{setBlue(!!i);localStorage.setItem('qp-remote-color',i?'blue':'gray')}}>{name}</button>)}</div>
           </details>
+          {ownerId && <OwnerHealth key={ownerId} ownerId={ownerId} />}
           {pack && round && <ServiceDrawer pack={pack} round={round} gameState={gameState} offline={offline}/>}
         </>}
         {panel==='Ход игры'&&pack&&<>
