@@ -10,17 +10,6 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 
-SERVER = """
-import { createServer } from 'vite'
-import { writeFileSync } from 'node:fs'
-const server = await createServer({
-  server: { host: '127.0.0.1', port: 0, hmr: false, open: false },
-  optimizeDeps: { include: ['react-router-dom', '@supabase/supabase-js'], entries: ['e2e/theatre/flight/index.html'] },
-})
-await server.listen()
-writeFileSync(process.argv[1], String(server.httpServer.address().port))
-"""
-
 # Compare the actual painted lines of text, in viewport coordinates (also for scaled previews).
 GEOMETRY = """
 stage => {
@@ -95,15 +84,17 @@ def exercise(browser, origin, folder):
         page.screenshot(path=folder / f'{tag}-{name}.jpg', quality=87)
 
     def visit(search):
+        print('visit', search)
         page.goto(root + search, wait_until='domcontentloaded', timeout=60000)
         scene.wait_for(timeout=15000)
-        page.evaluate('document.fonts.ready.then(() => true)')
+        page.evaluate('Promise.race([document.fonts.ready.then(() => true), new Promise(r=>setTimeout(r,3000))])')
 
     def switch(stage):
         page.evaluate('(stage) => window.flight(stage)', stage)
         page.locator(f'[data-flight="{stage}"]').wait_for(state='attached')
 
     def inspect(stage, snapshot=True, tiles=25):
+        print("inspect",tag,stage)
         board = stage in ('board', 'returned')
         if board:
             page.locator('.boards-melody .boards-wall').wait_for()
@@ -216,28 +207,18 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     print('Screenshots', out)
     chrome = shutil.which('google-chrome') or shutil.which('chromium')
-    with tempfile.TemporaryDirectory() as tmp:
-        port = Path(tmp) / 'port'
-        server = subprocess.Popen(['node', '--input-type=module', '-e', SERVER, str(port)])
-        try:
-            for _ in range(300):
-                if server.poll() is not None:
-                    raise RuntimeError('Vite exited')
-                if port.exists() and port.read_text():
-                    break
-                time.sleep(.1)
-            else:
-                raise TimeoutError('Vite startup')
-            with sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path=chrome)
-                try:
-                    exercise(browser, 'http://127.0.0.1:' + port.read_text(), out)
-                finally:
-                    browser.close()
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
-
+    import http.server
+    import threading
+    from functools import partial
+    handler = partial(http.server.SimpleHTTPRequestHandler, directory='flight-dist')
+    with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=chrome)
+            try:
+                exercise(browser, 'http://127.0.0.1:' + str(server.server_port), out)
+            finally:
+                browser.close()
 
 if __name__ == '__main__':
     main()
