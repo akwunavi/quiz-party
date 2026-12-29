@@ -40,7 +40,7 @@ function frame(stage: Stage, trackKey?: string) {
     <div className={'boards-tile ' + tile}><span>{stage === 'done' ? '—' : '1'}</span></div>
   </section>
   return <MelodyScene stage={stage} trackKey={trackKey} number={1} multiplier={1} topic="Дуэты" board={board}>
-    <div className="current">{stage}</div>
+    <div key={trackKey} className="current">{stage}</div>
   </MelodyScene>
 }
 
@@ -52,9 +52,11 @@ it('flies once at editor scale, then returns to the played tile even without a k
   expect(el.querySelector('.melody-grid')?.getAttribute('aria-hidden')).toBe('true')
   await render(frame('listen', '0-0'))
   expect(effects).toHaveLength(3)
+  expect(el.querySelectorAll('.melody-track')).toHaveLength(1)
   await act(() => effects[2].onfinish!())
   expect(el.querySelector('.melody-grid')).toBeNull()
   await render(frame('reveal', '0-0'))
+  expect(el.querySelectorAll('.melody-track')).toHaveLength(1)
   await render(frame('done'))
   expect(effects).toHaveLength(6)
   await act(() => effects[5].onfinish!())

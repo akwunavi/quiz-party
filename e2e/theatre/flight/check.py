@@ -10,17 +10,6 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 
-SERVER = """
-import { createServer } from 'vite'
-import { writeFileSync } from 'node:fs'
-const server = await createServer({
-  server: { host: '127.0.0.1', port: 0, hmr: false, open: false },
-  optimizeDeps: { include: ['react-router-dom', '@supabase/supabase-js'], entries: ['e2e/theatre/flight/index.html'] },
-})
-await server.listen()
-writeFileSync(process.argv[1], String(server.httpServer.address().port))
-"""
-
 # Compare the actual painted lines of text, in viewport coordinates (also for scaled previews).
 GEOMETRY = """
 stage => {
@@ -87,23 +76,27 @@ def exercise(browser, origin, folder):
     root = origin + '/quiz-party/e2e/theatre/flight/index.html'
     scene = page.locator('.th-stage.th-melody')
 
+    findings = []
     def check(value, msg):
         if not value:
-            raise AssertionError(tag + ' ' + msg + ' ' + scene.inner_text()[:350])
+            findings.append(tag + ' ' + msg[:480])
+            print('QA FINDING', findings[-1])
 
     def shot(name):
         page.screenshot(path=folder / f'{tag}-{name}.jpg', quality=87)
 
     def visit(search):
+        print('visit', search)
         page.goto(root + search, wait_until='domcontentloaded', timeout=60000)
         scene.wait_for(timeout=15000)
-        page.evaluate('document.fonts.ready.then(() => true)')
+        page.evaluate('Promise.race([document.fonts.ready.then(() => true), new Promise(r=>setTimeout(r,3000))])')
 
     def switch(stage):
         page.evaluate('(stage) => window.flight(stage)', stage)
         page.locator(f'[data-flight="{stage}"]').wait_for(state='attached')
 
     def inspect(stage, snapshot=True, tiles=25):
+        print("inspect",tag,stage)
         board = stage in ('board', 'returned')
         if board:
             page.locator('.boards-melody .boards-wall').wait_for()
@@ -117,6 +110,9 @@ def exercise(browser, origin, folder):
             shot(stage)
         issues = scene.evaluate(GEOMETRY)
         check(not issues, stage + ' ' + str(issues))
+        if tag == 'editor':
+            bar = page.locator('.pv-stages:not(.pv-lay)').bounding_box()
+            check(bar['y'] + bar['height'] <= scene.bounding_box()['y'] + 1, 'toolbar overlap')
         if stage == 'returned':
             check(not page.locator('.melody-track').count(), 'old topic stayed')
             check(page.locator('.boards-tile').nth(7).get_attribute('aria-label') == 'Сыграно',
@@ -136,7 +132,7 @@ def exercise(browser, origin, folder):
             page.locator('.rev-bids .rev-line').first.wait_for()
         if errors:
             raise AssertionError(errors)
-        print(tag, stage, 'OK')
+        print(tag, stage, 'inspected')
 
     tag = 'editor'
     try:
@@ -152,6 +148,13 @@ def exercise(browser, origin, folder):
             if stage == 'answering-check':
                 page.locator('.melody-guess').first.wait_for()
 
+        for viewport in [{'width': 390, 'height': 844}, {'width': 844, 'height': 390}]:
+            page.set_viewport_size(viewport)
+            page.get_by_role('button', name='Слушаем', exact=True).click()
+            inspect('listen', False)
+            shot('phone-' + str(viewport['width']))
+            page.get_by_role('button', name='Доска', exact=True).click()
+            inspect('board', False)
         for tag, width, search in [('720p', 1280, ''), ('1080p', 1920, '?long'), ('small', 1280, '?small')]:
             page.set_viewport_size({'width': width, 'height': width * 9 // 16})
             visit(search)
@@ -203,6 +206,8 @@ def exercise(browser, origin, folder):
         switch('bidding')
         switch('board')
         inspect('board')
+        if findings:
+            raise AssertionError(str(findings))
     except Exception:
         print('browser errors', errors)
         shot('failure')
@@ -216,28 +221,18 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     print('Screenshots', out)
     chrome = shutil.which('google-chrome') or shutil.which('chromium')
-    with tempfile.TemporaryDirectory() as tmp:
-        port = Path(tmp) / 'port'
-        server = subprocess.Popen(['node', '--input-type=module', '-e', SERVER, str(port)])
-        try:
-            for _ in range(300):
-                if server.poll() is not None:
-                    raise RuntimeError('Vite exited')
-                if port.exists() and port.read_text():
-                    break
-                time.sleep(.1)
-            else:
-                raise TimeoutError('Vite startup')
-            with sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path=chrome)
-                try:
-                    exercise(browser, 'http://127.0.0.1:' + port.read_text(), out)
-                finally:
-                    browser.close()
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
-
+    import http.server
+    import threading
+    from functools import partial
+    handler = partial(http.server.SimpleHTTPRequestHandler, directory='flight-dist')
+    with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=chrome)
+            try:
+                exercise(browser, 'http://127.0.0.1:' + str(server.server_port), out)
+            finally:
+                browser.close()
 
 if __name__ == '__main__':
     main()
