@@ -1,0 +1,246 @@
+/* global document, window, location, history, localStorage, sessionStorage, fetch, crypto, setInterval, setTimeout, clearTimeout, AbortController */
+'use strict'
+
+const $ = id => document.getElementById(id)
+const root = $('stage')
+const letters = 'АБВГ'
+const escapeText = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const link = /^#(screen|host|join)=([0-9a-f]{48})$/.exec(location.hash)
+if (link) history.replaceState(null, '', '/')
+
+function randomId() {
+  const b = crypto.getRandomValues(new Uint8Array(24))
+  return Array.from(b, n => ('0' + n.toString(16)).slice(-2)).join('')
+}
+
+function credentials() {
+  if (link && link[1] === 'screen') return { id: link[2] }
+  const memory = sessionStorage.getItem('quiz-tv') || localStorage.getItem('quiz-tv')
+  const old = memory ? JSON.parse(memory) : null
+  if (!link) return old
+  if (old && old.last === link[2]) return old
+  return { id: randomId(), last: link[2], pending: link[1] }
+}
+
+function remember() {
+  sessionStorage.setItem('quiz-tv', JSON.stringify(auth))
+  localStorage.setItem('quiz-tv', JSON.stringify(auth))
+}
+
+let auth, state, timer, pending = false, busy = false
+let lastRender = ''
+let receivedAt = 0
+let noticeTimer
+function notice(text, permanent = false) {
+  clearTimeout(noticeTimer)
+  $('notice').textContent = text
+  if (!permanent) noticeTimer = setTimeout(() => { $('notice').textContent = '' }, 3200)
+}
+
+function enter() {
+  if (link && link[1] === 'screen') document.body.className = 'screen'
+  try {
+    auth = credentials()
+    if (auth && auth.pending) remember()
+  } catch {
+    root.textContent = 'Разреши хранение данных в браузере и открой QR-код заново.'
+    return
+  }
+  if (!auth) {
+    root.innerHTML = '<h1>Отсканируй QR-код на телевизоре</h1>'
+  } else if (auth.pending === 'join') {
+    $('role').textContent = 'Команда'
+    root.innerHTML = '<form><h1>Как вас зовут?</h1><input id="name" autocomplete="off" ' +
+      'placeholder="Название команды" aria-label="Название команды" required maxlength="20">' +
+      '<button id="join">Войти в игру</button></form>'
+    root.querySelector('form').onsubmit = e => {
+      e.preventDefault()
+      const name = $('name').value.trim()
+      if (name) request({ action: 'join', name, code: auth.last })
+    }
+  } else if (auth.pending === 'host') {
+    request({ action: 'pair', code: auth.last })
+  } else request({ action: 'state' })
+}
+
+// Serialise all reads and writes to keep a late poll from overwriting a receipt.
+let queued = null
+async function request(body) {
+  if (busy) {
+    if (body.action !== 'state' && !pending && !queued) queued = body
+    return
+  }
+  busy = true
+  pending = body.action !== 'state'
+  clearTimeout(timer)
+  const controller = new AbortController()
+  const abort = setTimeout(() => controller.abort(), 4500)
+  let retry = null, delay = 700, poll = true
+  try {
+    const response = await fetch('/api', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quiz': auth.id },
+      body: JSON.stringify(body), signal: controller.signal,
+    })
+    const data = await response.json()
+    if (!response.ok) {
+      if (body.action === 'state' || body.action === 'pair') {
+        root.textContent = data.error
+        poll = false
+        state = null
+      } else {
+        notice(data.error)
+        poll = !auth.pending
+        delay = 100
+      }
+      return
+    }
+    if (auth.pending) {
+      delete auth.pending
+      remember()
+    }
+    if ($('notice').dataset.offline) {
+      delete $('notice').dataset.offline
+      notice('')
+    }
+    state = data
+    receivedAt = Date.now()
+    render(data)
+  } catch {
+    $('notice').dataset.offline = '1'
+    notice('Нет связи с ТВ. Подключаемся…', true)
+    delay = 1500
+    // A pairing or registration retry uses the very same device identity.
+    // Never replay an operator command after losing the response.
+    if (auth.pending) retry = body
+  } finally {
+    clearTimeout(abort)
+    busy = false
+    pending = false
+    const next = queued
+    queued = null
+    if (next && poll) request(next)
+    else if (poll) timer = setTimeout(() => request(retry || { action: 'state' }), delay)
+  }
+}
+
+function paintQr(s) {
+  const canvas = $('qr')
+  const ctx = canvas.getContext('2d')
+  canvas.width = canvas.height = s.qr.length * 10
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = '#100d22'
+  s.qr.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) if (row[x] === '1') ctx.fillRect(x * 10, y * 10, 10, 10)
+  })
+  canvas.dataset.url = s.link
+}
+
+function tick() {
+  if (!state || !$('time')) return
+  const ms = state.ms - (state.paused ? 0 : Math.max(0, Date.now() - receivedAt))
+  $('time').textContent = state.paused ? 'Пауза' : ms <= 0 ? 'Время вышло' : Math.ceil(ms / 1000) + ' сек'
+  if (ms <= 0) root.querySelectorAll('button[data-choice]').forEach(el => { el.disabled = true })
+}
+
+function list(s) {
+  return '<ul>' + (s.rows || []).map(t => '<li>' + escapeText(t.name) + '</li>').join('') + '</ul>'
+}
+
+function button(action, title, secondary = false, disabled = false) {
+  return '<button id="' + action + '" class="' + (secondary ? 'secondary' : 'primary') +
+    '"' + (disabled ? ' disabled' : '') + '>' + title + '</button>'
+}
+
+function lobby(s) {
+  if (s.role === 'screen') {
+    return '<div class="connect"><div><p class="eyebrow">Разминка · 3 вопроса</p><h1>' +
+      (s.pairing ? 'Пульт ведущего' : 'Вход в игру') + '</h1><p>' +
+      (s.pairing ? 'Ведущий, отсканируй код камерой телефона.' :
+        'Один телефон на команду. Подключитесь к той же сети, что и телевизор.') +
+      '</p>' + (s.pairing ? '' : list(s)) + '</div><canvas id="qr" aria-label="QR-код"></canvas></div>'
+  }
+  if (s.role === 'host') {
+    return '<h1>Команды · <span id="count">' + s.count + '</span></h1>' +
+      (s.count ? list(s) : '<p>Ждём подключения игроков</p>') + button('start', 'Начать игру', false, !s.count)
+  }
+  return '<p class="eyebrow">Команда в игре</p><h1>' + escapeText(s.name) + '</h1><p>Ждём первый вопрос</p>'
+}
+
+function question(s) {
+  const reveal = s.phase === 'reveal'
+  const player = s.role === 'player'
+  const canAnswer = player && s.phase === 'question'
+  const choices = s.options.map((text, i) => {
+    const mine = player && i === s.choice
+    const style = 'tile' + (mine ? ' mine' : '') + (i === s.correct ? ' correct' : '')
+    const tag = canAnswer ? 'button' : 'div'
+    return '<' + tag + ' class="' + style + '" data-choice="' + i + '" aria-pressed="' + mine + '">' +
+      '<b>' + letters[i] + '</b><span>' + escapeText(text) + '</span>' +
+      (mine ? '<small class="receipt" aria-label="Ответ доставлен">✓✓</small>' : '') + '</' + tag + '>'
+  }).join('')
+  let control = ''
+  if (s.role === 'host') {
+    control = reveal ? button('next', s.index + 1 === s.total ? 'Итоги' : 'Следующий вопрос') :
+      '<div class="actions">' + (s.phase === 'question' ?
+        button(s.paused ? 'resume' : 'pause', s.paused ? 'Продолжить' : 'Пауза', true) : '') +
+        button('close', 'Показать ответ') + '</div>'
+  }
+  return '<div class="strip"><span>Вопрос ' + (s.index + 1) + ' из ' + s.total + '</span>' +
+    (reveal ? '<strong>Правильный ответ</strong>' : '<strong id="time"></strong>') +
+    '</div><h1>' + escapeText(s.text) + '</h1><div class="options">' + choices + '</div>' +
+    (player ? (reveal ? '<p>' + (s.choice === -1 ? 'Нет ответа' : s.choice === s.correct ?
+      'Верно · +1 балл' : 'Неверно') + '</p>' : '') :
+      '<p class="stats">Ответили · <span id="received">' + s.received + '</span> из ' + s.count + '</p>') + control
+}
+
+function result(s) {
+  let rank = 0
+  return '<p class="eyebrow">Разминка</p><h1>Итоги игры</h1><table id="final"><tbody>' +
+    s.rows.map((t, i) => {
+      if (!i || s.rows[i-1].score !== t.score) rank = i + 1
+      return '<tr data-name="' + escapeText(t.name) + '"><td>' + rank + '</td><td>' +
+        escapeText(t.name) + '</td><td class="score">' + t.score + '</td></tr>'
+    }).join('') + '</tbody></table>' + (s.role === 'host' ? button('again', 'Новая игра') : '')
+}
+
+function render(s) {
+  const key = JSON.stringify({ ...s, ms: undefined, qr: undefined })
+  if (key !== lastRender) {
+    lastRender = key
+    document.body.className = s.role
+    document.body.dataset.phase = s.phase
+    document.body.dataset.index = String(s.index)
+    $('role').textContent = s.role === 'host' ? 'Пульт' : s.role === 'screen' ? 'TV' : s.name
+    $('foot').textContent = s.role === 'screen' ?
+      (s.pairing ? (s.paired ? 'ОК на пульте ТВ — скрыть код' : 'Телевизор и телефон должны быть в одной сети') :
+        'ОК на пульте ТВ — сменить ведущего') : ''
+    if (s.phase === 'lobby' || s.pairing) root.innerHTML = lobby(s)
+    else if (s.phase === 'final') root.innerHTML = result(s)
+    else root.innerHTML = question(s)
+    if ($('qr')) paintQr(s)
+  }
+  tick()
+}
+
+root.addEventListener('click', e => {
+  const el = e.target.closest('button')
+  if (!el || !state || el.disabled || pending) return
+  if (el.dataset.choice != null) {
+    request({ action: 'answer', choice: Number(el.dataset.choice), previous: state.choice, index: state.index })
+  } else if (state.role === 'host') {
+    if (el.id === 'again' && !window.confirm('Начать заново? Результаты этой игры удалятся.')) return
+    request({ action: el.id, rev: state.rev })
+  }
+})
+window.tvOk = () => {
+  if (state && state.role === 'screen' && state.paired) {
+    request({ action: state.pairing ? 'cancelPair' : 'reconnect' })
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state) request({ action: 'state' })
+})
+setInterval(tick, 200)
+enter()

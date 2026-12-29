@@ -5,6 +5,7 @@ on:
       - 'labs/android-tv/**'
       - '.github/workflows/android-tv-pilot.yml'
       - 'public/theatre/**'
+      - 'scripts/tv-pilot/**'
   workflow_dispatch:
 
 permissions:
@@ -30,9 +31,26 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Chromium for seven isolated browser contexts
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tv" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tv/node_modules/.bin/playwright" install chromium --only-shell
       - name: Test room and build Android TV debug APK
         working-directory: labs/android-tv
+        env:
+          QUIZ_TV_TEST_ROOT: ${{ github.workspace }}
+          NODE_PATH: ${{ runner.temp }}/tv/node_modules
+          SHOTS: ${{ runner.temp }}/tv-screens
         run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TV-rehearsal
+          path: ${{ runner.temp }}/tv-screens/*.png
+          retention-days: 10
       - name: Verify the debug signature and TV launcher
         working-directory: labs/android-tv
         run: |

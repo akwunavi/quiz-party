@@ -1,0 +1,41 @@
+package ru.quizparty.tv;
+
+import org.junit.Test;
+import org.junit.Assume;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.concurrent.TimeUnit;
+import static org.junit.Assert.*;
+
+/** The same Java listener, assets, tokens and state as the APK. No Android emulator here. */
+public class BrowserTest {
+    @Test public void offlinePhones() throws Exception {
+        String root = System.getenv("QUIZ_TV_TEST_ROOT");
+        Assume.assumeTrue(root != null);
+        File assets = new File(root, "labs/android-tv/app/src/main/assets");
+        File theatre = new File(root, "public/theatre");
+        Room.Store disk = new Room.Store() {
+            String state;
+            public String read() { return state; }
+            public void save(String value) { state = value; }
+        };
+        LanServer app = new LanServer("127.0.0.1", 17331, name -> {
+            File file = new File(assets, name);
+            return new FileInputStream(file.exists() ? file : new File(theatre, name));
+        }, disk, System::currentTimeMillis);
+        app.start(5000, true);
+        try {
+            ProcessBuilder pb = new ProcessBuilder("node", "scripts/tv-pilot/check.cjs");
+            pb.directory(new File(root)).inheritIO();
+            pb.environment().put("SCREEN_URL", app.screenUrl());
+            Process run = pb.start();
+            if (!run.waitFor(100, TimeUnit.SECONDS)) {
+                run.destroyForcibly();
+                fail("Timed out waiting for the TV rehearsal");
+            }
+            assertEquals(0, run.exitValue());
+        } finally {
+            app.stop();
+        }
+    }
+}

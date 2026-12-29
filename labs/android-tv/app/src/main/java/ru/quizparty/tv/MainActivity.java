@@ -1,0 +1,226 @@
+package ru.quizparty.tv;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class MainActivity extends Activity {
+    private final HandlerThread worker = new HandlerThread("QuizPartyLAN");
+    private Handler io;
+    private ConnectivityManager connectivity;
+    private FrameLayout stage;
+    private WebView web;
+
+    // Server lifecycle and address selection run serially off the UI thread.
+    private final Map<Network, String> addresses = new LinkedHashMap<>();
+    private Network bound;
+    private String address;
+    private TvServer server;
+
+    private final ConnectivityManager.NetworkCallback networks = new ConnectivityManager.NetworkCallback() {
+        @Override public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
+            addresses.remove(network);
+            for (LinkAddress link : properties.getLinkAddresses()) {
+                InetAddress ip = link.getAddress();
+                if (ip instanceof Inet4Address && ip.isSiteLocalAddress()) {
+                    addresses.put(network, ip.getHostAddress());
+                    break;
+                }
+            }
+            connect(false);
+        }
+
+        @Override public void onLost(Network network) {
+            addresses.remove(network);
+            connect(false);
+        }
+    };
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        stage = new FrameLayout(this);
+        stage.setBackgroundColor(0xff201735);
+        setContentView(stage);
+        message("Ищем локальную сеть…");
+
+        worker.start();
+        io = new Handler(worker.getLooper());
+        connectivity = getSystemService(ConnectivityManager.class);
+        // No INTERNET or VALIDATED capability required on the local network.
+        NetworkRequest request = new NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+            .build();
+        connectivity.registerNetworkCallback(request, networks, io);
+    }
+
+    private void connect(boolean retry) {
+        // Keep the current LAN when a second interface comes online.
+        if (server != null && address.equals(addresses.get(bound))) {
+            if (retry) showScreen(server.screenUrl());
+            return;
+        }
+        stopServer();
+        if (addresses.isEmpty()) {
+            runOnUiThread(() -> message("Подключите телевизор к Wi-Fi или роутеру по кабелю.\n"
+                + "Телефоны должны быть в той же сети.\n\nОК — проверить ещё раз"));
+            return;
+        }
+        bound = connectivity.getActiveNetwork();
+        if (!addresses.containsKey(bound)) bound = addresses.keySet().iterator().next();
+        address = addresses.get(bound);
+        try {
+            server = new TvServer(address, getApplicationContext());
+            server.start(5000, true);
+            showScreen(server.screenUrl());
+        } catch (Exception e) {
+            stopServer();
+            runOnUiThread(() -> message("Не удалось запустить игру на телевизоре.\nОК — повторить"));
+        }
+    }
+
+    private void stopServer() {
+        if (server != null) server.stop();
+        server = null;
+    }
+
+    private void showScreen(String url) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            clearStage();
+            try {
+                WebView.setWebContentsDebuggingEnabled(false);
+                web = new WebView(this);
+                WebSettings settings = web.getSettings();
+                settings.setAllowFileAccess(false);
+                settings.setAllowContentAccess(false);
+                settings.setJavaScriptEnabled(true);
+                settings.setDomStorageEnabled(true);
+                settings.setMediaPlaybackRequiresUserGesture(false);
+                web.setWebViewClient(new ScreenClient(Uri.parse(url).getEncodedAuthority()));
+                web.setBackgroundColor(0xff201735);
+                web.setSaveEnabled(false);
+                stage.addView(web);
+                web.loadUrl(url);
+            } catch (RuntimeException e) {
+                message("Не удалось открыть экран игры. Проверьте Android System WebView.\nОК — повторить");
+            }
+        });
+    }
+
+    private final class ScreenClient extends WebViewClient {
+        private final String authority;
+        ScreenClient(String authority) { this.authority = authority; }
+
+        private boolean local(Uri uri) {
+            return "http".equals(uri.getScheme()) && authority.equals(uri.getEncodedAuthority());
+        }
+
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            return !local(request.getUrl());
+        }
+
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            return local(request.getUrl()) ? null : new WebResourceResponse("text/plain", "UTF-8", null);
+        }
+
+        @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            if (request.isForMainFrame()) {
+                stage.post(() -> {
+                    if (view == web) message("Экран игры недоступен.\nОК — повторить");
+                });
+            }
+        }
+
+        @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            if (view == web) message("Экран игры закрылся.\nОК — открыть снова");
+            return true;
+        }
+    }
+
+    private void clearStage() {
+        stage.removeAllViews();
+        if (web != null) web.destroy();
+        web = null;
+    }
+
+    private void message(String text) {
+        if (isFinishing() || isDestroyed()) return;
+        clearStage();
+        TextView label = new TextView(this);
+        label.setGravity(Gravity.CENTER);
+        label.setTextColor(0xfffff4ce);
+        label.setTextSize(24);
+        label.setText(text);
+        stage.addView(label);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+                || key == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (web == null) io.post(() -> connect(true));
+                else web.evaluateJavascript("window.tvOk && window.tvOk()", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override public void onBackPressed() {
+        AlertDialog confirm = new AlertDialog.Builder(this)
+            .setTitle("Закрыть игру?")
+            .setMessage("Телефоны потеряют связь с телевизором.")
+            .setNegativeButton("Остаться", null)
+            .setPositiveButton("Выйти", (dialog, button) -> finish())
+            .show();
+        confirm.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+        io.post(() -> connect(false));
+    }
+
+    @Override protected void onPause() {
+        if (web != null) web.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        connectivity.unregisterNetworkCallback(networks);
+        io.post(this::stopServer);
+        worker.quitSafely();
+        clearStage();
+        super.onDestroy();
+    }
+}

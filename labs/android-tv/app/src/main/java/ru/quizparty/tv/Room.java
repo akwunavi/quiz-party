@@ -1,0 +1,280 @@
+package ru.quizparty.tv;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Single-room pilot. Only this process holds the question key and clock. */
+final class Room {
+    interface Store {
+        String read() throws Exception;
+        void save(String json) throws Exception;
+    }
+    interface Clock { long now(); }
+    static final class Refused extends Exception {
+        Refused(String reason) { super(reason); }
+    }
+
+    private static final String[] TEXT = {
+        "Как называется короткий перерыв между действиями спектакля?",
+        "Какая планета совершает оборот вокруг Солнца быстрее остальных?",
+        "Что объединяет рояль, арфу и скрипку?"
+    };
+    private static final String[][] OPTIONS = {
+        {"Пролог", "Антракт", "Бенефис", "Эпилог"},
+        {"Венера", "Земля", "Меркурий", "Марс"},
+        {"Струны", "Клавиши", "Смычок", "Педали"}
+    };
+    private static final int[] KEY = {1, 2, 0};
+    private static final long DURATION = 30_000L;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    static String token() {
+        byte[] raw = new byte[24];
+        RANDOM.nextBytes(raw);
+        String digits = "0123456789abcdef";
+        StringBuilder text = new StringBuilder();
+        for (byte b : raw) text.append(digits.charAt((b & 255) >> 4)).append(digits.charAt(b & 15));
+        return text.toString();
+    }
+
+    private final Store disk;
+    private final Clock clock;
+    private final String origin;
+    final String screen = token();
+    private JSONObject state;
+    private String qrLink;
+    private JSONArray qr;
+
+    Room(String origin, Store disk, Clock clock) throws Exception {
+        this.origin = origin;
+        this.disk = disk;
+        this.clock = clock;
+        String old = disk.read();
+        if (old == null) {
+            state = fresh();
+            disk.save(state.toString());
+        } else {
+            state = new JSONObject(old);
+            // Never replace an unreadable game with a blank one.
+            if (state.getInt("format") != 1 || state.getInt("index") < 0 ||
+                    state.getInt("index") >= KEY.length) throw new IllegalStateException("Snapshot format");
+            state.getJSONArray("teams");
+            state.getString("pair");
+            state.getString("join");
+            state.getString("host");
+            state.getString("phase");
+            state.getInt("rev");
+            state.getLong("deadline");
+            state.getLong("paused");
+        }
+    }
+
+    private static JSONObject fresh() throws Exception {
+        return new JSONObject().put("format", 1).put("pair", token()).put("join", token())
+                .put("host", "").put("teams", new JSONArray()).put("rev", 0).put("index", 0)
+                .put("phase", "lobby").put("deadline", 0L).put("paused", 0L);
+    }
+
+    private static void require(boolean valid, String message) throws Refused {
+        if (!valid) throw new Refused(message);
+    }
+
+    private static JSONObject member(JSONArray teams, String id) throws Exception {
+        for (int i = 0; i < teams.length(); i++) {
+            JSONObject t = teams.getJSONObject(i);
+            if (t.getString("id").equals(id)) return t;
+        }
+        return null;
+    }
+
+    private static long remaining(JSONObject s, long now) throws Exception {
+        long frozen = s.getLong("paused");
+        return frozen > 0 ? frozen : Math.max(0, s.getLong("deadline") - now);
+    }
+
+    private static String phase(JSONObject s, long now) throws Exception {
+        String p = s.getString("phase");
+        return p.equals("question") && remaining(s, now) == 0 ? "closed" : p;
+    }
+
+    // One monitor covers the preconditions, mutation and durable commit. State reads
+    // and team submissions don't advance the host's revision.
+    synchronized JSONObject call(String id, JSONObject body) throws Exception {
+        long now = clock.now();
+        require(id.matches("[a-f0-9]{48}"), "Подключись по QR-коду");
+        String action = body.getString("action");
+        if (!action.equals("state")) {
+            JSONObject draft = new JSONObject(state.toString());
+            change(draft, id, action, body, now);
+            disk.save(draft.toString());
+            state = draft;
+        }
+        return view(id, now);
+    }
+
+    private void change(JSONObject s, String id, String action, JSONObject b, long now) throws Exception {
+        JSONArray teams = s.getJSONArray("teams");
+        JSONObject team = member(teams, id);
+        String p = phase(s, now);
+        int q = s.getInt("index");
+        boolean host = id.equals(s.getString("host"));
+        if (action.equals("pair")) {
+            if (host) return; // lost response to our own request
+            require(!id.equals(screen) && team == null && s.getString("pair").length() > 0
+                    && s.getString("pair").equals(b.getString("code")), "Код уже использован");
+            s.put("host", id).put("pair", "");
+            return;
+        }
+        if (action.equals("reconnect")) {
+            require(screen.equals(id), "Нужен телевизор");
+            s.put("pair", token());
+            // The old host stays connected until the replacement actually pairs.
+            return;
+        }
+        if (action.equals("cancelPair")) {
+            require(screen.equals(id) && !s.getString("host").isEmpty(), "Нет ведущего");
+            s.put("pair", "");
+            return;
+        }
+        if (action.equals("join")) {
+            require(!host && !screen.equals(id) && s.getString("join").equals(b.getString("code")),
+                    "Открой QR-код этой игры");
+            if (team != null) return;
+            require(p.equals("lobby"), "Регистрация завершена");
+            require(teams.length() < 5, "Уже пять команд");
+            String name = b.getString("name").trim().replaceAll("\\s+", " ");
+            require(!name.isEmpty() && name.length() <= 20 && !name.matches(".*[\\p{Cc}\\p{Cf}].*"),
+                    "Введи название до 20 символов");
+            for (int i = 0; i < teams.length(); i++)
+                require(!teams.getJSONObject(i).getString("name").equalsIgnoreCase(name), "Название занято");
+            teams.put(new JSONObject().put("name", name).put("id", id).put("answers", new JSONArray()));
+            return;
+        }
+        if (action.equals("answer")) {
+            require(team != null, "Нужна команда");
+            require(p.equals("question") && b.getInt("index") == q, "Приём ответов закрыт");
+            int choice = b.getInt("choice");
+            require(choice >= 0 && choice < OPTIONS[q].length, "Выбери вариант");
+            JSONArray sheet = team.getJSONArray("answers");
+            int previous = sheet.optInt(q, -1);
+            if (previous == choice) return;
+            require(b.getInt("previous") == previous, "Ответ уже изменился");
+            sheet.put(q, choice);
+            return;
+        }
+
+        require(host, "Нужен пульт ведущего");
+        int rev = s.getInt("rev");
+        require(b.getInt("rev") == rev, "Игра уже перешла дальше");
+        switch (action) {
+            case "start":
+                require(p.equals("lobby") && teams.length() > 0, "Ждём команды");
+                open(s, 0, now);
+                break;
+            case "pause":
+                require(p.equals("question") && s.getLong("paused") == 0, "Таймер уже остановлен");
+                s.put("paused", remaining(s, now));
+                break;
+            case "resume":
+                require(p.equals("question") && s.getLong("paused") > 0, "Таймер не на паузе");
+                s.put("deadline", now + s.getLong("paused")).put("paused", 0L);
+                break;
+            case "close":
+                require(p.equals("question") || p.equals("closed"), "Вопрос уже закрыт");
+                s.put("phase", "reveal").put("deadline", 0L).put("paused", 0L);
+                break;
+            case "next":
+                require(p.equals("reveal"), "Сначала покажи ответ");
+                if (q + 1 == KEY.length) s.put("phase", "final");
+                else open(s, q + 1, now);
+                break;
+            case "again":
+                require(p.equals("final"), "Игра не завершена");
+                s.put("teams", new JSONArray()).put("index", 0).put("join", token()).put("phase", "lobby");
+                break;
+            default: throw new Refused("Неизвестная команда");
+        }
+        s.put("rev", rev + 1);
+    }
+
+    private static void open(JSONObject s, int index, long now) throws Exception {
+        s.put("index", index).put("phase", "question").put("deadline", now + DURATION).put("paused", 0L);
+    }
+
+    private JSONObject view(String id, long now) throws Exception {
+        JSONArray teams = state.getJSONArray("teams");
+        JSONObject mine = member(teams, id);
+        boolean tv = screen.equals(id);
+        boolean host = state.getString("host").equals(id);
+        require(tv || host || mine != null, "Подключись по QR-коду заново");
+        String p = phase(state, now);
+        int q = state.getInt("index");
+        boolean lobby = p.equals("lobby"), end = p.equals("final"), reveal = p.equals("reveal");
+        JSONObject out = new JSONObject().put("role", tv ? "screen" : host ? "host" : "player")
+                .put("index", q).put("total", KEY.length).put("phase", p).put("count", teams.length());
+        if (host) out.put("rev", state.getInt("rev"));
+        if (tv) {
+            boolean pairing = !state.getString("pair").isEmpty();
+            out.put("pairing", pairing).put("paired", !state.getString("host").isEmpty());
+            if (pairing || lobby) {
+                String url = origin + (pairing ? "/#host=" + state.getString("pair") : "/#join=" + state.getString("join"));
+                if (!url.equals(qrLink)) {
+                    qr = encode(url);
+                    qrLink = url;
+                }
+                out.put("link", url).put("qr", qr);
+            }
+        }
+        if (!lobby && !end) {
+            out.put("text", TEXT[q]).put("options", new JSONArray(OPTIONS[q]))
+                    .put("ms", remaining(state, now)).put("paused", state.getLong("paused") > 0);
+            if (reveal) out.put("correct", KEY[q]);
+        }
+        if (mine != null) {
+            out.put("name", mine.getString("name")).put("choice", mine.getJSONArray("answers").optInt(q, -1));
+        }
+        int received = 0;
+        List<JSONObject> rows = new ArrayList<>();
+        for (int i = 0; i < teams.length(); i++) {
+            JSONObject team = teams.getJSONObject(i);
+            JSONArray answers = team.getJSONArray("answers");
+            if (answers.optInt(q, -1) >= 0) received++;
+            if (end || (lobby && (tv || host))) {
+                JSONObject row = new JSONObject().put("name", team.getString("name"));
+                if (end) {
+                    int score = 0;
+                    for (int j = 0; j < KEY.length; j++)
+                        if (answers.optInt(j, -1) == KEY[j]) score++;
+                    row.put("score", score);
+                }
+                rows.add(row);
+            }
+        }
+        if (tv || host) out.put("received", received);
+        if (end) Collections.sort(rows, (a, b) -> b.optInt("score") - a.optInt("score"));
+        if (!rows.isEmpty()) out.put("rows", new JSONArray(rows));
+        return out;
+    }
+
+    // ZXing adds the four-module quiet zone. No QR service or CDN.
+    private static JSONArray encode(String url) throws Exception {
+        BitMatrix bits = new QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 1, 1,
+                Collections.singletonMap(EncodeHintType.MARGIN, 4));
+        JSONArray result = new JSONArray();
+        for (int y = 0; y < bits.getHeight(); y++) {
+            StringBuilder line = new StringBuilder();
+            for (int x = 0; x < bits.getWidth(); x++) line.append(bits.get(x, y) ? '1' : '0');
+            result.put(line.toString());
+        }
+        return result;
+    }
+}
