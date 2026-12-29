@@ -1,0 +1,79 @@
+name: Театр на телефоне · проверка
+on:
+  push:
+    branches: [qa/theatre-player-before-198-2]
+permissions:
+  contents: read
+jobs:
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Локальная сборка
+        env:
+          VITE_SUPABASE_URL: https://test.supabase.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+        run: |
+          npx vite build
+          mkdir -p "$RUNNER_TEMP/qp-report"
+      - name: Подготовить изолированный Chromium
+        id: chrome
+        run: |
+          docker build -t quiz-browser-test - <<'DOCKER'
+          FROM node:22-bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation python3-venv ca-certificates \
+              && python3 -m venv /opt/qa && /opt/qa/bin/pip install --no-cache-dir playwright==1.58.0 imageio-ffmpeg==0.6.0
+          ENV PATH="/opt/qa/bin:${PATH}" HOME=/tmp LANG=C.UTF-8
+          USER node
+          WORKDIR /repo
+          DOCKER
+          cat >"$RUNNER_TEMP/qa" <<'SHELL'
+          #!/bin/bash
+          set -euo pipefail
+          docker run --rm --network=none --shm-size=1g --user "$(id -u):$(id -g)" \
+            -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/qp-report:/report" quiz-browser-test "$@"
+          SHELL
+          chmod +x "$RUNNER_TEMP/qa"
+      - name: Игроки от регистрации до результатов
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/theatre-player.py dist /report'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: ${{ runner.temp }}/qp-report/*.jpg
+          retention-days: 2
+          if-no-files-found: error
+  frames:
+    needs: browsers
+    if: always() && github.ref == 'refs/heads/qa/theatre-player-before-198-2'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs-dev/player-check
+      - uses: actions/download-artifact@v5
+        with:
+          name: screens
+          path: docs-dev/player-check
+      - name: Кадры тестовой игры в ветке проверки
+        run: |
+          cd docs-dev/player-check
+          ls -1 *.jpg
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.jpg
+          if ! git diff --cached --quiet; then
+            git commit -m 'Кадры проверки телефона'
+            git push origin HEAD:refs/heads/qa/theatre-player-before-198-2
+          fi
