@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +38,11 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/tv" --ignore-scripts --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/tv/node_modules/.bin/playwright" install chromium --only-shell
+      - name: Install Android SDK 35 if missing
+        run: |
+          if [ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ] || [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
       - name: Test room and build Android TV debug APK
         working-directory: labs/android-tv
         env:

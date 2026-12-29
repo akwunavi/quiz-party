@@ -71,6 +71,8 @@ async function run() {
       await checkLayout(tv, role)
       return qr.getAttribute('data-url')
     }
+    await qr('host')
+    await tv.reload()
     const host = await open(await qr('host'), phone)
     const join = await qr('join')
     const players = await Promise.all(teams.map(async ([name]) => {

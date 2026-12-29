@@ -15,7 +15,11 @@ function randomId() {
 }
 
 function credentials() {
-  if (link && link[1] === 'screen') return { id: link[2] }
+  if (link && link[1] === 'screen') {
+    sessionStorage.setItem('tv-display', link[2])
+    return { id: link[2] }
+  }
+  if (!link && sessionStorage.getItem('tv-display')) return { id: sessionStorage.getItem('tv-display') }
   const memory = sessionStorage.getItem('quiz-tv') || localStorage.getItem('quiz-tv')
   const old = memory ? JSON.parse(memory) : null
   if (!link) return old
