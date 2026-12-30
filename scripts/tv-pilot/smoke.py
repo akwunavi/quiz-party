@@ -1,5 +1,6 @@
 """Black-box test of the installed APK on a disposable Android TV emulator."""
 import io
+import hashlib
 import os
 import ipaddress
 import json
@@ -108,6 +109,7 @@ def footprint(label):
     print("Allocated blocks in bytes (subsets, not additional)", dict(re.findall(
         r"INSTRUMENTATION_RESULT: (webviewDisk|webviewMetrics|gameDisk|historyDisk|packsDisk|blockSize|freeDisk)=(\d+)", result)), flush=True)
     rows.append(row)
+    return {k:int(v) for k,v in re.findall(r"INSTRUMENTATION_RESULT: (historyDisk|packsDisk|blockSize|freeDisk)=(\d+)", result)}
 
 
 def wait_display(host):
@@ -263,6 +265,78 @@ def media_trial(host, player):
     print("Compact passed: local import, cold restart, deduplication and media game", flush=True)
 
 
+def revision_trial(host, initial):
+    # The disposable TV has completed its first media game. Keep both
+    # receipts while replacing one file and cleaning the local library.
+    start()
+    state = wait_display(host)
+    state = request(host, "again", rev=state["rev"])
+    source = Path("quizpack/online")
+    packet = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    packet["revision"] += 1
+    packet["questions"][0]["text"] += "?"
+    key = packet["id"]
+
+    def library(action, **args):
+        return request(host, action, path="/library", rev=state["rev"], **args)
+
+    assert library("select", id="demo", revision=1)["ok"]
+    state = wait_display(host)
+    plan = library("plan", manifest=packet)
+    assert plan["ready"] and plan["download"] == 0 and not plan["missing"]
+    assert library("commit", ticket=plan["ticket"])["ok"]
+    same = footprint("Compact · text update")
+    assert same["packsDisk"] <= initial["packsDisk"] + same["blockSize"]
+
+    # A local, generated image increases disk usage enough to observe the
+    # second revision alongside the working one, even with large blocks.
+    temp = io.BytesIO()
+    pixels = bytes((n * 17 + (n >> 5) * 13 + (n >> 8)) % 256 for n in range(512 * 256 * 3))
+    Image.frombytes("RGB", (512, 256), pixels).save(temp, format="PNG", compress_level=0)
+    content = temp.getvalue()
+    digest = hashlib.sha256(content).hexdigest()
+    img = next(item for item in packet["files"] if item["mime"].startswith("image/"))
+    for question in packet["questions"]:
+        if question.get("media") == img["hash"]:
+            question["media"] = digest
+    img.update(hash=digest, mime="image/png", bytes=len(content))
+    packet["revision"] += 1
+
+    def stage():
+        plan = library("plan", manifest=packet)
+        assert plan["ready"] and plan["missing"] == [digest] and plan["download"] == len(content)
+        assert request(host, "upload", path="/file/" + digest, upload=content, plan=plan["ticket"])["ok"]
+        return plan["ticket"]
+
+    start()
+    state = wait_display(host)
+    stage()
+    staged = footprint("Compact · staged replacement")
+    assert staged["packsDisk"] > same["packsDisk"]
+    # The probe stopped the process before publication. Startup must keep
+    # the previous revision, remove the unfinished upload and allow retry.
+    start()
+    state = wait_display(host)
+    assert library("verify", id=key, revision=2)["files"] == 3
+    assert library("cancel", ticket=stage())["ok"]
+    assert library("verify", id=key, revision=2)["files"] == 3
+    assert library("commit", ticket=stage())["ok"]
+    assert library("verify", id=key, revision=3)["files"] == 3
+    changed = footprint("Compact · one new image")
+    start()
+    state = wait_display(host)
+    assert library("remove", id=key, revision=3)["ok"]
+    assert all(p["id"] != key for p in library("list")["items"])
+    archive = request(host, "history", offset=0)
+    assert archive["count"] == 2 and {g["pack"] for g in archive["games"]} == {key, "demo"}
+    assert next(g for g in archive["games"] if g["pack"] == key)["revision"] == 1
+    cleaned = footprint("Compact · removed, history retained")
+    assert cleaned["packsDisk"] < same["packsDisk"]
+    print("Sampled library allocation in bytes", [row["packsDisk"] for row in
+          (initial, same, staged, changed, cleaned)], flush=True)
+    print("Text-only reuse, interrupted update, cancellation, single-file update and independent history passed", flush=True)
+
+
 if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
     raise RuntimeError("Use a disposable emulator")
 rows = ["### Android StorageStats · bytes", "| Stage | Code | Data without cache | Cache | Total |",
@@ -305,7 +379,7 @@ for _ in range(10):
     resume(host, player)
 footprint("Compact · 10 more starts")
 media_trial(host, player)
-footprint("Compact · media game")
+revision_trial(host, footprint("Compact · media game"))
 if os.getenv("GITHUB_STEP_SUMMARY"):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
         print("\n".join(rows), file=out)

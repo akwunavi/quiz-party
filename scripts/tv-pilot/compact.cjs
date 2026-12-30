@@ -19,15 +19,22 @@ for (const name of ['app.js', 'library.js', 'app.css']) {
 // All text, borders, questions and QR codes are native overlays.
 const reference = path.join(dest, 'house.webp')
 const candidate = reference + '.tmp'
+// cwebp rounds the resized height up, even for an odd number of rows.
+// Force the reference to the actual packed dimensions for a valid comparison.
+const probe = spawnSync('ffprobe', ['-v','error','-select_streams','v:0','-show_entries',
+  'stream=width,height','-of','csv=p=0:s=x',reference],{encoding:'utf8'})
+const dimensions = probe.stdout?.trim()
 function similarity(a,b) {
+  if (!/^1280x\d+$/.test(dimensions)) return NaN
   const test = spawnSync('ffmpeg', ['-nostdin','-hide_banner','-i',a,'-i',b,
-    '-lavfi','[0:v]scale=1280:-2:flags=lanczos,format=yuv420p[s];[s][1:v]ssim',
+    '-lavfi','[0:v]scale='+dimensions.replace('x',':')+':flags=lanczos,format=yuv420p[s];[s][1:v]ssim',
     '-f','null','-'], { encoding:'utf8' })
   return test.status === 0 ? Number(test.stderr?.match(/All:([.0-9]+)/)?.[1]) : NaN
 }
 try {
   const old = fs.statSync(reference).size
   const baseline = similarity(source,reference)
+  console.log('TV reference', {dimensions, baseline})
   if (Number.isFinite(baseline)) for (const q of [72,74,76]) {
     const enc = spawnSync('cwebp', ['-quiet', '-resize','1280','0','-m','6','-q',String(q),
       '-metadata','none', source,'-o',candidate])
