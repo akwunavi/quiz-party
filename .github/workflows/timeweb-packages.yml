@@ -1,0 +1,46 @@
+name: Timeweb signed packages
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [check, stage, plan, apply]
+        required: true
+      target:
+        description: 'Полный ID утверждённого пакета'
+        type: string
+        required: true
+      confirm:
+        description: 'Только при apply в окне обслуживания с резервной копией. APPLY-0030-<полный ID>'
+        type: string
+        required: false
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: timeweb-release
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && github.repository == 'akwunavi/quiz-party'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    environment: ${{ inputs.operation == 'apply' && 'timeweb-operator' || (inputs.operation == 'stage' || inputs.operation == 'plan') && 'timeweb-delivery' || 'timeweb-publish' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: ops/packages
+          persist-credentials: false
+      - name: Проверка пакета и выполнение выбранного действия
+        env:
+          TARGET: ${{ vars.QUIZ_SSH_HOST }}
+          HOST_KEY: ${{ vars.QUIZ_HOST_KEY }}
+          SSH_KEY: ${{ secrets.QUIZ_PACKAGE_KEY }}
+          OPERATION: ${{ inputs.operation || 'check' }}
+          DB_TARGET: ${{ inputs.target }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: python3 -IB ops/packages/client.py
