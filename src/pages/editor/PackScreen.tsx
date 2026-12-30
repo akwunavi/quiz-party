@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { EditorUser } from '../../lib/auth'
+import { canEditPack, isLiveNow, whyReadOnly } from '../../lib/packRights'
+import { loadPack, type LoadedPack } from '../../lib/packLoader'
+import { estimateRoundMinutes } from '../../lib/duration'
+import { setPackStatus, listPackPlays } from '../../lib/editorApi'
+import { RoundTiles } from './RoundTiles'
+import { packMediaSize } from '../../lib/mediaUpload'
+import { validatePack, type Problem } from '../../lib/validate'
+import { RoundScreen } from './RoundScreen'
+import { EdIcon, EdToolbar, Chip, IconBtn } from './EdUi'
+import { MECH_SHORT, STATUS_RU, THEME_RU } from './editorLabels'
+import { AddRound } from './AddRound'
+import { PackSettings } from './PackSettings'
+import { usePackOptions } from './usePackOptions'
+
+// ── Экран пакета ──
+export function PackScreen({ packId, user, onBack }: {
+  packId: string; user: EditorUser; onBack: () => void
+}) {
+  const [pack, setPack] = useState<LoadedPack | null>(null)
+  // Индекс может измениться при перезагрузке после правок другого редактора.
+  const [openRoundId, setOpenRoundId] = useState<string | null>(null)
+  const [problems, setProblems] = useState<Problem[] | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [view, setView] = useState<'pack' | 'settings'>('pack')
+  // «Проверить» должна отвечать у самой кнопки: idle → «проверяем…» → итог строкой рядом (замечание ведущего 10.109)
+  const [checkPhase, setCheckPhase] = useState<'idle' | 'running' | 'done'>('idle')
+  const [playsN, setPlaysN] = useState(0)
+  // результат «Проверить» привязан к содержимому пакета: любая сохранённая правка делает его устаревшим
+  const [checkedSig, setCheckedSig] = useState<string | null>(null)
+  const packSig = useMemo(() => pack ? JSON.stringify([pack.name, pack.settings, pack.rounds]) : '', [pack])
+
+  const [loadError, setLoadError] = useState(false)
+  const latest = useRef(0)
+  const reloadP = useCallback(async () => {
+    const id = ++latest.current
+    try {
+      const data = await loadPack(packId, true, true)
+      if (id !== latest.current) return
+      setPack(data)
+      setOpenRoundId(open => open && data.rounds.some(r => r.id === open) ? open : null)
+      setLoadError(false)
+    } catch { if (id === latest.current) setLoadError(true) }
+  }, [packId])
+  const reload = useCallback(() => void reloadP(), [reloadP])
+  useEffect(reload, [reload])
+  useEffect(() => {
+    if (checkedSig !== null && checkedSig !== packSig) { setProblems(null); setCheckPhase('idle'); setCheckedSig(null) }
+  }, [packSig, checkedSig])
+  useEffect(() => {
+    let off = false
+    listPackPlays(packId).then(p => { if (!off) setPlaysN(p.length) }).catch(() => {})
+    return () => { off = true }
+  }, [packId])
+
+  // суммарный объём медиа пакета в Storage
+  const [mediaSizeMb, setMediaSizeMb] = useState<number | null | undefined>()
+  useEffect(() => {
+    let off = false
+    void packMediaSize(packId).then(mb => { if (!off) setMediaSizeMb(mb) }).catch(() => { if (!off) setMediaSizeMb(null) })
+    return () => { off = true }
+  }, [packId, pack?.updated_at])
+
+  const locked = loadError || !pack || !canEditPack(user, pack)
+  const options = usePackOptions(pack, locked, reloadP)
+  if (!pack) return loadError ? <section role="alert" className="ed-card ed-retry">
+    <strong>Не удалось открыть пакет</strong>
+    <button className="ed-btn pri" onClick={() => { setLoadError(false); reload() }}>Повторить</button>
+    <button className="ed-btn" onClick={onBack}>К списку пакетов</button>
+  </section> : <div role="status">Загрузка пакета…</div>
+  const liveNow = isLiveNow(pack)
+  const readOnlyWhy = whyReadOnly(user, pack)
+  // банк — хранилище, а не игра: игровые настройки в нём бессмысленны
+  const isBank = pack.status === 'bank'
+
+  const openRound = (index: number) => setOpenRoundId(pack.rounds[index]?.id ?? null)
+  const openRoundIdx = pack.rounds.findIndex(r => r.id === openRoundId)
+  if (openRoundIdx >= 0) {
+    return <RoundScreen key={pack.rounds[openRoundIdx].id} pack={pack} roundIdx={openRoundIdx} user={user} loadError={loadError}
+      onBack={() => { setOpenRoundId(null); reload() }} onChanged={reload} />
+  }
+
+  const runCheck = async () => {
+    setCheckPhase('running')
+    // короткая пауза: проверка мгновенная, а человеку нужно УВИДЕТЬ, что кнопка сработала
+    await new Promise(r => setTimeout(r, 350))
+    const probs = validatePack(pack)
+    setProblems(probs); setCheckedSig(packSig)
+    try {
+      if (probs.length === 0 && pack.status === 'draft') { await setPackStatus(pack.id, 'ready'); reload() }
+    } catch {
+      alert('Проверка завершена, но статус пакета не сохранён.')
+      setCheckPhase('idle')
+      setProblems(null)
+      setCheckedSig(null)
+      return
+    }
+    setCheckPhase('done')
+  }
+  const openProblems = () => {
+    setView('pack')
+    setTimeout(() => document.getElementById('ed-problems')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
+  const fmtMin = (m: number) => m >= 60 ? `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, '0')} мин` : `${m} мин`
+  const playsWord = (n: number) => `${n} ${n % 100 >= 11 && n % 100 <= 14 ? 'отыгрышей' : n % 10 === 1 ? 'отыгрыш' : n % 10 >= 2 && n % 10 <= 4 ? 'отыгрыша' : 'отыгрышей'}`
+  const total = pack.rounds.reduce((n, r) => n + estimateRoundMinutes(r), 0)
+  const playLbl = (pack.settings?.play_mode ?? 'phones') === 'paper' ? 'на бумаге' : 'на телефонах'
+  const revealLbl = { after_question: 'ответы сразу', after_round: 'ответы в конце раунда', never: 'ответы не показываются' }[pack.settings?.answers_reveal ?? 'after_round']
+  const editsN = pack.settings?.max_edits ?? 2
+  const themeRu = THEME_RU[pack.theme] ?? pack.theme
+
+  return (
+    <div className="ed-pack">
+      <header className="ed-hd">
+        <IconBtn icon="back" label="К списку пакетов" onClick={() => void (options.renameP.current ?? Promise.resolve()).then(onBack)} className="ed-hd-back" />
+        <div className="ed-hd-t">
+          <div className="ed-h">{pack.name}</div>
+          <div className="ed-sub">{isBank ? pack.is_private ? 'Приватная библиотека' : 'Общая библиотека' : view === 'settings' ? 'настройки пакета' : `${STATUS_RU[pack.status]} · тема: ${themeRu}`}</div>
+        </div>
+      </header>
+      <EdToolbar label="Пакет" items={[
+        { key: 'add', icon: 'plus', label: isBank ? 'Добавить рубрику' : 'Добавить раунд', short: isBank ? 'Рубрика' : 'Раунд', hidden: locked, onClick: () => setAdding(true) },
+        { key: 'pack', icon: 'pack', label: isBank ? 'Рубрики' : 'Пакет', active: view === 'pack', onClick: () => setView('pack') },
+        { key: 'settings', icon: 'sliders', label: 'Настройки', active: view === 'settings', onClick: () => setView('settings') },
+      ]} />
+      <div className="ed-main">
+      {loadError && <div className="ed-card ed-retry" role="alert">Не удалось обновить пакет. На экране прежние данные.
+        <button className="ed-btn" onClick={reload}>Обновить пакет</button></div>}
+      {/* Молчаливой серости больше нет: если правки закрыты — сказано, почему.
+          Если пакет прямо сейчас играется — предупреждение, а не блокировка. */}
+      {readOnlyWhy && <div className="ed-note ed-note-lock"><EdIcon name="lock" /><span>{readOnlyWhy}</span></div>}
+      {!readOnlyWhy && liveNow &&
+        <div className="ed-note ed-note-live"><EdIcon name="play" /><span>Пакет сейчас в игре — правки видны на
+          проекторе сразу. Лучше дождаться конца игры.</span></div>}
+      {adding && <AddRound isBank={isBank} packId={pack.id} nextPos={pack.rounds.length}
+        onDone={created => { setAdding(false); if (created) reload() }} />}
+
+      {view === 'settings' ? (
+        <PackSettings pack={pack} user={user} locked={locked} loadError={loadError}
+          reload={reload} mediaSizeMb={mediaSizeMb} options={options}
+          check={{ phase: checkPhase, problems, run: runCheck, open: openProblems, reset: () => setCheckPhase('idle') }} />
+      ) : (<>
+        {isBank ? <div className="ed-note">Чтобы добавить вопросы в игру, откройте нужный раунд и нажмите «Из банка».</div> :
+        <section className="ed-card ed-sum"><div className="ed-ch"><h4>Пакет</h4><span className="ed-hintline ed-hide-m">настройки, статус, выгрузка — кнопка «Настройки» в панели</span></div>
+          <p className="ed-hintline ed-show-m">настройки, статус, выгрузка — кнопка «Настройки» в панели</p>
+          <div className="ed-chips">
+            <Chip tone={pack.status === 'ready' ? 'ok' : pack.status === 'active' ? 'amber' : undefined}>{STATUS_RU[pack.status]}</Chip>
+            {user.role === 'owner' && <Chip>{pack.is_private ? 'приватный' : 'для редакторов'}</Chip>}
+            <Chip tone="accent">{themeRu}</Chip>
+            <Chip>{playLbl}</Chip>
+            <Chip>{revealLbl}</Chip>
+            <Chip>{editsN === -1 ? 'правок без ограничений' : `правок: ${editsN}`}</Chip>
+            <Chip>медиа {mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</Chip>
+            {playsN > 0 && <Chip>{playsWord(playsN)}</Chip>}
+          </div>
+        </section>}
+
+        {problems && (
+          <section id="ed-problems" className={`ed-card ed-problems${problems.length ? '' : ' ok'}`}>
+            <div className="ed-ch"><h4>{problems.length === 0 ? 'Проблем нет' : `Проблемы · ${problems.length}`}</h4>
+              <IconBtn icon="close" label="Закрыть список" className="ed-x" onClick={() => setProblems(null)} /></div>
+            {problems.length === 0 ? <div className="ed-prob-ok"><EdIcon name="check" />Проверка пройдена — проблем нет{pack.status === 'ready' ? ' (пакет готов)' : ''}.</div> : (
+              <ul className="ed-prob-list">
+                {problems.map((p, i) => (
+                  <li key={i}><button type="button" className="ed-prob" disabled={p.roundIdx < 0}
+                    onClick={() => p.roundIdx >= 0 && openRound(p.roundIdx)}>
+                    <EdIcon name="warn" size={16} />
+                    <span className="ed-prob-t">{p.roundIdx >= 0 && <b>Раунд {p.roundIdx + 1}{p.questionIdx !== undefined && <>, вопрос {p.questionIdx + 1}</>}: </b>}{p.text}</span>
+                    {p.roundIdx >= 0 && <EdIcon name="right" size={16} />}
+                  </button></li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        <section className="ed-card"><div className="ed-ch"><h4>{isBank ? 'Рубрики' : 'Раунды'} · {pack.rounds.length}</h4>
+          {!isBank && total > 0 && <span className="ed-cnt" title="Сумма по раундам, без перерывов и финала">≈ {fmtMin(total)}</span>}
+          <span className="ed-sp" />{!isBank && <span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть · перетащи, чтобы поменять порядок (на телефоне — удержи) · порядок: сверху вниз по колонкам</span>}</div>
+        <RoundTiles pack={pack} problems={problems} locked={locked} mechShort={MECH_SHORT} onOpen={openRound} onChanged={reloadP} />
+        </section>
+      </>)}
+      </div>
+    </div>
+  )
+}

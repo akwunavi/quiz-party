@@ -55,23 +55,15 @@ jobs:
        (needs.requirement.outputs.target != 'legacy' && needs.package.result == 'success' && needs.database.result == 'skipped'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
 
       - run: npm ci
 
       # ── Те же ворота, что в CI: не пускаем сломанное на прод ──
-      - name: Типы
-        run: npx tsc --noEmit
-      - name: Линтер
-        # Ловит хук после раннего return (падение React #310 в рантайме).
-        # Красный только на ошибках; предупреждений про зависимости эффектов
-        # в проекте под тридцать, и деплой они не блокируют.
-        run: npx eslint .
-      - name: Тесты
-        run: npx vitest run
+      - run: npm run check
 
       # ── Сборка. Ключи Supabase вшиваются в бандл на этом шаге ──
       - name: Сборка
@@ -84,21 +76,7 @@ jobs:
             echo "::error::Settings → Secrets and variables → Actions → New repository secret"
             exit 1
           fi
-          npx vite build
-
-      # ── Страховка из deploy.sh: собрано именно то дерево ──
-      - name: Проверка версии в сборке
-        run: |
-          VER=$(grep -o "VERSION = '[0-9.]*'" src/version.ts | grep -o "[0-9.]*")
-          grep -rqo "$VER" dist/assets/*.js \
-            || { echo "::error::В сборке нет версии $VER — собран не тот код"; exit 1; }
-          echo "📦 Версия v$VER" >> $GITHUB_STEP_SUMMARY
-
-      - name: Версия Service Worker совпадает с версией приложения
-        run: |
-          APP=$(grep -o "VERSION = '[0-9.]*'" src/version.ts | grep -o "[0-9.]*")
-          SW=$(grep -o "^const VERSION = '[0-9.]*'" public/sw.js | grep -o "[0-9.]*")
-          [ "$APP" = "$SW" ] || { echo "::error::src/version.ts=$APP, public/sw.js=$SW — разъехались, после деплоя устройства останутся на старом коде"; exit 1; }
+          npm run build:verified
 
       - name: Публикация в docs/
         run: |

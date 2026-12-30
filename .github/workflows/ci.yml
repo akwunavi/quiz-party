@@ -18,9 +18,5 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx tsc --noEmit
-      # Линтер: ловит хук после раннего return (React #310) — тесты его не видят.
-      # Новое предупреждение должно попасть в ревью до слияния.
-      - run: npx eslint . --max-warnings=0
-      - run: npx vitest run
-      - run: npx vite build
+      - run: npm run check
+      - run: npm run build:verified
