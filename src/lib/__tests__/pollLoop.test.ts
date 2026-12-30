@@ -156,6 +156,39 @@ describe('возврат в игру во время опроса', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it.each([false, true])('после долгого обрыва первый запрос ещё не проходит, старый запрос в полёте = %s', async active => {
+    vi.useFakeTimers()
+    try {
+      const stalled = deferred<number>()
+      const fetcher = vi.fn().mockRejectedValue(Error('offline'))
+      const loop = createPollLoop(fetcher, vi.fn(), { intervalMs: 2000, backoffStepsMs: [5000, 10000] })
+      await loop.poll()
+      await vi.advanceTimersByTimeAsync(9000)
+      expect(fetcher).toHaveBeenCalledTimes(4)
+      if (active) {
+        fetcher.mockReturnValueOnce(stalled.promise)
+        const pending = loop.poll()
+        loop.refresh()
+        stalled.reject(Error('offline'))
+        await pending
+      }
+      loop.refresh()
+      const before = fetcher.mock.calls.length
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetcher).toHaveBeenCalledTimes(before + 1)
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(fetcher).toHaveBeenCalledTimes(before + 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(fetcher).toHaveBeenCalledTimes(before + 2)
+      // Если связь так и не появилась, снова увеличиваем интервал.
+      await vi.advanceTimersByTimeAsync(6999)
+      expect(fetcher).toHaveBeenCalledTimes(before + 3)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(fetcher).toHaveBeenCalledTimes(before + 4)
+      loop.stop()
+    } finally { vi.useRealTimers() }
+  })
+
   it('объединяет события, заменяет таймер и отменяет отложенный запрос при выходе', async () => {
     vi.useFakeTimers()
     try {

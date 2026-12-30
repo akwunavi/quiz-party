@@ -188,10 +188,39 @@ def check(browser, mode, origin, pin, api):
     resume.tap()
     if reconnect:
         expect(host.locator('.game-pause-screen')).to_have_count(0, timeout=8000)
+        # Устройство уже видит сеть, но первая сверка сессии ещё не проходит.
+        # Оставляем прежние восемь секунд и проверяем фактическую доставку ниже.
+        queued.evaluate("""() => {
+          const request = window.fetch
+          const t = performance.now()
+          const events = window.rejoin = []
+          const log = event => events.push([Math.round(performance.now()-t), event])
+          window.addEventListener('online', () => log('online'), {once: true})
+          let drop = true
+          window.fetch = async (...args) => {
+            const path = new URL(String(args[0]), location.href).pathname
+            if (path !== '/api/session' && path !== '/api/answers') return request(...args)
+            if (drop && path === '/api/session' && navigator.onLine) {
+              log('drop')
+              drop = false
+              throw new TypeError('first poll after reconnect')
+            }
+            try {
+              const res = await request(...args)
+              log(path + ' ' + res.status)
+              return res
+            } catch (e) { log(path + ' failed'); throw e }
+          }
+        }""")
         for phone in [queued, draft]:
             expect(phone.get_by_text('Таймер на паузе')).to_be_visible()
             phone.context.set_offline(False)
-        queued.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0", timeout=8000)
+        try:
+            queued.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0", timeout=8000)
+        finally:
+            rejoin = queued.evaluate("window.rejoin")
+            print('reconnect poll ms', rejoin)
+        assert [event for _, event in rejoin].count('drop') == 1, rejoin
         expect(queued.locator('.pl-card .qp-checks[data-state=saved]')).to_be_visible()
         expect(queued.get_by_placeholder('Ответ', exact=True)).to_have_value('Рим')
         expected[teams[-1]['id']] = 'Рим'
