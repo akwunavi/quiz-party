@@ -59,6 +59,7 @@ final class Room {
     synchronized void begin(String id, int rev, boolean allowScreen) throws Exception {
         require(id != null && !id.isEmpty() && (state.getString("host").equals(id)
                 || (allowScreen && screen.equals(id))), "Нужен пульт ведущего");
+        require(screen.equals(id) || state.getString("pair").isEmpty(), "Сначала вернись к игре");
         require(!modifying && "lobby".equals(state.getString("phase")) && rev == state.getInt("rev"),
                 "Библиотека доступна только в лобби. Обнови список");
         modifying = true;
@@ -120,9 +121,19 @@ final class Room {
     private final String origin;
     final String screen = token();
     private JSONObject state;
-    private String qrLink;
     private String playback;
-    private JSONArray qr;
+    private static final class Qr {
+        String link;
+        JSONArray matrix;
+        void add(JSONObject out, String url) throws Exception {
+            if (!url.equals(link)) {
+                matrix = encode(url);
+                link = url;
+            }
+            out.put("link", url).put("qr", matrix);
+        }
+    }
+    private final Qr screenCode = new Qr(), phoneCode = new Qr();
 
     Room(String origin, Store disk, Clock clock) throws Exception {
         this(origin, disk, clock, null);
@@ -247,6 +258,12 @@ final class Room {
                     && state.getString("mediaKey").equals(body.getString("key"))
                     && "question".equals(phase(state, now)), "Вопрос уже сменился");
             playback = body.getString("key");
+        } else if (action.equals("ready") && screen.equals(id) && state.optBoolean("privatePair")
+                && "loading".equals(state.getString("phase")) && !state.optBoolean("failed")
+                && state.getString("mediaKey").equals(body.opt("key"))) {
+            // The screen still shows loading while the host transfers privately.
+            // Its next poll will acknowledge readiness again after pairing.
+            return view(id, now, false);
         } else if (!action.equals("state")) {
             require(!modifying || action.equals("join"), "Дождись завершения работы с пакетом");
             JSONObject draft = new JSONObject(state.toString());
@@ -254,7 +271,9 @@ final class Room {
             disk.save(draft.toString());
             state = draft;
         }
-        return view(id, now);
+        boolean cached = action.equals("state") &&
+                Integer.valueOf(state.getInt("rev")).equals(body.opt("knownPreview"));
+        return view(id, now, !cached);
     }
 
     private void change(JSONObject s, String id, String action, JSONObject b, long now) throws Exception {
@@ -267,7 +286,7 @@ final class Room {
             if (host) return; // lost response to our own request
             require(!id.equals(screen) && team == null && s.getString("pair").length() > 0
                     && s.getString("pair").equals(b.getString("code")), "Код уже использован");
-            s.put("host", id).put("pair", "");
+            s.put("host", id).put("pair", "").remove("privatePair");
             return;
         }
         if (action.equals("reconnect") || action.equals("cancelPair")) {
@@ -276,14 +295,16 @@ final class Room {
             if (host) require(integer(b, "rev") == rev, "Игра уже перешла дальше");
             boolean freeze = false;
             if (action.equals("reconnect")) {
-                require(s.getString("pair").isEmpty(), "Код уже на экране");
+                // Physical recovery revokes a lost phone's transfer code.
+                require(s.getString("pair").isEmpty() || (screen.equals(id) && s.optBoolean("privatePair")),
+                        "Код уже на экране");
                 freeze = p.equals("question") && s.getLong("paused") == 0;
                 if (freeze) s.put("paused", remaining(s, now));
                 // The old host stays connected until the replacement actually pairs.
-                s.put("pair", token());
+                s.put("pair", token()).put("privatePair", host);
             } else {
                 require(!s.getString("host").isEmpty() && !s.getString("pair").isEmpty(), "Код уже скрыт");
-                s.put("pair", "");
+                s.put("pair", "").remove("privatePair");
             }
             if (host || freeze) s.put("rev", rev + 1);
             return;
@@ -514,7 +535,7 @@ final class Room {
         return list;
     }
 
-    private JSONObject view(String id, long now) throws Exception {
+    private JSONObject view(String id, long now, boolean includePreview) throws Exception {
         JSONArray teams = state.getJSONArray("teams");
         JSONObject mine = member(teams, id);
         boolean tv = screen.equals(id);
@@ -530,22 +551,20 @@ final class Room {
         if (state.has("turn") && showing && !tv) out.put("turn", state.getString("turn"));
         if (host || tv) out.put("rev", state.getInt("rev")).put("packId", selected())
                 .put("volume", state.optInt("volume", 100));
+        boolean pairing = !state.getString("pair").isEmpty();
+        boolean privatePair = pairing && state.optBoolean("privatePair");
         if (host) {
-            out.put("pairing", !state.getString("pair").isEmpty()).put("preview", preview())
-                    .put("seconds", seconds(state)).put("activeSeconds", state.optInt("activeSeconds", seconds(state)));
+            out.put("pairing", pairing).put("seconds", seconds(state))
+                    .put("activeSeconds", state.optInt("activeSeconds", seconds(state)));
+            if (includePreview) out.put("preview", preview());
+            if (privatePair) phoneCode.add(out, origin + "/#host=" + state.getString("pair"));
             if (lobby) out.put("joinLink", origin + "/#join=" + state.getString("join"));
         }
         if (tv) {
-            boolean pairing = !state.getString("pair").isEmpty();
-            out.put("pairing", pairing).put("paired", !state.getString("host").isEmpty());
-            if (pairing || lobby) {
-                String url = origin + (pairing ? "/#host=" + state.getString("pair") : "/#join=" + state.getString("join"));
-                if (!url.equals(qrLink)) {
-                    qr = encode(url);
-                    qrLink = url;
-                }
-                out.put("link", url).put("qr", qr);
-            }
+            boolean showHost = pairing && !privatePair;
+            out.put("pairing", showHost).put("paired", !state.getString("host").isEmpty());
+            if (showHost) screenCode.add(out, origin + "/#host=" + state.getString("pair"));
+            else if (lobby) screenCode.add(out, origin + "/#join=" + state.getString("join"));
         }
         if (showing) {
             JSONObject item = questions().getJSONObject(q);

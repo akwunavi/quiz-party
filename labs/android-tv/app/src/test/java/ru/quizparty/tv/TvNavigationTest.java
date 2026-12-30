@@ -186,17 +186,60 @@ public class TvNavigationTest {
         assertTrue(frozen.getBoolean("paused"));
         assertThrows(Room.Refused.class, () -> control("close"));
         assertThrows(Room.Refused.class, () -> call(team, "cancelPair", "rev", frozen.getInt("rev")));
-        String old = get(room.screen).getString("link").split("=")[1];
-        assertFalse(frozen.toString().contains(old));
+        String old = frozen.getString("link").split("=")[1];
+        assertTrue(frozen.getJSONArray("qr").length() > 0);
+        assertFalse(get(room.screen).has("link"));
+        assertFalse(get(room.screen).has("qr"));
+        assertFalse(get(room.screen).getBoolean("pairing"));
+        assertFalse(get(team).toString().contains(old));
         assertFalse(control("cancelPair").getBoolean("pairing"));
         String replacement = Room.token();
         assertThrows(Room.Refused.class, () -> call(replacement, "pair", "code", old));
-        control("reconnect");
-        String code = get(room.screen).getString("link").split("=")[1];
+        String code = control("reconnect").getString("link").split("=")[1];
+        boot();
+        assertEquals(code, get(host).getString("link").split("=")[1]);
+        assertFalse(get(room.screen).has("link"));
         time += 40000;
         JSONObject linked = call(replacement, "pair", "code", code);
         assertThrows(Room.Refused.class, () -> get(host));
+        assertFalse(linked.has("link"));
+        assertFalse(linked.getBoolean("pairing"));
         assertEquals(26000L, call(replacement, "resume", "rev", linked.getInt("rev")).getLong("ms"));
+    }
+
+    @Test public void privateLobbyTransferNeverReplacesThePlayersCodeAndCanBeRevokedFromTheTv() throws Exception {
+        JSONObject initial = get(room.screen);
+        JSONObject mobile = control("reconnect");
+        String secret = mobile.getString("link").split("=")[1];
+        JSONObject screen = get(room.screen);
+        assertEquals(initial.getString("link"), screen.getString("link"));
+        assertEquals(initial.getJSONArray("qr").toString(), screen.getJSONArray("qr").toString());
+        assertFalse(screen.getBoolean("pairing"));
+        assertFalse(screen.toString().contains(secret));
+        assertFalse(get(team).has("qr"));
+        assertThrows(Room.Refused.class, () -> room.begin(host, mobile.getInt("rev"), false));
+        JSONObject backup = call(room.screen, "reconnect");
+        assertTrue(backup.getBoolean("pairing"));
+        String recovery = backup.getString("link").split("=")[1];
+        assertNotEquals(secret, recovery);
+        assertTrue(get(host).getBoolean("pairing"));
+        assertFalse(get(host).has("qr"));
+        assertFalse(get(host).has("link"));
+        assertThrows(Room.Refused.class, () -> call(Room.token(), "pair", "code", secret));
+        control("cancelPair");
+        assertThrows(Room.Refused.class, () -> call(Room.token(), "pair", "code", recovery));
+        assertEquals(initial.getString("link"), get(room.screen).getString("link"));
+    }
+
+    @Test public void onlyFreshHostStateMayReuseThePreview() throws Exception {
+        int rev = get(host).getInt("rev");
+        assertFalse(call(host, "state", "knownPreview", rev).has("preview"));
+        assertTrue(call(host, "state", "knownPreview", Integer.toString(rev)).has("preview"));
+        assertTrue(get(host).has("preview"));
+        assertTrue(control("intro", "knownPreview", rev + 1).has("preview"));
+        assertTrue(call(host, "state", "knownPreview", rev).has("preview"));
+        assertFalse(call(team, "state", "knownPreview", rev).has("preview"));
+        assertFalse(call(room.screen, "state", "knownPreview", rev).has("preview"));
     }
 
     @Test public void repeatOrJumpRevokesPreviouslyOpenedMedia() throws Exception {
@@ -214,7 +257,11 @@ public class TvNavigationTest {
         control("intro");
         control("next");
         String key = get(room.screen).getJSONObject("media").getString("key");
-        call(room.screen, "ready", "key", key);
+        control("reconnect");
+        assertEquals("loading", call(room.screen, "ready", "key", key).getString("phase"));
+        assertFalse(get(room.screen).has("link"));
+        control("cancelPair");
+        assertEquals("question", call(room.screen, "ready", "key", key).getString("phase"));
         control("repeat");
         assertThrows(Room.Refused.class, () -> room.media(key));
         assertThrows(Room.Refused.class, () -> call(room.screen, "ready", "key", key));

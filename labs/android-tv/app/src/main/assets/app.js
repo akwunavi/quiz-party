@@ -88,6 +88,9 @@ async function request(body) {
   const abort = setTimeout(() => controller.abort(), 4500)
   let retry = null, delay = 700, poll = true
   try {
+    if (body.action === 'state' && state && state.role === 'host' && state.preview) {
+      body = { ...body, knownPreview: state.rev }
+    }
     const response = await fetch('/api', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quiz': auth.id },
       body: JSON.stringify(body), signal: controller.signal,
@@ -127,6 +130,8 @@ async function request(body) {
       }
       uncertainAnswer = null
     }
+    if (data.role === 'host' && !data.preview && state && state.role === 'host' &&
+        data.rev === state.rev && data.packId === state.packId) data.preview = state.preview
     state = data
     receivedAt = Date.now()
     render(data)
@@ -149,8 +154,7 @@ async function request(body) {
   }
 }
 
-function paintQr(s) {
-  const canvas = $('qr')
+function paintQr(s, canvas = $('qr')) {
   const ctx = canvas.getContext('2d')
   canvas.width = canvas.height = s.qr.length * 10
   ctx.fillStyle = '#fff'
@@ -166,7 +170,13 @@ function tick() {
   if (!state || state.role === 'host' || !$('time')) return
   const ms = state.ms - (state.paused ? 0 : Math.max(0, Date.now() - receivedAt))
   $('time').textContent = state.paused ? 'Пауза' : ms <= 0 ? 'Время вышло' : Math.ceil(ms / 1000) + ' сек'
-  if (ms <= 0) root.querySelectorAll('button[data-choice]').forEach(el => { el.disabled = true })
+  // After a temporary outage the TV can report positive time again
+  // (e.g. the host added five seconds). The tile DOM may be unchanged.
+  if (state.role === 'player' && state.phase === 'question') {
+    root.querySelectorAll('button[data-choice]').forEach(el => {
+      if (el.disabled !== (ms <= 0)) el.disabled = ms <= 0
+    })
+  }
 }
 
 function list(s) {
@@ -323,13 +333,33 @@ function fitStage() {
 
 // Only the paired phone loads the operator's interface. A slow asset
 // response must never resurrect the previous host after a transfer.
-let loadingRemote = false
+const remoteFiles = new Map()
+let loadingRemote = false, remoteReady = false
+let retryAfter = 0
+function loadRemote(path) {
+  if (!remoteFiles.has(path)) remoteFiles.set(path, new Promise((ok, fail) => {
+    const css = path.endsWith('.css')
+    const tag = document.createElement(css ? 'link' : 'script')
+    if (css) { tag.rel = 'stylesheet'; tag.href = path } else tag.src = path
+    tag.onload = ok
+    tag.onerror = () => {
+      tag.remove()
+      remoteFiles.delete(path)
+      fail()
+    }
+    document.head.appendChild(tag)
+  }))
+  return remoteFiles.get(path)
+}
 function hostView(s) {
-  if (window.tvRemote && !loadingRemote) {
+  if (loadingRemote || Date.now() < retryAfter) return
+  if (remoteReady) {
     window.tvRemote(root, {
-      s,
+      s, paintQr,
       send(action, fields) {
-        if (state && state.role === 'host' && !pending) request({ action, rev: s.rev, ...fields })
+        if (!state || state.role !== 'host') return
+        if (pending || queued) return notice('Дождитесь ответа ТВ и повторите команду')
+        request({ action, rev: s.rev, ...fields })
       },
       packets() {
         window.openShelf(auth.id, s.rev, () => request({ action: 'state' }))
@@ -337,22 +367,18 @@ function hostView(s) {
     })
     return
   }
-  if (loadingRemote) return
   loadingRemote = true
-  const files = ['/remote.css', '/remote.js', '/library.js'].map(path => new Promise((ok, fail) => {
-    const css = path.endsWith('.css')
-    const tag = document.createElement(css ? 'link' : 'script')
-    if (css) { tag.rel = 'stylesheet'; tag.href = path } else tag.src = path
-    tag.onload = ok
-    tag.onerror = () => { tag.remove(); fail() }
-    document.head.appendChild(tag)
-  }))
-  Promise.all(files).then(() => {
+  Promise.all(['/remote.css', '/remote.js', '/library.js'].map(loadRemote)).then(() => {
+    if (!window.tvRemote || !window.openShelf) throw Error('Remote failed to initialise')
     loadingRemote = false
+    remoteReady = true
+    if (!state || state.role !== 'host') return
     root.textContent = ''
-    if (state && state.role === 'host') hostView(state)
+    hostView(state)
   }).catch(() => {
-    root.textContent = 'Не удалось открыть пульт. Обновите страницу.'
+    loadingRemote = false
+    retryAfter = Date.now() + 1200
+    if (state && state.role === 'host') root.textContent = 'Загружаем пульт повторно…'
   })
 }
 function render(s) {

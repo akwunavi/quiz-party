@@ -11,13 +11,14 @@
 .host .game-pause-screen #close { background: #312e40; color: #fff }
 .host .game-pause-screen h1, .host .adm-h1 { font-family: system-ui, sans-serif }
 .host .remote :is(button, summary) { cursor: pointer }
+.host .remote #qr { display: block; width: min(100%, 290px); height: auto; margin: 12px auto; padding: 0; border-radius: 0 }
 .host .remote p { color: inherit; margin: 8px 0 }
 .host .remote .link-badge { font-size: 11px }
 .host .remote-head button { flex-shrink: 0 }
 .host .remote-head button span { color: var(--fg) }
 .host .remote .adm-ov-panel { max-height: min(86vh, calc(var(--remote-height,100vh) - 16px)) }
 .host .remote .adm-ov-panel .adm-box { display: grid; gap: 8px }
-.host .remote .adm-ov-panel button[aria-pressed=true]:not(.adm-eye) { background: var(--accent); color: var(--rbg) }
+.host .remote .adm-ov-panel button[aria-pressed=true]:not(.adm-eye):not(.adm-grade) { background: var(--accent); color: var(--rbg) }
 .host .remote .adm-ov-panel input, .host .remote-connect input {
   border-radius: 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--rline);
   padding: 8px; width: 100%; min-width: 0; accent-color: var(--accent)

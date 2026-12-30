@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dock, MainButton } from '../../../src/pages/admin/Dock'
 import { AdmOverlay } from '../../../src/pages/admin/AdmOverlay'
 import { RemoteDock, RemoteHead, RemoteLobby, RemoteNav, RemotePauseButton,
@@ -16,10 +16,10 @@ type Screen = {
   teamStatus:Team[]; rows?:Team[]; index:number; total:number; rev:number; count:number
   seconds:number; activeSeconds:number; volume:number; ms?:number; paused?:boolean; pairing:boolean
   received:number; failed?:boolean; recovering?:boolean; packId:string; packTitle:string
-  online:boolean; joinLink?:string; turn?:string; options?:string[]
+  online:boolean; link?:string; qr?:string[]; joinLink?:string; turn?:string; options?:string[]
 }
 type Send = (action:string, fields?:Record<string,number|string>) => void
-type Props = {s: Screen; send: Send; packets:()=>void}
+type Props = {s: Screen; send: Send; packets:()=>void; paintQr:(s:Screen, canvas:HTMLCanvasElement)=>void}
 const phases = {lobby:'Лобби',round_intro:'Правила',question:'Вопрос',loading:'Вопрос',closed:'Вопрос',reveal:'Разбор',final:'Финал'}
 const letters = 'АБВГ'
 
@@ -49,21 +49,20 @@ function Clock({s,send}:Pick<Props,'s'|'send'>) {
   </>
 }
 
-function Sound({s,send}:Pick<Props,'s'|'send'>) {
+function Sound({s,send,before}:Pick<Props,'s'|'send'> & {before:number}) {
   const range = useRef<HTMLInputElement>(null)
   const [volume,setVolume] = useState(s.volume)
-  const before = useRef(s.volume || 100)
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const input=range.current!
     const submit=()=>{ if (+input.value !== s.volume) send('volume',{value:+input.value}) }
     input.addEventListener('change',submit)
     return ()=>input.removeEventListener('change',submit)
   },[s.volume,send])
-  useEffect(()=>{setVolume(s.volume); if(s.volume) before.current=s.volume},[s.volume])
+  useEffect(()=>setVolume(s.volume),[s.volume])
   return <>
     <label htmlFor="volume">Громкость медиа · {volume}%</label>
-    <input id="volume" type="range" min="0" max="100" step="1" value={volume} onInput={e=>setVolume(Number(e.currentTarget.value))}/>
-    <button className="adm-btn" onClick={()=>send('volume',{value:s.volume?0:before.current})}>
+    <input ref={range} id="volume" type="range" min="0" max="100" step="1" value={volume} onInput={e=>setVolume(Number(e.currentTarget.value))}/>
+    <button className="adm-btn" onClick={()=>send('volume',{value:s.volume?0:before})}>
       {s.volume ? 'Приглушить медиа' : 'Вернуть звук медиа'}
     </button>
     <div className="adm-dim">Звук аудио и видео текущего раунда.</div>
@@ -78,15 +77,22 @@ function Teams({s,send}:Pick<Props,'s'|'send'>) {
       <div className="tv-score"><b>{t.name}</b><strong>{t.score}</strong></div>
       {s.options && <p>{t.done ? letters[t.choice]+' · '+s.options[t.choice] : 'Нет ответа'}</p>}
       {s.phase === 'reveal' && t.done && <div className="adm-row-btns">
-        <button className="adm-btn" aria-pressed={t.correct} onClick={()=>send('grade',{index:s.index,name:t.name,value:1})}>Верно</button>
-        <button className="adm-btn" aria-pressed={!t.correct} onClick={()=>send('grade',{index:s.index,name:t.name,value:0})}>Неверно</button>
+        <button className={'adm-btn adm-grade ok'+(t.correct?' on':'')} aria-pressed={t.correct} onClick={()=>send('grade',{index:s.index,name:t.name,value:1})}>Верно</button>
+        <button className={'adm-btn adm-grade no'+(!t.correct?' on':'')} aria-pressed={!t.correct} onClick={()=>send('grade',{index:s.index,name:t.name,value:0})}>Неверно</button>
         {t.grade>=0 && <button className="adm-btn" onClick={()=>send('grade',{index:s.index,name:t.name,value:-1})}>Авто</button>}
       </div>}
     </section>)}
   </>
 }
 
-function Host({s,send,packets}:Props) {
+function Host({s,send,packets,paintQr}:Props) {
+  const transfer = useRef<HTMLCanvasElement>(null)
+  const before = useRef(s.volume || 100)
+  useLayoutEffect(()=>{if(s.volume) before.current=s.volume},[s.volume])
+  useLayoutEffect(()=>{
+    if (transfer.current && s.qr) paintQr(s,transfer.current)
+  },[s.link,paintQr])
+  useLayoutEffect(()=>window.scrollTo(0,0),[s.packId,s.index,s.phase,s.pairing,s.paused])
   const [dock,setDock]=useState<HTMLDivElement|null>(null)
   const [panel,setPanel]=useState('')
   const [preview,setPreview]=useState(0)
@@ -102,6 +108,14 @@ function Host({s,send,packets}:Props) {
   const current=s.preview[s.index]
   const close=()=>setPanel('')
   const overview=(index:number)=>{setPreview(index);setPanel('Ход игры')}
+  const advance=()=>{
+    if (onQuestion||waiting) return send('close')
+    if (reveal && s.index+1===s.total) {
+      const remaining=s.preview.filter(q=>!q.revealed).length
+      if (remaining && !confirm('Остались вопросы без разбора ('+remaining+'). Все принятые ответы войдут в итог. Завершить игру?')) return
+    }
+    send('next')
+  }
   const confirmRound=()=>{
     if (confirm('Начать раунд «'+s.packTitle+'» на проекторе? Текущий показ прервётся.')) {
       close()
@@ -113,7 +127,7 @@ function Host({s,send,packets}:Props) {
     const id=setTimeout(()=>setCopied(''),2000)
     return ()=>clearTimeout(id)
   },[copied])
-  useEffect(()=>{close();showLink(false)},[s.packId,s.pairing,s.paused,s.index])
+  useLayoutEffect(()=>{close();showLink(false)},[s.packId,s.pairing,s.paused,s.index])
   useEffect(()=>{
     const resize=()=>document.documentElement.style.setProperty('--remote-height',(window.visualViewport?.height||innerHeight)+'px')
     resize()
@@ -122,21 +136,21 @@ function Host({s,send,packets}:Props) {
   },[])
   const replies=<RemoteReplies tv teams={s.teamStatus.map(t=>({...t,id:t.name})).sort((a,b)=>a.name.localeCompare(b.name))}/>
   const change=<button id="change-host" className="adm-link" onClick={()=>{
-    if(confirm('Показать QR-код нового ведущего на ТВ? После подключения этот пульт отключится.')) {
+    if(confirm('Показать QR-код на этом телефоне? После подключения нового ведущего этот пульт отключится.')) {
       close()
       send('reconnect')
     }
   }}>Сменить ведущего</button>
   if(s.pairing) return <div className="adm-root remote">
     <div className="adm-pad">
-      <div className="remote-guide"><strong>Пульт ведущего</strong><span>Отсканируйте QR-код на ТВ с нового телефона.</span></div>
+      <div className="remote-guide"><strong>Пульт ведущего</strong><span>{s.qr?'Покажите этот код только новому ведущему.':'Отсканируйте QR-код на ТВ с нового телефона.'}</span></div>
+      {s.qr && <canvas ref={transfer} id="qr" aria-label="QR-код нового ведущего"/>}
       <button id="cancel-host" className="adm-btn primary" onClick={()=>send('cancelPair')}>Отмена</button>
     </div>
   </div>
   const retry=<button id="retry" className="adm-btn primary" onClick={()=>send('retry')}>Повторить загрузку</button>
   if (s.paused) return <RemotePauseScreen admin>
     {s.failed && <div role="alert">Не удалось открыть медиа</div>}
-    <span id="time" hidden>Пауза</span>
     <div>Ответили <span id="received">{s.received}</span> / {s.count}</div>
     {s.failed ? retry : s.recovering ? <p role="status">Загружаем вопрос…</p> :
       <RemotePauseButton tv paused onClick={()=>send('resume')}/>}
@@ -183,7 +197,7 @@ function Host({s,send,packets}:Props) {
           {waiting && s.failed && retry}
           <RemoteNav tv onBack={intro?undefined:()=>send('back')} onRepeat={onQuestion?()=>send('repeat'):undefined}
             disabled={waiting&&!s.failed} reveal={onQuestion||waiting}
-            onAdvance={()=>send(onQuestion||waiting?'close':'next')}/>
+            onAdvance={advance}/>
         </div>
       </div></div>}
       <RemoteDock setDock={setDock} onOverview={()=>overview(visible?s.index:-1)}
@@ -195,7 +209,7 @@ function Host({s,send,packets}:Props) {
       {panel&&<AdmOverlay key={panel} title={panel} onClose={close}>
         {panel==='Команды'&&<Teams s={s} send={send}/>}
         {panel==='Время'&&<Clock s={s} send={(op,fields)=>{send(op,fields);if(op==='timing')close()}}/>}
-        {panel==='Звук'&&<Sound s={s} send={send}/>}
+        {panel==='Звук'&&<Sound s={s} send={send} before={before.current}/>}
         {panel==='Управление'&&<>
           {!final && <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>}
           {!final && <button className="adm-btn" onClick={()=>setPanel('Время')}>Время по раундам</button>}

@@ -94,6 +94,12 @@ jobs:
           retention-days: 10
       - uses: actions/upload-artifact@v4
         with:
+          name: TV-phone
+          path: ${{ runner.temp }}/tv-screens/host-*.png
+          if-no-files-found: error
+          retention-days: 10
+      - uses: actions/upload-artifact@v4
+        with:
           name: QuizParty-packs
           path: ${{ runner.temp }}/quizpack
           if-no-files-found: error

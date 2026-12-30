@@ -61,7 +61,7 @@ async function run() {
   assert.equal(screen.hostname, '127.0.0.1')
   fs.mkdirSync(shots, { recursive: true })
   const errors = []
-  let testingOutage = false
+  let testingOutage = false, missingLibrary = false, retiringPhone
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
   try {
     async function open(url, viewport) {
@@ -80,6 +80,10 @@ async function run() {
       page.on('pageerror', e => errors.push(e.message))
       page.on('console', m => {
         if (m.type() !== 'error') return
+        if (page === retiringPhone && m.location().url.endsWith('/api') &&
+            /^Failed to load resource:.*409/.test(m.text())) return
+        if (missingLibrary && page === host && m.location().url.endsWith('/library.js') &&
+            /^Failed to load resource:/.test(m.text())) return
         if (!mobile && testingOutage && /^Failed to load resource:/.test(m.text())) return
         errors.push(m.text())
       })
@@ -166,8 +170,17 @@ async function run() {
     }
     let players = await joinTeams()
     await host.waitForSelector('#count:text-is("5")')
+    // A single missing script must not strand the remote or double-load its other assets.
+    const requests = []
+    host.on('request', req => requests.push(new URL(req.url()).pathname))
+    missingLibrary = true
+    await host.route('**/library.js', route => route.fulfill({ status:503, body:'' }), { times:1 })
     await host.reload()
     await host.waitForSelector('#count:text-is("5")')
+    missingLibrary = false
+    assert.equal(requests.filter(p => p === '/library.js').length, 2)
+    assert.equal(requests.filter(p => p === '/remote.js').length, 1)
+    console.log('The phone restored a missing library script without a manual reload.')
 
     const phase = (name, i) => Promise.all([tv, host, ...players].map(page => page.waitForSelector(
       'body[data-phase="' + name + '"]' + (i == null ? '' : '[data-index="' + i + '"]')
@@ -221,12 +234,29 @@ async function run() {
       host.once('dialog', d => d.accept())
       await host.click('#change-host')
       await host.waitForSelector('#cancel-host')
-      assert.ok((await qr('host')) !== firstPair, 'Replacement QR must rotate')
+      await host.waitForSelector('#qr[data-url*="#host="]')
+      const privateLink = await host.locator('#qr').getAttribute('data-url')
+      assert.ok(privateLink && privateLink !== firstPair, 'Replacement QR must rotate')
+      assert.ok((await qr('join')) === joining, 'Private handover must leave team registration on the TV')
       await host.click('#cancel-host')
       assert.ok((await qr('join')) === joining, 'Cancelling replacement must keep the original team QR')
       await host.waitForSelector('#count:text-is("5")')
       await host.waitForSelector(panel, { state: 'hidden' })
-      console.log('The phone opened and cancelled host replacement, preserving registration.')
+      await openPanel('Ещё')
+      host.once('dialog', d=>d.accept())
+      await host.click('#change-host')
+      await host.waitForSelector('#qr[data-url*="#host="]')
+      const nextLink = await host.locator('#qr').getAttribute('data-url')
+      assert.ok(nextLink && nextLink !== privateLink)
+      const previous = host
+      retiringPhone = previous
+      host = await open(nextLink, phone)
+      await host.waitForSelector('#count:text-is("5")')
+      await previous.waitForSelector('#stage:text-is("Подключись по QR-коду заново")')
+      await previous.context().close()
+      retiringPhone = undefined
+      assert.ok((await qr('join'))===joining)
+      console.log('Private host QR, cancellation, transfer, revocation of the previous phone and all five registrations passed.')
     }
     async function hostQuestion() {
       await host.waitForSelector('#time')
@@ -258,7 +288,21 @@ async function run() {
       }
       assert.ok(after.ms > 0 && after.ms < before.ms, 'The question clock should keep running during preview')
       await phase('question', 0)
+      assert.equal(after.preview, undefined, 'Unchanged host previews should stay on the phone')
       console.log('Phone controls at 320, 375 and 430 passed. Preview did not change the live question.')
+
+      // Simulate a phone reaching the old deadline before its next successful
+      // poll receives a positive time extension for the same question.
+      const phoneWithLag = players[0]
+      await phoneWithLag.route('**/api', async route=>{
+        const response = await route.fetch()
+        const data = await response.json()
+        assert.equal(data.phase,'question')
+        await route.fulfill({response,json:{...data,ms:0}})
+      }, {times:1})
+      await phoneWithLag.waitForSelector('button[data-choice]:disabled')
+      await phoneWithLag.waitForSelector('button[data-choice]:enabled')
+      console.log('The phone reopened answering on a positive server clock for the same question.')
     }
     async function repeatQuestion() {
       const before = await waitApi('state')
@@ -295,7 +339,14 @@ async function run() {
         const audio = document.querySelector('#stage-media audio')
         return audio && Math.abs(audio.volume - .65) < .001
       })
-      if (await host.locator(panel).isVisible()) await closePanel()
+      const mute = panel+' button:has-text("Приглушить медиа")'
+      const [muted] = await Promise.all([waitApi('volume'), host.click(mute)])
+      assert.equal(muted.volume,0)
+      await closePanel()
+      await openPanel('Звук')
+      const [restored] = await Promise.all([waitApi('volume'), host.click(panel+' button:has-text("Вернуть звук медиа")')])
+      assert.equal(restored.volume,65)
+      await closePanel()
       console.log('The host phone adjusted the volume on the active TV audio element.')
     }
     async function play(mode, manifest, origin) {
@@ -350,7 +401,7 @@ async function run() {
               el.dispatchEvent(new Event('error'))
             })
             await host.waitForSelector('#retry')
-            assert.equal(await host.locator('#time').innerText(), 'Пауза')
+            assert.equal(await host.locator('.game-pause-screen h1').innerText(), 'Пауза')
             await snapshot(host, 'host-video-recovery')
             await host.click('#retry')
             await host.waitForSelector('#resume')
