@@ -63,6 +63,11 @@ export function usePlayerTeam(gameId: string | undefined) {
       if (!row || row.game_id !== gameId) {
         forgetPlayerData()
         setTeam(null)
+      } else {
+        // У старой записи мог отсутствовать game_id. Восстанавливаем его
+        // только после подтверждения команды сервером.
+        setTeam(current => current?.id === teamId && current.game_id !== gameId
+          ? { ...current, game_id: gameId } : current)
       }
     }
     void check(0)

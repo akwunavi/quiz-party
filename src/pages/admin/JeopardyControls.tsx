@@ -68,9 +68,9 @@ export function JeopardyControls({ round, gameState: polled, teams, answers, onB
                   времени. Автопроверки у плитки нет (ответ свободный,
                   сравнивать не с чем), поэтому предустановки тут нет тоже. */}
               <span className="adm-tile-ans">{answerShown ? (a.answer_text || '—') : '• • •'}</span>
-              <button className={`adm-grade ok${a.is_correct === true ? ' on' : ''}`}
+              <button disabled={!answerShown} className={`adm-grade ok${a.is_correct === true ? ' on' : ''}`}
                 onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: true })).catch(quietStale)}>✓</button>
-              <button className={`adm-grade no${a.is_correct === false ? ' on' : ''}`}
+              <button disabled={!answerShown} className={`adm-grade no${a.is_correct === false ? ' on' : ''}`}
                 onClick={() => void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: false })).catch(quietStale)}>✗</button>
             </div>
           )

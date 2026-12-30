@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { blitzRef } from './blitzRef'
 import { room } from './transport'
 import { createPollLoop } from './pollLoop'
 import type { BlitzState } from './blitzState'
@@ -29,7 +30,7 @@ export async function saveBlitz(
 /** Итоги блица в общий зачёт игры (8.86 — одна функция на оба экрана).
  *
  *  Очки блица живут в blitz_state, а общий подсчёт читает только answers —
- *  поэтому итог кладём готовой строкой `q-blitz`.
+ *  поэтому итог кладём строкой `q-blitz-<раунд>`.
  *
  *  ОДНИМ upsert'ом, а не через очередь ответов: очередь читает список из
  *  localStorage и пишет обратно, параллельные вызовы хватают один снимок и
@@ -43,7 +44,7 @@ export async function saveBlitzResults(
   rows: { teamId: string; place: number; score: number }[],
 ): Promise<void> {
   await room.upsertAnswers(rows.map(r => ({
-      team_id: r.teamId, game_id: gameId, question_ref: 'q-blitz',
+      team_id: r.teamId, game_id: gameId, question_ref: blitzRef(roundNumber),
       round_number: roundNumber, answer_text: `место ${r.place}`, stake: r.score,
       updated_at: new Date().toISOString(),
   })))

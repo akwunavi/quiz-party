@@ -413,6 +413,7 @@ describe('локальный сервер: устойчивость и PIN ве�
       { team_id: 't1', game_id: 'g', question_ref: 'q-adjust-0', round_number: 0, answer_text: '', stake: 999 },
       { team_id: 't2', game_id: 'g', question_ref: 'q-paper-1', round_number: 1, answer_text: '', stake: 0 },
       { team_id: 't3', game_id: 'g', question_ref: 'q-blitz', round_number: 2, answer_text: '', stake: 50 },
+      { team_id: 't3', game_id: 'g', question_ref: 'q-blitz-2', round_number: 2, answer_text: '', stake: 10 },
       { team_id: 't4', game_id: 'g', question_ref: 'q-x', round_number: 3, answer_text: 'a', stake: 1000, is_correct: true },
     ]
     await guest('answers', { method: 'POST', body: JSON.stringify(rows) })

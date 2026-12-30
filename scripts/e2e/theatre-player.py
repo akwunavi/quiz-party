@@ -298,6 +298,11 @@ def run(browser, origin, pin, api, width, height, out):
         loc('.pl-send').first.tap()
         saved()
         shot('jeopardy')
+        loc('.pl-input-col input').first.fill('Черновик')
+        move(9, started=stamp(), melody=dict(jp=dict(tile=0, answer=True, replay=1)))
+        page.wait_for_selector('.pl-input-col input[readonly]')
+        assert loc('.pl-input-col input').first.input_value() == 'Март'
+        assert loc('.pl-send').first.is_disabled()
 
     def blitz():
         team_id = api('teams')[0]['id']

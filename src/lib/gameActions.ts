@@ -202,7 +202,7 @@ export async function startBreak(from?: NavFrom) {
   }, from)
 }
 
-export async function revealAnswer(from?: NavFrom) {
+export async function revealAnswer(from: NavFrom) {
   await nav({ reveal: true }, from)
 }
 

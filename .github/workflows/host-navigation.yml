@@ -12,12 +12,13 @@ permissions:
   contents: read
 jobs:
   browsers:
+    if: github.head_ref == 'codex/host-navigation-debt' || contains(github.event.pull_request.labels.*.name, 'full-rehearsal')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        suite: [flow, host, play, pause, special, navigation]
+        suite: [flow, host, play, pause, special, navigation, journey]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -27,6 +28,9 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Проверка локального сервера
+        if: matrix.suite == 'navigation'
+        run: node --test local-server/server.test.mjs
       - name: Локальная сборка
         env:
           VITE_SUPABASE_URL: https://fixture.invalid
@@ -52,9 +56,6 @@ jobs:
             -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/qp-report:/report" quiz-browser-test "$@"
           SHELL
           chmod +x "$RUNNER_TEMP/qa"
-      - name: host-journey.py
-        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
-        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-journey.py dist /report/flow'
       - name: host-rehearsal.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-rehearsal.py dist /report/host'
@@ -136,6 +137,9 @@ jobs:
       - name: scoreboard.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/scoreboard.py dist /report/scores'
+      - name: host-journey.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'journey' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-journey.py dist /report/flow'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

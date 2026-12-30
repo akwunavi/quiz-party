@@ -29,7 +29,8 @@ export function JeopardyPlayer({ team, gameState, roundLabel, round }: {
   const saved = sheet.find(a => a.game_id === gameState.game_id && a.team_id === team.id &&
     a.round_number === gameState.round_number && a.question_ref === ref)?.answer_text
   const sent = submitted ?? saved
-  const draft = edit ?? sent ?? ''
+  const revealed = !!gameState.melody?.jp?.answer
+  const draft = revealed ? (sent ?? '') : (edit ?? sent ?? '')
   const value = at?.tile.value
   useEffect(() => { setDraft(null); setSent(null) }, [gameState.game_id, team.id, ref, open])
 
@@ -60,8 +61,9 @@ export function JeopardyPlayer({ team, gameState, roundLabel, round }: {
           </div>
           <div className="pl-card-body">
             <div className="pl-input-col">
-              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ответ" />
-              <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent} onClick={() => {
+              <input value={draft} readOnly={revealed} onChange={e => setDraft(e.target.value)} placeholder="Ответ" />
+              <button className="pl-send" disabled={revealed || !draft.trim() || draft.trim() === sent} onClick={() => {
+                if (revealed) return
                 void enqueueAnswer({
                   team_id: team.id, game_id: gameState.game_id,
                   // ключ с номером раунда: два раунда «Своей игры» в одном

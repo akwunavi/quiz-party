@@ -486,7 +486,7 @@ function HostInner({ gameState, pack }: {
   // никто не создаёт, и на телефонах висит «Раунд ещё не начался».
   // Механика может быть написана целиком и всё равно не работать.
   if (gameState.phase === 'question' && round.mechanic === 'blitz') {
-    return <BlitzScreen pack={pack} round={round} gameState={gameState} />
+    return <BlitzScreen key={JSON.stringify([gameState.game_id, gameState.round_number])} pack={pack} round={round} gameState={gameState} />
   }
 
   // ── «Скачки бульдогов» ──

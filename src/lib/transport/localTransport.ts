@@ -141,8 +141,9 @@ export const localTransport: RoomTransport = {
     return { ok: true, stateRev: body.state_rev ?? expectedRev + 1 }
   },
 
-  async listTeams(_gameId) {
-    return (await requestJson<Team[]>('/api/teams')) ?? []
+  async listTeams(gameId) {
+    const teams = (await requestJson<Team[]>('/api/teams')) ?? []
+    return teams.filter(team => team.game_id === gameId)
   },
 
   async upsertTeam(row: TeamUpsert) {

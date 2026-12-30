@@ -40,7 +40,7 @@ export function MechanicControls({ pack, round, gameState, teams, answers,
     confirm('Прервать гонку до финиша? Команды могут остаться без баллов за забег.')
   return <>
         {isBlitz && (
-          <BlitzControls round={round} gameState={gameState} onFinished={endRound} />
+          <BlitzControls key={JSON.stringify([gameState.game_id, gameState.round_number])} round={round} gameState={gameState} onFinished={endRound} />
         )}
 
         {round.mechanic === 'race' && (

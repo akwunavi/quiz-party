@@ -116,7 +116,8 @@ def check(page, build, out, theme):
     expect(receipt).to_have_attribute('data-state', 'error', timeout=15000)
     expect(receipt).to_have_accessible_name('Нет подтверждения. Повторите отправку или сообщите ведущему')
     shot('unconfirmed')
-    data['answers'] = [dict(team_id='team', question_ref='q-q1', answer_text='Париж')]
+    data['answers'] = [dict(team_id='team', game_id='test', round_number=0,
+                            question_ref='q-q1', answer_text='Париж')]
     # Дождаться чтения именно несовпадающей строки, а не предыдущей ошибки.
     end = monotonic() + 15
     while 'Париж' not in reads and monotonic() < end:

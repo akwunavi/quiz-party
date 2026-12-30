@@ -124,6 +124,10 @@ describe('devSeedCheck: независимая сверка', () => {
     expect(answersOfTeam(rows, 't1', 0).map(a => a.question_ref)).toEqual(['q-q1'])
     expect(expectedStakesBase(answersOfTeam(rows, 't1', 0))).toBe(3)
     expect(isServiceRef('q-blitz')).toBe(true)
+    expect(isServiceRef('q-blitz-4')).toBe(true)
+    expect(remapStakesRef('q-blitz-4', 4)).toBe('q-blitz-0')
+    expect(remapStakesRef('q-blitz-4', 3)).toBe('q-blitz-4')
+    expect(remapStakesRef('q-blitz', 4)).toBe('q-blitz')
     expect(isServiceRef('q-uuid')).toBe(false)
   })
   it('remapStakesRef переписывает номер раунда только у маркера этого раунда', () => {

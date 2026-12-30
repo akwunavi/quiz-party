@@ -1,3 +1,4 @@
+import { backFromReview } from '../../lib/hostNavigation'
 import type { GameState, Question } from '../../types/quiz'
 import type { LoadedPack, LoadedRound } from '../../lib/roundMeta'
 import { HostActions } from '../../components/screens/ProjectorControls'
@@ -162,9 +163,10 @@ export function ShowAnswers({ pack, round, q, gameState }: {
   const track = q.media.answer?.find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
   const audio = revealed && track ? <AnswerAudio key={q.id} src={mediaUrl(track)} /> : null
 
+  const back = backFromReview(round, gameState)
   const actions = (
       <HostActions>
-        {step > 0 && <button className="ghost" onClick={() => void gotoAnswers(step - 1, true, screenFrom(gameState)).catch(quietStale)}>← Назад</button>}
+        {back && <button className="ghost" onClick={() => void back.run().catch(quietStale)}>← Назад</button>}
         {!revealed
           ? <button onClick={() => void revealAnswer(screenFrom(gameState)).catch(quietStale)}>Показать ответ →</button>
           : step < total - 1

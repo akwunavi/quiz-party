@@ -189,6 +189,36 @@ it('автоповтор виден только у недоставленног
 
 const sample = { team_id: 'a', game_id: 'g', question_ref: 'q-1', round_number: 0, answer_text: 'Рим', stake: 2 }
 
+it('только у «3 попыток» ведомость подтверждает более позднюю фазу без промежуточного отказа', async () => {
+  const q = await import('../answerQueue')
+  const states: string[] = []
+  const stop = q.subscribeQueue(() => states.push(q.receiptState('a', 'q-1')))
+  submitAnswer.mockResolvedValue(false)
+  listAnswers.mockResolvedValue([{ ...sample, stake: 3 }])
+  await q.enqueueAnswer({ ...sample, receiptKind: 'reveal' })
+  await vi.waitFor(() => expect(q.lastReceipt('a', 'q-1')?.stake).toBe(3))
+  stop()
+  expect(states).not.toContain('unconfirmed')
+  expect(q.receiptState('a', 'q-1')).toBe('idle')
+  expect(submitAnswer).toHaveBeenCalledWith({ ...sample, updated_at: expect.any(String) })
+  // Те же данные обычной ставки нельзя принять как совпадение.
+  await q.enqueueAnswer(sample)
+  await vi.waitFor(() => expect(q.receiptState('a', 'q-1')).toBe('unconfirmed'))
+  expect(q.lastReceipt('a', 'q-1')).toBeUndefined()
+})
+
+it('«3 попытки» не принимают старую или неверную фазу и строки другого ответа', async () => {
+  const q = await import('../answerQueue')
+  submitAnswer.mockResolvedValue(false)
+  const mismatches = [{ stake: 1 }, { stake: 2.5 }, { stake: 4 }, { stake: null }, { team_id: 'b' },
+    { game_id: 'other' }, { round_number: 1 }, { question_ref: 'q-2' }, { answer_text: 'Минск' }]
+  const later = { ...sample, stake: 3 }
+  listAnswers.mockResolvedValue(mismatches.map(change => ({ ...later, ...change })))
+  await q.enqueueAnswer({ ...sample, receiptKind: 'reveal' })
+  await vi.waitFor(() => expect(q.receiptState('a', 'q-1')).toBe('unconfirmed'))
+  expect(q.lastReceipt('a', 'q-1')).toBeUndefined()
+})
+
 it('нулевая запись после закрытия не подтверждает чужой или предыдущий ответ', async () => {
   const { enqueueAnswer, receiptState } = await import('../answerQueue')
   submitAnswer.mockResolvedValueOnce(false)

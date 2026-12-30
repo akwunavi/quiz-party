@@ -98,6 +98,7 @@ describe('Экран, с которого ведущий дал команду',
   it('возврат из разбора не возобновляет приём в спринте и не показывает выбывшие темы', async () => {
     const review = { ...view, phase: 'show_answers', timer_started_at: null, reveal: true }
     room.readSession.mockResolvedValue(review)
+    expect(backFromReview({ answers_reveal: 'after_question' } as LoadedRound, review)).toBeNull()
     expect(backFromReview({ mechanic: 'sprint' } as LoadedRound, review)).toBeNull()
     await backFromReview({ mechanic: 'wager' } as LoadedRound, review)!.run()
     expect(room.casSession).toHaveBeenCalledWith('test', 11, {

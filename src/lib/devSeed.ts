@@ -301,6 +301,15 @@ function expectedForRound(
       // правило словами (независимо от scoring.ts): исход матча записан строкой `q-duel-<раунд>-<трек>`; верно — очки из ставки
       // строки (2 — первая команда матча, 1 — вторая), неверно/не проверено — 0. Строки ставок (`…-bid`) не считаются.
       return right.filter(a => /^q-duel-\d+-\d+$/.test(a.question_ref)).reduce((acc, a) => acc + (Number(a.stake) === 2 ? 2 : 1), 0)
+    case 'blitz': {
+      // Для сверки восстанавливаем баллы по объявленному месту независимо
+      // от stake в итоговой строке и функций расчёта блица.
+      const rows = answers.filter(a => a.team_id === teamId && a.round_number === roundNumber)
+      const result = rows.find(a => a.question_ref === `q-blitz-${roundNumber}`)
+        ?? rows.find(a => a.question_ref === 'q-blitz')
+      const place = Number(/^место (\d+)$/.exec(result?.answer_text ?? '')?.[1])
+      return place > 0 ? ([10, 7, 5][place - 1] ?? 3) : 0
+    }
     case 'maze':
       // правило словами (независимо от maze.ts/totals.ts), см. expectedMaze в devSeedCheck.ts
       return expectedMaze(round.settings, roundNumber, teamId, answers)

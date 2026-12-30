@@ -76,16 +76,15 @@ function tilePatch(base: GameState, cur: GameState, cmd: TileCommand): SessionPa
   }
 
   if (cmd.kind === 'close' && active == null && opened.includes(cmd.key)) return null
-  if (active == null || active !== expected || !sameStart) throw new StaleNavError()
+  if (active == null || active !== expected) throw new StaleNavError()
   if (cmd.kind === 'show' && bag.jp?.answer) return null
-  // Показ ответа и повтор меняют состояние той же плитки без смены
-  // timer_started_at. Не закрываем и не раскрываем новый показ старым кликом.
+  // Не закрываем и не раскрываем новый показ старым кликом.
   if (!!bag.jp?.answer !== !!base.melody?.jp?.answer) throw new StaleNavError()
   // Потеря подтверждения CAS: один запрошенный повтор уже выполнен.
   if (cmd.kind === 'replay' && replay === expectedReplay + 1) return null
-  if (replay !== expectedReplay) throw new StaleNavError()
+  if (!sameStart || replay !== expectedReplay) throw new StaleNavError()
   if (cmd.kind === 'show') return { melody: jpShowAnswer(bag) }
-  if (cmd.kind === 'replay') return { melody: jpReplay(bag) }
+  if (cmd.kind === 'replay') return { melody: jpReplay(bag), timer_started_at: serverIso() }
   return {
     timer_started_at: null, reveal: false, melody: jpClose(bag),
     jeopardy_opened: scopedOpened(cur, cmd.key),

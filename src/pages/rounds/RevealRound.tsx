@@ -14,7 +14,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { room } from '../../lib/transport'
 import { autocheck } from '../../lib/autocheck'
 import { gotoQuestion } from '../../lib/gameActions'
-import { navFrom, quietStale } from '../../lib/navGuard'
+import { exactScreen, quietStale } from '../../lib/navGuard'
 import { mediaScaleVar, mediaUrl } from '../../lib/media'
 import { FitImg } from '../../components/FitImg'
 import { AfterRoundNav } from '../../components/AfterRoundNav'
@@ -159,12 +159,12 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
             const team = teams.find(t => t.id === a.team_id)
             return { team: team?.name ?? '—', color: teamTone(team?.color), text: a.answer_text || '—', phase: a.stake, ok: a.is_correct }
           })} />
-        {!preview && q && <HostActions>
+        {!preview && q && rv.phase && <HostActions>
           {rv.phase === 'review' && isLast
             ? <AfterRoundNav pack={pack} gameState={gameState} />
             : <button onClick={() => {
               if (rv.phase === 'review') {
-                if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
+                if (!isLast) void gotoQuestion(gameState.question_index + 1, exactScreen(gameState)).catch(quietStale)
                 return
               }
               void saveReveal(gameState, revealNext(rv, s, shorten)).catch(quietStale)
@@ -193,7 +193,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
 
   const manualNext = () => {
     if (rv.phase === 'review') {
-      if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
+      if (!isLast) void gotoQuestion(gameState.question_index + 1, exactScreen(gameState)).catch(quietStale)
       return
     }
     void saveReveal(gameState, revealNext(rv, s, shorten)).catch(quietStale)
@@ -252,7 +252,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
 
       {/* Кнопки пишут в живую сессию (следующая фаза/следующий вопрос) —
           в предпросмотре не рендерятся вовсе (HANDOFF.md). */}
-      {!preview && <HostActions>
+      {!preview && rv.phase && <HostActions>
         <button onClick={manualNext}>Дальше →</button>
       </HostActions>}
     </div>

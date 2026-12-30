@@ -17,6 +17,7 @@
 // случай, если облако вернёт другой id; ею перекладываются `team_id` в
 // ответах и результатах блица.
 import type { Answer, GameState, Team } from '../types/quiz'
+import { normalizeBlitzRefs } from './blitzRef'
 import type { BlitzState } from './blitzState'
 import type { AnswerUpsert } from './transport/types'
 import { room } from './transport'
@@ -105,13 +106,14 @@ export async function summarizeLocalImport(data: LocalExport): Promise<ImportSum
   const existingIds = new Set(existingTeams.map(t => t.id))
   const teamsOverwritten = data.teams.filter(t => existingIds.has(t.id)).length
 
-  const existingAnswerKeys = new Set(existingAnswers.map((a: Answer) => `${a.team_id}|${a.question_ref}`))
-  const answersOverwritten = data.answers.filter(a =>
+  const answers = normalizeBlitzRefs(data.answers)
+  const existingAnswerKeys = new Set(normalizeBlitzRefs(existingAnswers).map((a: Answer) => `${a.team_id}|${a.question_ref}`))
+  const answersOverwritten = answers.filter(a =>
     existingAnswerKeys.has(`${a.team_id}|${a.question_ref}`)).length
 
   return {
     teamsCount: data.teams.length,
-    answersCount: data.answers.length,
+    answersCount: answers.length,
     blitzRoundsCount: data.blitz.length,
     teamsOverwritten,
     answersOverwritten,
@@ -148,7 +150,7 @@ export async function importLocalGame(data: LocalExport): Promise<void> {
     teamIdMap.set(t.id, cloud.id)
   }
 
-  const answerRows: AnswerUpsert[] = data.answers.map(a => {
+  const answerRows: AnswerUpsert[] = normalizeBlitzRefs(data.answers).map(a => {
     const cloudTeamId = teamIdMap.get(a.team_id)
     if (!cloudTeamId) {
       throw new Error(`Ответ ссылается на неизвестную команду (team_id=${a.team_id}) — файл повреждён.`)

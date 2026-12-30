@@ -45,6 +45,7 @@ export function backFromReview(round: LoadedRound, state: GameState) {
   if (round.mechanic === 'wager') return {
     label: 'назад к раунду', run: () => gotoQuestion(0, from),
   }
+  if (round.answers_reveal === 'after_question') return null
   if (hasRecap(round)) return { label: 'назад к повтору вопросов', run: () => setPhase('recap', from) }
   return { label: 'назад ко времени ответов', run: () => startAnswerTime(from) }
 }

@@ -10,8 +10,8 @@ import { useTeams } from '../../hooks/useTeams'
 import { createAudio } from '../../lib/audioSource'
 import { autocheck } from '../../lib/autocheck'
 import { blitzResults } from '../../lib/blitz'
-import { useBlitz, saveBlitz, saveBlitzResults } from '../../lib/blitzApi'
-import { afterBlitzFinished, blitzShownIds } from '../../lib/blitzPool'
+import { useBlitz, saveBlitz } from '../../lib/blitzApi'
+import { saveBlitzTurn } from '../../lib/blitzTurn'
 import {
   toResults, initBlitz, showQuestion, answerCorrect, answerWrong, skip, pauseForCheck,
   resumeAfterCheck, finishNoQuestions, pickNext, currentTeam, NEXT_DELAY_MS,
@@ -74,21 +74,7 @@ export function BlitzScreen({ pack, round, gameState }: {
     busy.current = true
     setState(next)
     try {
-      await saveBlitz(gameState.game_id, gameState.round_number, next, gameState.pause_ms)
-      // Итоги раунда пишет ТОТ, КТО ЕГО ВЕДЁТ. Когда управление переехало
-      // на проектор, запись осталась в админке — и в общий зачёт улетали
-      // нули, хотя таблица на экране показывала баллы.
-      if (next.finished && !state?.finished) {
-        // Одним запросом, не через очередь ответов — см. saveBlitzResults.
-        await saveBlitzResults(gameState.game_id, gameState.round_number,
-          blitzResults(toResults(next), settings.timeoutPenalty ?? 10))
-        // 9.80: всё, что не успели показать, — обратно в банк блица для
-        // следующих квизов (lib/blitzPool.ts). В фоне и без ошибок на экран:
-        // без входа редактора на проекторе запись не пройдёт — тогда это
-        // делается кнопкой в редакторе; повтор ничего не задвоит.
-        void afterBlitzFinished(round.id, blitzShownIds(state, next)).catch(err =>
-          console.warn('банк блица: неотыгранные не вернулись —', err instanceof Error ? err.message : err))
-      }
+      await saveBlitzTurn(gameState, round.id, state, next, settings.timeoutPenalty ?? 10)
     } catch (err) {
       // Переход на табло повторно проверит запись и восстановит пропуски.
       console.warn('Блиц не подтвердил запись', err)

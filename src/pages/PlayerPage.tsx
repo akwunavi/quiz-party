@@ -62,7 +62,9 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
   gameState: ReturnType<typeof useGameState>['gameState']
   pack: LoadedPack | null; team: Team | null; setTeam: (t: Team) => void
 }) {
-  if (!gameState) return <Waiting message="ЗАГРУЗКА…" />
+  // Проверка сохранённой команды ещё в пути. Не даём отправить ответ
+  // или зарегистрироваться повторно от имени команды предыдущей игры.
+  if (!gameState || (team && team.game_id !== gameState.game_id)) return <Waiting message="ЗАГРУЗКА…" />
   if(!team&&gameState.pack_id&&!pack)return <Waiting message="ЗАГРУЗКА…"/>
   if (!team) return <Register reconnect={reconnect} key={gameState.game_id} wager={pack?.rounds.some(r=>r.mechanic==='wager')} onDone={setTeam} gameId={gameState.game_id} />
 
@@ -114,7 +116,7 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
     return <JeopardyPlayer key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, gameState.question_index, !!gameState.timer_started_at])} team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'blitz')
-    return <BlitzPlayer team={team} gameState={gameState} round={round} />
+    return <BlitzPlayer key={JSON.stringify([team.id, gameState.game_id, gameState.round_number])} team={team} gameState={gameState} round={round} />
   if ((phase === 'question' || phase === 'answer_time') && round)
     // При прямой смене раунда сначала читаем его ответы. Внутри раунда форма остаётся смонтированной.
     return <AnswerForm key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, round.id])} team={team} round={round} gameState={gameState}

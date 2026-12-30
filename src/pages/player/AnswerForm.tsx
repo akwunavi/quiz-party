@@ -148,6 +148,8 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   // На новом телефоне локальных ответов нет. Один раз читаем ведомость
   // своей команды даже без ввода. После пустого чтения обычный раунд
   // больше не опрашиваем до первого ответа.
+  // Только явное «Стереть» сбрасывает ещё не отправленный черновик.
+  const [clears, setClears] = useState<Record<number, number>>({})
   const [restoring, setRestoring] = useState(true)
   const poll = restoring || isStakes || Object.keys(state.answers).length > 0
   const game = gameState.game_id
@@ -241,6 +243,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     if (closed()) return
     const at = serverNow()
     setState(s => ({ ...s, answers: { ...s.answers, [i]: '' }, sentAt: { ...s.sentAt, [i]: at } }))
+    setClears(revs => ({ ...revs, [i]: (revs[i] ?? 0) + 1 }))
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
@@ -368,7 +371,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                     : <div className="pl-qtext" style={{ opacity: .6 }}>Смотрите вопрос на экране</div>}
                   {/* картинки у игрока НЕ показываем: они на проекторе,
                       а на телефоне только съедали экран под формой ответа */}
-                  <AnswerPicker spec={q.answer} value={state.answers[i] ?? ''} locked={isLocked}
+                  <AnswerPicker key={clears[i] ?? 0} spec={q.answer} value={state.answers[i] ?? ''} locked={isLocked}
                     onChange={text => setAnswer(i, text)} />
                   {/* Ставка идёт ПОСЛЕ поля ответа: сначала решаешь, ЧТО
                       ответить, и только потом — сколько на это поставить. */}

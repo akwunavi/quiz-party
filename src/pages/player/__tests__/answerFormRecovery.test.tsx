@@ -239,3 +239,15 @@ it.each([{}, { teamId: 'old' }, { teamId: 't', roundNumber: 2 }])(
     expect(io.submitAnswer).not.toHaveBeenCalled()
   },
 )
+
+it('явное стирание удаляет сохранённый ответ и черновик, сохраняя ставку ноль', async () => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValue({ rows: [{ ...row, stake: 0 }], counts: [] })
+  await render(form('stakes_unique'))
+  await typeText(el, 'Париж')
+  expect(el.querySelector('input')!.value).toBe('Париж')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-erase')!.click() })
+  expect(el.querySelector('input')!.value).toBe('')
+  expect(el.querySelector('.pl-draft')).toBeNull()
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: '', stake: 0 }))
+})

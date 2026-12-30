@@ -141,6 +141,7 @@ describe('localTransport: контракт', () => {
     const second = await localTransport.upsertTeam({ id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: '2026-01-01' })
     expect(second.id).toBe(first.id)
     expect(await localTransport.listTeams('g1')).toHaveLength(1)
+    expect(await localTransport.listTeams('g2')).toEqual([])
   })
 
   it('PATCH session: melody заменяется ЦЕЛИКОМ (Р1, 9.60) — второй патч стирает первый', async () => {

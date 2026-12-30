@@ -1,3 +1,4 @@
+import { normalizeBlitzRefs } from './blitzRef'
 import type { LoadedPack } from './packLoader'
 import type { Answer, Team } from '../types/quiz'
 
@@ -22,7 +23,7 @@ function correctAnswerText(q: LoadedPack['rounds'][number]['questions'][number])
 }
 
 function describeSpecialRef(ref: string, text?: string | null): string {
-  if (ref === 'q-blitz') return 'Блиц — итог раунда'
+  if (/^q-blitz-\d+$/.test(ref)) return 'Блиц — итог раунда'
   if (ref.startsWith('q-paper-wager-')) return 'Последняя тема — вклад в финале'
   if (ref.startsWith('q-paper-spy-')) return 'Шпион — итог блока'
   if (ref.startsWith('q-spy-')) return 'Шпион — выбор команды, трек ' + (Number(ref.split('-').slice(-3)[0])+1)
@@ -72,7 +73,7 @@ export function exportAnswersCsv(
 
   // По раунду, затем по команде — апелляцию по конкретному раунду ищут
   // именно так, а не листают всю выгрузку подряд.
-  const sorted = [...answers].sort((x, y) => {
+  const sorted = [...normalizeBlitzRefs(answers)].sort((x, y) => {
     const rx = questionByRef.get(x.question_ref)?.roundIndex ?? x.round_number
     const ry = questionByRef.get(y.question_ref)?.roundIndex ?? y.round_number
     if (rx !== ry) return rx - ry

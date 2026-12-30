@@ -140,6 +140,24 @@ describe('importLocalGame', () => {
     await expect(importLocalGame(broken)).rejects.toThrow(/неизвестную команду/)
   })
 
+  it('считает и загружает один итог на каждый блиц, включая старые локальные игры', async () => {
+    const row = { team_id: 'local-1', question_ref: 'q-blitz', round_number: 1, answer_text: 'место 2', stake: 7 }
+    const data = { ...exportFixture, answers: [
+      row, { ...row, question_ref: 'q-blitz-1', answer_text: 'место 1', stake: 10 },
+      { ...row, round_number: 2 },
+    ] }
+    roomMock.listAnswers.mockResolvedValue([{
+      ...row, round_number: 2, id: 'existing', game_id: data.session.game_id, is_correct: null, updated_at: 'x',
+    }])
+    expect(await summarizeLocalImport(data)).toMatchObject({ answersCount: 2, answersOverwritten: 1 })
+    await importLocalGame(data)
+    expect(roomMock.upsertAnswers.mock.calls[0][0]).toMatchObject([
+      { question_ref: 'q-blitz-1', round_number: 1, stake: 10 },
+      { question_ref: 'q-blitz-2', round_number: 2, stake: 7 },
+    ])
+    expect(row.question_ref).toBe('q-blitz')
+  })
+
   it('не вызывает upsertAnswers, если ответов нет', async () => {
     await importLocalGame({ ...exportFixture, answers: [] })
     expect(roomMock.upsertAnswers).not.toHaveBeenCalled()

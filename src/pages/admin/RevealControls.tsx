@@ -3,9 +3,9 @@ import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import { useNow } from '../../hooks/useNow'
 import { useTeams } from '../../hooks/useTeams'
-import { runAction } from '../../lib/actionStatus'
+import { runHostAction } from '../../lib/actionStatus'
 import { gotoQuestion } from '../../lib/gameActions'
-import { navFrom } from '../../lib/navGuard'
+import { exactScreen } from '../../lib/navGuard'
 import type { LoadedPack } from '../../lib/packLoader'
 import { revealForQuestion, revealNext, revealShouldShorten } from '../../lib/reveal'
 import { saveReveal } from '../../lib/revealActions'
@@ -38,7 +38,7 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
   const now = useNow(250)
 
   const grade = (a: Answer, correct: boolean) =>
-    void runAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))
+    runHostAction('оценка ответа', () => room.patchAnswer(a.id, { is_correct: correct }))
 
   if (!q) return <div className="adm-dim">В этом раунде нет вопросов</div>
 
@@ -65,7 +65,7 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
           {isLast
             ? <MainButton className="adm-btn primary" onClick={onFinish}>ЗАВЕРШИТЬ РАУНД →</MainButton>
             : <MainButton className="adm-btn primary"
-                onClick={() => void runAction('следующий вопрос', () => gotoQuestion(gameState.question_index + 1, navFrom(gameState)))}>
+                onClick={() => runHostAction('следующий вопрос', () => gotoQuestion(gameState.question_index + 1, exactScreen(gameState)))}>
                 ДАЛЬШЕ →</MainButton>}
         </div>
       </div>
@@ -91,12 +91,12 @@ export function RevealControls({ pack, round, gameState, isLast, onFinish }: {
           </div>
         )
       })}
-      <div className="adm-row-btns">
+      {rv.phase && <div className="adm-row-btns">
         <MainButton className="adm-btn primary" onClick={() => {
           const shorten = revealShouldShorten(phase, pack.settings?.play_mode === 'paper', teams, rows)
-          void runAction('следующая фаза', () => saveReveal(gameState, revealNext(rv, s, shorten)))
+          runHostAction('следующая фаза', () => saveReveal(gameState, revealNext(rv, s, shorten)))
         }}>{nextLabel}</MainButton>
-      </div>
+      </div>}
     </div>
   )
 }

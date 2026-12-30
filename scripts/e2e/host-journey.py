@@ -11,11 +11,21 @@ from playwright.sync_api import expect, sync_playwright
 from local_game import local_game
 
 
-# Порядок регистрации специально отличается от распределения мест.
-VOTES = {'Маяк': 'ААВГ', 'Панда': 'БААГ', 'Бобры': 'ГВАБ', 'Ракета': 'АБВГ', 'Искра': 'АБАА'}
-FINAL = [['1', 'Ракета', '2', '2', '4'], ['2', 'Маяк', '1', '2', '3'],
-         ['3', 'Искра', '2', '0', '2'], ['4', 'Панда', '0', '1', '1'],
-         ['5', 'Бобры', '0', '0', '0']]
+# Независимый эталон. Порядок регистрации не совпадает с итогом.
+VOTES = {
+    'Маяк':   'ААВГ' + 'АБ АВ АБ ГБ АБ ГБ АВ'.replace(' ', ''),
+    'Панда':  'БААГ' + 'ГГ АГ ГБ АГ ГГ ГБ АГ'.replace(' ', ''),
+    'Бобры':  'ГВАБ' + 'ГГ ГГ ГБ ГГ АГ ГГ ГБ'.replace(' ', ''),
+    'Ракета': 'АБВГ' + 'АБ АБ АБ АБ ГБ АБ АГ'.replace(' ', ''),
+    'Искра':  'АБАА' + 'АБ ГГ ГБ АБ АГ ГГ АГ'.replace(' ', ''),
+}
+FINAL = [
+    ['1', 'Ракета', '2', '2', '2', '2', '2', '2', '1', '2', '1', '16'],
+    ['2', 'Маяк',   '1', '2', '2', '1', '2', '1', '2', '1', '1', '13'],
+    ['3', 'Искра',  '2', '0', '2', '0', '1', '2', '1', '0', '1',  '9'],
+    ['4', 'Панда',  '0', '1', '0', '1', '1', '1', '0', '1', '1',  '6'],
+    ['5', 'Бобры',  '0', '0', '0', '0', '1', '0', '1', '0', '1',  '3'],
+]
 KEYS = 'АБВГ'
 
 
@@ -23,7 +33,8 @@ def make_round(index, title, questions, options):
     items = []
     for pos, prompt in enumerate(questions):
         n = 2 * index + pos
-        answer = dict(mode='choice', correct_choice=KEYS[n], display=options[n],
+        correct = n if index < 2 else pos
+        answer = dict(mode='choice', correct_choice=KEYS[correct], display=options[correct],
                       choices=[dict(key=k, text=v) for k, v in zip(KEYS, options)])
         items.append(dict(id=f'flow{n}', position=pos, question_text=prompt,
                           media={}, service={}, answer=answer))
@@ -35,7 +46,21 @@ def make_round(index, title, questions, options):
 def run(browser, origin, pin, api, out):
     rounds = [make_round(0, 'Столицы', ['Столица Италии?', 'Столица Франции?'],
                          ['Рим', 'Париж', 'Осло', 'Прага']),
-              make_round(1, 'Счёт', ['Дважды два?', 'Три плюс два?'], ['Два', 'Три', 'Четыре', 'Пять'])]
+              make_round(1, 'Счёт', ['Дважды два?', 'Три плюс два?'], ['Два', 'Три', 'Четыре', 'Пять']),
+              make_round(2, 'Планеты', ['Красная планета?', 'Самая большая планета?'],
+                         ['Марс', 'Юпитер', 'Уран', 'Земля']),
+              make_round(3, 'Животные', ['Кто строит плотины?', 'Кто меняет цвет?'],
+                         ['Бобр', 'Хамелеон', 'Зубр', 'Лось']),
+              make_round(4, 'Цвета', ['Цвет спелого лимона?', 'Цвет ясного неба?'],
+                         ['Жёлтый', 'Голубой', 'Серый', 'Чёрный']),
+              make_round(5, 'Города', ['Где Колизей?', 'Где Эрмитаж?'],
+                         ['Рим', 'Петербург', 'Лондон', 'Мадрид']),
+              make_round(6, 'Слова', ['Антоним слова «день»?', 'Антоним слова «юг»?'],
+                         ['Ночь', 'Север', 'Запад', 'Зима']),
+              make_round(7, 'Геометрия', ['Что имеет три стороны?', 'Что имеет четыре равные стороны?'],
+                         ['Треугольник', 'Квадрат', 'Круг', 'Луч']),
+              make_round(8, 'Время', ['Сколько минут в часе?', 'Сколько часов в сутках?'],
+                         ['60', '24', '12', '30'])]
     api('pack/p', dict(id='p', name='Репетиция', theme='classic', rounds=rounds,
                        settings=dict(play_mode='phones')))
     api('session', dict(game_id='test', pack_id='p', phase='lobby', round_number=0,
@@ -98,7 +123,8 @@ def run(browser, origin, pin, api, out):
 
     expected = {}
     for rnd, spec in enumerate(rounds):
-        move('Начать игру' if rnd == 0 else 'Дальше', 'Правила', 'round_intro', rnd, 0)
+        advance = 'Начать игру' if rnd == 0 else 'Дальше' if rnd == 1 else 'СЛЕДУЮЩИЙ РАУНД →'
+        move(advance, 'Правила', 'round_intro', rnd, 0)
         host.get_by_text(spec['title_lines'][0], exact=True).first.wait_for()
         for phone in players.values():
             phone.locator('.pl-wait').filter(has_text=f'РАУНД {rnd + 1}').first.wait_for()
@@ -141,10 +167,11 @@ def run(browser, origin, pin, api, out):
                 phone.get_by_text('ПОДВОДИМ ИТОГИ…').wait_for()
             mid = table(host, '.score-table tbody .is-in')
             assert [r[-1] for r in mid] == ['2', '2', '1', '0', '0'], mid
-            assert {r[1]: r[2:] for r in mid} == {r[1]: [r[2], '0', r[2]] for r in FINAL}, mid
+            assert {r[1]: r[2:] for r in mid} == {r[1]: [r[2], *(['0'] * (len(rounds) - 1)), r[2]] for r in FINAL}, mid
             shot(host, 'scoreboard')
 
-    move('К ИТОГАМ →', 'Финал', 'finale', 1, 0)
+    assert len(expected) == 90
+    move('К ИТОГАМ →', 'Финал', 'finale', len(rounds) - 1, 0)
     for phone in players.values():
         phone.get_by_text('ИГРА ЗАВЕРШЕНА').wait_for()
     admin.once('dialog', lambda d: d.accept())
@@ -163,7 +190,7 @@ def run(browser, origin, pin, api, out):
     shot(admin, 'final-admin')
     shot(host, 'final-host')
     assert not errors, errors
-    print('OK — 5 команд, 20 ответов и оценок, итоги на проекторе и пульте', screen)
+    print('OK — 5 команд, 9 раундов, 90 ответов и оценок, итоги на проекторе и пульте', screen)
 
 
 if __name__ == '__main__':

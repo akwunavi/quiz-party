@@ -18,6 +18,8 @@ export interface PendingAnswer {
   sprint?: ReturnType<typeof sprintClock>
   pauseMs?: number
   verifyOnly?: boolean
+  /** Только для локальной сверки с ведомостью команды, в запрос не попадает. */
+  receiptKind?: 'reveal'
 }
 
 /** Собрать запись ответа: ключ `stake` добавляется ТОЛЬКО когда ставка известна.
@@ -250,9 +252,9 @@ export async function flush() {
       if (!a) return
       const same = (x: PendingAnswer) =>
         x.team_id === a.team_id && x.question_ref === a.question_ref
-        && x.game_id === a.game_id && x.round_number === a.round_number
+        && x.game_id === a.game_id && x.round_number === a.round_number && x.receiptKind === a.receiptKind
         && x.answer_text === a.answer_text && (x.stake ?? null) === (a.stake ?? null)
-      const { expiresAt, verifyOnly, pauseMs, sprint, ...row } = a
+      const { expiresAt, verifyOnly, pauseMs, sprint, receiptKind, ...row } = a
       // ОС может приостановить вкладку и без offline или pageshow. На паузе
       // игровые часы стоят, поэтому давность опроса смотрим по обычным часам.
       if (pauseMs != null && snapshot?.paused && !waitingForSession && Date.now() - checkedAt > 3000) {
@@ -285,6 +287,7 @@ export async function flush() {
       const request = { ...row, updated_at: serverIso() }
       let closed = replaced || shifted != null && (playerNow() >= shifted || (pauseMs != null && total == null))
       let confirmed = false
+      let receipt = a
       let checking = !!verifyOnly
       try {
         if (!closed && !checking) {
@@ -300,7 +303,11 @@ export async function flush() {
         if (!confirmed) {
           checking = true
           const { rows: saved } = await room.playerSheet(row.game_id, row.round_number, row.team_id, false)
-          confirmed = saved.some(answer => matchesReceipt(request, answer))
+          const match = saved.find(answer => matchesReceipt(request, answer, receiptKind))
+          if (match) {
+            confirmed = true
+            if (receiptKind === 'reveal') receipt = { ...a, stake: match.stake }
+          }
         }
       } catch (error) {
         if (typeof error === 'object' && error && 'code' in error && error.code === 'QT403') {
@@ -337,7 +344,7 @@ export async function flush() {
       const idx = fresh.findIndex(same)
       retries.delete(key(a))
       if (idx !== -1) {
-        if (confirmed) receipts.set(key(a), a)
+        if (confirmed) receipts.set(key(a), receipt)
         else (closed ? expired : unconfirmed).add(key(a))
         fresh.splice(idx, 1)
       }
