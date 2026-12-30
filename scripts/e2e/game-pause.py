@@ -195,18 +195,24 @@ def check(browser, mode, origin, pin, api):
           const t = performance.now()
           const events = window.rejoin = []
           const log = event => events.push([Math.round(performance.now()-t), event])
-          window.addEventListener('online', () => log('online'), {once: true})
+          // У изолированного Chromium доступ к локальному серверу может
+          // вернуться без online. Ломаем первое успешное чтение сессии.
           let drop = true
+          window.addEventListener('online', () => log('online ' + document.visibilityState), {once: true})
           window.fetch = async (...args) => {
             const path = new URL(String(args[0]), location.href).pathname
             if (path !== '/api/session' && path !== '/api/answers') return request(...args)
-            if (drop && path === '/api/session' && navigator.onLine) {
-              log('drop')
-              drop = false
-              throw new TypeError('first poll after reconnect')
-            }
             try {
               const res = await request(...args)
+              if (drop && path === '/api/session' && res.ok) {
+                log('drop')
+                drop = false
+                // Сетевую ошибку локальный транспорт сразу повторяет сам.
+                // Здесь ошибку должен получить сам цикл опроса сессии.
+                return new Response('{"error":"first poll after reconnect"}', {
+                  status: 503, headers: {'Content-Type': 'application/json'}
+                })
+              }
               log(path + ' ' + res.status)
               return res
             } catch (e) { log(path + ' failed'); throw e }

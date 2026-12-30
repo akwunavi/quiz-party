@@ -1,5 +1,5 @@
 // Серверные часы: оценка поправки по замерам (src/lib/serverClock.ts, миграция 0016).
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { estimateOffset, serverNow, clockOffsetMs } from '../serverClock'
 
 describe('estimateOffset', () => {
@@ -29,4 +29,44 @@ describe('serverNow', () => {
     expect(clockOffsetMs()).toBe(0)
     expect(Math.abs(serverNow() - Date.now())).toBeLessThan(50)
   })
+})
+
+it('после обрыва связи часы синхронизируются до пятиминутного тика даже при ошибке первого запроса', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(100000)
+  const target = new EventTarget()
+  const changed = vi.fn()
+  target.addEventListener('qp-clock-sync', changed)
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('document', new EventTarget())
+  const measure = vi.fn()
+    .mockRejectedValueOnce(Error('offline'))
+    .mockRejectedValueOnce(Error('503'))
+    .mockImplementation(async () => Date.now() - 2500)
+  vi.doMock('../transport', () => ({ room: { serverNow: measure } }))
+  try {
+    vi.resetModules()
+    const { startServerClock, clockOffsetMs, clockSynced } = await import('../serverClock')
+    startServerClock()
+    startServerClock()
+    await vi.dynamicImportSettled()
+    expect(measure).toHaveBeenCalledOnce()
+    expect(clockSynced()).toBe(false)
+    target.dispatchEvent(new Event('online'))
+    target.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.dynamicImportSettled()
+    expect(measure).toHaveBeenCalledTimes(2)
+    expect(clockSynced()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    await vi.dynamicImportSettled()
+    expect(clockSynced()).toBe(true)
+    expect(clockOffsetMs()).toBe(-2500)
+    expect(changed).toHaveBeenCalledOnce()
+  } finally {
+    vi.doUnmock('../transport')
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+    vi.resetModules()
+  }
 })

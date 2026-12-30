@@ -27,6 +27,10 @@ export function useGameState(player = false) {
   const loading = !!roomId && snapshot?.roomId !== roomId
 
   // Ставки и ответы закрываются по общим часам. Ускоряем получение ближайшей фазы.
+  // После возврата Wi-Fi телефон может видеть локальный сервер без
+  // события online. При паузе ответы остаются открытыми, и у команды
+  // после продолжения могут оставаться считанные секунды.
+  const pausedPlayer = player && !!gameState?.paused_at
   const spy = gameState?.melody?.spy
   const fast = !!gameState?.paused_at || gameState?.phase === 'question' && (
     gameState.melody?.stage === 'spinning' || gameState.melody?.stage === 'listen' ||
@@ -59,22 +63,25 @@ export function useGameState(player = false) {
         // Локальный транспорт при 204 возвращает прежний объект.
         setSnapshot(prev => prev && prev.roomId === roomId && prev.data === data ? prev : { roomId, data })
       },
-      { intervalMs: fast ? 650 : POLL_INTERVAL, backoffStepsMs: BACKOFF_STEPS },
+      { intervalMs: fast ? 650 : POLL_INTERVAL, backoffStepsMs: pausedPlayer ? [3000] : BACKOFF_STEPS },
     )
     void loop.poll()
     const refresh = () => { if (!document.hidden) loop.refresh() }
+    // У телефона в фоне может оставаться отправленный ответ со сроком.
+    // После online очередь ждёт свежую сессию, иначе потеряет до 10 секунд.
+    const recheck = () => { if (player || !document.hidden) loop.refresh() }
     document.addEventListener('visibilitychange', refresh)
-    window.addEventListener('online', refresh)
-    window.addEventListener('qp-session-refresh', refresh)
+    window.addEventListener('online', recheck)
+    window.addEventListener('qp-session-refresh', recheck)
     window.addEventListener('pageshow', refresh)
     return () => {
       loop.stop()
       document.removeEventListener('visibilitychange', refresh)
-      window.removeEventListener('online', refresh)
-      window.removeEventListener('qp-session-refresh', refresh)
+      window.removeEventListener('online', recheck)
+      window.removeEventListener('qp-session-refresh', recheck)
       window.removeEventListener('pageshow', refresh)
     }
-  }, [roomId, fast, player])
+  }, [roomId, fast, player, pausedPlayer])
   useEffect(() => () => { if (player) { syncPlayerClock(); syncQueueClock() } }, [player, roomId])
 
   return { gameState, loading, roomId }
