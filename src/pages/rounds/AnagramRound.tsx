@@ -19,7 +19,7 @@ import { AudioGate } from '../../components/AudioGate'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
 import { bookUnit } from '../../ny/book/adaptive/safeArea'
 import { BookNoteStatic } from '../../ny/book/BookNote'
-import { FitImg } from '../../components/FitImg'
+import { PictureGrid } from '../../components/PictureGrid'
 import { useFitText } from '../../hooks/useFitText'
 import { useNameHyphen } from '../../hooks/useNameHyphen'
 import { NAME_FLOOR_U } from '../../lib/fitName'
@@ -27,7 +27,7 @@ import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
 import { useQuestionShown } from '../../hooks/useQuestionShown'
 import { displayRoundNumber } from '../../lib/roundMeta'
-import { mediaScaleVar, mediaUrl } from '../../lib/media'
+import { mediaUrl } from '../../lib/media'
 import {
   anagramQuestion, anagramHintOrder, anagramHintsOpen, anagramHintTile, anagramMaxHints,
   anagramWinner, anagramStartIso, anagramElapsedMs, formatRaceTime, isAnagramCorrect, hashStr,
@@ -383,11 +383,7 @@ function AnagramBoardClassic({
       </div>
 
       {clue && <div className="an-clue">{clue}</div>}
-      {imgs.length > 0 && (
-        <div className="q-media-grid n1" style={mediaScaleVar(q)}>
-          {imgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-        </div>
-      )}
+      {imgs.length > 0 && <PictureGrid q={q} files={imgs} />}
 
       <div className="an-board-wrap">
         <div className={`an-board${allLanded ? ' done' : ''}`} ref={boardRef} style={{ ...(({ tw, cw }) => ({ '--tw': tw, '--cw': cw }))(anagramBookPlan(tiles.length, anagramWordSpecs(template.words))) } as CSSProperties}>
@@ -515,11 +511,7 @@ function AnagramBoardBook({
       </div>
 
       {clue && <div className="an-clue">{clue}</div>}
-      {imgs.length > 0 && (
-        <div className="q-media-grid n1" style={mediaScaleVar(q)}>
-          {imgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-        </div>
-      )}
+      {imgs.length > 0 && <PictureGrid q={q} files={imgs} />}
 
       <div className="an-board-wrap">
         <div className={`bk-an-board${reveal ? ' revealed' : ''}`} style={{ '--cw': plan.cw } as CSSProperties}>

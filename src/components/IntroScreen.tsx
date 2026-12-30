@@ -23,11 +23,8 @@ import { useEffect, useMemo, useRef } from 'react'
 // Именованные импорты, не `import * as THREE` — так бандлер реально может
 // выбросить неиспользуемые классы three.js (у namespace-импорта
 // tree-shaking куда менее надёжный, а библиотека немаленькая).
-import {
-  WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, AmbientLight, PointLight,
-  Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture, AdditiveBlending,
-  BufferGeometry, BufferAttribute, PointsMaterial, Points, type Material,
-} from 'three'
+import type { WebGLRenderer, Scene, PerspectiveCamera, PointLight, Mesh, MeshBasicMaterial, Material } from 'three'
+import { sceneGraphics, type Graphics } from '../lib/projectorGraphics'
 import { useAudioUnlock, AudioGate } from './AudioGate'
 
 interface Phase {
@@ -92,7 +89,7 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
   useEffect(() => {
     let cancelled = false
     let done = false
-    const finish = () => { if (!done) { done = true; onDoneRef.current() } }
+    const finish = () => { if (!cancelled && !done) { done = true; onDoneRef.current() } }
 
     // «Интро» — одноразовый ~20-секундный спектакль на ОБЩИЙ проектор для
     // всего зала, а не персональный элемент интерфейса, который человек
@@ -266,6 +263,7 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
     }
 
     // ── Three.js: сцена, камера, фразы-таблички ──
+    let gfx: Graphics
     let renderer: WebGLRenderer | null = null
     let scene: Scene | null = null
     let camera: PerspectiveCamera | null = null
@@ -291,7 +289,7 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
       ctx.shadowColor = glowCss; ctx.shadowBlur = 56
       ctx.fillStyle = '#d24e01'
       ctx.fillText(text, canvasW / 2, CANVAS_H / 2)
-      const tex = new CanvasTexture(c)
+      const tex = new gfx.CanvasTexture(c)
       tex.anisotropy = 4
       let worldW = canvasW * PX_TO_WORLD
       let worldH = CANVAS_H * PX_TO_WORLD
@@ -304,18 +302,18 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
 
     function buildPhraseMesh(text: string, z: number, glowCss: string): PhaseMesh {
       const { tex, worldW, worldH } = makeTextTexture(text, glowCss)
-      const geo = new PlaneGeometry(worldW, worldH)
-      const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })
-      const mesh = new Mesh(geo, mat)
+      const geo = new gfx.PlaneGeometry(worldW, worldH)
+      const mat = new gfx.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })
+      const mesh = new gfx.Mesh(geo, mat)
       mesh.position.set(0, 10, z)
       mesh.visible = false
       scene!.add(mesh)
 
-      const ghostCy = new Mesh(geo, new MeshBasicMaterial({
-        map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      const ghostCy = new gfx.Mesh(geo, new gfx.MeshBasicMaterial({
+        map: tex, transparent: true, depthWrite: false, blending: gfx.AdditiveBlending,
         color: 0x2be0cc, opacity: 0 }))
-      const ghostMg = new Mesh(geo, new MeshBasicMaterial({
-        map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      const ghostMg = new gfx.Mesh(geo, new gfx.MeshBasicMaterial({
+        map: tex, transparent: true, depthWrite: false, blending: gfx.AdditiveBlending,
         color: 0x9a5cff, opacity: 0 }))
       ghostCy.position.copy(mesh.position); ghostMg.position.copy(mesh.position)
       ghostCy.visible = false; ghostMg.visible = false
@@ -336,20 +334,20 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
       // приложения (.grid-bg, styles/parts/01-base.css). Раньше scene.
       // background красил ВЕСЬ канвас сплошным цветом и полностью
       // перекрывал сетку — «не хватает сетки» была ровно об этом.
-      renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true })
+      renderer = new gfx.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true })
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
 
-      scene = new Scene()
-      scene.fog = new FogExp2(0x04070a, 0.0011)
+      scene = new gfx.Scene()
+      scene.fog = new gfx.FogExp2(0x04070a, 0.0011)
 
-      camera = new PerspectiveCamera(62, window.innerWidth / window.innerHeight, 1, 6000)
+      camera = new gfx.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 1, 6000)
       camera.position.set(0, 0, 40)
 
-      scene.add(new AmbientLight(0x0e2a2c, 1.1))
+      scene.add(new gfx.AmbientLight(0x0e2a2c, 1.1))
 
       const totalLen = SEGMENT * PHASES.length + 500
       const debrisCount = 900
-      const debrisGeo = new BufferGeometry()
+      const debrisGeo = new gfx.BufferGeometry()
       const debrisPos = new Float32Array(debrisCount * 3)
       const debrisCol = new Float32Array(debrisCount * 3)
       const palette3 = [0x2be0cc, 0xea580c, 0xea580c, 0x9a5cff]
@@ -358,26 +356,26 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
         debrisPos[i * 3] = Math.cos(ang) * r
         debrisPos[i * 3 + 1] = Math.sin(ang) * r
         debrisPos[i * 3 + 2] = -Math.random() * totalLen
-        const c = new Color(palette3[i % palette3.length])
+        const c = new gfx.Color(palette3[i % palette3.length])
         debrisCol[i * 3] = c.r; debrisCol[i * 3 + 1] = c.g; debrisCol[i * 3 + 2] = c.b
       }
-      debrisGeo.setAttribute('position', new BufferAttribute(debrisPos, 3))
-      debrisGeo.setAttribute('color', new BufferAttribute(debrisCol, 3))
-      const debrisMat = new PointsMaterial({ size: 3.4, vertexColors: true, transparent: true, opacity: .85 })
-      scene.add(new Points(debrisGeo, debrisMat))
+      debrisGeo.setAttribute('position', new gfx.BufferAttribute(debrisPos, 3))
+      debrisGeo.setAttribute('color', new gfx.BufferAttribute(debrisCol, 3))
+      const debrisMat = new gfx.PointsMaterial({ size: 3.4, vertexColors: true, transparent: true, opacity: .85 })
+      scene.add(new gfx.Points(debrisGeo, debrisMat))
       disposables.push(debrisGeo, debrisMat)
 
       PHASES.forEach((phase, i) => {
         const z = phaseZ(i)
         const glowCss = '#' + phase.light.toString(16).padStart(6, '0')
         phaseMeshes.push(buildPhraseMesh(phase.text, z, glowCss))
-        const light = new PointLight(phase.light, 2.4, 900, 2)
+        const light = new gfx.PointLight(phase.light, 2.4, 900, 2)
         light.position.set(0, 40, z + 60)
         scene!.add(light)
       })
 
-      rig1 = new PointLight(0xea580c, 4, 550, 2)
-      rig2 = new PointLight(0x9a5cff, 2.6, 550, 2)
+      rig1 = new gfx.PointLight(0xea580c, 4, 550, 2)
+      rig2 = new gfx.PointLight(0x9a5cff, 2.6, 550, 2)
       scene.add(rig1); scene.add(rig2)
 
       glReady = true
@@ -638,12 +636,18 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
         if(!cancelled)finish()
         return
       }
-      buildCracks(window.innerWidth, window.innerHeight)
-      initGL()
+      const graphics = await sceneGraphics()
+      if (cancelled || done) return
+      if (graphics) {
+        gfx = graphics
+        try {
+          buildCracks(window.innerWidth, window.innerHeight)
+          initGL()
+        } catch { glReady = false }
+      }
 
-      if (reduceMotion) {
-        // Сокращённая версия: без 3D-полёта и виражей — только текст фраз
-        // друг за другом, честно уважая системную настройку.
+      if (reduceMotion || !glReady) {
+        // Без сети или поддержки WebGL остаётся текстовый отсчёт.
         if (stageRef.current) stageRef.current.style.display = 'flex'
         for (let n = 5; n >= 1 && !cancelled; n--) {
           if (frameRef.current) frameRef.current.textContent = String(n)

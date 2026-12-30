@@ -267,7 +267,7 @@ export function TreeLights({ tree, colors, count = 60, mode = 'twinkle', size = 
       const n = bulbs.length
       bulbs.forEach((b, idx) => {
         const off = prog.current > 0 && idx < Math.floor(prog.current * n)
-        let a = 1
+        let a: number
         if (mode === 'twinkle') a = 0.55 + 0.45 * Math.sin(t * b.sp * 2 + b.ph)
         else if (mode === 'chase') a = 0.35 + 0.65 * Math.max(0, Math.sin(t * 4 - idx * 0.5))
         else a = 0.7 + 0.3 * Math.sin(t * 1.2 + b.t * 6)

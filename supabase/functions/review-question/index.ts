@@ -198,7 +198,7 @@ async function ask(system: string, user: string) {
     catch (e2) {
       throw new Error(
         (e2 instanceof Error ? e2.message : String(e2))
-        + ' | первая попытка: ' + (e instanceof Error ? e.message : String(e)))
+        + ' | первая попытка: ' + (e instanceof Error ? e.message : String(e)), { cause: e2 })
     }
   }
 }

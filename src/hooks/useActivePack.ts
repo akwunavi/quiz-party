@@ -1,12 +1,19 @@
 import { useEffect, useState, useReducer } from 'react'
 import { loadPack, type LoadedPack } from '../lib/packLoader'
+import { needsProjectorGraphics, prepareGraphics } from '../lib/projectorGraphics'
 import { useTimedPack } from '../lib/remoteTiming'
 import type { GameState } from '../types/quiz'
 
 /** Проектор и пульт перечитывают пакет при смене раунда (правки между
  * раундами, 8.86). Игрок получает только свою версию без ключей ответа. */
 export function useActivePack(game: GameState | null, role: 'host' | 'player') {
-  return usePackLoad(game, role).pack
+  const { pack } = usePackLoad(game, role)
+  const warm = role === 'host' && needsProjectorGraphics(pack?.theme,
+    pack?.settings?.show_intro, pack?.settings?.show_final_cinematic)
+  useEffect(() => {
+    if (warm) void prepareGraphics()
+  }, [warm, pack?.id])
+  return pack
 }
 
 export function usePackLoad(game: GameState | null, role: 'host' | 'player') {

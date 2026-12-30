@@ -6,13 +6,13 @@ import {Stage} from '../../theatre/Stage'
 // Авто-вид — прежняя разметка (пиксель-в-пиксель, доказано сравнением кадров); при валидном layout.answer подложка/картинки/пояснение
 // рисуются ManualAnswer в рабочей области темы, а вопрос и колонка ответов команд остаются штатными.
 import type { ReactNode } from 'react'
-import { FitImg } from '../FitImg'
+import { PictureGrid } from '../PictureGrid'
 import { ManualAnswer } from '../ManualLayout'
 import { AnswerNote } from './AnswerNote'
 import { TeamAnswers, type AnswerTeam } from './TeamAnswers'
 import { displayAnswer } from './QuestionScreen'
 import { AnswerPlate } from './AnswerPlate'
-import { lenClass, mediaUrl, mediaScaleVar } from '../../lib/media'
+import { lenClass, mediaUrl } from '../../lib/media'
 import { answerScreenImages, answerLayoutImgs } from '../../lib/answerImages'
 import { RebusPics, rebusCaption, rebusWordLen } from './RebusAnswer'
 import { answerLayoutUnsupportedReason, answerTileCount, isStagedAnswer, screenLayout } from '../../lib/layoutRects'
@@ -69,10 +69,7 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
           {!revealed && <>
             <p className={`q-text${lenClass(q.question_text)}`}>{q.question_text}</p>
             {questionImgs.length > 0 && !q.media.hidden && (
-              <div className={`q-media-grid n${Math.min(questionImgs.length, 4)}${questionImgs.length > 1 ? ' eq-row' : ''}${questionImgs.length > 4 ? ' wrap2' : ''}`}
-                style={mediaScaleVar(q)}>
-                {questionImgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-              </div>
+              <PictureGrid q={q} files={questionImgs} />
             )}
           </>}
           {revealed && recallOn && !manual?.recall && <p className={`q-recall${lenClass(q.question_text)}`}>{q.question_text}</p>}
@@ -83,9 +80,7 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
               {staged ? <><div className="answer-label">ПРАВИЛЬНЫЙ ОТВЕТ</div>{extra}{stagedBody()}</> : <AnswerPlate book={isBook} answer={displayAnswer(q)} between={extra} />}
               {rebus && <RebusPics paths={rebusImgs} words={rebusWords} />}
               {!staged && !rebus && revealImgs.length > 0 && (
-                <div className={`q-media-grid answer-media n${Math.min(revealImgs.length, 4)}${revealImgs.length > 1 ? ' eq-row' : ''}${revealImgs.length > 4 ? ' wrap2' : ''}${answerImgs.length ? ' is-own' : ' is-recall'}`}>
-                  {revealImgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-                </div>
+                <PictureGrid q={q} files={revealImgs} layout={answerImgs.length ? 'answer-own' : 'answer-recall'} />
               )}
               {checked && q.answer_note && <AnswerNote text={q.answer_note} isBook={isBook} />}
             </div>

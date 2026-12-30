@@ -44,7 +44,7 @@ export function usePlayerTeam(gameId: string | undefined) {
     // определённый ответ — иначе телефон со старой командой молча доживал бы
     // игру, а его ответы никто не видел.
     const check = async (attempt: number) => {
-      let row: { id: string; game_id: string | null } | null = null
+      let row: { id: string; game_id: string | null } | null
       try {
         if (isLocalMode()) {
           // бар без облака: команды лежат на локальном сервере, а не в облаке

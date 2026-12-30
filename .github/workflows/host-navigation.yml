@@ -23,10 +23,10 @@ jobs:
         # На обычных PR — два пульта, админка и табло. Для всей игры добавьте метку full-rehearsal.
         suite: ${{ fromJSON((github.head_ref == 'codex/host-navigation-debt' || contains(github.event.pull_request.labels.*.name, 'full-rehearsal')) && '["flow","host","play","pause","special","navigation","journey"]' || '["navigation"]') }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm

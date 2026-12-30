@@ -2,6 +2,8 @@
 # Деплой (docs/) делается локально стандартной цепочкой, как в старом проекте —
 # CI страхует: красный билд = в docs/ не выкладываем.
 name: ci
+permissions:
+  contents: read
 on:
   push:
     branches: [main]
@@ -10,8 +12,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx tsc --noEmit
@@ -20,49 +24,3 @@ jobs:
       - run: npx eslint . --max-warnings=0
       - run: npx vitest run
       - run: npx vite build
-  measure:
-    if: github.head_ref == 'codex/host-navigation-debt'
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Размеры модулей и связи экранов до разделения
-        run: |
-          node --input-type=module <<'JS'
-          import {build} from 'vite'
-          await build({logLevel:'error',build:{write:false},plugins:[{name:'report',generateBundle(opts, bundle) {
-            for (const [file,c] of Object.entries(bundle)) {
-              if (c.type!=='chunk') continue
-              console.log('QPSIZE',JSON.stringify([file,c.code.length,c.imports,c.dynamicImports]))
-              if (!file.includes('HostScreen')) continue
-              for (const [id,mod] of Object.entries(c.modules)) if (mod.renderedLength>0)
-                console.log('QPMOD',JSON.stringify([id.replace(process.cwd(),''),mod.renderedLength]))
-            }
-          }}]})
-          JS
-      - name: Пробное обновление инструментов разработки
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-fund --no-audit -D eslint@10 @eslint/js@10 eslint-plugin-react-hooks@7 jsdom@28
-          node <<'JS'
-          const fs = require('node:fs')
-          for (const item of Object.values(require('./package-lock.json').packages)) {
-            if (item.resolved && !/^https:\/\/registry\.npmjs\.org\/[A-Za-z0-9._@%+\/-]+$/.test(item.resolved)) throw Error('Expected only public npm packages')
-          }
-          for(const f of ['package.json','package-lock.json']) {
-            const s=fs.readFileSync(f,'utf8')
-            for (let i=0;i<s.length;i+=1600) console.log('QPLOCK', f, i, JSON.stringify(s.slice(i,i+1600)))
-            console.log('QPEND', f, s.length)
-          }
-          JS
-          npm ci --no-fund --no-audit
-      - run: npx eslint . --max-warnings=0
-      - if: always()
-        run: npx vitest run

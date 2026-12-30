@@ -17,20 +17,14 @@
 // Вынесено из HostScreen.tsx (9.45): импорт оттуда тянул бы за собой весь
 // проектор в чужой чанк (см. CLAUDE.md, раздел про разрез бандла) — тем же
 // приёмом, каким уже вынесены mediaUrl/lenClass/AfterRoundNav.
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { hasAlpha } from '../lib/imgAlpha'
+import type { CSSProperties, ReactNode } from 'react'
+import { usePictureFit } from '../hooks/usePictureFit'
 
 export function FitImg({ src, children }: { src: string; children?: ReactNode }) {
-  const [ar, setAr] = useState(1.5)
-  // data-alpha — прозрачная картинка (lib/imgAlpha.ts): атрибут без правил в других темах, «Книга» снимает подложку
-  const [alpha, setAlpha] = useState(false)
+  const { ar, alpha, onLoad } = usePictureFit()
   return (
     <figure className="q-img" data-alpha={alpha ? '' : undefined} style={{ flexGrow: ar, flexBasis: 0, '--ar': ar } as CSSProperties}>
-      <img src={src} alt="" onLoad={e => {
-        const el = e.currentTarget
-        if (el.naturalWidth && el.naturalHeight) setAr(el.naturalWidth / el.naturalHeight)
-        setAlpha(hasAlpha(el))
-      }} />
+      <img src={src} alt="" onLoad={onLoad} />
       {children}
     </figure>
   )

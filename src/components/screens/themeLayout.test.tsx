@@ -14,7 +14,7 @@ import { QuestionScreen } from './QuestionScreen'
 const themes = THEME_KEYS.filter(key => key !== 'enchanted_forest')
 afterEach(() => vi.unstubAllGlobals())
 
-it.each(themes)('%s · обычный вопрос и ответ показывают разные сохранённые рамки', theme => {
+function fixture(theme: LoadedPack['theme']) {
   Object.defineProperty(document, 'fonts', { configurable: true, value: new EventTarget() })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -30,6 +30,11 @@ it.each(themes)('%s · обычный вопрос и ответ показыв�
     rules: [], timer_seconds: 30, questions: [q] }
   const pack: LoadedPack = { id: 'p', name: 'Проба', theme, settings: {}, rounds: [round],
     status: 'ready', created_at: '', updated_at: '' }
+  return { pack, round, q }
+}
+
+it.each(themes)('%s · обычный вопрос и ответ показывают разные сохранённые рамки', theme => {
+  const { pack, round, q } = fixture(theme)
   expect(themeHasLayoutArea(theme)).toBe(true)
   expect(sceneAreaCss(theme)).not.toBeNull()
   expect(layoutUnsupportedReason(theme, round.mechanic, q)).toBeNull()
@@ -46,5 +51,34 @@ it.each(themes)('%s · обычный вопрос и ответ показыв�
       step={0} total={1} paper={false} rows={[]} teamOf={() => undefined} checked
       revealLive={false} shownOf={() => null} actions={null} final />))
     expect(left()).toBe('50%')
+  } finally { root.unmount(); el.remove() }
+})
+
+it.each(['classic', 'potter', 'new_year'] as const)('%s · при смене сетки сохраняются рамка и подписи вариантов', theme => {
+  const { pack, round, q } = fixture(theme)
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  const files = ['https://example.test/one.webp', 'https://example.test/two.jpg']
+  const draw = (question: Question) => flushSync(() =>
+    root.render(<QuestionScreen pack={pack} round={round} roundIdx={0} q={question}
+      qIndex={0} qCount={1} timeLow reveal={false} timerRunning={false} />))
+  const frame = theme === 'classic' ? '.cyber-frame' : theme === 'potter' ? '.mg-frame' : '.q-frame.low'
+  const base = { ...q, service: {}, media: { question: files, scale: 75 } }
+  try {
+    draw(base)
+    expect(el.querySelectorAll(`.q-split > ${frame} > .q-text`)).toHaveLength(1)
+    expect(el.querySelectorAll('.q-split > .q-media-grid.split-pair img')).toHaveLength(2)
+    draw({ ...base, answer: { mode: 'choice', display: 'Б', correct_choice: 'Б',
+      choices: [{ key: 'А', text: '' }, { key: 'Б', text: 'Второй' }] } })
+    expect(el.querySelector('.q-split')).toBeNull()
+    expect(el.querySelectorAll(`${frame} > .q-text`)).toHaveLength(1)
+    expect(Array.from(el.querySelectorAll('.ia-key'), node => node.textContent)).toEqual(['А', 'Б'])
+    expect(el.querySelectorAll('.ia-text')).toHaveLength(1)
+    expect(el.querySelector('.ia-text')?.textContent).toBe('Второй')
+    expect(el.querySelectorAll('.cf-scan')).toHaveLength(theme === 'classic' ? 1 : 0)
+    expect(el.querySelectorAll('.icicles')).toHaveLength(theme === 'new_year' ? 1 : 0)
+    draw({ ...base, media: { question: files, hidden: true } })
+    expect(el.querySelector('.q-media-grid, .img-answers')).toBeNull()
   } finally { root.unmount(); el.remove() }
 })

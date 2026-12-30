@@ -8,6 +8,11 @@ const owners = {
   'host-actions': { '../components/screens/ProjectorControls.tsx': 1, '../pages/rounds/RaceRound.tsx': 3 },
   qnum: { '../components/screens/ProjectorControls.tsx': 1, '../pages/host/RoundClosing.tsx': 1,
     '../pages/rounds/RaceRound.tsx': 1, '../pages/rounds/SprintRound.tsx': 1 },
+  // Подпись ответа со звуком и отдельный слайд показывают обычные img.
+  // Все ряды с выравниванием по высоте принадлежат PictureGrid.
+  'q-media-grid': { '../components/PictureGrid.tsx': 1, '../components/InfoSlideView.tsx': 1,
+    '../components/screens/QuestionScreen.tsx': 1 },
+  'cf-hud-corner': { '../components/screens/QuestionScreen.tsx': 1 },
   'choice-plate': { '../components/ChoicePlate.tsx': 1 },
   'team-answers': { '../components/screens/TeamAnswers.tsx': 1 },
   // BookNote и BookNoteStatic используют разные способы подгонки текста.

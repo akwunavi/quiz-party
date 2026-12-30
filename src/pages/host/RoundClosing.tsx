@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { FitImg } from '../../components/FitImg'
+import { PictureGrid } from '../../components/PictureGrid'
 import { Timer } from '../../components/Timer'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { isForestTheme } from '../../forest/config'
@@ -13,7 +13,7 @@ import { createAudio, disposeAudio } from '../../lib/audioSource'
 import { watchStalls } from '../../lib/audioStall'
 import { backFromAnswerTime } from '../../lib/hostNavigation'
 import { gotoAnswers, startAnswerTime } from '../../lib/gameActions'
-import { lenClass, mediaScaleVar, mediaUrl } from '../../lib/media'
+import { lenClass, mediaUrl } from '../../lib/media'
 import { screenFrom, quietStale } from '../../lib/navGuard'
 import { isPackPicture } from '../../lib/packMediaKind'
 import { startRecapClock } from '../../lib/recapClock'
@@ -101,13 +101,7 @@ export function RecapSlides({ pack, round, gameState }: Props) {
         {hasText && (
           <p className={`q-text${lenClass(q.question_text)}`}>{q.question_text}</p>
         )}
-        {imgs.length > 0 && (
-          <div className={`q-media-grid n${Math.min(imgs.length, 4)}${
-            imgs.length > 1 ? ' eq-row' : ''}${
-            imgs.length > 4 ? ' wrap2' : ''}`} style={mediaScaleVar(q)}>
-            {imgs.map((m, k) => <FitImg key={k} src={mediaUrl(m)} />)}
-          </div>
-        )}
+        {imgs.length > 0 && <PictureGrid q={q} files={imgs} />}
       </div>
       <div className="recap-dots" aria-hidden="true">
         {questions.map((_, k) => (
