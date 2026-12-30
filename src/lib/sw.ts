@@ -32,10 +32,13 @@ export async function warmServiceWorker(extraPaths: readonly string[] = [], grap
   const registration = await navigator.serviceWorker.ready.catch(() => null)
   if (!registration) return
 
+  // Three.js кешируется самим SW при запросе. Даже зависшая загрузка
+  // декораций не должна задерживать список файлов игры и арены.
+  if (graphics) void prepareGraphics()
+
   await Promise.allSettled([
     import('../pages/HostScreen'),
     import('../pages/AdminPage'),
-    ...(graphics ? [prepareGraphics()] : []),
   ])
 
   const controller = navigator.serviceWorker.controller

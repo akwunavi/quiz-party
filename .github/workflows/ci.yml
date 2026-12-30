@@ -44,7 +44,27 @@ jobs:
           }
           report --omit=dev
           report
-          npm install --package-lock-only --ignore-scripts --no-fund --no-audit -D vite@7 @vitejs/plugin-react@5 vitest@4
+          mkdir "$RUNNER_TEMP/next"
+          node <<'JS'
+          const fs = require('node:fs')
+          const pkg = require('./package.json')
+          const lock = require('./package-lock.json')
+          for (const name in pkg.dependencies) {
+            if (!['pptxgenjs','react-router-dom'].includes(name)) pkg.dependencies[name] = lock.packages['node_modules/'+name].version
+          }
+          Object.assign(pkg.devDependencies, {vite:'^7.0.0', '@vitejs/plugin-react':'^5.0.0', vitest:'^4.0.0'})
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/next/package.json', JSON.stringify(pkg,null,2))
+          JS
+          (cd "$RUNNER_TEMP/next" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
+          node <<'JS'
+          const fs = require('node:fs')
+          const pkg = require('./package.json')
+          const lock = require(process.env.RUNNER_TEMP+'/next/package-lock.json')
+          const root = lock.packages['']
+          root.dependencies = pkg.dependencies
+          for (const name of ['vite','@vitejs/plugin-react','vitest']) pkg.devDependencies[name] = root.devDependencies[name] = '^'+lock.packages['node_modules/'+name].version
+          for(const [f,v] of [['package.json',pkg],['package-lock.json',lock]]) fs.writeFileSync(f,JSON.stringify(v,null,2)+'\n')
+          JS
           report
           report --omit=dev
           node <<'JS'
@@ -60,7 +80,6 @@ jobs:
           JS
           npm ci --ignore-scripts --no-fund --no-audit
       - run: npx tsc --noEmit
-      - if: always()
-        run: npx vite build
-      - if: always()
-        run: npx vitest run
+      - run: npx eslint . --max-warnings=0
+      - run: npx vite build
+      - run: npx vitest run

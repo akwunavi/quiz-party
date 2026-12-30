@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import shutil
 import sys
+from time import monotonic
 from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 from local_game import local_game
@@ -97,11 +98,12 @@ def screen(browser, build, theme, mode, role='', label='after'):
             assert title.evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 48")
             page.screenshot(path=out / f'intro-{mode}.png')
             # Пропускать заставку автоматически может только действующий проектор.
-            page.wait_for_function("""async () => {
-              const res = await fetch('/api/session', {headers:{'x-qp-pin':localStorage.getItem('qp-local-pin')}})
-              return (await res.json()).phase === 'round_intro'
-            }""", polling=500, timeout=20000)
-            assert api('session')['phase'] == 'round_intro'
+            deadline = monotonic() + 22
+            phase = api('session')['phase']
+            while phase == 'intro' and monotonic() < deadline:
+                page.wait_for_timeout(250)
+                phase = api('session')['phase']
+            assert phase == 'round_intro', (mode, phase, errors, missed)
             assert (page.evaluate('window.tried3D') > 0) == (mode == 'warm')
             if mode == 'warm':
                 assert not missed, missed
