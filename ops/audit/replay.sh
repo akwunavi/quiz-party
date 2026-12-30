@@ -97,3 +97,21 @@ done
 sql -f supabase/migrations/0029_game_pause.sql
 sql -f ops/audit/compare.sql > "$lab/pause-repeat"
 diff -u "$lab/pause-postgres" "$lab/pause-repeat"
+
+# Редактор после 0029, чистая установка, обновление и восстановление.
+sha256sum ops/audit/candidate-0030.sql
+for db in postgres legacy restored; do
+  sql -d "$db" -f ops/audit/candidate-0030.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/editor-$db"
+  diff -u "$lab/editor-postgres" "$lab/editor-$db"
+done
+echo BEGIN_REF30
+cat "$lab/editor-postgres"
+echo END_REF30
+sha256sum "$lab/editor-postgres"
+sql -f ops/audit/editor-save.sql
+sql -f ops/audit/editor-actions.sql
+sql -f ops/audit/candidate-0030.sql
+sql -f ops/audit/compare.sql > "$lab/editor-repeat"
+diff -u "$lab/editor-postgres" "$lab/editor-repeat"
+echo 'EDITOR SAVES SWAPS TRANSFERS VERIFIED'
