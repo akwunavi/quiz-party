@@ -14,10 +14,6 @@ CREATE SCHEMA quiz_release;
 CREATE TABLE quiz_release.access_history(version text, backup text);
 INSERT INTO quiz_release.access_history VALUES ('0028','fixture'), ('0029','');
 SQL
-sudo groupadd --system quiz-health-read
-sudo install -d -m 755 /opt/quiz-health
-sudo install -m 644 collect.py gateway.py alert.py /opt/quiz-health/
-sudo install -m 644 quiz-health*.service quiz-health*.timer /etc/systemd/system/
 sudo install -d -m 700 /backups/quiz-media
 day=$(date +%F)
 echo fixture | sudo tee "/backups/db-$day.sql.gz" "/backups/quiz-media/media-$day.zip" >/dev/null
@@ -30,7 +26,12 @@ done
 sudo systemctl daemon-reload
 sudo systemctl enable --now quiz-media.timer quiz-media-check.timer
 sudo systemctl start quiz-media.service quiz-media-check.service
-sudo systemctl start quiz-health.service quiz-health-gateway.service
+stage=$(sudo mktemp -d)
+sudo install -m 600 install-local.sh collect.py gateway.py quiz-health.service quiz-health.timer quiz-health-gateway.service "$stage/"
+sudo /bin/bash "$stage/install-local.sh"
+if sudo /bin/bash "$stage/install-local.sh" ; then exit 1; fi
+sudo systemctl is-active --quiet quiz-health-gateway.service
+sudo systemctl is-active --quiet quiz-health.timer
 report=/run/quiz-health/status.json
 sudo cat "$report"
 if sudo -u nobody test -r "$report"; then exit 1; fi

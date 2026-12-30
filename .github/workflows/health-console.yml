@@ -1,0 +1,27 @@
+name: Check owner diagnostics installation
+on:
+  push:
+    branches: [ops/health-console-198-3]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ops/health
+          persist-credentials: false
+      - name: Record hashes and run owner checks
+        working-directory: ops/health
+        run: |
+          set -euo pipefail
+          bash -n install-local.sh
+          cat install-local.sh collect.py gateway.py quiz-health.service quiz-health.timer quiz-health-gateway.service | sha256sum
+          python3 -B test_gateway.py
+          python3 -B test_collect.py
+      - name: Verify installation and duplicate protection on Ubuntu
+        run: bash ops/health/ubuntu.sh
+      - name: Verify a separate Docker proxy and its rollback
+        run: python3 -IB ops/health/test_caddy.py
