@@ -6,7 +6,7 @@
 import { getRoomId } from './room'
 import { room } from './transport'
 import type { GameState, MelodyState, RaceArenaId } from '../types/quiz'
-import { updateMelodyBag } from './sessionBag'
+import { updateMelodyBag, type BagFn } from './sessionBag'
 import { serverIso, serverNow } from './serverClock'
 import { DEFAULT_COURSE_SEC, START_LEAD_MS } from './bulldog/config'
 import { raceKey, raceOf } from './bulldog/bets'
@@ -44,12 +44,21 @@ export const finishRaceFn = (at: RaceAt, seed: number) => (cur: MelodyState): Me
 }
 const atOf = (gs: GameState): RaceAt => ({ round: gs.round_number, game: gs.game_id })
 
+// После конфликта CAS ставка или отложенный старт относятся только к тому
+// экрану, где была нажата кнопка. В старой локальной игре без state_rev
+// та же проверка применяется к снимку перед записью.
+function updateRace(base: GameState, fn: BagFn) {
+  return updateMelodyBag(base, fn, 3, current => base.phase === 'question' &&
+    current.phase === base.phase && current.game_id === base.game_id &&
+    current.pack_id === base.pack_id && current.round_number === base.round_number)
+}
+
 function conflict(): never { throw new Error('состояние игры только что изменилось — повторите действие') }
 
 /** Открыть ставки: только если гонка ещё не начата (сброс «running»→«betting» перезагрузкой проектора невозможен — читается свежее
  *  состояние, а запись идёт через CAS, lib/sessionBag.ts). */
 export async function openRaceBets(gameState: GameState): Promise<RaceActionResult> {
-  const r = await updateMelodyBag(gameState, openBetsFn(atOf(gameState)))
+  const r = await updateRace(gameState, openBetsFn(atOf(gameState)))
   if (r.status === 'conflict') conflict()
   return r.status === 'written' ? 'written' : 'already'
 }
@@ -60,7 +69,7 @@ export async function openRaceBets(gameState: GameState): Promise<RaceActionResu
 export async function startRace(gameState: GameState, D: number = DEFAULT_COURSE_SEC, arenaId: RaceArenaId = 'night'): Promise<RaceActionResult> {
   const seed = (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0
   // D пишется вместе с сидом: все экраны считают ОДНУ гонку, даже если настройку раунда правят уже во время забега
-  const r = await updateMelodyBag(gameState, startRaceFn(atOf(gameState), seed, serverIso(), D, arenaId))   // → этап `preparing`
+  const r = await updateRace(gameState, startRaceFn(atOf(gameState), seed, serverIso(), D, arenaId))   // → этап `preparing`
   if (r.status === 'conflict') conflict()
   if (r.status === 'skipped') {
     const fresh = await room.readSession(getRoomId())
@@ -73,19 +82,19 @@ export async function startRace(gameState: GameState, D: number = DEFAULT_COURSE
 /** Начать гонку: проектор готов (или ведущий решил начать без проверки / без музыки). startedAt = серверное «сейчас» + START_LEAD_MS; сам бег (raceT=0) наступит ещё через переход и отсчёт. Повтор → 'already'. */
 export async function beginRace(gameState: GameState, seed: number, opts: { noMusic?: boolean } = {}): Promise<RaceActionResult> {
   const startedAt = new Date(serverNow() + START_LEAD_MS).toISOString()
-  const r = await updateMelodyBag(gameState, beginRaceFn(atOf(gameState), seed, startedAt, opts.noMusic))
+  const r = await updateRace(gameState, beginRaceFn(atOf(gameState), seed, startedAt, opts.noMusic))
   if (r.status === 'conflict') conflict()
   return r.status === 'written' ? 'written' : 'already'
 }
 /** Сообщить пульту, как идёт подготовка проектора (не критично: ошибка записи не мешает подготовке). */
 export async function reportPrep(gameState: GameState, seed: number, status: 'loading' | 'audio_blocked' | 'error' | 'ready', msg?: string): Promise<void> {
   const prep = { status, ...(msg ? { msg } : {}), at: serverIso() }
-  const r = await updateMelodyBag(gameState, reportPrepFn(atOf(gameState), seed, prep)); void r
+  const r = await updateRace(gameState, reportPrepFn(atOf(gameState), seed, prep)); void r
 }
 
 /** Отметить забег оконченным (после начисления) — тоже через CAS с проверкой seed. */
 export async function finishRace(gameState: GameState, seed: number): Promise<RaceActionResult> {
-  const r = await updateMelodyBag(gameState, finishRaceFn(atOf(gameState), seed))
+  const r = await updateRace(gameState, finishRaceFn(atOf(gameState), seed))
   if (r.status === 'conflict') conflict()
   return r.status === 'written' ? 'written' : 'already'
 }

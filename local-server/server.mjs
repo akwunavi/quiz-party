@@ -723,10 +723,23 @@ function createApiHandler(store, pin) {
 
       // ── export ──
       if (seg[0] === 'export' && method === 'GET') {
+        // Один сервер хранит несколько игр. Файл описывает только текущую,
+        // включая ответы ещё существующих команд. Само хранилище не меняем.
+        const game = st.session.game_id ?? ''
+        const foreign = row => !!row.game_id && row.game_id !== game
+        const mixed = st.teams.some(foreign) || st.answers.some(foreign) || Object.values(st.blitz).some(foreign)
+        if (mixed && (st.teams.some(t => !t.game_id) || st.answers.some(a => !a.game_id))) {
+          sendError(res, 409, 'Нельзя разделить игры. У части команд или ответов нет номера игры.')
+          return
+        }
+        // В ранних сохранениях номер единственной игры хранился только в сессии.
+        const inGame = row => !foreign(row)
+        const teams = st.teams.filter(inGame)
+        const teamIds = new Set(teams.map(t => t.id))
         sendJson(res, 200, {
           session: st.session,
-          teams: st.teams,
-          answers: st.answers,
+          teams,
+          answers: st.answers.filter(a => inGame(a) && teamIds.has(a.team_id)),
           blitz: Object.entries(st.blitz).filter(([, v]) => v.game_id === st.session.game_id).map(([round_number, v]) => ({
             round_number: Number(round_number), state: v.state, updated_at: v.updated_at,
           })),

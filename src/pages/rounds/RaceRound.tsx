@@ -43,7 +43,9 @@ type RaceBoardProps = {
 // Пауза короче интервала опроса может быть видна только по pause_ms.
 // В этом случае также отменяем старые попытки подготовки и начисления.
 export function RaceBoard(props: RaceBoardProps) {
-  return <RaceView key={props.gameState.pause_ms ?? 0} {...props} />
+  const gs = props.gameState
+  const key = JSON.stringify([gs.id, gs.game_id, gs.pack_id, gs.round_number, gs.pause_ms ?? 0])
+  return <RaceView key={key} {...props} />
 }
 
 // Только эта вкладка знает, что успела подготовить и запланировать трек.
@@ -61,8 +63,8 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
   const answers = preview ? preview.answers : liveAnswers
   const bets = answers.filter(a => a.question_ref === raceRef(gameState.round_number))
   const counts = useMemo(() => countsByDog(bets), [bets])
-  const graded = useRef(false)
-  const [retryTick, setRetryTick] = useState(0)
+  const latest = useRef(gameState)
+  useEffect(() => { latest.current = gameState }, [gameState])
   // Флаг «хотя бы один опрос useAnswers реально вернулся». useAnswers стартует
   // с пустым массивом ДО первого сетевого ответа (hooks/useAnswers.ts) — если
   // страница проектора перезагружается, когда гонка уже логически завершилась
@@ -74,13 +76,12 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
   // как только useAnswers подставит НОВЫЙ массив (первый успешный опрос, даже
   // если ответов реально 0), считаем данные загруженными.
   const initialAnswersRef = useRef(answers)
-  const answersLoadedRef = useRef(false)
   // «ответы загружены» и «вкладка видна» — СОСТОЯНИЕ (а не только ref/чтение document.hidden): эффект начисления зависит от них, поэтому после перезагрузки
   // проектора после финиша или возврата скрытой вкладки он перезапускается сам (раньше менялся только ref — эффект больше не запускался, очки терялись, HANDOFF §3em).
   const [answersLoaded, setAnswersLoaded] = useState(false)
   const [visible, setVisible] = useState(() => !document.hidden)
   useEffect(() => {
-    if (answers !== initialAnswersRef.current) { answersLoadedRef.current = true; setAnswersLoaded(true) }
+    if (answers !== initialAnswersRef.current) setAnswersLoaded(true)
   }, [answers])
   useEffect(() => { const f = () => setVisible(!document.hidden); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [])
 
@@ -103,7 +104,8 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
 
   // ── подготовка проектора и музыка (этап `preparing`, без таймеров «через N секунд»): гонка стартует, только когда готовы ресурсы И музыка, либо ведущий решил сам
   const musicSrc = (round.settings as { race_music?: string }).race_music || pack.settings?.bg_music
-  const projector = !preview && !document.hidden
+  const active = !preview && gameState.phase === 'question' && !gameState.paused_at
+  const projector = active && visible
   const [stageStats, setStageStats] = useState<StageStats | null>(null)
   const [prepTick, setPrepTick] = useState(0)
   const [musicStatus, setMusicStatus] = useState<MusicStatus>('none'); const [musicWhy, setMusicWhy] = useState('')
@@ -119,16 +121,53 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
   const musicOk = !wantMusic || musicStatus === 'ready'
   const prepStatus: 'loading' | 'audio_blocked' | 'error' | 'ready' = wantMusic && musicStatus === 'error' ? 'error' : wantMusic && musicStatus === 'blocked' ? 'audio_blocked' : (stageStats?.raceReady && musicOk) ? 'ready' : 'loading'
   const prepMsg = prepStatus === 'error' ? musicWhy : prepStatus === 'audio_blocked' ? 'звук заблокирован браузером' : prepStatus === 'loading' ? (stageStats?.raceReady ? 'загружается музыка' : 'загружаются собаки и трасса') : undefined
-  useEffect(() => {                                                                        // статус для пульта (не критично)
-    if (!preparing || !projector || race.seed == null) return
-    void reportPrep(gameState, race.seed, prepStatus, prepMsg).catch(() => {})
-  }, [preparing, projector, race.seed, prepStatus, prepMsg])
-  const begun = useRef<number | null>(null)
-  useEffect(() => {                                                                        // всё готово → ОДИН серверный startedAt (CAS); повтор/второй экран ничего не перепишут
-    if (!preparing || !projector || prepStatus !== 'ready' || race.seed == null || begun.current === race.seed) return
-    begun.current = race.seed
-    void beginRace(gameState, race.seed).catch(() => { begun.current = null; setTimeout(() => setPrepTick(x => x + 1), 1500) })
-  }, [preparing, projector, prepStatus, race.seed, prepTick])                              // eslint-disable-line react-hooks/exhaustive-deps
+  // Опрос каждые две секунды даёт новый объект сессии даже для того же
+  // статуса. Для записи нужна свежая версия, повторять сам запрос не нужно.
+  const reported = useRef<{ key: string }>()
+  useEffect(() => {
+    if (!preparing || !projector || gameState.paused_at || race.seed == null) {
+      reported.current = undefined
+      return
+    }
+    const key = JSON.stringify([gameState.id, gameState.game_id, gameState.pack_id,
+      gameState.round_number, gameState.pause_ms, race.seed, prepStatus, prepMsg])
+    if (reported.current?.key === key) return
+    const attempt = { key }
+    reported.current = attempt
+    void reportPrep(gameState, race.seed, prepStatus, prepMsg).catch(() => {
+      // После сетевого сбоя следующий опрос повторит лишь актуальный статус.
+      if (reported.current === attempt) reported.current = undefined
+    })
+  }, [gameState, preparing, projector, race.seed, prepStatus, prepMsg])
+  // Пока ставка открывается или старт уже отправлен, опросы и повторное
+  // появление вкладки не должны отправлять ещё один запрос. При смене
+  // этапа/сида отменяем и отложенные повторы предыдущего действия.
+  const action = !active ? null : !race.stage ? 'open'
+    : preparing && race.seed != null ? `start:${race.seed}` : null
+  const request = useRef<{ timer?: number }>()
+  const [retry, setRetry] = useState(0)
+  useEffect(() => () => {
+    clearTimeout(request.current?.timer)
+    request.current = undefined
+  }, [action])
+  useEffect(() => {
+    if (!action || !projector || request.current || (action !== 'open' && prepStatus !== 'ready')) return
+    const task: { timer?: number } = {}
+    request.current = task
+    const seed = race.seed
+    void Promise.resolve().then(() => {
+      if (request.current !== task) return
+      if (action === 'open') return openRaceBets(latest.current)
+      if (seed != null) return beginRace(latest.current, seed)
+    }).catch(() => {
+      if (request.current !== task) return
+      task.timer = window.setTimeout(() => {
+        if (request.current !== task) return
+        request.current = undefined
+        setRetry(x => x + 1)
+      }, 1500)
+    })
+  }, [action, projector, prepStatus, race.seed, retry])
   const pause = gameState.pause_ms ?? 0
   const musicKey = JSON.stringify([getRoomId(), gameState.id, gameState.game_id, gameState.pack_id,
     gameState.round_number, race.seed, D, musicSrc])
@@ -149,68 +188,43 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
     return () => m.stop()
   }, [running, musicStatus, target, finishMs, race.noMusic, musicKey, pause, resumeMusic])
 
-  // финиш: начисляем баллы (5/4/3/2/1 по месту выбранной собаки) — один раз, ПАЧКОЙ одним upsert (CLAUDE.md), с повторами при сбое сети
-  // и теми же защитами, что описаны выше (answersLoadedRef, cancelled). Начисление — по моменту финиша гонки, не по показу пьедестала.
+  // Считаем один раз на забег. Опрос не перезапускает долгий запрос.
+  // При смене сида или остановке старый цикл не может отправить финиш.
+  const graded = useRef<number>()
   useEffect(() => {
-    if (preview || !running || !allFinished || graded.current || !visible
-      || !answersLoadedRef.current || !raceObj) return
-    graded.current = true
-    // Опоздавшая запись из СТАРОГО цикла ретраев не должна затирать состояние
-    // раунда, в который ведущий уже переключился с пульта, пока мы ждали
-    // между попытками (jsonb `melody` заменяется целиком при записи — HANDOFF
-    // §3bv/CLAUDE.md). cancelled выставляется в cleanup эффекта.
+    const seed = race.seed
+    if (!projector || !running || !allFinished || !answersLoaded || !raceObj ||
+        seed == null || graded.current === seed) return
     let cancelled = false
-    let finished = false
-    const seed = race.seed as number
+    let timer: number
     const places = raceObj.places
-    const ref = raceRef(gameState.round_number)
-    void (async () => {
-      for (let attempt = 0; attempt < 3; attempt++) {
+    const grade = async (attempt: number) => {
+      const current = latest.current
+      const { game_id, round_number } = current
+      const ref = raceRef(round_number)
+      try {
+        // Сервер закрыл ставки со старта. Повторно пишем только отличающиеся очки.
+        const fresh = (await room.listAnswers(game_id, round_number)).filter(a =>
+          a.game_id === game_id && a.round_number === round_number && a.question_ref === ref)
         if (cancelled) return
-        try {
-          // Ставки читаем ЗАНОВО из базы перед начислением, а не берём снимок экрана: выбор закрыт на сервере с момента «Старт»
-          // (миграция 0017), так что это окончательные данные. Пишем только строки, где очки реально отличаются, — повторный
-          // вызов (перезагрузка проектора, второй экран, ретрай после сбоя) ничего не меняет и не начисляет второй раз.
-          const fresh = (await room.listAnswers(gameState.game_id, gameState.round_number)).filter(a => a.question_ref === ref)
-          const rows: AnswerUpsert[] = gradingRows(fresh, places).map(b => ({
-            team_id: b.team_id, game_id: b.game_id, question_ref: b.question_ref, round_number: b.round_number,
-            answer_text: b.answer_text, stake: b.stake, is_correct: true, updated_at: new Date().toISOString() }))
-          if (cancelled) return
-          if (rows.length > 0) await room.upsertAnswers(rows)
-          if (cancelled) return
-          await finishRace(gameState, seed)
-          finished = true
-          return
-        } catch {
-          if (attempt === 2) {
-            // 3 попытки подряд не помогли (сеть легла надолго) — сбрасываем
-            // флаг и планируем ещё один заход через 2 сек, обновив зависимость
-            // эффекта: без этого `graded.current = false` никого не разбудит,
-            // deps (`running`/`allFinished`) сами по себе больше не изменятся.
-            graded.current = false
-            if (!cancelled) setTimeout(() => setRetryTick(x => x + 1), 2000)
-            return
-          }
-          await new Promise(r => setTimeout(r, 500 * (attempt + 1)))
-        }
+        const rows: AnswerUpsert[] = gradingRows(fresh, places).map(b => ({
+          team_id: b.team_id, game_id, question_ref: ref, round_number,
+          answer_text: b.answer_text, stake: b.stake, is_correct: true, updated_at: new Date().toISOString() }))
+        if (rows.length > 0) await room.upsertAnswers(rows)
+        if (cancelled) return
+        await finishRace(current, seed)
+        if (!cancelled) graded.current = seed
+      } catch {
+        if (cancelled) return
+        timer = window.setTimeout(() => void grade((attempt + 1) % 3), [500, 1000, 2000][attempt])
       }
-    })()
-    // оборванный (вкладка спрятана/смена зависимостей) и не доведённый цикл обязан дать начать заново, иначе очки не запишутся никогда;
-    // повтор безопасен: upsert и finishRace идемпотентны
-    return () => { cancelled = true; if (!finished) graded.current = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, running, allFinished, retryTick, answersLoaded, visible])
-
-  // ставки открываются сразу с появлением экрана — лишний клик убран
-  useEffect(() => {
-    if (preview || race.stage || document.hidden) return
-    void openBets()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, race.stage])
+    }
+    void grade(0)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [projector, running, allFinished, answersLoaded, raceObj, race.seed])
 
   // Сама запись — в lib/raceActions.ts, общая с кнопкой «Начать скачки» в админке (8.62).
   const start = () => startRace(gameState, courseSeconds(s), raceArenaId(s))
-  const openBets = () => openRaceBets(gameState)
   const betting = !race.stage || race.stage === 'betting'
   const scores = useMemo(() => raceObj && (done || allFinished) ? scoreRows(teams, bets, raceObj.places) : [], [raceObj, done, allFinished, teams, bets])
 

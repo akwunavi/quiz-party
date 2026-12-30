@@ -8,13 +8,13 @@ import { MelodyControls } from '../../admin/MelodyControls'
 import { _resetSharedAudioForTests } from '../../../lib/sharedAudio'
 
 type Change = (m: MelodyState) => MelodyState | null
-const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn(), list: vi.fn() }))
+const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn(), list: vi.fn(), preload: vi.fn(), loadAll: vi.fn(() => () => {}) }))
 vi.mock('../../../lib/sessionBag', () => ({ updateBoardAudio: async () => { throw new TypeError('offline') } }))
 vi.mock('../../../lib/transport', () => ({ room: { listTeams: async () => [{ id: 'a' }, { id: 'b' }], listAnswers: io.list } }))
 vi.mock('../../../lib/melodyActions', () => ({ updateMelody: io.update, melodyClick: io.click }))
 vi.mock('../../../lib/audioSource', () => ({
   onStopAll: vi.fn(), createAudio: () => new Audio(), playAudio: io.play,
-  preloadAudio: vi.fn(), preloadAudioAll: () => () => {}, SUPERSEDED: 'superseded',
+  preloadAudio: io.preload, preloadAudioAll: io.loadAll, SUPERSEDED: 'superseded',
 }))
 vi.mock('../../../lib/loudAnalysis', () => ({ watchTracks: () => () => {}, loudStartFor: () => null }))
 vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
@@ -57,6 +57,24 @@ it('запоздалый playing до завершения старого play �
   await act(async () => { audio.dispatchEvent(new Event('playing')) })
   expect(deadlines()).toHaveLength(1)
 })
+it('чинит очередь, если другой проектор сменил только порядок при прежних ставках', async () => {
+  const view = mount()
+  const show = (m: MelodyState) => view.render(<MelodyBoard {...props(m)} />)
+  const start: MelodyState = { stage: 'bids', key: '0-0', order: ['a'], turn: 0 }
+  await show(start)
+  const change = io.update.mock.calls.map(([, fn]) => fn as Change).find(fn => fn(start)?.order?.length === 2)!
+  const correct = change(start)!
+  await show(correct)
+  io.list.mockClear()
+  io.update.mockClear()
+  await show({ ...correct, order: [...correct.order!] })
+  expect(io.list).not.toHaveBeenCalled()
+  const stale = { ...correct, order: [...correct.order!].reverse() }
+  await show(stale)
+  expect(io.list).toHaveBeenCalledTimes(1)
+  expect(io.update.mock.calls.some(([, fn]) => (fn as Change)(stale)?.order?.[0] === correct.order![0])).toBe(true)
+})
+
 it('поздняя пересборка очереди проектора не откатывает клик с пульта или проектора', async () => {
   const view = mount()
   const m: MelodyState = { stage: 'bids', key: '0-0', order: ['a'], turn: 0 }
@@ -214,4 +232,81 @@ it('при обрыве во время проверки листа ждёт с�
   expect(change(m)).toMatchObject({ stage: 'passed', turn: 1 })
   expect(change({ ...m, deadline: 'shifted' })).toBeNull()
   expect(change({ ...m, answerClosed: true })).toBeNull()
+})
+
+it.each(['listen', 'passed'] as const)('опрос и буферизация не запускают второй трек (%s)', async stage => {
+  vi.useFakeTimers()
+  const view = mount()
+  const m: MelodyState = { key: '0-0', stage, order: ['a', 'b'], turn: stage === 'passed' ? 1 : 0,
+    startSec: 8, deadline: stage === 'listen' ? new Date(Date.now() + 8000).toISOString() : undefined }
+  const poll = (rev: number) => {
+    const p = props({ ...m, order: ['a', 'b'] })
+    return view.render(<MelodyBoard {...p} gameState={{ ...p.gameState, state_rev: rev }} />)
+  }
+  await poll(1)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  await poll(2)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  const audio: HTMLAudioElement = io.play.mock.calls[0][0]
+  await act(async () => { audio.dispatchEvent(new Event('playing')) })
+  await poll(3)
+  await act(async () => { audio.dispatchEvent(new Event('waiting')) })
+  await poll(4)
+  await act(async () => { audio.dispatchEvent(new Event('playing')) })
+  expect(io.play).toHaveBeenCalledTimes(1)
+  expect(io.loadAll).toHaveBeenCalledTimes(1)
+  expect(io.update).not.toHaveBeenCalled()
+  await act(async () => {
+    if (stage === 'passed') audio.dispatchEvent(new Event('ended'))
+    await vi.advanceTimersByTimeAsync(1100)
+  })
+  expect(io.update).toHaveBeenCalledTimes(1)
+  expect(io.update.mock.calls[0][1](m)).toMatchObject({
+    stage: stage === 'listen' ? 'bidding' : 'passed', deadline: expect.any(String),
+  })
+})
+
+it('с той же плиткой подгружает новый файл, старый опрос не гасит ставку', async () => {
+  vi.useFakeTimers()
+  const view = mount()
+  const next = props({ key: '0-0', stage: 'spinning', deadline: new Date(Date.now() + 4000).toISOString() })
+  const render = (audio: string) => {
+    const settings = { themes: [{ name: 'Кино', tracks: [{ audio }] }] }
+    return view.render(<MelodyBoard {...next} round={{ ...next.round, settings }} />)
+  }
+  await render('a')
+  await render('c')
+  await render('c')
+  expect(io.preload.mock.calls.map(args => args[0])).toEqual(['a', 'c'])
+  expect(io.loadAll).toHaveBeenCalledTimes(2)
+  expect(io.play).not.toHaveBeenCalled()
+})
+
+it('запоздавшая проверка не отдаёт ход другой команде после смены игрока', async () => {
+  const view = mount()
+  let release!: (rows: unknown[]) => void
+  io.list.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  const m: MelodyState = { stage: 'answering', key: '0-0', order: ['a', 'b'],
+    deadline: new Date(Date.now() - 1000).toISOString() }
+  await view.render(<MelodyBoard {...props(m)} />)
+  await view.render(<MelodyBoard {...props({ ...m, order: ['b', 'a'], deadline: undefined })} />)
+  await act(async () => { release([]) })
+  expect(io.update).not.toHaveBeenCalled()
+})
+
+it('при долгом чтении ставок повторный опрос не отменяет закрытие и не пишет поверх нового трека', async () => {
+  const view = mount()
+  let release!: (rows: unknown[]) => void
+  io.list.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  const m: MelodyState = { stage: 'bidding', key: '0-0', deadline: new Date(Date.now() - 500).toISOString() }
+  const p = props(m)
+  await view.render(<MelodyBoard {...p} />)
+  await view.render(<MelodyBoard {...props({ ...m })} gameState={{ ...p.gameState, state_rev: 9 }} />)
+  expect(io.list).toHaveBeenCalledTimes(1)
+  await act(async () => { release([]) })
+  expect(io.update).toHaveBeenCalledTimes(1)
+  const [base, change] = io.update.mock.calls[0]
+  expect(base.state_rev).toBe(9)
+  expect(change(m)).toMatchObject({ stage: 'bids' })
+  expect(change({ ...m, key: '0-1' })).toBeNull()
 })

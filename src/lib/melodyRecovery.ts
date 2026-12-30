@@ -41,13 +41,18 @@ type Progress = {
 }
 let last: { key: string; pause: number; listenEnd: number; progress: Progress } | undefined
 
-export function melodyPlayback(game: GameState, src?: string) {
+// Ревизия сессии и дедлайн уже звучащего отрывка не означают новый запуск.
+export function melodyPlaybackScope(game: GameState, src?: string) {
   const m = game.melody ?? {}
   const pause = game.pause_ms ?? 0
   const key = JSON.stringify([getRoomId(), game.id, game.game_id, game.pack_id, game.round_number,
-    game.phase, m.key, m.stage, m.turn, m.order?.[m.turn ?? 0], m.startSec, m.bidOpensAt, src])
+    game.phase, game.question_index, m.key, m.stage, m.turn, m.order?.[m.turn ?? 0], m.startSec, m.bidOpensAt, src])
   // При округлении интервала БД и ISO-меток до миллисекунд возможна разница в 1 мс.
   const listenEnd = m.stage === 'listen' && m.deadline ? Date.parse(m.deadline) - pause : 0
+  return { key, pause, listenEnd }
+}
+
+export function melodyPlayback({ key, pause, listenEnd }: ReturnType<typeof melodyPlaybackScope>) {
   const progress: Progress = last && last.key === key && pause > last.pause && Math.abs(last.listenEnd - listenEnd) <= 1
     ? { ...last.progress } : { heardMs: 0, position: 0 }
   return { progress, remember() { last = { key, pause, listenEnd, progress } } }

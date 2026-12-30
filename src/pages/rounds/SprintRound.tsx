@@ -5,7 +5,7 @@ import { isPackPicture } from '../../lib/packMediaKind'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl, lenClass } from '../../lib/media'
 import { gotoAnswers } from '../../lib/gameActions'
-import { navFrom, patchSessionFrom, quietStale, StaleNavError } from '../../lib/navGuard'
+import { screenFrom, patchSessionFrom, quietStale, StaleNavError } from '../../lib/navGuard'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { GameState, SprintSettings, Question } from '../../types/quiz'
 import { createAudio } from '../../lib/audioSource'
@@ -116,15 +116,34 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
     return () => { cancelled = true; try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
   }, [preview, gameState.timer_started_at, bgMusic])
 
+  // При каждом опросе приходит новый объект. Снимок для защиты перехода
+  // обновляем отдельно, а таймер привязываем к конкретному показу спринта.
+  const latest = useRef(gameState)
+  useEffect(() => { latest.current = gameState }, [gameState])
+  const { game_id, pack_id, round_number, question_index, timer_started_at, pause_ms } = gameState
+  const autoReview = !preview && gameState.phase === 'question' && !gameState.paused_at && !gameState.reveal
   useEffect(() => {
-    if (preview || !gameState.timer_started_at || document.hidden) return
-    const endsAt = new Date(gameState.timer_started_at).getTime() + round.timer_seconds * 1000
-    const ms = endsAt - serverNow() + afterTimer * 1000
-    // 9.78: только если игра всё ещё на спринте — таймер мог пережить уход с пульта
-    const from = navFrom(gameState)
-    const t = setTimeout(() => { void gotoAnswers(0, false, from).catch(quietStale) }, Math.max(0, ms))
-    return () => clearTimeout(t)
-  }, [preview, gameState.timer_started_at])
+    if (!autoReview || !timer_started_at) return
+    const from = screenFrom(latest.current)
+    const due = Date.parse(timer_started_at) + round.timer_seconds * 1000 + afterTimer * 1000
+    let timer: number
+    let sent = false
+    const schedule = () => {
+      clearTimeout(timer)
+      if (document.hidden || sent) return
+      timer = window.setTimeout(() => {
+        if (document.hidden || sent) return
+        sent = true
+        void gotoAnswers(0, false, from).catch(quietStale)
+      }, Math.max(0, due - serverNow()))
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [autoReview, game_id, pack_id, round_number, question_index, timer_started_at, pause_ms, round.timer_seconds, afterTimer])
 
   if (pack.theme === 'theatre') {
     return <TheatreSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds}

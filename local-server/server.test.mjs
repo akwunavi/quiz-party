@@ -250,6 +250,43 @@ describe('локальный сервер: игровые данные (armed)',
     expect(missing.status).toBe(404)
   })
 
+  it('экспорт изолирует игры на одном сервере и сохраняет исходные результаты', async () => {
+    const write = async (path, method, data) => {
+      const result = await api(path, { method, body: JSON.stringify(data) })
+      expect(result.status).toBe(200)
+    }
+    const select = game_id => write('session', 'PATCH', { game_id })
+    for (const [game_id, id, round] of [['g1', 't1', 1], ['g2', 't2', 2]]) {
+      await select(game_id)
+      await write('teams', 'POST', { id, game_id, name: 'Орлы' })
+      await write('answers', 'POST', [{
+        team_id: id, game_id, question_ref: 'q-1', round_number: 0,
+        answer_text: id, stake: 0, is_correct: false,
+      }])
+      await write('blitz?round=' + round, 'PUT', { order: [id] })
+    }
+    // Одного фильтра по команде или только по игре недостаточно.
+    await write('answers', 'POST', [
+      { team_id: 't1', game_id: 'g2', question_ref: 'q-2', round_number: 0, answer_text: 'x' },
+      { team_id: 't2', game_id: 'g1', question_ref: 'q-3', round_number: 0, answer_text: 'y' },
+    ])
+    const teams = (await api('teams')).body
+    const answers = (await api('answers')).body
+    expect(teams).toHaveLength(2)
+    expect(answers).toHaveLength(4)
+    for (const index of [1, 0]) {
+      if (index === 0) await select('g1')
+      const dump = await api('export')
+      expect(dump.status).toBe(200)
+      expect(dump.body.session.game_id).toBe(teams[index].game_id)
+      expect(dump.body.teams).toEqual([teams[index]])
+      expect(dump.body.answers).toEqual([answers[index]])
+      expect(dump.body.blitz).toMatchObject([{ round_number: index + 1, state: { order: [teams[index].id] } }])
+    }
+    expect((await api('teams')).body).toEqual(teams)
+    expect((await api('answers')).body).toEqual(answers)
+  })
+
   it('GET /api/export отдаёт весь локальный прогон', async () => {
     await api('teams', { method: 'POST', body: JSON.stringify({ name: 'Жёлтые', color: '#ff0' }) })
     const dump = await api('export')
@@ -265,6 +302,27 @@ describe('локальный сервер: игровые данные (armed)',
 // коммита) не знает про state_rev — сервер должен грузиться, трактуя
 // отсутствующее поле как версию 0, а не падать/терять данные.
 describe('локальный сервер: старый state.json без state_rev', () => {
+  it.each([false, true])('не теряет ответы без меток игры, есть другая игра = %s', async mixed => {
+    await new Promise(resolve => server.close(resolve))
+    const team = { id: 'a', name: 'Орлы' }
+    const answer = { team_id: 'a', question_ref: 'q-1', stake: 0, is_correct: false }
+    const state = {
+      gameId: 'old-game', armed: true, rev: 3, session: { game_id: 'old-game', phase: 'lobby' },
+      teams: mixed ? [team, { id: 'b', game_id: 'other' }] : [team], answers: [answer], blitz: {}, packs: {},
+    }
+    fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify(state))
+    server = createServer({ dataDir, appDir, pin: TEST_PIN }).server
+    await new Promise(resolve => server.listen(0, resolve))
+    baseUrl = `http://127.0.0.1:${server.address().port}`
+    const dump = await api('export')
+    if (mixed) {
+      expect(dump.status).toBe(409)
+    } else {
+      expect(dump.status).toBe(200)
+      expect(dump.body).toMatchObject({ teams: [team], answers: [answer] })
+    }
+  })
+
   it('грузится нормально, state_rev трактуется как 0', async () => {
     await new Promise(resolve => server.close(resolve))
     const oldState = {

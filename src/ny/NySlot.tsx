@@ -11,8 +11,16 @@ export const NY_SLOT_FX = 'ny-slot-fx'
 export function NySlot({ where, children }: { where: typeof NY_SLOT_BG | typeof NY_SLOT_FX; children: ReactNode }) {
   const [el, setEl] = useState<HTMLElement | null>(null)
   useLayoutEffect(() => {
-    const n = document.getElementById(where)
-    if (n !== el) setEl(n)
-  })
-  return el ? createPortal(children, el) : null
+    // Слои сцены монтируются отдельно от лобби. Ищем слот до первого
+    // кадра, а затем следим и за заменой узла с тем же id при смене темы.
+    const sync = () => {
+      const target = document.getElementById(where)
+      if (target !== el) setEl(target)
+    }
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['id'] })
+    return () => observer.disconnect()
+  }, [where, el])
+  return el?.id === where ? createPortal(children, el) : null
 }
