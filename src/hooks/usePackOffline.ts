@@ -8,7 +8,7 @@ import { needsProjectorGraphics } from '../lib/projectorGraphics'
 import { warmServiceWorker } from '../lib/sw'
 import { arenaUrls } from '../lib/bulldog/arena/prefetch'
 
-type Session = { phase: 'idle' | 'checking' | 'ready' | 'downloading' }
+type Session = { id: string | null; phase: 'idle' | 'checking' | 'ready' | 'downloading' }
 
 /** Одна проверка кеша на выбранный пакет. Повторный опрос игры или
  *  смена настроек времени не должны сбрасывать ход загрузки. */
@@ -20,11 +20,15 @@ export function usePackOffline(pack: LoadedPack | null) {
 
   // Запущенное скачивание может закончиться после выбора другого пакета.
   // Файлы останутся в кеше, но его прогресс не попадёт в новую панель.
-  const current = useRef<Session>({ phase: 'idle' })
+  const current = useRef<Session>({ id: null, phase: 'idle' })
+  const downloads = useRef(new Map<string, PreloadProgress>())
   useEffect(() => {
+    // Если вернулись в ещё скачиваемый пакет, подключаемся к той же загрузке.
+    const active = packId ? downloads.current.get(packId) : undefined
+    current.current = { id: packId, phase: active ? 'downloading' : 'idle' }
     setStatus(null)
-    setProgress(null)
-    return () => { current.current = { phase: 'idle' } }
+    setProgress(active ?? null)
+    return () => { current.current = { id: null, phase: 'idle' } }
   }, [packId])
 
   useEffect(() => {
@@ -41,23 +45,25 @@ export function usePackOffline(pack: LoadedPack | null) {
 
   const start = useCallback(async () => {
     const session = current.current
-    if (!pack || session.phase === 'downloading') return
+    if (!pack || session.id !== pack.id || session.phase === 'downloading') return
     session.phase = 'downloading'
+    if (persist == null) {
+      const protection = await requestPersistentStorage()
+      if (current.current !== session) return
+      setPersist(protection)
+    }
     try {
-      if (persist == null) {
-        const protection = await requestPersistentStorage()
-        if (current.current !== session) return
-        setPersist(protection)
-      }
       const graphics = needsProjectorGraphics(pack.theme, pack.settings?.show_intro, pack.settings?.show_final_cinematic)
       void warmServiceWorker(arenaUrls(import.meta.env.BASE_URL, pack.rounds), graphics)
       const result = await downloadPackForOffline(pack, p => {
-        if (current.current === session) setProgress(p)
+        downloads.current.set(pack.id, p)
+        if (current.current.id === pack.id) setProgress(p)
       })
-      if (current.current === session) setStatus({ total: result.total, have: result.total - result.failed.length })
+      if (current.current.id === pack.id) setStatus({ total: result.total, have: result.total - result.failed.length })
       return result
     } finally {
-      session.phase = 'ready'
+      downloads.current.delete(pack.id)
+      if (current.current.id === pack.id) current.current.phase = 'ready'
     }
   }, [pack, persist])
 

@@ -55,7 +55,11 @@ jobs:
           Object.assign(pkg.devDependencies, {vite:'^7.0.0', '@vitejs/plugin-react':'^5.0.0', vitest:'^4.0.0'})
           fs.writeFileSync(process.env.RUNNER_TEMP+'/next/package.json', JSON.stringify(pkg,null,2))
           JS
-          (cd "$RUNNER_TEMP/next" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
+          (
+            cd "$RUNNER_TEMP/next"
+            npx --yes --package npm@11 npm install --package-lock-only --ignore-scripts --no-audit --no-fund ||
+              npm install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+          )
           node <<'JS'
           const fs = require('node:fs')
           const pkg = require('./package.json')
@@ -78,8 +82,13 @@ jobs:
             console.log('QPEND', f, s.length)
           }
           JS
-          npm ci --ignore-scripts --no-fund --no-audit
+      - name: Проверить воспроизводимость обычной командой
+        id: fresh
+        run: npm ci --ignore-scripts --no-fund --no-audit
       - run: npx tsc --noEmit
-      - run: npx eslint . --max-warnings=0
-      - run: npx vite build
-      - run: npx vitest run
+      - if: ${{ !cancelled() && steps.fresh.outcome == 'success' }}
+        run: npx eslint . --max-warnings=0
+      - if: ${{ !cancelled() && steps.fresh.outcome == 'success' }}
+        run: npx vite build
+      - if: ${{ !cancelled() && steps.fresh.outcome == 'success' }}
+        run: npx vitest run

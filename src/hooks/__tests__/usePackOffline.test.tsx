@@ -89,3 +89,24 @@ it('запоздавшая проверка кеша не отменяет ре�
   await act(async () => { old.resolve({ have: 0, total: 4 }) })
   expect(read().status).toEqual({ have: 4, total: 4 })
 })
+
+it('возврат в ещё загружаемый пакет показывает текущий прогресс и итог, без второго скачивания', async () => {
+  const wait = pending<PreloadProgress>()
+  vi.mocked(downloadPackForOffline).mockImplementationOnce(async (_pack, emit) => {
+    emit({ ...done, done: 2, running: true })
+    const result = await wait.promise
+    emit(result)
+    return result
+  })
+  const { read, select } = await setup()
+  await act(async () => { void read().start() })
+  await select(next)
+  expect(read().progress).toBeNull()
+  await select(first)
+  expect(read().progress?.done).toBe(2)
+  expect(read().running).toBe(true)
+  await act(async () => { void read().start(); wait.resolve(done) })
+  expect(downloadPackForOffline).toHaveBeenCalledTimes(1)
+  expect(read().running).toBe(false)
+  expect(read().status).toEqual({ have: 4, total: 4 })
+})
