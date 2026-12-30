@@ -1,6 +1,7 @@
 // ═══ Вход хоста: проектор и админка требуют логина (RLS не пустит без него) ═══
 // Игроков это не касается — /player работает без входа.
 import { useState } from 'react'
+import { HostOwner } from '../lib/hostOwner'
 import { signIn, useEditorUser } from '../lib/auth'
 import { isLocalMode } from '../lib/transport/mode'
 import { VERSION } from '../version'
@@ -21,7 +22,7 @@ export function HostGate({ children }: { children: React.ReactNode }) {
 
   if (local) return <>{children}</>
   if (loading) return <div className="gate-screen"><div className="mono-tag">ПРОВЕРЯЕМ ВХОД…</div></div>
-  if (user) return <>{children}</>
+  if (user) return <HostOwner.Provider value={user.role === 'owner' ? user.id : null}>{children}</HostOwner.Provider>
 
   return (
     <div className="gate-screen">

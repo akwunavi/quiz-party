@@ -10,6 +10,7 @@ import { AnswerTime, RecapSlides } from './host/RoundClosing'
 import { QuestionAudio } from './host/QuestionAudio'
 export { stopAllAudio as stopAllMedia } from '../lib/audioSource'
 import { useActivePack } from '../hooks/useActivePack'
+import { useProjectorWakeLock } from '../hooks/useProjectorWakeLock'
 import { useRemoteAudio } from './RemoteAudio'
 import { Lobby } from '../theatre/Lobby'
 import { TheatreGrid, TheatrePuzzleQuestion } from '../theatre/puzzles'
@@ -88,6 +89,7 @@ import { LobbyTeams } from '../components/screens/LobbyTeams'
 export function HostScreen() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'host')
+  const wakeNotice = useProjectorWakeLock(roomId, gameState)
   useRemoteAudio(gameState?.paused_at ? null : gameState)
   // 9.76: колонки/ТВ не засыпают в паузах — иначе съедается начало озвучки
   // и секундный отрывок мелодии (lib/audioKeepAlive.ts). Поток не
@@ -134,6 +136,7 @@ export function HostScreen() {
           последнее из них не прошло (нет сети до базы), зал не должен
           узнавать об этом только по молчанию проектора — см. LinkBadge. */}
       <LinkBadge corner />
+      {wakeNotice}
     </ThemeLayer>
   )
 }

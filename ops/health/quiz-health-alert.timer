@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for backup incidents when owner notifications are configured
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

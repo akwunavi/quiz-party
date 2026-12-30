@@ -1,4 +1,5 @@
 import './gamePause.css'
+import '../theatre/player.css'
 import { claimTransfer } from '../lib/transport/teamDevice'
 import { isLocalMode } from '../lib/transport/mode'
 import {registerWager} from '../lib/wagerActions'
@@ -25,7 +26,7 @@ import { ThemeLayer } from '../components/ThemeLayer'
 import { uuid } from '../lib/uuid'
 import type { Team, MelodySettings } from '../types/quiz'
 import { useAnswers } from '../hooks/useAnswers'
-import { TEAM_PALETTE } from '../lib/teamColors'
+import { TEAM_PALETTE, TEAM_COLOR_NAMES } from '../lib/teamColors'
 import { TEAM_EMOJI_GROUPS } from '../lib/teamEmoji'
 import { BottomSheet } from '../components/BottomSheet'
 import { Hint, useHint } from '../components/Hint'
@@ -46,7 +47,7 @@ export function PlayerPage() {
 
   if (!gsLoading && !roomId) return <RoomPicker route="/player" forPlayer />
   return (
-    <ThemeLayer theme={pack?.theme ?? 'classic'}>
+    <ThemeLayer isPlayer theme={pack?.theme ?? 'classic'}>
       {gameState?.paused_at && <div role="status" className="game-pause-note">Таймер на паузе</div>}
       {gameState?.pack_id && !pack && error
         ? <Waiting team={team??undefined} message={error} retry={retryNow} />
@@ -229,7 +230,7 @@ function Register({ onDone, gameId, wager, reconnect }: {reconnect: boolean; wag
   return (
     <div className="pl-register">
       <h1>Регистрация команды</h1>
-      <input value={name} onChange={e => setName(e.target.value)} placeholder="Название команды" />
+      <input aria-label="Название команды" value={name} onChange={e => setName(e.target.value)} placeholder="Название команды" />
       <div className="pl-picks">
         <button type="button" className="pl-pick" onClick={() => setSheet('color')}>
           <span className="pl-pick-swatch" style={{ background: color }} />
@@ -258,7 +259,8 @@ function Register({ onDone, gameId, wager, reconnect }: {reconnect: boolean; wag
         <BottomSheet title="Выберите цвет" onClose={() => setSheet(null)}>
           <div className="colors">
             {COLORS.map(c => (
-              <button key={c} className={`color-dot${color === c ? ' sel' : ''}`}
+              <button key={c} type="button" aria-label={TEAM_COLOR_NAMES[c]} aria-pressed={color === c}
+                className={`color-dot${color === c ? ' sel' : ''}`}
                 onClick={() => { setColor(c); setSheet(null) }} style={{ background: c, color: c }} />
             ))}
           </div>
@@ -272,7 +274,7 @@ function Register({ onDone, gameId, wager, reconnect }: {reconnect: boolean; wag
                 <div className="pl-emoji-group-label">{g.label}</div>
                 <div className="pl-emoji-grid">
                   {g.items.map(e => (
-                    <button key={e} type="button" className={`pl-emoji-cell${icon === e ? ' sel' : ''}`}
+                    <button key={e} type="button" aria-pressed={icon === e} className={`pl-emoji-cell${icon === e ? ' sel' : ''}`}
                       onClick={() => { setIcon(e); setSheet(null) }}><TeamIcon icon={e} /></button>
                   ))}
                 </div>

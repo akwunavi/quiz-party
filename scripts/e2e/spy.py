@@ -46,7 +46,8 @@ def check(origin, pin, api, browser, out):
     p = page('player', team)
     def tap(name):
         print(name, flush=True)
-        a.get_by_role('button', name=name, exact=True).first.tap()
+        # В верхней панели есть одноимённая пауза всей игры.
+        a.locator('.remote-slot').get_by_role('button', name=name, exact=True).tap()
     try:
         h.wait_for_selector('.spy-board')
         assert h.locator('.spy-board').bounding_box()['height'] >= 700
@@ -59,7 +60,9 @@ def check(origin, pin, api, browser, out):
             assert abs(int(p.locator('.spy-row.lit b').inner_text())-int(h.locator('.spy-ticks .lit').inner_text()))<=1
             if not j:
                 tap('Пауза')
-                p.get_by_text('Пауза', exact=True).wait_for()
+                expect(p.locator('.spy-step b')).to_have_text('Пауза', timeout=15000)
+                state = api('session')
+                assert state['paused_at'] is None and state['melody']['spy']['phase'] == 'pause'
                 a.once('dialog', lambda d:d.accept())
                 a.get_by_role('button', name='Сбой звука').tap()
                 p.wait_for_selector('.spy-row.lit')

@@ -15,7 +15,7 @@ export function ConnectionDot() {
   const trouble = !online || state.lastError
   return (
     <>
-      <span title={!online ? 'нет связи' : state.lastError ? 'ошибка отправки' : state.pending ? 'ожидаем отправки' : 'онлайн'} style={{
+      <span className="pl-connection" title={!online ? 'нет связи' : state.lastError ? 'ошибка отправки' : state.pending ? 'ожидаем отправки' : 'онлайн'} style={{
         position: 'fixed', top: 10, right: 10, width: 10, height: 10, borderRadius: 5,
         background: trouble ? '#f43f5e' : state.pending ? '#f59e0b' : '#22c55e', zIndex: 50,
       }} />

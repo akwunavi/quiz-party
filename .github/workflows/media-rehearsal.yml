@@ -2,7 +2,7 @@ name: Проверка восстановления медиатеки
 on:
   workflow_dispatch:
   push:
-    branches: [ops/continuity-197]
+    branches: [ops/storage-pairs-198]
   pull_request:
     paths: ['ops/media/**', '.github/workflows/media-rehearsal.yml']
   schedule:
@@ -12,19 +12,34 @@ permissions:
 jobs:
   restore:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           sparse-checkout: ops/media
           persist-credentials: false
       - run: python3 -B ops/media/test_snapshot.py
-      - run: systemd-analyze verify ops/media/quiz-media.service ops/media/quiz-media.timer
+      - run: python3 -B ops/media/test_install.py
+      - run: systemd-analyze verify ops/media/*.service ops/media/*.timer
       - name: Восстановление тестовой базы и медиатеки без сети
         run: |
           docker build -t restore-lab - <<'DOCKER'
           FROM postgres:17-bookworm
-          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 ffmpeg restic rclone
           DOCKER
-          docker run --rm --network none --user postgres -v "$PWD/ops/media:/media-test:ro" \
-            restore-lab bash /media-test/rehearse.sh
+          docker run --rm --network none --cap-drop=ALL --user postgres -v "$PWD/ops/media:/media-test:ro" \
+            restore-lab bash -ec 'bash /media-test/rehearse.sh && bash /media-test/test_replica.sh && bash /media-test/test_drive_recovery.sh && python3 -B /media-test/test_drive.py'
+      - name: Сборка автономного установщика и вывод контрольной суммы
+        run: |
+          python3 -B ops/media/build.py > "$RUNNER_TEMP/install-media.py"
+          python3 -I -m py_compile "$RUNNER_TEMP/install-media.py"
+          sha256sum "$RUNNER_TEMP/install-media.py"
+      - name: Проверка установки на одноразовой Ubuntu
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        run: bash ops/media/ubuntu.sh "$RUNNER_TEMP/install-media.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: media-installer
+          path: ${{ runner.temp }}/install-media.py
+          if-no-files-found: error
+          retention-days: 7
