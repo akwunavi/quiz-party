@@ -24,3 +24,43 @@ jobs:
       - run: npx eslint . --max-warnings=0
       - run: npx vitest run
       - run: npx vite build
+  measure:
+    if: github.head_ref == 'codex/host-navigation-debt'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - name: Сравнение зависимостей сборки без изменения рабочих библиотек игры
+        run: |
+          set -e
+          report() {
+            npm audit "$@" --json > "$RUNNER_TEMP/report.json" || test "$?" -eq 1
+            node -e "const r=require(process.env.RUNNER_TEMP+'/report.json'); console.log('QPDEPS',JSON.stringify(r.metadata.vulnerabilities),Object.keys(r.vulnerabilities).sort().join(','))"
+          }
+          report --omit=dev
+          report
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit -D vite@7 @vitejs/plugin-react@5 vitest@4
+          report
+          report --omit=dev
+          node <<'JS'
+          const fs = require('node:fs')
+          for (const item of Object.values(require('./package-lock.json').packages)) {
+            if (item.resolved && !/^https:\/\/registry\.npmjs\.org\/[A-Za-z0-9._@%+\/-]+$/.test(item.resolved)) throw Error('Expected only public npm packages')
+          }
+          for(const f of ['package.json','package-lock.json']) {
+            const s=fs.readFileSync(f,'utf8')
+            for (let i=0;i<s.length;i+=1600) console.log('QPLOCK', f, i, JSON.stringify(s.slice(i,i+1600)))
+            console.log('QPEND', f, s.length)
+          }
+          JS
+          npm ci --ignore-scripts --no-fund --no-audit
+      - run: npx tsc --noEmit
+      - if: always()
+        run: npx vite build
+      - if: always()
+        run: npx vitest run
