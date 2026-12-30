@@ -103,7 +103,9 @@ class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 export function App() {
   return (
-    <HashRouter>
+    // При медленной смене страницы сразу скрываем прежние кнопки ведущего.
+    // Режим по умолчанию в v7 оставляет прошлый экран до завершения lazy().
+    <HashRouter useTransitions={false}>
       <ChunkBoundary>
         <Prefetch />
         <Suspense fallback={<ScreenLoading />}>

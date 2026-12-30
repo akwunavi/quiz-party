@@ -32,9 +32,11 @@ def check(pw, build, out):
     out.mkdir(parents=True, exist_ok=True)
     with local_game(build) as (origin, pin, api):
         api('pack/demo', pack)
+        api('session', dict(game_id='test', pack_id='demo', phase='lobby', round_number=0,
+                            question_index=0, timer_started_at=None, reveal=False), 'PATCH')
         browser = pw.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'))
         page = browser.new_page(viewport=dict(width=1280, height=800), service_workers='block')
-        scripts, errors, images = [], [], {}
+        scripts, errors, images, held = [], [], {}, []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.add_init_script(f'localStorage.setItem("qp-local-pin", {json.dumps(str(pin))})')
         page.add_init_script("""if (!location.hash) {
@@ -50,6 +52,9 @@ def check(pw, build, out):
                     return r.fulfill(content_type=mime, body=data)
                 if path.endswith('.js'):
                     scripts.append(path.rsplit('/', 1)[-1])
+                    if scripts[-1].startswith('EditorApp-'):
+                        held.append(r)
+                        return
                 return r.continue_()
             if not req.url.startswith('https://fixture.invalid/'):
                 return r.abort()
@@ -90,7 +95,24 @@ def check(pw, build, out):
               return c.toDataURL(type).split(',')[1]
             }""", [mime, color])
             images['/api/media/' + name] = (mime, base64.b64decode(data))
+        page.evaluate("location.hash = '#/admin?room=local&hide=1'")
+        start = page.get_by_role('button', name='Начать игру', exact=True)
+        expect(start).to_be_visible(timeout=15000)
+        # Не отдаём код редактора, пока не убедимся, что пульт уже скрыт.
         page.evaluate("location.hash = '#/editor'")
+        try:
+            expect(page.get_by_text('ЗАГРУЖАЕМ ЭКРАН…', exact=True)).to_be_visible()
+            expect(start).to_be_hidden()
+            for _ in range(100):
+                if held:
+                    break
+                page.wait_for_timeout(30)
+            assert held, scripts
+            assert api('session')['phase'] == 'lobby'
+        finally:
+            for request in held:
+                request.continue_()
+        print('Previous controls hidden during pending route OK', flush=True)
         page.get_by_label('Электронная почта').fill(user['email'])
         page.get_by_label('Пароль', exact=True).fill('fixture')
         page.get_by_role('button', name='Войти', exact=True).click()
@@ -114,6 +136,9 @@ def check(pw, build, out):
             assert question['question_text'] in q and 'Синий' not in q and 'Синий' in a
             media = [zipfile.read(p) for p in zipfile.namelist() if p.startswith('ppt/media/')]
             assert all(data in media for _, data in images.values())
+        page.go_back()
+        expect(page).to_have_url(origin + '/quiz-party/#/admin?room=local&hide=1')
+        expect(start).to_be_visible()
         page.go_back()
         expect(page).to_have_url(origin + '/quiz-party/#/player?room=local&pack=demo')
         expect(export).to_have_count(0)
