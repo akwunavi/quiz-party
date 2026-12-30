@@ -93,12 +93,19 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
       const cached = await readPack<LoadedPack>(storeId)
       if (cached) { memCache.set(cacheKey, cached); return cached }
     } catch { /* IndexedDB недоступен — пробуем localStorage ниже */ }
-    const cachedLs = localStorage.getItem(LS_KEY(packId))
-    if (cachedLs) {
-      const loaded = JSON.parse(cachedLs) as LoadedPack
-      memCache.set(cacheKey, loaded)
-      return loaded
-    }
+    // До разделения ролей в localStorage сохранялся полный пакет. Телефон
+    // может восстановиться только из своей копии IndexedDB выше.
+    if (forPlayer) throw err
+    try {
+      const cachedLs = localStorage.getItem(LS_KEY(packId))
+      if (cachedLs) {
+        const loaded = JSON.parse(cachedLs) as LoadedPack
+        if (loaded?.id === packId && Array.isArray(loaded.rounds)) {
+          memCache.set(cacheKey, loaded)
+          return loaded
+        }
+      }
+    } catch { /* Закрытый или повреждённый старый кеш не подменяет ошибку сети. */ }
     throw err
   }
 }

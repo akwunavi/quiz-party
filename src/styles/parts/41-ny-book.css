@@ -760,7 +760,7 @@
    высота = --tch, поэтому края сохраняют пропорции (масштаб k = tch/662), а ширина — любая. Имя — HTML-слой в области пергамента (padding), не на краях. */
 .theme-ny_book .bk-tc { --k: calc(var(--tch) / 662); position: relative; box-sizing: border-box; display: block; width: 100%; height: var(--tch); min-width: 0;
   border: solid transparent; border-width: 0 calc(153 * var(--k)) 0 calc(480 * var(--k));
-  border-image: url('/quiz-party/ny-book/team-card.webp') 0 153 0 480 fill / 0 calc(153 * var(--k)) 0 calc(480 * var(--k)) / 0 stretch;
+  border-image: url('/ny-book/team-card.webp') 0 153 0 480 fill / 0 calc(153 * var(--k)) 0 calc(480 * var(--k)) / 0 stretch;
   padding: calc(100 * var(--k)) 0 calc(222 * var(--k)); transition: filter .2s, transform .2s; }
 .theme-ny_book .bk-tc-box { position: absolute; left: 0; right: 0; top: calc(100 * var(--k)); bottom: calc(222 * var(--k)); display: flex; align-items: center; gap: calc(14 * var(--k)); min-width: 0; padding: 0 calc(18 * var(--k)); }
 .theme-ny_book .bk-tc-text { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; }
@@ -1053,7 +1053,7 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 .theme-ny_book.mel-overlay .mel-modal.bk-scroll, .theme-ny_book.mel-overlay .mel-modal {
   --sc-h: min(calc(900 * var(--u)), 94vh); width: calc(var(--sc-h) * 1230 / 1185); height: var(--sc-h); max-width: 96vw; box-sizing: border-box;
   padding: calc(var(--sc-h) * .205) calc(var(--sc-h) * .17 * 1.04) calc(var(--sc-h) * .205) calc(var(--sc-h) * .14 * 1.04);
-  background: url('/quiz-party/ny-book/scroll.webp') center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  background: url('/ny-book/scroll.webp') center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
   filter: drop-shadow(0 calc(26 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .55)); overflow: visible; justify-content: flex-start;
   transform-origin: 50% 0; animation: bk-unroll .75s cubic-bezier(.3, .7, .25, 1) both; }
 .theme-ny_book.mel-overlay .mel-modal::before, .theme-ny_book.mel-overlay .mel-modal::after { display: none !important; }
@@ -1393,7 +1393,7 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
   /* «тиснение»: тёмная нижняя кромка и светлый верх — на верхних гранях букв ложится лёгкая «снежная шапка» */
   filter: drop-shadow(0 -.025em 0 rgba(255, 255, 255, .95)) drop-shadow(0 .05em 0 var(--bk-red-3)); }
 .theme-ny_book .bk-rt-orn { display: flex; align-items: center; justify-content: center; gap: calc(8 * var(--u)); height: calc(72 * var(--u)); }
-.theme-ny_book .bk-rt-sprig { flex: none; width: calc(150 * var(--u)); height: calc(70 * var(--u)); background: url('/quiz-party/ny-book/_tmp/sprig-berries.webp') center / contain no-repeat; }
+.theme-ny_book .bk-rt-sprig { flex: none; width: calc(150 * var(--u)); height: calc(70 * var(--u)); background: url('/ny-book/_tmp/sprig-berries.webp') center / contain no-repeat; }
 .theme-ny_book .bk-rt-sprig.r { transform: scaleX(-1); }
 .theme-ny_book .bk-rt-bow { flex: none; width: calc(92 * var(--u)); height: calc(54 * var(--u)); }
 .theme-ny_book .bk-rt-bow .lp { fill: var(--bk-red); stroke: var(--bk-red-3); stroke-width: 2; }
@@ -1410,7 +1410,7 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
    Картинки-варианты (.choice-img) и другие темы не затронуты. Края свитка (рулоны) не растягиваются — border-image, середина тянется по ширине; ширина плитки — колонка сетки внутри своей страницы. */
 .theme-ny_book :is(.choices-grid, .lay-tile) .choice-plate { --sh: calc(104 * var(--u));
   min-height: var(--sh); padding: calc(10 * var(--u)) calc(var(--sh) * .78) !important; box-sizing: border-box; align-items: center; gap: calc(14 * var(--u));
-  background: none !important; border: solid transparent; border-width: 0 calc(var(--sh) * .9); border-image: url('/quiz-party/ny-book/hscroll-bow.webp') 0 211 0 211 fill / 0 calc(var(--sh) * 1.0446) / calc(var(--sh) * .2277) 0 calc(var(--sh) * .0941) 0 stretch;
+  background: none !important; border: solid transparent; border-width: 0 calc(var(--sh) * .9); border-image: url('/ny-book/hscroll-bow.webp') 0 211 0 211 fill / 0 calc(var(--sh) * 1.0446) / calc(var(--sh) * .2277) 0 calc(var(--sh) * .0941) 0 stretch;
   border-radius: 0; box-shadow: none !important; filter: drop-shadow(0 calc(6 * var(--u)) calc(7 * var(--u)) rgba(60, 30, 10, .32)); }
 .theme-ny_book :is(.choices-grid, .lay-tile) .choice-plate { padding-inline: calc(var(--sh) * .1) calc(var(--sh) * .16) !important; }
 .theme-ny_book :is(.choices-grid, .lay-tile) .choice-plate .key { box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(242, 213, 140, .7), 0 calc(3 * var(--u)) 0 rgba(0, 0, 0, .25); }
@@ -1442,7 +1442,7 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
 /* плашка «Р8 · ВОПРОС 5 / 6» (10.71): небольшой горизонтальный свиток (hscroll.webp), текст прямо на пергаменте; рулоны не перекрывают текст */
 .theme-ny_book .host-topbar :is(.qnum, .mono-tag) { --sh: calc(60 * var(--u)); display: inline-block; text-align: center; line-height: var(--sh) !important; min-height: var(--sh); box-sizing: border-box; white-space: pre;
   padding: 0 calc(var(--sh) * .08) !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; clip-path: none !important;
-  border: solid transparent !important; border-width: 0 calc(var(--sh) * .85) !important; border-image: url('/quiz-party/ny-book/hscroll.webp') 0 196 0 196 fill / 0 calc(var(--sh) * .85) stretch !important;
+  border: solid transparent !important; border-width: 0 calc(var(--sh) * .85) !important; border-image: url('/ny-book/hscroll.webp') 0 196 0 196 fill / 0 calc(var(--sh) * .85) stretch !important;
   filter: drop-shadow(0 calc(4 * var(--u)) calc(5 * var(--u)) rgba(60, 30, 10, .32)); }
 .theme-ny_book .host-topbar .qnum b { color: var(--bk-red); }
 /* плитка в своей рамке: размер свитка и кегль — от высоты рамки (перебивает фиксированные --sh/кегль плиток в потоке) */
@@ -1528,7 +1528,7 @@ html:has(.theme-ny_book .race-screen), body:has(.theme-ny_book .race-screen) { b
   margin: calc(var(--sh) * .2277) 0 calc(var(--sh) * .0941); padding: calc(var(--sh) * .06) calc(var(--sh) * .1) calc(var(--sh) * .07);
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   background: none; box-shadow: none; border-radius: 0; border: solid transparent; border-width: 0 calc(var(--sh) * .9);
-  border-image: url('/quiz-party/ny-book/hscroll-bow.webp') 0 211 0 211 fill / 0 calc(var(--sh) * 1.0446) / calc(var(--sh) * .2277) 0 calc(var(--sh) * .0941) 0 stretch;
+  border-image: url('/ny-book/hscroll-bow.webp') 0 211 0 211 fill / 0 calc(var(--sh) * 1.0446) / calc(var(--sh) * .2277) 0 calc(var(--sh) * .0941) 0 stretch;
   filter: drop-shadow(0 calc(6 * var(--u)) calc(7 * var(--u)) rgba(60, 30, 10, .32)); }
 /* подпись — мелкая красная разрядка (одна строка), ответ — крупно ниже */
 .theme-ny_book :is(.host-screen, .mel-overlay) .answer-plate > .answer-label { flex: none; margin: 0 0 calc(4 * var(--u)); padding: 0; width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: clip;

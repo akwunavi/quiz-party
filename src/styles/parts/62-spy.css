@@ -164,7 +164,7 @@
 .theme-theatre .host-screen.spy-board {
   background:
     linear-gradient(90deg, #09031a44, #09031ac4 55%, #09031a33),
-    url('/quiz-party/theatre/night.webp') center/cover;
+    url('/theatre/night.webp') center/cover;
   color: #fff1cd;
   font-family: Lora, Georgia, serif;
 }

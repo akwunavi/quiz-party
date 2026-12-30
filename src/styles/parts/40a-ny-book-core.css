@@ -144,7 +144,7 @@
 /* 10.74: кожаная лента заголовка лобби. 9-slice: слайсы по краям (свёрнутые концы, 175 px рабочего файла 1300×256 → 108.5 px при масштабе .62) не растягиваются, тянется только середина.
    Лента в слое сцены (z 20, ниже гирлянды z 26): гирлянда с бантом всегда сверху. Координаты — книга (ширина 1792): центр x=896, верх ленты y=98 (сцена 148, ниже основной массы гирлянды), низ свитков y=257 (сцена 307) — выше шапки списка команд (сцена 312). */
 .bk-ribbon { position: absolute; left: 493px; top: 98px; width: 806px; height: 159px; box-sizing: border-box; pointer-events: none;
-  border: solid transparent; border-width: 0 108.5px; border-image: url('/quiz-party/ny-book/lobby-ribbon.webp') 0 175 0 175 fill / 0 108.5px / 0 stretch;
+  border: solid transparent; border-width: 0 108.5px; border-image: url('/ny-book/lobby-ribbon.webp') 0 175 0 175 fill / 0 108.5px / 0 stretch;
   filter: drop-shadow(0 8px 8px rgba(40, 14, 8, .38)); }
 .bk-qr.is-lit { z-index: 91; }
 .bk-qr.is-lit .bk-qr-card { box-shadow: 0 0 0 3px var(--bk-gold), 0 0 0 9px var(--bk-paper), 0 0 0 14px rgba(242, 213, 140, .9), 0 0 60px rgba(255, 214, 140, .55); }
@@ -187,7 +187,7 @@
 /* T3 «Подарочная бирка»: крафтовая бирка со скошенным углом, отверстием с цветным кольцом, штрих-рамкой и хвойной веточкой */
 .bk-t3 .bk-teams-grid { filter: drop-shadow(0 3px 3px rgba(60, 35, 12, .32)); }
 .bk-t3 .bk-team { padding: 0 3.4em 0 2.3em; clip-path: polygon(26px 0, 100% 0, 100% 100%, 26px 100%, 0 50%);
-  background: url('/quiz-party/ny-book/_tmp/sprig-berries.webp') no-repeat right 6px center / auto 82%, linear-gradient(180deg, #f6e8c8, #ead4a4); }
+  background: url('/ny-book/_tmp/sprig-berries.webp') no-repeat right 6px center / auto 82%, linear-gradient(180deg, #f6e8c8, #ead4a4); }
 .bk-t3 .bk-team::before { content: ''; position: absolute; z-index: 2; left: 17px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; border-radius: 50%;
   background: var(--bk-night); box-shadow: 0 0 0 3.5px var(--tc, var(--bk-gold)), 0 0 0 5px rgba(255, 255, 255, .45); }
 .bk-t3 .bk-team::after { content: ''; position: absolute; z-index: 1; inset: 5px 5px 5px 34px; border: 1.5px dashed rgba(138, 106, 36, .75); border-radius: 3px; pointer-events: none; }

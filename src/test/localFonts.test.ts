@@ -19,7 +19,7 @@ it.each([
     const ranges = new Set<string>()
     for (const rule of rules.filter(r => r.includes(`font-weight: ${weight};`))) {
       const range = rule.match(/unicode-range:\s*([^;]+)/)?.[1]
-      const name = rule.match(/\/quiz-party\/fonts\/([\w-]+\.woff2)/)?.[1]
+      const name = rule.match(/url\(['"]?\/fonts\/([\w-]+\.woff2)/)?.[1]
       if (!range || !name) throw new Error(rule)
       ranges.add(range)
       const names = urls.get(range) ?? new Set<string>()

@@ -109,6 +109,44 @@ describe('packLoader: порядок источников', () => {
     expect((await loadPack('p1', true)).id).toBe('p1')
   })
 
+  it('телефон не получает старую полную копию ведущего, включая правильные ответы', async () => {
+    localStorage.setItem('qp-pack-p1', JSON.stringify({
+      ...packRow, rounds: [{ ...roundsRow[0], questions: [{ ...questionsRow[0], answer: { correct: 'А' } }] }],
+    }))
+    networkMode = 'fail'
+    const { loadPack } = await import('../packLoader')
+    expect((await loadPack('p1')).id).toBe('p1')
+    await expect(loadPack('p1', false, false, true)).rejects.toThrow('сеть недоступна')
+  })
+
+  it('при сбое сети телефон сохраняет доступ к своей копии без ответов', async () => {
+    const { savePack } = await import('../packCache')
+    await savePack('p1:p', { ...packRow, rounds: [] })
+    try {
+      networkMode = 'fail'
+      const { loadPack } = await import('../packLoader')
+      expect(await loadPack('p1', true, false, true)).toEqual({ ...packRow, rounds: [] })
+    } finally {
+      const { clearPack } = await import('../packCache')
+      await clearPack('p1:p')
+    }
+  })
+
+  it.each(['{', 'null', '{"id":"other","rounds":[]}', '{"id":"p1"}'])('не берёт повреждённую или чужую копию %s', async raw => {
+    localStorage.setItem('qp-pack-p1', raw)
+    networkMode = 'fail'
+    const { loadPack } = await import('../packLoader')
+    await expect(loadPack('p1')).rejects.toThrow('сеть недоступна')
+  })
+
+  it('недоступность хранилища не скрывает причину ошибки загрузки', async () => {
+    networkMode = 'fail'
+    const { loadPack } = await import('../packLoader')
+    const get = vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw Error('закрыто') })
+    try { await expect(loadPack('p1')).rejects.toThrow('сеть недоступна') }
+    finally { get.mockRestore() }
+  })
+
   it('сеть недоступна и нигде ничего не сохранено — бросает исключение', async () => {
     networkMode = 'fail'
     const { loadPack } = await import('../packLoader')
