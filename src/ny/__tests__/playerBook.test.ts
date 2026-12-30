@@ -33,9 +33,12 @@ describe('Книга на телефоне: стили не задевают д�
 })
 
 describe('Книга на телефоне: декор', () => {
-  const urls = [...css.matchAll(/url\('\/quiz-party\/(ny-book\/[^']+)'\)/g)].map(m => m[1])
+  const urls = [...css.matchAll(/url\('\/(ny-book\/[^']+)'\)/g)].map(m => m[1])
   it('картинки CSS существуют и вместе весят до 160 КБ (hscroll 50 + гирлянда 43 + бугор 33 + ёлка 11)', () => {
-    expect(urls.length).toBeGreaterThanOrEqual(4)
+    expect(urls).toEqual(expect.arrayContaining([
+      'ny-book/hscroll.webp', 'ny-book/player-garland.webp',
+      'ny-book/player-hill.webp', 'ny-book/player-tree.webp',
+    ]))
     let total = 0
     for (const u of new Set(urls)) { const f = path.join(ROOT, 'public', u); expect(fs.existsSync(f), u).toBe(true); total += fs.statSync(f).size }
     expect(total).toBeLessThan(160 * 1024)
