@@ -139,7 +139,8 @@ function tvFormat() {
     check(pack.status !== 'bank' && Number.isInteger(roundNumber) && roundNumber >= 1 && round?.mechanic === 'standard',
       'Выберите обычный раунд standard в игровом пакете.')
     check(!round.off_scoreboard && (round.settings?.pointsPerQuestion ?? 1) === 1 &&
-      !round.settings?.autoAdvance && !round.settings?.useTts && pack.settings?.play_mode !== 'paper',
+      !round.settings?.autoAdvance && (round.settings?.autoAdvanceSec ?? 0) === 0 &&
+      !round.settings?.useTts && pack.settings?.play_mode !== 'paper',
     'Поддерживается раунд для телефонов с ручным переходом и одним баллом за ответ.')
     check((round.answers_reveal ?? pack.settings?.answers_reveal ?? 'after_round') === 'after_question',
       'Выбранный раунд не разрешает показ правильного ответа после вопроса.')

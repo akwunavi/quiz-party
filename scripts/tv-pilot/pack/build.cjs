@@ -82,6 +82,9 @@ async function verify(source, read, sample, updated) {
   const unsupported = structuredClone(source)
   unsupported.rounds[0].questions[0].media.hidden = true
   assert.throws(() => project(unsupported, 1, 1))
+  const timed = structuredClone(source)
+  timed.rounds[0].settings.autoAdvanceSec = 3
+  assert.throws(() => project(timed, 1, 1), /ручным/)
   const repeated = project(source, 1, 1)
   repeated.questions[1].media = repeated.questions[0].media
   assert.equal((await encode(repeated, read)).manifest.files.length, 2)
@@ -147,6 +150,9 @@ async function checkForm(output) {
     await page.locator('#round-list button').first().click()
     assert.match(await page.locator('#backup-note').innerText(),/обычный раунд/)
     assert.equal(await page.inputValue('.prompt'),'Другой вопрос')
+    const timed = structuredClone(backup)
+    timed.rounds[1].settings.autoAdvanceSec=3
+    assert.throws(()=>tvFormat().fromBackup(timed,2,'timed'),/ручным/)
     const hidden = structuredClone(backup)
     hidden.pack.settings.answers_reveal='never'
     assert.throws(()=>tvFormat().fromBackup(hidden,2,'hidden'),/не разрешён/)
