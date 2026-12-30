@@ -12,6 +12,7 @@ import { AfterRoundNav } from '../../components/AfterRoundNav'
 import { BulldogStage } from '../../components/BulldogStage'
 import type { StageInput, StageStats } from '../../lib/bulldog/stage'
 import { mediaUrl } from '../../lib/media'
+import { quietStale } from '../../lib/navGuard'
 import { getRoomId } from '../../lib/room'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
@@ -247,7 +248,7 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
         <div className="host-actions">
           {(resumeBlocked || prepStatus === 'audio_blocked') && <button onClick={() => void musicRef.current?.resume()}>🔊 Включить звук</button>}
           {prepTrouble && prepStatus === 'error' && <button onClick={() => setPrepTick(x => x + 1)}>↻ Повторить подготовку</button>}
-          {prepTrouble && <button onClick={() => void beginRace(gameState, race.seed as number, { noMusic: true })}>▶ Играть без музыки</button>}
+          {prepTrouble && <button onClick={() => void beginRace(gameState, race.seed as number, { noMusic: true }).catch(quietStale)}>▶ Играть без музыки</button>}
         </div>)}
       {raceErr && <div className="mono-tag" style={{ color: 'var(--danger)' }}>Не удалось построить забег для этого сида — нажмите «Назад» и запустите заново</div>}
       {betting && (
@@ -258,7 +259,7 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
           </div>
           {/* Реальный запуск забега — не рендерится в предпросмотре. */}
           {!preview && <div className="host-actions">
-            <button disabled={bets.length === 0} onClick={() => void start()}>
+            <button disabled={bets.length === 0} onClick={() => void start().catch(quietStale)}>
               🏁 Старт! (выбор закрывается)</button>
           </div>}
         </div>

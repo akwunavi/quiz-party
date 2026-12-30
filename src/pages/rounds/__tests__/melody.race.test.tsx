@@ -28,7 +28,7 @@ vi.mock('../../../hooks/useMelodyAutoJudge', () => ({ useMelodyAutoJudge: () => 
 function props(melody: MelodyState) {
   return {
     pack: { theme: 'classic', settings: {} },
-    round: { title_lines: ['Музыка'], settings: { themes: [{ name: 'Кино', tracks: [{ audio: 'a' }, { audio: 'b' }] }] } },
+    round: { title_lines: ['Музыка'], settings: { themes: [{ name: 'Кино', tracks: [{ audio: 'a', correct: 'Первый' }, { audio: 'b', correct: 'Второй' }] }] } },
     gameState: { game_id: 'g', phase: 'question', round_number: 0, melody },
   } as unknown as ComponentProps<typeof MelodyBoard>
 }
@@ -271,7 +271,7 @@ it('с той же плиткой подгружает новый файл, ст
   const view = mount()
   const next = props({ key: '0-0', stage: 'spinning', deadline: new Date(Date.now() + 4000).toISOString() })
   const render = (audio: string) => {
-    const settings = { themes: [{ name: 'Кино', tracks: [{ audio }] }] }
+    const settings = { themes: [{ name: 'Кино', tracks: [{ audio, correct: 'Ответ' }] }] }
     return view.render(<MelodyBoard {...next} round={{ ...next.round, settings }} />)
   }
   await render('a')

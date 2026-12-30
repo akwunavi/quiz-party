@@ -102,30 +102,53 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
 
   const countdown = useSprintStart(gameState, startDelay, !preview && !manualStart)
 
-  useEffect(() => {
-    if (preview || !gameState.timer_started_at || !bgMusic || document.hidden) return
-    let cancelled = false
-    const a = createAudio(); a.src = mediaUrl(bgMusic)
-    a.loop = true; a.volume = .6
-    // play() асинхронный: пауза до его старта ничего не делает, а трек всё
-    // равно заиграет — уже поверх экрана разбора (та же гонка, что и с
-    // озвучкой вопроса, см. HostScreen.tsx/QuestionAudio).
-    a.play().then(() => {
-      if (cancelled) { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-    }).catch(() => {})
-    return () => { cancelled = true; try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-  }, [preview, gameState.timer_started_at, bgMusic])
-
   // При каждом опросе приходит новый объект. Снимок для защиты перехода
   // обновляем отдельно, а таймер привязываем к конкретному показу спринта.
   const latest = useRef(gameState)
   useEffect(() => { latest.current = gameState }, [gameState])
   const { game_id, pack_id, round_number, question_index, timer_started_at, pause_ms } = gameState
   const autoReview = !preview && gameState.phase === 'question' && !gameState.paused_at && !gameState.reveal
+  const due = autoReview && timer_started_at
+    ? Date.parse(timer_started_at) + (round.timer_seconds + afterTimer) * 1000 : null
+
   useEffect(() => {
-    if (!autoReview || !timer_started_at) return
+    if (due == null || !bgMusic) return
+    let cancelled = false
+    let timer: number
+    let audio: HTMLAudioElement | undefined
+    const sync = () => {
+      clearTimeout(timer)
+      const left = due - serverNow()
+      if (document.hidden || left <= 0) {
+        audio?.pause()
+        return
+      }
+      if (!audio) {
+        audio = createAudio()
+        audio.src = mediaUrl(bgMusic)
+        audio.loop = true
+        audio.volume = .6
+      }
+      const track = audio
+      // play() может завершиться после скрытия, перехода или дедлайна.
+      void track.play().then(() => {
+        if (cancelled || document.hidden || serverNow() >= due) track.pause()
+      }).catch(() => {})
+      timer = window.setTimeout(() => track.pause(), left)
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', sync)
+      if (audio) { audio.pause(); audio.src = '' }
+    }
+  }, [due, bgMusic, game_id, pack_id, round_number, question_index, timer_started_at, pause_ms])
+
+  useEffect(() => {
+    if (due == null) return
     const from = screenFrom(latest.current)
-    const due = Date.parse(timer_started_at) + round.timer_seconds * 1000 + afterTimer * 1000
     let timer: number
     let sent = false
     const schedule = () => {
@@ -143,7 +166,7 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [autoReview, game_id, pack_id, round_number, question_index, timer_started_at, pause_ms, round.timer_seconds, afterTimer])
+  }, [due, game_id, pack_id, round_number, question_index, timer_started_at, pause_ms])
 
   if (pack.theme === 'theatre') {
     return <TheatreSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds}

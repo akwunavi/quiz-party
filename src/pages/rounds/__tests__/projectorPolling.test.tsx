@@ -6,13 +6,13 @@ import { navMatches } from '../../../lib/navGuard'
 import { RaceBoard } from '../RaceRound'
 import { SprintBoard } from '../SprintRound'
 
-const io = vi.hoisted(() => ({ review: vi.fn(), prep: vi.fn(), open: vi.fn(), begin: vi.fn(), ready: false, stats: { raceReady: true }, empty: [] }))
+const io = vi.hoisted(() => ({ audio: vi.fn(), review: vi.fn(), prep: vi.fn(), open: vi.fn(), begin: vi.fn(), ready: false, stats: { raceReady: true }, empty: [] }))
 vi.mock('../../../lib/gameActions', () => ({ gotoAnswers: io.review }))
 vi.mock('../../../lib/raceActions', () => ({ reportPrep: io.prep, openRaceBets: io.open, beginRace: io.begin }))
 vi.mock('../../../lib/room', () => ({ getRoomId: () => '1' }))
 vi.mock('../../../lib/transport', () => ({ room: {} }))
 vi.mock('../../../lib/media', () => ({ mediaUrl: String, lenClass: () => '' }))
-vi.mock('../../../lib/audioSource', () => ({ createAudio: vi.fn() }))
+vi.mock('../../../lib/audioSource', () => ({ createAudio: io.audio }))
 vi.mock('../../../lib/serverClock', () => ({ serverNow: () => Date.now() }))
 vi.mock('../../../forest/config', () => ({ isForestTheme: () => false }))
 vi.mock('../../../theatre/speed/Speed', () => ({ TheatreSprintBoard: () => null }))
@@ -35,11 +35,11 @@ const iso = (ms: number) => new Date(start + ms).toISOString()
 const game = { id: 1, game_id: 'g', pack_id: 'p', phase: 'question' as const, round_number: 1,
   question_index: 0, pause_ms: 0, paused_at: null, reveal: false, timer_started_at: iso(0) }
 const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
-function sprint(change = {}, seconds = 5, after = 1, paper = false) {
+function sprint(change = {}, seconds = 5, after = 1, paper = false, bg_music?: string) {
   const props = {
     gameState: { ...game, ...change }, timerNode: null,
     pack: { theme: 'classic', settings: { play_mode: paper ? 'paper' : 'phones' } },
-    round: { questions: [], settings: { afterTimerSec: after }, title_lines: ['Спринт'], timer_seconds: seconds },
+    round: { questions: [], settings: { afterTimerSec: after, bg_music }, title_lines: ['Спринт'], timer_seconds: seconds },
   } as unknown as ComponentProps<typeof SprintBoard>
   return <SprintBoard {...props} />
 }
@@ -137,6 +137,31 @@ async function visibility(value: boolean) {
   hidden = value
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
 }
+
+it('спринт при скрытии выключает звук, до срока продолжает тот же трек, после срока молчит', async () => {
+  const { render } = mount()
+  const track = { play: vi.fn().mockResolvedValue(undefined), pause: vi.fn(), currentTime: 0 }
+  io.audio.mockReturnValue(track)
+  hidden = true
+  await render(sprint({}, 5, 1, false, 'intro'))
+  expect(track.play).not.toHaveBeenCalled()
+  await visibility(false)
+  expect(track.play).toHaveBeenCalledOnce()
+  await tick(2000)
+  track.currentTime = 2
+  await visibility(true)
+  expect(track.pause).toHaveBeenCalledOnce()
+  await visibility(false)
+  expect(io.audio).toHaveBeenCalledOnce()
+  expect(track.currentTime).toBe(2)
+  expect(track.play).toHaveBeenCalledTimes(2)
+  await visibility(true)
+  await tick(4500)
+  await visibility(false)
+  await tick(1)
+  expect(track.play).toHaveBeenCalledTimes(2)
+  expect(io.review).toHaveBeenCalledOnce()
+})
 
 it('ставки открываются после возврата, долгий запрос не дублируется, сбой повторяется со свежей версией', async () => {
   const { render } = mount()

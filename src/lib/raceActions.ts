@@ -3,6 +3,7 @@
 // в админку (8.62) вынесены сюда — оба места пишут ОДНУ функцию, а не свою
 // копию одной и той же записи в game_sessions, которая рано или поздно
 // разойдётся (см. HANDOFF.md про маршрут после раунда — там уже было).
+import { StaleNavError } from './navGuard'
 import { getRoomId } from './room'
 import { room } from './transport'
 import type { GameState, MelodyState, RaceArenaId } from '../types/quiz'
@@ -47,10 +48,20 @@ const atOf = (gs: GameState): RaceAt => ({ round: gs.round_number, game: gs.game
 // После конфликта CAS ставка или отложенный старт относятся только к тому
 // экрану, где была нажата кнопка. В старой локальной игре без state_rev
 // та же проверка применяется к снимку перед записью.
-function updateRace(base: GameState, fn: BagFn) {
-  return updateMelodyBag(base, fn, 3, current => base.phase === 'question' &&
+async function updateRace(base: GameState, fn: BagFn) {
+  // При skipped действие уже выполнено, только если проверка самого
+  // забега вернула null. Отказ по экрану или паузе не подтверждает запись.
+  let noChange = false
+  const result = await updateMelodyBag(base, cur => {
+    const next = fn(cur)
+    noChange = next === null
+    return next
+  }, 3, current => base.phase === 'question' &&
     current.phase === base.phase && current.game_id === base.game_id &&
     current.pack_id === base.pack_id && current.round_number === base.round_number)
+  if (result.status === 'skipped' && !noChange) throw new StaleNavError()
+  if (result.status === 'conflict') conflict()
+  return result
 }
 
 function conflict(): never { throw new Error('состояние игры только что изменилось — повторите действие') }
@@ -59,7 +70,6 @@ function conflict(): never { throw new Error('состояние игры тол
  *  состояние, а запись идёт через CAS, lib/sessionBag.ts). */
 export async function openRaceBets(gameState: GameState): Promise<RaceActionResult> {
   const r = await updateRace(gameState, openBetsFn(atOf(gameState)))
-  if (r.status === 'conflict') conflict()
   return r.status === 'written' ? 'written' : 'already'
 }
 
@@ -70,7 +80,6 @@ export async function startRace(gameState: GameState, D: number = DEFAULT_COURSE
   const seed = (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0
   // D пишется вместе с сидом: все экраны считают ОДНУ гонку, даже если настройку раунда правят уже во время забега
   const r = await updateRace(gameState, startRaceFn(atOf(gameState), seed, serverIso(), D, arenaId))   // → этап `preparing`
-  if (r.status === 'conflict') conflict()
   if (r.status === 'skipped') {
     const fresh = await room.readSession(getRoomId())
     if (!raceOf(fresh?.melody, gameState.round_number, gameState.game_id).stage) throw new Error('выбор ещё не открыт — откройте экран забега на проекторе')
@@ -83,18 +92,16 @@ export async function startRace(gameState: GameState, D: number = DEFAULT_COURSE
 export async function beginRace(gameState: GameState, seed: number, opts: { noMusic?: boolean } = {}): Promise<RaceActionResult> {
   const startedAt = new Date(serverNow() + START_LEAD_MS).toISOString()
   const r = await updateRace(gameState, beginRaceFn(atOf(gameState), seed, startedAt, opts.noMusic))
-  if (r.status === 'conflict') conflict()
   return r.status === 'written' ? 'written' : 'already'
 }
 /** Сообщить пульту, как идёт подготовка проектора (не критично: ошибка записи не мешает подготовке). */
 export async function reportPrep(gameState: GameState, seed: number, status: 'loading' | 'audio_blocked' | 'error' | 'ready', msg?: string): Promise<void> {
   const prep = { status, ...(msg ? { msg } : {}), at: serverIso() }
-  const r = await updateRace(gameState, reportPrepFn(atOf(gameState), seed, prep)); void r
+  await updateRace(gameState, reportPrepFn(atOf(gameState), seed, prep))
 }
 
 /** Отметить забег оконченным (после начисления) — тоже через CAS с проверкой seed. */
 export async function finishRace(gameState: GameState, seed: number): Promise<RaceActionResult> {
   const r = await updateRace(gameState, finishRaceFn(atOf(gameState), seed))
-  if (r.status === 'conflict') conflict()
   return r.status === 'written' ? 'written' : 'already'
 }

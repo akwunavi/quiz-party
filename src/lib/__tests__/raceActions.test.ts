@@ -28,16 +28,16 @@ describe('raceActions', () => {
     'чужой экран после конфликта не открывает ставки и не запускает гонку %o', async change => {
       const old = mk()
       session = { ...old, ...change, state_rev: 1 }
-      expect(await openRaceBets(old)).toBe('already')
+      await expect(openRaceBets(old)).rejects.toMatchObject({ name: 'StaleNavError' })
       expect(race()).toBeUndefined()
       const betting = mk({ race: { stage: 'betting' } })
       session = { ...betting, ...change, state_rev: 1 }
-      expect(await startRace(betting)).toBe('already')
+      await expect(startRace(betting)).rejects.toMatchObject({ name: 'StaleNavError' })
       expect(race()?.stage).toBe('betting')
       const pending = mk({ race: { stage: 'preparing', seed: 1 } })
       session = { ...pending, ...change, state_rev: 1 }
-      await beginRace(pending, 1, { noMusic: true })
-      await reportPrep(pending, 1, 'ready')
+      await expect(beginRace(pending, 1, { noMusic: true })).rejects.toMatchObject({ name: 'StaleNavError' })
+      await expect(reportPrep(pending, 1, 'ready')).rejects.toMatchObject({ name: 'StaleNavError' })
       expect(race()).toEqual({ stage: 'preparing', seed: 1 })
     })
 
@@ -46,7 +46,7 @@ describe('raceActions', () => {
     try {
       const old = { ...mk(), state_rev: undefined }
       session = { ...old, round_number: 3 }
-      await openRaceBets(old)
+      await expect(openRaceBets(old)).rejects.toMatchObject({ name: 'StaleNavError' })
       expect(room.patchSession).not.toHaveBeenCalled()
       await openRaceBets(session)
       expect(race()).toMatchObject({ stage: 'betting', round: 3 })
@@ -138,6 +138,16 @@ describe('raceActions', () => {
     expect(await finishRace(session, 5)).toBe('already'); expect(race()).toEqual({ stage: 'betting' })
     session = mk({ race: { stage: 'running', seed: 6, D: 42, startedAt: 'y' } })
     expect(await finishRace(session, 5)).toBe('already'); expect(race()!.stage).toBe('running')
+  })
+  it('возврат в ту же гонку между опросами не выдаёт отказ за подтверждение финиша', async () => {
+    const old = mk({ race: { stage: 'running', seed: 5, D: 42, startedAt: 'x' } })
+    session = { ...old, phase: 'round_intro', state_rev: 1 }
+    await expect(finishRace(old, 5)).rejects.toMatchObject({ name: 'StaleNavError' })
+    expect(race()?.stage).toBe('running')
+    session = { ...old, state_rev: 2 }
+    expect(await finishRace(session, 5)).toBe('written')
+    expect(await finishRace(session, 5)).toBe('already')
+    expect(race()?.stage).toBe('done')
   })
   it('чистые условия идемпотентны', () => {
     const at = { round: 2, game: 'g' }
