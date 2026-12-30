@@ -34,6 +34,7 @@ class LanServer extends NanoHTTPD {
     }
 
     void displayLost() throws Exception { room.hideDisplay(); }
+    void background() throws Exception { room.background(); }
     void displayReady() { room.showDisplay(); }
 
     String screenUrl() { return origin + "/#screen=" + room.screen; }

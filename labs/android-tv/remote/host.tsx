@@ -7,6 +7,7 @@ import { RemoteDock, RemoteHead, RemoteLobby, RemoteNav, RemotePauseButton,
 import { SecretAnswer } from '../../../src/components/SecretAnswer'
 import { useHideAnswers } from '../../../src/hooks/useHideAnswers'
 import { copyText } from '../../../src/lib/clipboard'
+import { History, type ReadHistory } from './History'
 import './host.css'
 
 type Team = {name:string; done:boolean; choice:number; score:number; grade:number; correct:boolean}
@@ -16,10 +17,11 @@ type Screen = {
   teamStatus:Team[]; rows?:Team[]; index:number; total:number; rev:number; count:number
   seconds:number; activeSeconds:number; volume:number; ms?:number; paused?:boolean; pairing:boolean
   received:number; failed?:boolean; recovering?:boolean; packId:string; packTitle:string
+  moving?:string; expires?:number; hidden?:boolean
   online:boolean; link?:string; qr?:string[]; joinLink?:string; turn?:string; options?:string[]
 }
 type Send = (action:string, fields?:Record<string,number|string>) => void
-type Props = {s: Screen; send: Send; packets:()=>void; paintQr:(s:Screen, canvas:HTMLCanvasElement)=>void}
+type Props = {history:ReadHistory; s: Screen; send: Send; packets:()=>void; paintQr:(s:Screen, canvas:HTMLCanvasElement)=>void}
 const phases = {lobby:'Лобби',round_intro:'Правила',question:'Вопрос',loading:'Вопрос',closed:'Вопрос',reveal:'Разбор',final:'Финал'}
 const letters = 'АБВГ'
 
@@ -75,6 +77,8 @@ function Teams({s,send}:Pick<Props,'s'|'send'>) {
     {!s.count && <span className="adm-dim">Ждём подключения игроков</span>}
     {s.teamStatus.map(t=><section className="adm-box" key={t.name}>
       <div className="tv-score"><b>{t.name}</b><strong>{t.score}</strong></div>
+      {s.phase!=='final' && <button className="adm-link" data-transfer={t.name}
+        onClick={()=>send('transfer',{name:t.name})}>Сменить телефон</button>}
       {s.options && <p>{t.done ? letters[t.choice]+' · '+s.options[t.choice] : 'Нет ответа'}</p>}
       {s.phase === 'reveal' && t.done && <div className="adm-row-btns">
         <button className={'adm-btn adm-grade ok'+(t.correct?' on':'')} aria-pressed={t.correct} onClick={()=>send('grade',{index:s.index,name:t.name,value:1})}>Верно</button>
@@ -85,7 +89,7 @@ function Teams({s,send}:Pick<Props,'s'|'send'>) {
   </>
 }
 
-function Host({s,send,packets,paintQr}:Props) {
+function Host({s,send,packets,paintQr,history}:Props) {
   const transfer = useRef<HTMLCanvasElement>(null)
   const before = useRef(s.volume || 100)
   useLayoutEffect(()=>{if(s.volume) before.current=s.volume},[s.volume])
@@ -127,7 +131,7 @@ function Host({s,send,packets,paintQr}:Props) {
     const id=setTimeout(()=>setCopied(''),2000)
     return ()=>clearTimeout(id)
   },[copied])
-  useLayoutEffect(()=>{close();showLink(false)},[s.packId,s.pairing,s.paused,s.index])
+  useLayoutEffect(()=>{close();showLink(false)},[s.packId,s.pairing,s.paused,s.index,s.moving])
   useEffect(()=>{
     const resize=()=>document.documentElement.style.setProperty('--remote-height',(window.visualViewport?.height||innerHeight)+'px')
     resize()
@@ -141,6 +145,16 @@ function Host({s,send,packets,paintQr}:Props) {
       send('reconnect')
     }
   }}>Сменить ведущего</button>
+  if(s.moving) return <div className="adm-root remote">
+    <div className="adm-pad">
+      <div className="remote-guide"><strong>{s.moving}</strong>
+        <span>Покажи QR-код только капитану. После входа старый телефон отключится.</span></div>
+      <canvas ref={transfer} id="qr" aria-label="QR-код для смены телефона команды"/>
+      <p>Осталось {s.expires} с</p>
+      <button id="cancel-team" className="adm-btn" onClick={()=>send('cancelTransfer')}>Отмена</button>
+      {s.phase==='question' && !s.paused && <RemotePauseButton tv onClick={()=>send('pause')}/>}
+    </div>
+  </div>
   if(s.pairing) return <div className="adm-root remote">
     <div className="adm-pad">
       <div className="remote-guide"><strong>Пульт ведущего</strong><span>{s.qr?'Покажите этот код только новому ведущему.':'Отсканируйте QR-код на ТВ с нового телефона.'}</span></div>
@@ -149,12 +163,17 @@ function Host({s,send,packets,paintQr}:Props) {
     </div>
   </div>
   const retry=<button id="retry" className="adm-btn primary" onClick={()=>send('retry')}>Повторить загрузку</button>
+  if (s.hidden) return <RemotePauseScreen admin><p role="status">Верни игру на экран ТВ</p></RemotePauseScreen>
+  if (s.paused && panel==='Команды') return <div className="cyber adm-root remote">
+    <AdmOverlay title="Команды" onClose={close}><Teams s={s} send={send}/></AdmOverlay>
+  </div>
   if (s.paused) return <RemotePauseScreen admin>
     {s.failed && <div role="alert">Не удалось открыть медиа</div>}
     <div>Ответили <span id="received">{s.received}</span> / {s.count}</div>
     {s.failed ? retry : s.recovering ? <p role="status">Загружаем вопрос…</p> :
       <RemotePauseButton tv paused onClick={()=>send('resume')}/>}
     {s.failed && <button className="adm-btn" id="close" onClick={()=>send('close')}>Показать ответ</button>}
+    <button id="paused-teams" className="adm-link" onClick={()=>setPanel('Команды')}>Команды · {s.count}</button>
     {change}
   </RemotePauseScreen>
   const connections=<>
@@ -179,8 +198,9 @@ function Host({s,send,packets,paintQr}:Props) {
         <table className="adm-score-table" id="final"><tbody>
           {s.rows?.map(t=><tr data-name={t.name} key={t.name}><td>{t.name}</td><td className="score">{t.score}</td></tr>)}
         </tbody></table>
+        <button id="results" className="adm-btn" onClick={()=>setPanel('История игр')}>История игр</button>
         <MainButton id="again" className="adm-btn primary" onClick={()=>{
-          if(confirm('Начать заново? Результаты этой игры удалятся.')) send('again')
+          if(confirm('Начать заново? Итоги останутся на этом ТВ и будут доступны следующему ведущему.')) send('again')
         }}>Новая игра</MainButton>
       </div>}
       {!lobby&&!final&&<div className="adm-flex"><div className="adm-main">
@@ -208,11 +228,13 @@ function Host({s,send,packets,paintQr}:Props) {
         onNext={visible&&s.index+1<s.total?()=>overview(s.index+1):undefined}/>
       {panel&&<AdmOverlay key={panel} title={panel} onClose={close}>
         {panel==='Команды'&&<Teams s={s} send={send}/>}
+        {panel==='История игр'&&<History read={history}/>}
         {panel==='Время'&&<Clock s={s} send={(op,fields)=>{send(op,fields);if(op==='timing')close()}}/>}
         {panel==='Звук'&&<Sound s={s} send={send} before={before.current}/>}
         {panel==='Управление'&&<>
           {!final && <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>}
           {!final && <button className="adm-btn" onClick={()=>setPanel('Время')}>Время по раундам</button>}
+          {(lobby||final) && <button className="adm-btn" onClick={()=>setPanel('История игр')}>История игр</button>}
           <div className="remote-section">Экран и подключение</div>
           {lobby && <button className="adm-link" onClick={()=>{close();packets()}}>Пакеты</button>}
           {change}

@@ -125,9 +125,14 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private boolean protectGame() {
+    private boolean protectGame() { return protectGame(false); }
+
+    private boolean protectGame(boolean background) {
         try {
-            if (server != null) server.displayLost();
+            if (server != null) {
+                if (background) server.background();
+                else server.displayLost();
+            }
             return true;
         } catch (Exception storage) {
             runOnUiThread(() -> message("Не удалось сохранить паузу. Проверьте место на ТВ. ОК — повторить"));
@@ -161,10 +166,10 @@ public final class MainActivity extends Activity {
                 web.loadUrl(url);
                 WebView display = web;
                 stage.postDelayed(() -> {
-                    if (display == web) display.evaluateJavascript("typeof window.tvOk === 'function'", result -> {
-                        if (display == web && !"true".equals(result))
-                            message("Проверьте обновления Android System WebView.\nОК — повторить");
-                    });
+                    if (display == web && !loaded) {
+                        io.post(this::protectGame);
+                        message("Экран игры недоступен. Проверьте сеть и Android System WebView.\nОК — повторить");
+                    }
                 }, 12_000);
             } catch (RuntimeException e) {
                 message("Не удалось открыть экран игры. Проверьте Android System WebView.\nОК — повторить");
@@ -182,8 +187,7 @@ public final class MainActivity extends Activity {
 
         @Override public void onPageFinished(WebView view, String url) {
             if (view == web && local(Uri.parse(url))) {
-                loaded = true;
-                exposeDisplay();
+                verifyDisplay(view);
             }
         }
 
@@ -213,6 +217,17 @@ public final class MainActivity extends Activity {
             }
             return true;
         }
+    }
+
+    private void verifyDisplay(WebView view) {
+        if (view != web || loaded) return;
+        view.evaluateJavascript("window.tvRendered === true && typeof window.tvOk === 'function'", result -> {
+            if (view != web) return;
+            if ("true".equals(result)) {
+                loaded = true;
+                exposeDisplay();
+            } else stage.postDelayed(() -> verifyDisplay(view), 150);
+        });
     }
 
     private void exposeDisplay() {
@@ -281,7 +296,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
-        io.post(this::protectGame);
+        io.post(() -> protectGame(true));
         if (web != null) {
             web.evaluateJavascript("document.querySelectorAll('audio,video').forEach(e=>e.pause())", null);
             web.onPause();

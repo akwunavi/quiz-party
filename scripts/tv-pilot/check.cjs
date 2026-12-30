@@ -51,6 +51,16 @@ function packOrigin(folder, manifest) {
     })
     if (req.method === 'HEAD') return res.end()
     if (file !== 'manifest.json') state.served.add(file)
+    if (state.cut && file !== 'manifest.json') {
+      state.cut = false
+      state.expect = [file, Math.floor(length/2)]
+      res.end(fs.readFileSync(source).subarray(0, state.expect[1]))
+      return
+    }
+    if (state.expect && state.expect[0] === file) {
+      state.correctRange = start === state.expect[1] && start > 0
+      state.expect = null
+    }
     fs.createReadStream(source, { start, end }).on('error', () => res.destroy()).pipe(res)
   })
   return state
@@ -448,6 +458,27 @@ async function run() {
           }
           assert.equal(await page.locator('[data-choice][aria-pressed="true"]').count(), 1)
         }))
+        if (mode === 'offline' && i === 0) {
+          const prior = players[0]
+          await host.click('#paused-teams')
+          await host.click('[data-transfer="' + teams[0][0] + '"]')
+          await host.waitForSelector('#qr[data-url*="#team="]')
+          assert.equal(await tv.locator('#qr').count(), 0)
+          const transfer = await host.locator('#qr').getAttribute('data-url')
+          retiringPhone = prior
+          players[0] = await open(transfer, phone)
+          const receipt = '[data-choice="' + teams[0][1][i] + '"][aria-pressed="true"] .receipt'
+          await players[0].waitForSelector(receipt)
+          await players[0].reload()
+          await players[0].waitForSelector(receipt)
+          assert.equal(await players[0].locator('#role').textContent(),teams[0][0])
+          await prior.waitForSelector('#stage:text-is("Подключись по QR-коду заново")')
+          await prior.context().close()
+          retiringPhone = undefined
+          await host.waitForSelector('#received:text-is("5")')
+          await host.waitForSelector('#resume')
+          console.log('Private team handoff: same saved answer and pause, five teams, previous phone retired.')
+        }
         if (manifest && i === 0) {
           await host.click('#resume')
           await host.waitForSelector('#pause')
@@ -471,6 +502,29 @@ async function run() {
         const score = tv.locator('#final tr[data-name="' + name + '"] td.score')
         assert.equal((await score.innerText()).trim(), String(expected), name)
       }
+      await host.click('#results')
+      const games = host.locator('[data-result]')
+      const expectedGames = {demo:1, offline:2, online:3}[mode]
+      await host.waitForFunction(n => document.querySelectorAll('[data-result]').length === n, expectedGames)
+      assert.equal(new Set(await games.evaluateAll(rows=>rows.map(r=>r.dataset.result))).size, expectedGames)
+      await snapshot(host, 'host-history-'+mode)
+      const download = async label=>{
+        const [file] = await Promise.all([host.waitForEvent('download'),games.first().getByText(label,{exact:true}).click()])
+        return fs.readFileSync(await file.path(), 'utf8')
+      }
+      const result = JSON.parse(await download('JSON'))
+      assert.equal(result.teams.length,5)
+      assert.equal(result.revision, mode==='offline'?2:1)
+      assert.equal(result.id,await games.first().getAttribute('data-result'))
+      const csv = await download('Скачать CSV')
+      assert.equal(csv.trim().split(/\r?\n/).length,16)
+      for (const [name,answers,score] of teams) {
+        const saved = result.teams.find(t=>t.name===name)
+        assert.deepEqual(saved.answers,answers)
+        assert.equal(saved.score,score)
+        assert.ok(csv.includes(name))
+      }
+      await closePanel()
       assert.deepEqual(errors, [])
       console.log(mode + ': TV, host and five independent teams passed. All 15 answers and scores checked.')
     }
@@ -571,7 +625,10 @@ async function run() {
       origin.served.clear()
       await link()
       await snapshot(host, 'host-library-choice')
+      origin.cut = true
       await install()
+      assert.equal(origin.correctRange, true, 'Interrupted media resumed at the next byte')
+      console.log('Truncated file recovered via Range and verified before commit.')
       assert.deepEqual([...origin.served].sort(), hashes, 'Full offline copy downloaded from link')
       assert.deepEqual(uploads.slice().sort(), hashes, 'No media relayed via phone')
       await snapshot(host, 'host-library-downloaded')

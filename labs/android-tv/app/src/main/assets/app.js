@@ -6,7 +6,7 @@ const root = $('stage')
 const letters = 'АБВГ'
 const escapeText = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const link = /^#(screen|host|join)=([0-9a-f]{48})$/.exec(location.hash)
+const link = /^#(screen|host|join|team)=([0-9a-f]{48})$/.exec(location.hash)
 if (link) history.replaceState(null, '', '/')
 
 function randomId() {
@@ -70,6 +70,8 @@ function enter() {
       const name = $('name').value.trim()
       if (name) request({ action: 'join', name, code: auth.last })
     }
+  } else if (auth.pending === 'team') {
+    request({ action: 'takeTeam', code: auth.last })
   } else if (auth.pending === 'host') {
     request({ action: 'pair', code: auth.last })
   } else request({ action: 'state' })
@@ -98,12 +100,24 @@ async function request(body) {
     })
     const data = await response.json()
     if (!response.ok) {
-      if (body.action === 'state' || body.action === 'pair') {
+      if (body.action === 'state' || body.action === 'pair' || body.action === 'takeTeam') {
+        if (auth.pending && response.status >= 500) {
+          $('notice').dataset.offline = '1'
+          notice(data.error, true)
+          retry = body
+          delay = 3500
+          return
+        }
+        if (auth.pending) sessionStorage.removeItem('quiz-tv')
         if (state && state.role === 'host') {
           if (window.tvRemote) window.tvRemote(root, null)
           if ($('shelf')) $('shelf').remove()
           document.documentElement.classList.remove('shelf-open')
           document.body.className = ''
+        }
+        if (state && state.role === 'player') {
+          $('role').textContent = ''
+          $('foot').textContent = ''
         }
         root.textContent = data.error
         poll = false
@@ -239,7 +253,7 @@ let playing
 function media(s) {
   const box = $('stage-media')
   const item = !s.failed && s.media
-  if (s.pairing && item) {
+  if ((s.hidden || document.hidden || s.pairing) && item) {
     if (playing && playing.el.pause) playing.el.pause()
     return
   }
@@ -260,7 +274,7 @@ function media(s) {
     function signal() {
       if (current !== playing) return
       clearTimeout(current.alarm)
-      if (!state.pairing && (current.error || state.phase === 'loading' || state.recovering)) {
+      if (!state.hidden && !document.hidden && !state.pairing && (current.error || state.phase === 'loading' || state.recovering)) {
         request({ action: current.error ? 'problem' : 'ready', key: item.key, reason: current.reason })
       }
     }
@@ -362,6 +376,14 @@ function hostView(s) {
         if (pending || queued) return notice('Дождитесь ответа ТВ и повторите команду')
         request({ action, rev: s.rev, ...fields })
       },
+      async history(offset, signal) {
+        const response = await fetch('/api', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quiz': auth.id },
+          body: JSON.stringify({ action: 'history', offset }), signal,
+        })
+        if (!response.ok) throw Error('Нет доступа к истории')
+        return response.json()
+      },
       packets() {
         window.openShelf(auth.id, s.rev, () => request({ action: 'state' }))
       },
@@ -413,7 +435,10 @@ function render(s) {
       document.body.classList.add(s.recovering || s.phase === 'loading' ? 'preload' : 'has-media')
     if (s.role === 'screen') fitStage()
   }
-  if (s.role === 'screen') media(s)
+  if (s.role === 'screen') {
+    media(s)
+    window.tvRendered = true
+  }
   tick()
 }
 

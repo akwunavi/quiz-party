@@ -96,6 +96,14 @@ public class PackLibraryTest {
         JSONObject ready = restored.call(restored.screen, command("ready", 0).put("key", oldKey));
         restored.call(host, command("resume", ready.getInt("rev")));
         now[0] += 500;
+        restored.background();
+        now[0] += 4000;
+        JSONObject warm = restored.call(restored.screen, command("state", 0));
+        assertEquals(oldKey, warm.getJSONObject("media").getString("key"));
+        assertTrue(warm.getBoolean("paused") && !warm.getBoolean("recovering"));
+        assertEquals(4000L, warm.getLong("ms"));
+        restored.showDisplay();
+        restored.call(host, command("resume", warm.getInt("rev")));
         restored.displayLost();
         now[0] += 12000;
         restored.displayLost();

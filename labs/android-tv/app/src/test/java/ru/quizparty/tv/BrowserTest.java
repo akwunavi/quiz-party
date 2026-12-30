@@ -16,6 +16,8 @@ public class BrowserTest {
         File assets = packed == null ? new File(root, "labs/android-tv/app/src/main/assets") : new File(packed);
         File theatre = new File(root, "public/theatre");
         Room.Store disk = new Room.Store() {
+            final File archive = java.nio.file.Files.createTempDirectory("results").toFile();
+            public File history() { return archive; }
             String state;
             public String read() { return state; }
             public void save(String value) { state = value; }

@@ -106,8 +106,17 @@ def footprint(label):
     row = f"| {label} | {app} | {data - cache} | {cache} | {app + data} |"
     print(row, flush=True)
     print("Allocated blocks in bytes (subsets, not additional)", dict(re.findall(
-        r"INSTRUMENTATION_RESULT: (webviewDisk|webviewMetrics|gameDisk|packsDisk|blockSize|freeDisk)=(\d+)", result)), flush=True)
+        r"INSTRUMENTATION_RESULT: (webviewDisk|webviewMetrics|gameDisk|historyDisk|packsDisk|blockSize|freeDisk)=(\d+)", result)), flush=True)
     rows.append(row)
+
+
+def wait_display(host):
+    for _ in range(40):
+        state = request(host, "state")
+        if not state["hidden"]:
+            return state
+        time.sleep(.2)
+    raise RuntimeError("The TV screen did not render")
 
 
 def fresh_trial(label):
@@ -120,7 +129,7 @@ def fresh_trial(label):
     host, player = secrets.token_hex(24), secrets.token_hex(24)
     address, pairing = scan("host")
     request(host, "pair", code=pairing)
-    assert request(host, "state")["phase"] == "lobby"
+    assert wait_display(host)["phase"] == "lobby"
     joining_address, joining = scan("join")
     assert joining_address == address
     request(player, "join", code=joining, name="Команда ТВ")
@@ -215,7 +224,7 @@ def media_trial(host, player):
     joining_address, joining = scan("join")
     assert joining_address == address
     request(player, "join", code=joining, name="Команда ТВ")
-    state = request(host, "state")
+    state = wait_display(host)
     state = request(host, "start", rev=state["rev"])
     for index, question in enumerate(manifest["questions"]):
         mime = media[question["media"]]
@@ -239,6 +248,10 @@ def media_trial(host, player):
         state = request(host, "next", rev=state["rev"])
         print("TV WebView ready, answer accepted and revealed", mime, flush=True)
     assert state["phase"] == "final" and state["rows"][0]["score"] == len(manifest["questions"])
+    history = request(host, "history", offset=0)
+    assert history["count"] == 2 and history["games"][0]["teams"][0]["score"] == 3
+    assert history["games"][1]["pack"] == "demo"
+    print("Both local results retained after restart and package change", flush=True)
     print("Compact passed: local import, cold restart, deduplication and media game", flush=True)
 
 

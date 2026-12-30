@@ -28,8 +28,8 @@ android {
     applicationVariants.all { variant ->
         if (variant.buildType.name == 'compact') {
             variant.outputs.all {
-                versionCodeOverride = 3
-                versionNameOverride = '0.3'
+                versionCodeOverride = 4
+                versionNameOverride = '0.4'
             }
         }
     }
@@ -73,11 +73,18 @@ def packBackground = tasks.register('packTvBackground', Exec) {
     inputs.file(background)
     inputs.property('width', 1280)
     inputs.property('quality', 78)
+    inputs.files('src/main/assets/app.js', 'src/main/assets/library.js', 'src/main/assets/app.css',
+            '../../../scripts/tv-pilot/compact.cjs')
     def target = compactArtDir.get().file('house.webp').asFile
     outputs.file(target)
     doFirst { target.parentFile.mkdirs() }
     commandLine 'cwebp', '-quiet', '-resize', '1280', '0', '-m', '6',
             '-q', '78', '-metadata', 'none', background.absolutePath, '-o', target.absolutePath
+    doLast {
+        project.exec {
+            commandLine 'node', '../../../scripts/tv-pilot/compact.cjs', target.parentFile.absolutePath, background.absolutePath
+        }
+    }
 }
 android.sourceSets.compact.assets.srcDir(compactArtDir)
 tasks.matching { it.name == 'preCompactBuild' }.configureEach { dependsOn(packBackground) }

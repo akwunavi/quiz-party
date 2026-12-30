@@ -62,6 +62,8 @@ final class TvServer extends LanServer {
             file = new AtomicFile(new File(context.getFilesDir(), "pilot.json"));
         }
 
+        public File history() { return new File(file.getBaseFile().getParentFile(), "history"); }
+
         public String read() throws Exception {
             synchronized (GameFile.class) {
                 if (!opened) {

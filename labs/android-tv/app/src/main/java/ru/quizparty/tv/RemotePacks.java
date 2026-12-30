@@ -73,6 +73,38 @@ final class RemotePacks {
         }
     }
 
+    // A single reconnect inside one install. The partial file stays on the
+    // TV. Both the exact range and final content hash must still match.
+    InputStream download(String url, JSONObject file) throws Exception {
+        long size = file.getLong("bytes");
+        return new FilterInputStream(open(url, file, 0, size)) {
+            long offset;
+            boolean retried;
+            @Override public int read(byte[] b, int start, int count) throws IOException {
+                if (count == 0) return 0;
+                if (offset >= size) return -1;
+                for (;;) {
+                    try {
+                        int n = in.read(b, start, (int) Math.min(count, size - offset));
+                        if (n <= 0) throw new java.io.EOFException();
+                        offset += n;
+                        return n;
+                    } catch (IOException interrupted) {
+                        if (retried || Thread.currentThread().isInterrupted()) throw interrupted;
+                        retried = true;
+                        try { in.close(); } catch (IOException ignored) {}
+                        try { in = open(url, file, offset, size - offset); }
+                        catch (Exception failure) { throw new IOException(failure); }
+                    }
+                }
+            }
+            @Override public int read() throws IOException {
+                byte[] b = new byte[1];
+                return read(b, 0, 1) < 0 ? -1 : b[0] & 255;
+            }
+        };
+    }
+
     InputStream open(String url, JSONObject file, long start, long count) throws Exception {
         validate(url);
         String hash = file.getString("hash");

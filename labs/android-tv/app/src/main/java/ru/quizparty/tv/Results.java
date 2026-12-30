@@ -1,0 +1,85 @@
+package ru.quizparty.tv;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+import java.util.Collections;
+
+/** One immutable receipt per finished game. No pack dependency, phone IDs or URLs. */
+final class Results {
+    private static final String NAME = "[0-9]{13}-[0-9a-f]{24}";
+    private static final int PAGE = 10;
+    private static final int LIMIT = 32 * 1024;
+
+    private static byte[] read(File file) throws Exception {
+        if (!file.isFile() || file.length() > LIMIT)
+            throw new Room.Refused("Не удалось прочитать результат");
+        return Files.readAllBytes(file.toPath());
+    }
+
+    // Crash between publishing a receipt and replacing the live snapshot:
+    // replay must verify the exact bytes, never overwrite another result.
+    static synchronized void archive(File folder, String raw) throws Exception {
+        String id = new JSONObject(raw).getString("id");
+        byte[] data = raw.getBytes(StandardCharsets.UTF_8);
+        if (!id.matches(NAME) || data.length > LIMIT) throw new Room.Refused("Проверь данные игры");
+        Files.createDirectories(folder.toPath());
+        File result = new File(folder, id);
+        if (!result.exists()) {
+            File tmp = new File(folder, "pending");
+            try {
+                try (FileOutputStream stream = new FileOutputStream(tmp)) {
+                    stream.write(data);
+                    stream.getFD().sync();
+                }
+                if (!Arrays.equals(data, read(tmp))) throw new java.io.IOException();
+                Files.move(tmp.toPath(), result.toPath(), StandardCopyOption.ATOMIC_MOVE);
+            } finally { tmp.delete(); }
+        }
+        if (!Arrays.equals(data, read(result)))
+            throw new Room.Refused("Запись в истории отличается. Итоги сохранены в игре");
+        for (File entry : new File[]{folder, folder.getParentFile()}) {
+            try (FileChannel dir = FileChannel.open(entry.toPath(), StandardOpenOption.READ)) {
+                dir.force(true);
+            }
+        }
+    }
+
+    static synchronized JSONObject page(File folder, int offset, String current) throws Exception {
+        String active = current.isEmpty() ? "" : new JSONObject(current).getString("id");
+        String[] names = folder.exists() ? folder.list((dir,name) ->
+                !name.equals(active) && name.matches(NAME)) : new String[0];
+        if (names == null) throw new Room.Refused("История недоступна");
+        Arrays.sort(names, Collections.reverseOrder());
+        int shift = active.isEmpty() ? 0 : 1;
+        int count = names.length + shift;
+        if (offset < 0 || offset > count) throw new Room.Refused("Обнови историю");
+        JSONArray games = new JSONArray();
+        for (int i = offset; i < count && i - offset < PAGE; i++) {
+            if (i < shift) {
+                games.put(new JSONObject(current));
+                continue;
+            }
+            String name = names[i - shift];
+            try {
+                JSONObject result = new JSONObject(new String(read(new File(folder, name)), StandardCharsets.UTF_8));
+                if (!name.equals(result.optString("id")) || result.optInt("schema") != 1
+                        || result.optJSONArray("teams") == null) throw new java.io.IOException();
+                games.put(result);
+            } catch (Exception bad) {
+                games.put(new JSONObject().put("id", name).put("damaged", true));
+            }
+        }
+        long bytes = current.getBytes(StandardCharsets.UTF_8).length;
+        for (String name : names) bytes += new File(folder, name).length();
+        return new JSONObject().put("games", games).put("count", count).put("bytes", bytes)
+                .put("offset", offset).put("active", active);
+    }
+}

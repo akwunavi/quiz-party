@@ -93,7 +93,7 @@ final class PackLibrary {
                     String hash = body.getString("hash");
                     JSONObject file = PackSpec.find(candidate, hash);
                     long bytes = file.getLong("bytes");
-                    try (InputStream in = remote.open(url, file, 0, bytes)) {
+                    try (InputStream in = remote.download(url, file)) {
                         shelf.put(hash, bytes, in);
                     }
                     return ok;

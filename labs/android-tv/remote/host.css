@@ -7,7 +7,7 @@
 .host .game-pause-screen :is(button, div, p) { margin-block: 10px }
 .host .game-pause-screen > :first-child { margin-top: auto }
 .host .game-pause-screen > :last-child { margin-bottom: auto }
-.host .game-pause-screen #change-host { background: transparent; color: #fff3da; font-size: 15px }
+.host .game-pause-screen :is(#change-host,#paused-teams) { background: transparent; color: #fff3da; font-size: 15px }
 .host .game-pause-screen #close { background: #312e40; color: #fff }
 .host .game-pause-screen h1, .host .adm-h1 { font-family: system-ui, sans-serif }
 .host .remote :is(button, summary) { cursor: pointer }

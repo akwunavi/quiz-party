@@ -16,6 +16,7 @@ import java.util.List;
 final class Room {
     interface Store {
         String read() throws Exception;
+        default java.io.File history() { return null; }
         void save(String json) throws Exception;
     }
     interface Clock {
@@ -53,6 +54,18 @@ final class Room {
     private String source = "";
     private boolean modifying;
     private boolean hidden;
+
+    synchronized void background() throws Exception {
+        hidden = true;
+        long now = clock.now();
+        if ("question".equals(phase(state, now)) && state.getLong("paused") == 0) {
+            // The same live WebView will resume the same media element.
+            JSONObject draft = new JSONObject(state.toString());
+            draft.put("paused", remaining(state, now)).put("rev", state.getInt("rev") + 1);
+            disk.save(draft.toString());
+            state = draft;
+        } else if ("loading".equals(state.getString("phase"))) hideDisplay();
+    }
 
     synchronized void hideDisplay() throws Exception {
         hidden = true;
@@ -194,6 +207,10 @@ final class Room {
                     state.put("turn", token()).put("activeSeconds", pack.getInt("seconds"));
             }
             state.getJSONArray("revealed");
+            if ("final".equals(state.getString("phase")) && !state.has("result")) {
+                state.put("result", result(state).toString());
+                disk.save(state.toString());
+            }
             // Browser identities are scoped to one LAN origin. Never move a live
             // roster to an address at which none of its members can sign in.
             if (state.has("origin") && !origin.equals(state.getString("origin"))
@@ -249,6 +266,18 @@ final class Room {
         return null;
     }
 
+    // Only the paired host can issue a short-lived, single-team invitation.
+    // Invalidate it on any navigation, host change, reboot or new invitation.
+    private JSONObject invitation(JSONObject s, long now) throws Exception {
+        JSONObject offer = s.optJSONObject("move");
+        if (offer == null || !s.getString("pair").isEmpty()
+                || !clock.boot().equals(offer.optString("boot"))
+                || s.getInt("rev") != offer.optInt("rev")
+                || now >= offer.optLong("until") || now < offer.optLong("until") - 90_000L)
+            return null;
+        return offer;
+    }
+
     private static long remaining(JSONObject s, long now) throws Exception {
         long frozen = s.getLong("paused");
         return frozen > 0 ? frozen : Math.max(0, s.getLong("deadline") - now);
@@ -265,6 +294,13 @@ final class Room {
         long now = clock.now();
         require(id.matches("[a-f0-9]{48}"), "Подключись по QR-коду");
         String action = body.getString("action");
+        if (action.equals("history")) {
+            String p = phase(state, now);
+            require(id.equals(state.getString("host")) && state.getString("pair").isEmpty()
+                    && (p.equals("lobby") || p.equals("final")) && disk.history() != null,
+                    "История доступна ведущему в лобби и после игры");
+            return Results.page(disk.history(), integer(body,"offset"), state.optString("result", ""));
+        }
         // Backgrounded TV: keep accepting answers, never start a timer off screen.
         if (hidden && !action.equals("state") && !action.equals("answer") && !action.equals("join")
                 && !action.equals("pair") && !action.equals("reconnect") && !action.equals("cancelPair")
@@ -303,6 +339,7 @@ final class Room {
             if (host) return; // lost response to our own request
             require(!id.equals(screen) && team == null && s.getString("pair").length() > 0
                     && s.getString("pair").equals(b.getString("code")), "Код уже использован");
+            s.remove("move");
             s.put("host", id).put("pair", "").remove("privatePair");
             return;
         }
@@ -323,7 +360,22 @@ final class Room {
                 require(!s.getString("host").isEmpty() && !s.getString("pair").isEmpty(), "Код уже скрыт");
                 s.put("pair", "").remove("privatePair");
             }
+            s.remove("move");
             if (host || freeze) s.put("rev", rev + 1);
+            return;
+        }
+        if (action.equals("takeTeam")) {
+            String code = b.optString("code");
+            // If the reply was lost only the same new phone can retry.
+            if (team != null && !code.isEmpty() && code.equals(team.optString("receipt"))) return;
+            JSONObject offer = invitation(s, now);
+            require(!host && !screen.equals(id) && team == null && offer != null &&
+                    offer.getString("code").equals(code), "Попроси у ведущего новый QR-код");
+            JSONObject target = member(teams, offer.getString("from"));
+            require(target != null, "Команда не найдена");
+            target.put("id", id).put("receipt", code);
+            s.remove("move");
+            s.put("rev", s.getInt("rev") + 1);
             return;
         }
         if (action.equals("join")) {
@@ -388,6 +440,22 @@ final class Room {
         require(s.getString("pair").isEmpty(), "Сначала вернись к игре на ТВ");
         boolean atQuestion = p.equals("question") || p.equals("closed") || p.equals("reveal");
         switch (action) {
+            case "transfer": {
+                require(!p.equals("final"), "Игра завершена");
+                JSONObject target = null;
+                for (int i = 0; i < teams.length(); i++) {
+                    JSONObject row = teams.getJSONObject(i);
+                    if (row.getString("name").equals(b.optString("name"))) target = row;
+                }
+                require(target != null, "Команда не найдена");
+                s.put("move", new JSONObject().put("from", target.getString("id"))
+                        .put("name", target.getString("name")).put("code", token())
+                        .put("rev", rev + 1).put("boot", clock.boot()).put("until", now + 90_000L));
+                break;
+            }
+            case "cancelTransfer":
+                s.remove("move");
+                break;
             case "intro":
                 require(!p.equals("final") && teams.length() > 0, "Ждём команды");
                 if (p.equals("lobby")) checkLocal();
@@ -460,11 +528,18 @@ final class Room {
             case "next":
                 require(p.equals("reveal") || p.equals("round_intro"), "Сначала покажи ответ");
                 if (p.equals("round_intro")) open(s, 0, now);
-                else if (q + 1 == questions().length()) clearQuestion(s, "final", q);
+                else if (q + 1 == questions().length()) {
+                    clearQuestion(s, "final", q);
+                    s.put("result", result(s).toString());
+                }
                 else open(s, q + 1, now);
                 break;
             case "again":
                 require(p.equals("final"), "Игра не завершена");
+                // The live game stays at final if either write fails.
+                if (disk.history() != null) Results.archive(disk.history(), s.getString("result"));
+                s.remove("result");
+                s.remove("move");
                 clearQuestion(s, "lobby", 0);
                 s.put("teams", new JSONArray()).put("join", token()).put("revealed", new JSONArray());
                 s.remove("seconds");
@@ -542,6 +617,28 @@ final class Room {
         return total;
     }
 
+    private JSONObject result(JSONObject game) throws Exception {
+        long ended = System.currentTimeMillis();
+        String key = String.format(java.util.Locale.ROOT, "%013d", ended) + "-" + token().substring(0, 24);
+        JSONArray summary = new JSONArray();
+        JSONArray teams = game.getJSONArray("teams");
+        for (int i = 0; i < teams.length(); i++) {
+            JSONObject t = teams.getJSONObject(i);
+            JSONArray answers = new JSONArray(), grades = new JSONArray(), points = new JSONArray();
+            for (int q = 0; q < questions().length(); q++) {
+                answers.put(t.getJSONArray("answers").optInt(q, -1));
+                grades.put(mark(t, q));
+                points.put(credited(t, q) ? 1 : 0);
+            }
+            summary.put(new JSONObject().put("name", t.getString("name")).put("answers", answers)
+                    .put("grades", grades).put("points", points).put("score", score(t)));
+        }
+        return new JSONObject().put("schema", 1).put("id", key).put("ended", ended)
+                .put("pack", selected()).put("revision", pack.getInt("revision"))
+                .put("title", pack.getString("title")).put("count", questions().length())
+                .put("teams", summary);
+    }
+
     private JSONArray preview() throws Exception {
         JSONArray list = new JSONArray();
         JSONArray shown = state.getJSONArray("revealed");
@@ -578,11 +675,16 @@ final class Room {
                     .put("activeSeconds", state.optInt("activeSeconds", seconds(state)));
             if (includePreview) out.put("preview", preview());
             if (privatePair) phoneCode.add(out, origin + "/#host=" + state.getString("pair"));
+            JSONObject offer = invitation(state, now);
+            if (offer != null) {
+                out.put("moving", offer.getString("name")).put("expires", (offer.getLong("until") - now + 999) / 1000);
+                phoneCode.add(out, origin + "/#team=" + offer.getString("code"));
+            }
             if (lobby) out.put("joinLink", origin + "/#join=" + state.getString("join"));
         }
         if (tv) {
             boolean showHost = pairing && !privatePair;
-            out.put("pairing", showHost).put("paired", !state.getString("host").isEmpty());
+            out.put("hidden", hidden).put("pairing", showHost).put("paired", !state.getString("host").isEmpty());
             if (showHost) screenCode.add(out, origin + "/#host=" + state.getString("pair"));
             else if (lobby) screenCode.add(out, origin + "/#join=" + state.getString("join"));
         }
