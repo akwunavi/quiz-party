@@ -33,6 +33,9 @@ export default defineConfig({
   define: { __BULLDOG_V__: JSON.stringify(BULLDOG_V) },
 
   build: {
+    // Сохраняем цели Vite 5 для старых телефонов и телевизоров.
+    // Стандартная цель Vite 7 требует Chromium 107 и Safari 16.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     rollupOptions: {
       output: {
         // Библиотеки — отдельным файлом. Они между версиями не меняются,

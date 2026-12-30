@@ -3,7 +3,7 @@
 // CLAUDE.md): убрать проверку `signal?.aborted || name === 'AbortError'` в
 // прямом пути audioSource.ts:playAudio — первый тест ниже краснеет (fetch
 // зовётся, хотя сигнал уже отменён).
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('../packCache', () => ({ readMedia: vi.fn().mockResolvedValue(null) }))
 
@@ -22,8 +22,13 @@ class FakeAudio extends EventTarget {
   pause() { this.paused = true }
 }
 
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
 beforeEach(() => {
-  vi.stubGlobal('URL', { createObjectURL: () => 'blob:x' })
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
   fetchMediaBlob.mockClear()
   vi.resetModules()
 })

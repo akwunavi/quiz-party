@@ -10,7 +10,7 @@
 // Импортируется РЕАЛЬНЫЙ lib/sharedAudio.ts и РЕАЛЬНЫЙ lib/audioSource.ts —
 // единственный внешний мок-край — сетевой fetchMediaBlob (media.ts),
 // физически недоступный в node-окружении теста.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { SpecAudio } from '../../test/fakeMedia'
 
 vi.mock('../packCache', () => ({ readMedia: vi.fn().mockResolvedValue(null) }))
@@ -27,6 +27,11 @@ function resolveFetchFor(path: string, blob = new Blob()) { pending.get(path)?.r
 
 let audios: SpecAudio[] = []
 
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
 beforeEach(() => {
   fetchCalls.length = 0
   pending.clear()
@@ -35,10 +40,8 @@ beforeEach(() => {
     constructor() { super(); audios.push(this) }
   })
   vi.stubGlobal('document', { querySelectorAll: () => [] })
-  vi.stubGlobal('URL', {
-    createObjectURL: () => 'blob:fake-' + Math.random(),
-    revokeObjectURL: () => {},
-  })
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:fake-' + Math.random())
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   vi.resetModules()
 })
 

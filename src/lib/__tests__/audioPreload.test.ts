@@ -1,6 +1,6 @@
 // ═══ preloadAudio: прогрев кеша без ожидания результата ═══
 // (HANDOFF.md §3bw, коммит A 9.59)
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('../packCache', () => ({ readMedia: vi.fn().mockResolvedValue(null) }))
 
@@ -11,10 +11,16 @@ const fetchMediaBlob = vi.fn((_path: string) => new Promise<Blob>((res, rej) => 
 }))
 vi.mock('../media', () => ({ fetchMediaBlob: (path: string) => fetchMediaBlob(path) }))
 
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
 beforeEach(() => {
   resolvers = []; rejecters = []
   fetchMediaBlob.mockClear()
-  vi.stubGlobal('URL', { createObjectURL: () => 'blob:x-' + Math.random(), revokeObjectURL: vi.fn() })
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:x-' + Math.random())
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   vi.resetModules()
 })
 
@@ -51,7 +57,8 @@ describe('preloadAudio', () => {
   it('вытеснение сверх MAX_CACHED_BLOBS не отзывает blob, стоящий в src живого элемента', async () => {
     let blobCounter = 0
     const revoke = vi.fn()
-    vi.stubGlobal('URL', { createObjectURL: () => `blob:x-${blobCounter++}`, revokeObjectURL: revoke })
+    vi.mocked(URL.createObjectURL).mockImplementation(() => 'blob:x-' + blobCounter++)
+    vi.mocked(URL.revokeObjectURL).mockImplementation(revoke)
     class MiniAudio { src = '' }
     vi.stubGlobal('Audio', MiniAudio)
 
@@ -74,7 +81,8 @@ describe('preloadAudio', () => {
   })
   it('запрет автозапуска (NotAllowedError) не выбрасывает скачанный трек из памяти', async () => {
     const revoke = vi.fn()
-    vi.stubGlobal('URL', { createObjectURL: () => 'blob:t1', revokeObjectURL: revoke })
+    vi.mocked(URL.createObjectURL).mockReturnValue('blob:t1')
+    vi.mocked(URL.revokeObjectURL).mockImplementation(revoke)
     const { preloadAudio, playAudio } = await import('../audioSource')
     preloadAudio('t1.mp3')
     await Promise.resolve(); await Promise.resolve()
