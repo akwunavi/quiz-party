@@ -4,9 +4,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { LoadedPack } from '../../lib/roundMeta'
 import type { Problem } from '../../lib/validate'
-import { swapRounds, updateRound } from '../../lib/editorApi'
+import { swapRounds } from '../../lib/editorApi'
+import { MoveConflict, MoveUnavailable, moveRounds } from '../../lib/moveRounds'
 import { EdIcon, IconBtn } from './EdUi'
-import { DRAG_HOLD_MS, autoScrollStep, dropIndex, dropSide, movedPastSlop, roundCols, roundRows, roundTileInfo, swapChain, type Box } from './roundTile'
+import { DRAG_HOLD_MS, autoScrollStep, dropIndex, dropSide, movedPastSlop, roundCols, roundRows, roundTileInfo, type Box } from './roundTile'
 
 const META_ICON: Record<string, string> = { mech: 'scroll', time: 'clock', themes: 'grid', count: 'list' }
 
@@ -49,58 +50,53 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
     const target = (act === 2 ? [open] : [btns[act], btns[1 - act], open]).find(b => b && !b.disabled)
     target?.focus()
   }
-  const move = async (i: number, to: number, act: 0 | 1) => {
-    if (busy.current) return
-    busy.current = true
-    const id = pack.rounds[i].id
-    try {
-      await swapRounds(pack.rounds[i], pack.rounds[to])
-      await onChanged()
-      // пакет уже в состоянии; ждём кадр, чтобы React успел переставить плитки, и только потом возвращаем фокус
-      await new Promise<void>(res => requestAnimationFrame(() => res()))
-      restoreFocus(id, act)
-    } catch { /* перемещение не записалось — порядок прежний, кнопки снова живые */ }
-    finally { busy.current = false }
-  }
 
-  // ── перетаскивание (10.122): мышь — сразу после сдвига, тач — по удержанию; запись теми же `swapRounds`, что у ↑↓ ──
+  // Мышь — после сдвига, палец — по удержанию.
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
   const g = useRef<{
     pid: number; touch: boolean; sx: number; sy: number; x: number; y: number; sScrollX: number; sScrollY: number
     from: number; to: number; active: boolean; boxes: Box[]; maxY: number; row: HTMLElement; timer: number; raf: number; off: () => void
   } | null>(null)
   // свежие значения для обработчиков окна (они живут дольше одного рендера)
-  const latest = useRef({ pack, onChanged, restoreFocus })
-  latest.current = { pack, onChanged, restoreFocus }
+  const latest = useRef({ pack, locked, onChanged, restoreFocus })
+  latest.current = { pack, locked, onChanged, restoreFocus }
 
-  // запись переноса может идти секунды (цепочка запросов): плитка держит подсветку цели, повторные жесты не принимаются
   const [saving, setSaving] = useState<{ from: number; to: number } | null>(null)
   const [err, setErr] = useState('')
-  const moveTo = async (from: number, to: number) => {
-    if (busy.current || from === to) return
+  const move = async (from: number, to: number, act: 0 | 1 | 2) => {
+    if (busy.current || g.current || from === to) return
+    const { pack: pk, locked: readOnly, onChanged: reload, restoreFocus: rf } = latest.current
+    if (readOnly || pk.id !== pack.id) return
+    // Обработчик отпускания хранит снимок начала жеста. Даже если пакет
+    // перечитался до отпускания, не подменяем перетаскиваемый раунд по индексу.
+    if (!pack.rounds[from] || !pack.rounds[to] || pk.rounds.length !== pack.rounds.length ||
+      pack.rounds.some((r, i) => r.id !== pk.rounds[i].id || r.position !== pk.rounds[i].position)) {
+      setErr('Порядок раундов изменился. Повторите перемещение.')
+      return
+    }
+    const id = pack.rounds[from].id
     busy.current = true
-    setErr(''); setSaving({ from, to })
-    const { pack: pk, onChanged: reload, restoreFocus: rf } = latest.current
-    const id = pk.rounds[from].id
+    setErr('')
+    if (act === 2) setSaving({ from, to })
     try {
       try {
-        // копии со СВОИМИ позициями: swapRounds читает position из объектов, а после шага они поменялись
-        const arr = pk.rounds.map(r => ({ ...r }))
-        for (const [a, b] of swapChain(from, to)) {
-          try { await swapRounds(arr[a], arr[b]) } catch (e) {
-            // сбой посреди обмена: раунд a мог застрять на временной позиции -1 — вернуть его на свободное место
-            const pa0 = arr[a].position, pb0 = arr[b].position
-            try { await updateRound(arr[a].id, { position: pb0 }) } catch { try { await updateRound(arr[a].id, { position: pa0 }) } catch { /* связи нет совсем */ } }
-            throw e
-          }
-          const pa = arr[a].position; arr[a].position = arr[b].position; arr[b].position = pa
-          ;[arr[a], arr[b]] = [arr[b], arr[a]]
-        }
-      } finally { await reload() }   // и после частичной записи показываем то, что реально в базе
+        if (act === 2) await moveRounds(pack.id, pack.rounds, from, to)
+        else await swapRounds(pack.rounds[from], pack.rounds[to])
+      } catch (error) {
+        if (latest.current.pack.id !== pack.id) return
+        setErr(error instanceof MoveConflict ? 'Порядок раундов изменился. Проверьте список.'
+          : error instanceof MoveUnavailable ? error.message
+          : 'Не удалось подтвердить порядок раундов. Проверьте связь и список перед повтором.')
+      }
+      // При потере подтверждения перечитываем пакет, ничего не «возвращаем»
+      // вручную поверх серверного порядка.
+      if (latest.current.pack.id !== pack.id) return
+      await reload()
       await new Promise<void>(res => requestAnimationFrame(() => res()))
-      rf(id, 2)
-    } catch { setErr('Не удалось записать порядок раундов — проверьте связь; на экране то, что сохранилось.') }
-    finally { busy.current = false; setSaving(null) }
+      if (latest.current.pack.id === pack.id) rf(id, act)
+    } catch {
+      if (latest.current.pack.id === pack.id) setErr('Не удалось перечитать порядок раундов. Обновите пакет.')
+    } finally { busy.current = false; setSaving(null) }
   }
 
   const stopDrag = () => {
@@ -160,7 +156,7 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
         const eat = (c: Event) => { c.stopPropagation(); c.preventDefault() }
         window.addEventListener('click', eat, true)
         window.setTimeout(() => window.removeEventListener('click', eat, true), 60)
-        void moveTo(from, to)
+        void move(from, to, 2)
       }
     }
     const onCancel = (ev: PointerEvent) => { if (ev.pointerId === g.current?.pid) stopDrag() }
@@ -195,7 +191,7 @@ export function RoundTiles({ pack, problems, locked, mechShort, onOpen, onChange
         return (
           <div key={r.id} className={`ed-row ed-round-row${shown?.from === i ? ' is-drag-src' : ''}${shown && shown.to === i && side ? ` is-drop-${side}` : ''}`} data-round-id={r.id}
             onPointerDown={e => onDown(e, i)}>
-            <button type="button" className="ed-round-open" aria-label={`Открыть раунд ${i + 1}: ${info.title}`} title={info.title} onClick={() => onOpen(i)}>
+            <button type="button" className="ed-round-open" aria-label={`Открыть раунд ${i + 1}: ${info.title}`} title={info.title} onClick={() => { if (!busy.current) onOpen(i) }}>
               <span className="ed-no">{i + 1}</span>
               <span className="ed-rowm">
                 <span className="ed-tt"><span className="ed-tn ed-row-title">{info.title}</span></span>

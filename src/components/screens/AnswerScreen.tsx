@@ -10,7 +10,7 @@ import { PictureGrid } from '../PictureGrid'
 import { ManualAnswer } from '../ManualLayout'
 import { AnswerNote } from './AnswerNote'
 import { TeamAnswers, type AnswerTeam } from './TeamAnswers'
-import { displayAnswer } from './QuestionScreen'
+import { displayAnswer } from '../../lib/displayAnswer'
 import { AnswerPlate } from './AnswerPlate'
 import { lenClass, mediaUrl } from '../../lib/media'
 import { answerScreenImages, answerLayoutImgs } from '../../lib/answerImages'
@@ -23,7 +23,7 @@ import type { Answer, Question } from '../../types/quiz'
 
 export type { AnswerTeam }
 
-export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, rows, teamOf, checked, revealLive, shownOf, actions, extra, final, presentation = 'configured' }: {
+type AnswerScreenProps = {
   pack: LoadedPack; round: LoadedRound; q: Question; step: number; total: number; roundIdx: number
   paper: boolean
   rows: Answer[]
@@ -39,11 +39,38 @@ export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, row
   /** Проектор оставляет исходный вопрос до раскрытия в «Скрэмбле».
    * В редакторе по умолчанию учитываются ручные рамки. */
   presentation?: 'question' | 'auto' | 'configured'
-}) {
+}
+
+type TheatreAnswerProps = Pick<AnswerScreenProps,
+  'q' | 'round' | 'step' | 'total' | 'paper' | 'rows' | 'teamOf' | 'shownOf' | 'checked' | 'final'
+> & {
+  shown: boolean
+  title?: string
+  className?: string
+  video?: ReactNode
+}
+
+/** Общая сцена предпросмотра и разбора. Чужие ответы до раскрытия не передаём в разметку. */
+export function TheatreAnswerStage({ q, round, step, total, paper, rows, teamOf, shownOf, checked,
+  final, shown, title, className, video }: TheatreAnswerProps) {
+  const entries = paper || !shown ? [] : rows.map(a => ({
+    name: teamOf(a.team_id)?.name ?? '—',
+    text: a.answer_text || '—',
+    ok: checked ? shownOf(a) ?? null : null,
+  }))
+  return <Stage title={title ?? round.title_lines.join(' ')} className={className} label={`Вопрос ${step + 1} из ${total}`}>
+    <Prompt q={q} mechanic={round.mechanic} final={final} shown={shown} entries={entries} video={video} />
+  </Stage>
+}
+
+export function AnswerScreen({ pack, round, q, step, total, roundIdx, paper, rows, teamOf, checked, revealLive, shownOf, actions, extra, final, presentation = 'configured' }: AnswerScreenProps) {
   const revealed = presentation !== 'question'
-  if(pack.theme==='theatre' && revealed)return <><Stage className={q.answer.mode==='order'?'theatre-light':''} title={round.title_lines.join(' ')} label={`Вопрос ${step+1} из ${total}`}>
-    <Prompt q={q} mechanic={round.mechanic} final={final} shown entries={paper?[]:rows.map(a=>({name:teamOf(a.team_id)?.name??'—',text:a.answer_text||'—',ok:checked?(shownOf(a)??null):null}))}/>
-  </Stage>{actions}{extra}</>
+  if (pack.theme === 'theatre' && revealed) return <>
+    <TheatreAnswerStage q={q} round={round} step={step} total={total} shown final={final}
+      className={q.answer.mode === 'order' ? 'theatre-light' : ''}
+      paper={paper} rows={rows} teamOf={teamOf} shownOf={shownOf} checked={checked} />
+    {actions}{extra}
+  </>
   const isBook = pack.theme === 'ny_book'
   const { answerImgs, questionImgs, revealImgs } = answerScreenImages(q.media)
   const manual = presentation === 'configured' && answerLayoutUnsupportedReason(pack.theme, round.mechanic, q) === null

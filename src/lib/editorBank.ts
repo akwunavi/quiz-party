@@ -34,7 +34,12 @@ export function bankKey(q: Pick<Question, 'question_text' | 'answer' | 'media'> 
   service?: unknown; is_final_question?: boolean; answer_note?: string | null
 }) {
   const text = (q.question_text ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ')
-  return JSON.stringify([text, q.answer, q.answer_note || '', q.media, q.service ?? {}, !!q.is_final_question])
+  // Порядок полей JSON меняется при проходе через JSONB. Порядок
+  // вариантов и медиа, напротив, значим для задания.
+  return JSON.stringify([text, q.answer, q.answer_note || '', q.media, q.service ?? {}, !!q.is_final_question],
+    (_key, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+      : value)
 }
 
 export function bankAnswer(q: Question) {

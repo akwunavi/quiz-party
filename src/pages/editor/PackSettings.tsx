@@ -35,7 +35,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
 
   return (
     <section className="ed-card ed-settings" aria-busy={savingOption}>
-      <fieldset className="ed-setgrid" disabled={savingOption || locked}>
+      <fieldset className="ed-setgrid" disabled={savingOption || locked || checkPhase === 'running'}>
         <Group title="Пакет">
           <Field label="Название пакета" wide>
             <input value={nameDraft} disabled={locked} aria-label="Название пакета" onChange={e => setNameDraft(e.target.value)}
@@ -47,7 +47,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
             {user.role === 'owner'
               ? <>
                   <div className="ed-stt">
-                    <Seg label="Статус пакета" value={pack.status === 'draft' || pack.status === 'ready' ? pack.status : null} disabled={isBank}
+                    <Seg label="Статус пакета" value={pack.status === 'draft' || pack.status === 'ready' ? pack.status : null} disabled={isBank || checkPhase === 'running'}
                       options={[{ v: 'draft', label: 'Черновик' }, { v: 'ready', label: 'Готов', icon: 'check' }]}
                       onChange={v => {
                         if (v === 'ready') return void runCheck()
@@ -159,7 +159,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
         </Group>
 
       </fieldset>
-      <fieldset className="ed-setgrid" disabled={savingOption || loadError}>
+      <fieldset className="ed-setgrid" disabled={savingOption || loadError || checkPhase === 'running'}>
         <Group title="Выгрузка">
           <PackExport key={pack.id} pack={pack} />
         </Group>

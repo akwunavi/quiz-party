@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { act, type ComponentProps, type ReactNode } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { mount } from '../../../components/__tests__/mount'
+import { QuestionPreview } from '../QuestionPreview'
+
+// Проверяем весь путь от выбора механики до свойств сцены. Вместо отрисовки
+// графики проверяем её входные данные. Опрос, звук и запись недопустимы.
+const io = vi.hoisted(() => ({ live: vi.fn(), play: vi.fn(), write: vi.fn(), saving: false }))
+vi.mock('../../../lib/supabase', () => ({ supabase: {} }))
+vi.mock('../../../lib/transport', () => ({ room: { patchAnswer: io.write } }))
+vi.mock('../../../lib/audioSource', () => ({ playSynced: io.play, createAudio: io.play }))
+vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
+vi.mock('../../../lib/jeopardyActions', () => ({}))
+vi.mock('../../../lib/gameActions', () => ({}))
+vi.mock('../../../lib/hostNavigation', () => ({}))
+vi.mock('../../../lib/afterRound', () => ({}))
+vi.mock('../../../lib/revealActions', () => ({ saveReveal: io.write, clearReveal: io.write }))
+vi.mock('../../../hooks/useTeams', () => ({ useTeams: (id: string | null) => { if (id) io.live(); return [] } }))
+vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: (id: string | null) => { if (id) io.live(); return [] } }))
+vi.mock('../../../hooks/useScrambleReveal', () => ({ useScrambleReveal: String }))
+vi.mock('../../../components/AfterRoundNav', () => ({ AfterRoundNav: () => <button>Переход</button> }))
+vi.mock('../../../components/ManualLayout', () => ({}))
+vi.mock('../../../components/screens/AnswerScreen', () => ({}))
+vi.mock('../../../components/Timer', () => ({}))
+vi.mock('../../../components/ThemeLayer', () => ({
+  ThemeLayer: ({ children, isProjector }: { children: ReactNode; isProjector: boolean }) =>
+    <section data-projector={isProjector}>{children}</section>,
+}))
+vi.mock('../../../forest/stage1/common', () => ({ useEntrance: () => ({ root: { current: null } }) }))
+vi.mock('../../../forest/stage2/Jeopardy', () => ({
+  JeopardyScene: ({ children, view, onTile }: { children: ReactNode; view: string; onTile?: unknown }) =>
+    <div data-forest-jp={view} data-active={!!onTile}>{children}</div>,
+  jpSelPos: () => ({ x: 0, y: 0 }), JpPanel: () => <span data-panel />, JpVessel: () => null,
+  JP_NOTE: '',
+}))
+vi.mock('../../../forest/rounds/ForestRounds', () => ({
+  ForestBlitz: () => <div data-blitz="forest" />,
+  ForestReveal: ({ phase, phaseSec, startedAt, answers }: {
+    phase: string | number; phaseSec: number; startedAt: string | null; answers: unknown[]
+  }) => <div data-phase={phase} data-seconds={phaseSec} data-running={!!startedAt} data-rows={answers.length} />,
+}))
+vi.mock('../../../theatre/speed/Speed', () => ({ TheatreBlitz: () => <div data-blitz="theatre" /> }))
+vi.mock('../../../theatre/Stage', () => ({}))
+vi.mock('../../../theatre/Question', () => ({}))
+vi.mock('../../../theatre/boards/Board', () => ({}))
+vi.mock('../../rounds/BlitzRound', () => ({
+  BlitzBoard: ({ book }: { book: boolean }) => <div data-blitz={book ? 'book' : 'classic'} />,
+}))
+vi.mock('../useLayoutEdit', () => ({ useLayoutEdit: () => ({ saving: io.saving, open: false }) }))
+vi.mock('../../rounds/SprintRound', () => ({}))
+vi.mock('../../rounds/MelodyRound', () => ({}))
+vi.mock('../../rounds/RaceRound', () => ({}))
+vi.mock('../../rounds/AnagramRound', () => ({}))
+vi.mock('../../rounds/DuelRound', () => ({}))
+vi.mock('../../rounds/MazeRound', () => ({}))
+vi.mock('../../host/QuestionFrame', () => ({}))
+vi.mock('../../wager/Wager', () => ({}))
+vi.mock('../../spy/SpyBoard', () => ({}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  io.saving = false
+  vi.useFakeTimers()
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+})
+
+async function preview(mechanic: string, theme = 'enchanted_forest', paper = false) {
+  const view = mount()
+  const round = {
+    id: 'r', position: 0, title_lines: ['Вопросы'], mechanic,
+    settings: { themes: [{ name: 'Тема', tiles: [{ value: 10, audio: 'q.mp3', correct: 'Ответ' }] }], p2Sec: 17 },
+    questions: [{ id: 'q', question_text: 'Вопрос', media: {}, service: {}, answer: { mode: 'crossword_word', word: 'ЛЕС' } }],
+  }
+  const props = {
+    round, pack: { id: 'p', theme, rounds: [round], settings: { play_mode: paper ? 'paper' : 'phones' } },
+    qIndex: 0, onClose: vi.fn(),
+  } as unknown as ComponentProps<typeof QuestionPreview>
+  await view.render(<QuestionPreview {...props} />)
+  const scene = view.el.querySelector<HTMLElement>('[data-projector=true]')!
+  const stage = async (index: number) => {
+    act(() => view.el.querySelectorAll<HTMLButtonElement>('.pv-stage')[index].click())
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+  }
+  return { ...view, scene, stage, close: props.onClose }
+}
+
+it('своя игра от доски до ответа не запускает звук, оценивание и навигацию', async () => {
+  const { scene, stage, render } = await preview('jeopardy')
+  expect(scene.querySelector('[data-forest-jp="board"][data-active=false]')).not.toBeNull()
+  expect(scene.querySelector('button')).toBeNull()
+  await stage(1)
+  expect(scene.querySelector('[data-forest-jp="question"] [data-panel]')).not.toBeNull()
+  await stage(2)
+  expect(scene.querySelector('[data-forest-jp="reveal"] [data-panel]')).not.toBeNull()
+  expect(scene.querySelector('button')).toBeNull()
+  await render(null)
+  expect(io.play).not.toHaveBeenCalled()
+  expect(io.live).not.toHaveBeenCalled()
+  expect(io.write).not.toHaveBeenCalled()
+})
+
+it.each([true, false])('три попытки сохраняют фазы без автозапуска, игра на бумаге %s', async paper => {
+  const { scene, stage, render } = await preview('four_pics', 'enchanted_forest', paper)
+  await stage(1)
+  expect(scene.querySelector('[data-phase="2"][data-seconds="17"][data-running=false]')).not.toBeNull()
+  await stage(3)
+  expect(scene.querySelector('[data-phase="review"]')?.getAttribute('data-rows')).toBe(paper ? '0' : '4')
+  expect(scene.querySelector('button')).toBeNull()
+  await render(null)
+  expect(io.play).not.toHaveBeenCalled()
+  expect(io.write).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['enchanted_forest', 'forest'], ['theatre', 'theatre'], ['ny_book', 'book'], ['classic', 'classic'],
+])('блиц %s открывает свою сцену, во время записи раскладки закрытие недоступно', async (theme, expected) => {
+  io.saving = true
+  const { el, scene, close } = await preview('blitz', theme)
+  expect(scene.querySelector('[data-blitz]')?.getAttribute('data-blitz')).toBe(expected)
+  act(() => el.querySelector<HTMLButtonElement>('.pv-close')!.click())
+  expect(close).not.toHaveBeenCalled()
+})

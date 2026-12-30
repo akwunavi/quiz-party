@@ -5,6 +5,7 @@
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
 import { useResultSheet } from '../../hooks/useResultSheet'
+import { useBookNameLines } from './useBookNameLines'
 import { useFitText } from '../../hooks/useFitText'
 import { TeamMark } from '../../components/TeamMark'
 import { FIN_T, startFrame, stepTimeline, type Frame, type FinalePlan, type RowFrame } from '../../lib/finalePlan'
@@ -40,15 +41,7 @@ function Name({ name }: { name: string }) {
     const h = ref.current?.parentElement?.clientHeight ?? 0
     return { min: Math.max(8, h * 0.12), max: Math.max(12, h * 0.6) }
   } })
-  // имя в две строки: число и место встают по центру, а не по первой базовой линии (data-two на строке)
-  useLayoutEffect(() => {
-    const el = ref.current, row = el?.closest('.bkf-row')
-    if (!el || !row) return
-    const upd = () => row.toggleAttribute('data-two', el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.5)
-    upd()
-    const ro = new ResizeObserver(upd); ro.observe(el)
-    return () => ro.disconnect()
-  }, [name]) // eslint-disable-line react-hooks/exhaustive-deps
+  useBookNameLines(ref, name, '.bkf-row')
   return <span className="bkf-nmbox"><span className="bkf-nm" ref={ref}>{name}</span></span>
 }
 

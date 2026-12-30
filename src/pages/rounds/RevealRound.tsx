@@ -145,8 +145,8 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
   const word = q?.answer.mode === 'crossword_word' ? q.answer.word : ''
 
   // Оформление «Леса» и «Театра» получает общие фазы, автопереходы и результаты проверки.
-  // Для предпросмотра «Театра» длительность берём из настроек, живой таймер и гонг не запускаем.
-  if ((!preview && isForestTheme(pack.theme)) || pack.theme === 'theatre') {
+  // Для предпросмотра длительность берём из настроек, живой таймер и гонг не запускаем.
+  if (isForestTheme(pack.theme) || pack.theme === 'theatre') {
     const RevealView = pack.theme === 'theatre' ? TheatreReveal : ForestReveal
     const phaseSec = preview && rv.phase && rv.phase !== 'review'
       ? revealPhaseSec(s, rv.phase, !!rv.short) : rv.phaseSec ?? null
@@ -155,7 +155,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
       <>
         <RevealView key={pack.theme === 'theatre' ? q?.id : undefined} qid={q?.id ?? null} imgs={fImgs} phase={rv.phase ?? 1} startedAt={preview ? null : rv.startedAt ?? null} phaseSec={phaseSec}
           short={!!rv.short} settings={s} groups={revealGroups(word)} open={q?.service.openLetters ?? []} note={q?.answer_note || undefined}
-          answers={pack.theme === 'theatre' && paperMode ? [] : rows.map(a => {
+          answers={paperMode && (preview || pack.theme === 'theatre') ? [] : rows.map(a => {
             const team = teams.find(t => t.id === a.team_id)
             return { team: team?.name ?? '—', color: teamTone(team?.color), text: a.answer_text || '—', phase: a.stake, ok: a.is_correct }
           })} />

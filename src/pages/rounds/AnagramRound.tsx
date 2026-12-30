@@ -100,9 +100,9 @@ export function AnagramBoard({ projectorTeams, renderActions, ...props }: BoardP
     ? { teams: preview.teams, answers: preview.answers, shown: new Map() }
     : { teams: projectorTeams ?? teams, answers, shown }
 
-  // У Леса в редакторе остаётся классическая доска. Театр и Книга показывают буквы в клетках.
+  // Сцена зависит только от темы. В редакторе данные и действия передаются отдельно.
   const theme = props.pack.theme
-  const Scene = isForestTheme(theme) && !preview ? ForestAnagramBoard
+  const Scene = isForestTheme(theme) ? ForestAnagramBoard
     : theme === 'ny_book' || theme === 'theatre' ? AnagramBoardBook : AnagramBoardClassic
   const actionsSlot = !preview && renderActions ? renderActions(data) : props.actionsSlot
   return <Scene {...props} {...data} actionsSlot={actionsSlot} />
@@ -386,7 +386,7 @@ function AnagramBoardClassic({
     <>
     <div className={`host-screen grid-bg an-screen mode-${race ? 'race' : 'standard'}${
       imgs.length ? ' has-media' : ''}${clue ? '' : ' no-clue'}${showTeams ? ' has-teams' : ''}${teams.length > 6 ? ' many-teams' : ''}`}>
-      <AudioGate />
+      {!preview && <AudioGate />}
       {effectsSlot}
       <div className="host-topbar">
         <QuestionNumber round={displayRoundNumber(pack, roundIdx)} index={qIndex} total={qCount}>{race && ' · ГОНКА'}</QuestionNumber>
@@ -509,7 +509,7 @@ function AnagramBoardBook({
     <>
     <div className={`host-screen grid-bg an-screen an-inplace mode-${race ? 'race' : 'standard'}${
       imgs.length ? ' has-media' : ''}${clue ? '' : ' no-clue'}${showTeams ? ' has-teams' : ''}${teams.length > 6 ? ' many-teams' : ''}`}>
-      <AudioGate />
+      {!preview && <AudioGate />}
       {effectsSlot}
       <div className="host-topbar">
         <QuestionNumber round={displayRoundNumber(pack, roundIdx)} index={qIndex} total={qCount}>{race && ' · ГОНКА'}</QuestionNumber>
@@ -547,7 +547,7 @@ function AnagramBoardBook({
  *  звук/автопоказ/автопролистывание и кнопки — те же слоты из HostScreen. Таймер-одуванчик считает от того же
  *  timer_started_at; гонг играет он (кольцо timerSlot здесь не монтируется — иначе гонг прозвучал бы дважды). */
 function ForestAnagramBoard({
-  pack, round, q, qIndex, qCount, gameState, effectsSlot, actionsSlot, teams, answers, shown,
+  pack, round, q, qIndex, qCount, gameState, effectsSlot, actionsSlot, teams, answers, shown, preview,
 }: SceneProps) {
   const { s, phrase, template, letters, order, hinted } = useAnagramHints(q, round, gameState)
   const startedAt = gameState.timer_started_at
@@ -556,7 +556,7 @@ function ForestAnagramBoard({
   const race = (s.mode ?? 'standard') === 'race' && !paperMode
   // возвращённый показанный вопрос (reveal без таймера) — таймера нет вовсе, как у прежней доски
   const timerOff = reveal && !startedAt
-  const tm = useRealTimer(timerOff ? null : startedAt, round.timer_seconds, true)
+  const tm = useRealTimer(timerOff ? null : startedAt, round.timer_seconds, !preview)
 
   const media = q.media.question ?? []
   const img = q.media.hidden ? null : media.find(isPackPicture) ?? null
@@ -578,7 +578,7 @@ function ForestAnagramBoard({
   const resultLines = Math.ceil(chars / 1460) + (q.answer_note ? Math.ceil(q.answer_note.length / 110) : 0)
   return (
     <>
-      <AudioGate />
+      {!preview && <AudioGate />}
       {effectsSlot}
       <ScrambleGame title={round.title_lines.join(' ')} qn={qIndex + 1} qcount={qCount} race={race}
         clue={q.question_text.trim()} img={img ? mediaUrl(img) : null} template={template} letters={letters} order={order}

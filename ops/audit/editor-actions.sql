@@ -13,7 +13,7 @@ do $$
 declare
   u uuid := gen_random_uuid();
   outsider uuid := gen_random_uuid();
-  g uuid; b uuid; r uuid; r2 uuid; rb uuid;
+  private_game uuid; own_r uuid; g uuid; b uuid; r uuid; r2 uuid; rb uuid;
   q uuid; q2 uuid; copied uuid;
   stamp jsonb;
 begin
@@ -27,6 +27,8 @@ begin
   insert into pack_questions(round_id,position,question_text,service) values(r,0,'A','{"topic":"first"}') returning id into q;
   insert into pack_questions(round_id,position,question_text) values(r,1,'B') returning id into q2;
   insert into pack_questions(round_id,position,question_text) values(r,-1,'legacy');
+  insert into packs(name,created_by) values('editor-personal',outsider) returning id into private_game;
+  insert into pack_rounds(pack_id,position,mechanic) values(private_game,0,'standard') returning id into own_r;
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   if swap_editor_positions('round',g,r,r2,0,1) is distinct from 'conflict'
@@ -65,5 +67,15 @@ begin
   select jsonb_set(stamp,'{question}',to_jsonb(pq)) into stamp from pack_questions pq where id=q;
   if transfer_editor_question('move',q,rb,1,stamp) is distinct from q then raise exception 'move'; end if;
   if (select round_id from pack_questions where id=q) is distinct from rb then raise exception 'wrong destination'; end if;
+  select jsonb_build_object('bank',b,'source',b,'target',private_game,'round',rb,'sourceMechanic','standard',
+    'targetMechanic','standard','sourcePrivate',false,'targetPrivate',false,'question',to_jsonb(pq))
+    into stamp from pack_questions pq where id=q;
+  perform set_config('request.jwt.claim.sub',outsider::text,true);
+  if transfer_editor_question('move',q,own_r,0,stamp) is not null then raise exception 'moved from shared bank'; end if;
+  if transfer_editor_question('copy',q,own_r,0,stamp) is null then raise exception 'copy from shared bank'; end if;
+  perform set_config('request.jwt.claim.sub',u::text,true);
+  update packs set is_private=true where id=b;
+  perform set_config('request.jwt.claim.sub',outsider::text,true);
+  if transfer_editor_question('copy',q,own_r,1,stamp) is not null then raise exception 'private bank'; end if;
 end $$;
 rollback;

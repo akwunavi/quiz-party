@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useStagePage } from '../useStagePage'
 import { Fit as Text, Stage } from '../Stage'
 import './special.css'
 
@@ -18,15 +18,8 @@ export function Wave() {
 export const num = (n: number) => n.toLocaleString('ru-RU')
 
 export function usePage(count: number, length: number) {
-  const [page, setPage] = useState(0)
-  const pages = Math.max(1, Math.ceil(count / length))
-  useEffect(() => {
-    if (pages <= 1) return
-    const id = setInterval(() => setPage(p => (p + 1) % pages), 7000)
-    return () => clearInterval(id)
-  }, [pages])
-  const index = page % pages
-  return { start: index * length, marker: pages > 1 ? <small>{index + 1} / {pages}</small> : null }
+  const { start, index, pages } = useStagePage(count, length, 7000)
+  return { start, marker: pages > 1 ? <small>{index + 1} / {pages}</small> : null }
 }
 
 export function Scores({ rows, title, caption }: {

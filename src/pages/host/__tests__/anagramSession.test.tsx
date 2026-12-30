@@ -9,6 +9,7 @@ import { QuestionSlide } from '../QuestionSlide'
 // Оставляем настоящие циклы опроса и реальные кнопки. Считаем запросы,
 // а не вызовы хуков при очередном рендере доски.
 const io = vi.hoisted(() => ({
+  timer: vi.fn(() => ({ left: 30 })),
   teams: vi.fn(async () => [{ id: 'a', name: 'Филины', game_id: 'g', color: '#222' }]),
   answers: vi.fn(async () => [{ team_id: 'a', question_ref: 'q-one', answer_text: 'СОВА',
     is_correct: true, accepted_at: new Date(10000).toISOString() }]),
@@ -27,7 +28,7 @@ vi.mock('../../../lib/hostNavigation', () => ({}))
 vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
 vi.mock('../../../forest/config', () => ({ isForestTheme: (theme: string) => theme === 'enchanted_forest' }))
 vi.mock('../../../forest/stage3/ScrambleGame', () => ({ ScrambleGame: () => <div data-forest /> }))
-vi.mock('../../../forest/useTimer', () => ({ useRealTimer: () => ({ left: 30 }) }))
+vi.mock('../../../forest/useTimer', () => ({ useRealTimer: io.timer }))
 vi.mock('../../../forest/util', () => ({ hueOf: String, tcol: String }))
 vi.mock('../../../theatre/puzzles', () => ({
   TheatreScramble: ({ rows }: { rows: { name: string }[] }) => <div data-theatre>{rows.map(r => r.name)}</div>,
@@ -106,7 +107,8 @@ it.each(themes)('%s в редакторе не запрашивает живую
   const { render, el } = mount()
   await render(<AnagramBoard {...props(theme)} roundIdx={0} qIndex={0} qCount={2}
     preview={{ teams: [], answers: [] }} actionsSlot={<span>Проверка</span>} />)
-  expect(el.querySelector(theme === 'enchanted_forest' ? '.an-board' : selector)).toBeTruthy()
+  expect(el.querySelector(selector)).toBeTruthy()
+  if (theme === 'enchanted_forest') expect(io.timer).toHaveBeenLastCalledWith(expect.any(String), 30, false)
   expect(el.textContent).toContain('Проверка')
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   expect(io.teams).not.toHaveBeenCalled()

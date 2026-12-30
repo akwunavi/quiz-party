@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isQuestionAudio, isQuestionVideo } from '../packMediaKind'
 import { answerScreenImages } from '../answerImages'
 
 describe('answerScreenImages: картинки на экране ответа', () => {
@@ -24,4 +25,10 @@ it('сохраняет старое правило расширений, пов�
   expect(answerScreenImages({ question: files, answer: files })).toEqual({
     questionImgs: images, answerImgs: images, revealImgs: images,
   })
+})
+
+it('на экранах вопроса и ответа воспроизводятся одни и те же расширения', () => {
+  const files = ['a.WAV', 'b.mp3', 'c.WEBM', 'd.OGG', 'e.mp4', 'f.M4a', 'g.jpg', 'h.mp3?v=2']
+  expect(files.filter(isQuestionAudio)).toEqual(['a.WAV', 'b.mp3', 'd.OGG', 'f.M4a'])
+  expect(files.filter(isQuestionVideo)).toEqual(['c.WEBM', 'e.mp4'])
 })

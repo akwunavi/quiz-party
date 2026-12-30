@@ -45,7 +45,7 @@ function EditorMain({ user, onLogout }: { user: EditorUser; onLogout: () => void
     <div className="ed-page">
       <EdTipLayer />
       {openPackId
-        ? <PackScreen packId={openPackId} user={user}
+        ? <PackScreen key={openPackId} packId={openPackId} user={user}
             onBack={() => { setOpenPackId(null); reload() }} />
         : screen === 'editors'
           ? <EditorsScreen me={user} onBack={() => setScreen('list')} />

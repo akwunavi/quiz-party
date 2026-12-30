@@ -4,6 +4,8 @@ import { expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
 import type { MechanicKey } from '../../../types/quiz'
 import { QuestionPhase } from '../QuestionPhase'
+import { QuestionFrame } from '../QuestionFrame'
+import { previewSelection } from '../../../lib/previewState'
 
 // Проверяется реальный выбор экрана и состав его слотов. Сами доски не
 // загружают медиа и не открывают игру на сервере.
@@ -32,7 +34,7 @@ vi.mock('../../../theatre/puzzles', () => ({
 }))
 vi.mock('../../rounds/ForestCrossword', () => ({
   ForestCrosswordQuestion: (s: Slots) => <>Лес{s.effectsSlot}{s.actionsSlot}</>,
-  crosswordGridOf: () => true,
+  crosswordGridOf: (round: { grid?: boolean }) => round.grid !== false,
 }))
 vi.mock('../AnagramActions', () => ({ AnagramNav: () => 'Скрэмбл' }))
 vi.mock('../../rounds/AnagramRound', () => ({
@@ -113,4 +115,40 @@ it('спринт показывает внешний таймер только �
     expect(el.textContent).not.toContain('Таймер')
     expect(el.textContent).toContain('К ответам →')
   }
+})
+
+it('предпросмотр использует сцену проектора без команд, звука и автоматического перехода', async () => {
+  const { render, el } = mount()
+  const q = { id: 'one', answer: { mode: 'crossword_word' } }
+  const frame = (theme: string, grid: boolean, afterQuestion = false) => {
+    const props = {
+      pack: { theme }, q, timerSlot: 'Таймер',
+      gameState: { question_index: 0, round_number: 0, reveal: false },
+      round: { mechanic: 'crossword', grid, questions: [q], answers_reveal: afterQuestion ? 'after_question' : 'after_round' },
+    } as unknown as ComponentProps<typeof QuestionFrame>
+    return <QuestionFrame {...props} />
+  }
+  await render(frame('enchanted_forest', true))
+  expect(el.textContent).toBe('Лес← К титулуВремя ответов →')
+  await render(frame('theatre', false))
+  expect(el.textContent).toBe('ОбычныйТаймер← К титулуВремя ответов →')
+  await render(frame('theatre', true, true))
+  expect(el.textContent).toBe('Театр← К титулуПоказать ответ')
+  const buttons = Array.from(el.querySelectorAll('button'))
+  expect(buttons.map(b => b.tabIndex)).toEqual([-1, -1])
+  expect(buttons.every(b => b.type === 'button')).toBe(true)
+  act(() => buttons.forEach(b => b.click()))
+})
+
+it('нумерация не учитывает скрытые вопросы, кроме явно открытого черновика', () => {
+  const round = { mechanic: 'standard', questions: [
+    { id: 'a', hidden: true }, { id: 'b' }, { id: 'c', hidden: true }, { id: 'd' },
+  ] } as unknown as Parameters<typeof previewSelection>[0]
+  const visible = previewSelection(round, 3)
+  expect(visible.round.questions.map(q => q.id)).toEqual(['b', 'd'])
+  expect(visible.qIndex).toBe(1)
+  const draft = previewSelection(round, 2)
+  expect(draft.round.questions[draft.qIndex].id).toBe('c')
+  expect(draft.round.questions).toHaveLength(3)
+  expect(round.questions).toHaveLength(4)
 })

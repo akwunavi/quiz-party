@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { applyEditorRpc, editorOperation } from './editor-rpc.mjs'
 import { buildPack } from '../book/make-pack.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -71,6 +72,11 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
 
   const rest = async (route, req) => {
     const u = new URL(req.url()); const table = u.pathname.replace(/^\/rest\/v1\//, '').split('/')[0]
+    const operation = editorOperation(u.pathname)
+    if (operation && req.method() === 'POST') {
+      s.log.push('POST rpc/' + operation)
+      return json(route, 200, JSON.stringify(applyEditorRpc(s.db, operation, req.postDataJSON())))
+    }
     if (u.pathname.includes('/rpc/')) return json(route, 200, [])
     const tbl = s.db[table] ?? (s.db[table] = [])
     const filt = parseFilter(u.searchParams); const method = req.method()
@@ -95,7 +101,17 @@ export async function start({ noBuild = false, port = Number(process.env.QP_ED_P
     }
     if (method === 'POST') {
       const list = Array.isArray(body) ? body : [body]
-      const made = list.map(b => { const row = { id: b.id ?? `${table}-${Math.random().toString(36).slice(2, 9)}`, ...b }; if (table === 'packs') { row.status ??= 'draft'; row.settings ??= {} } if (table === 'pack_questions') { row.question_text ??= ''; row.hidden ??= false; row.media ??= { question: [] } } tbl.push(row); return row })
+      const made = list.map(b => {
+        const row = { id: b.id ?? `${table}-${Math.random().toString(36).slice(2, 9)}`, ...b }
+        if (table === 'packs') { row.status ??= 'draft'; row.settings ??= {}; row.is_private ??= false }
+        if (table === 'pack_questions') {
+          row.question_text ??= ''; row.hidden ??= false; row.media ??= { question: [] }
+          row.answer ??= {}; row.service ??= {}; row.is_final_question ??= false
+          row.status ??= 'draft'; row.answer_note ??= null; row.played_at ??= null
+        }
+        tbl.push(row)
+        return row
+      })
       return route.fulfill({ status: 201, contentType: single ? 'application/vnd.pgrst.object+json' : 'application/json', body: JSON.stringify(single ? made[0] : made) })
     }
     if (method === 'PATCH') {

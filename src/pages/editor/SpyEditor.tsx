@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteQuestion, updateQuestion, updateRound, swapQuestions } from '../../lib/editorApi'
+import { saveQuestionDraft } from '../../lib/questionSave'
+import { deleteQuestion, updateRound, swapQuestions } from '../../lib/editorApi'
 import { mediaUrl } from '../../lib/media'
 import { spyConfig, slots, spyIssues, tracks, spyKey, type Track } from '../../lib/spy'
 import type { LoadedRound } from '../../lib/roundMeta'
@@ -112,8 +113,9 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
   }
   const issue = spyIssues(draft)
   const save = () =>
-    run(() =>
-      updateQuestion(q.id, {
+    run(async () => {
+      const result = await saveQuestionDraft(round.pack_id, q, {
+        ...q,
         question_text: draft.question_text,
         media: draft.media,
         answer_note: draft.answer_note,
@@ -123,8 +125,9 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
           display: songs.map((t) => t.artist + ' — ' + t.title),
         },
         status: issue ? 'draft' : 'ready',
-      }),
-    )
+      })
+      if (result !== 'saved' && result !== 'unchanged') throw new Error(result)
+    })
   return (
     <details open={i === 0 || !q.question_text}>
       <summary>
@@ -237,14 +240,14 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
             Просмотр
           </button>
           {i > 0 && (
-            <button disabled={busy || dirty} onClick={() => run(() => swapQuestions(q, round.questions[i - 1]))}>
+            <button disabled={busy || dirty} onClick={() => run(() => swapQuestions(q, round.questions[i - 1], round.id))}>
               Блок выше
             </button>
           )}
           <button
             disabled={busy}
             onClick={() => {
-              if (confirm('Удалить блок из десяти треков?')) void run(() => deleteQuestion(q.id))
+              if (confirm('Удалить блок из десяти треков?')) void run(() => deleteQuestion(q.id, round.id))
             }}
           >
             Удалить блок

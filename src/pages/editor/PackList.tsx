@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { EditorUser } from '../../lib/auth'
 import { Hint, useHint } from '../../components/Hint'
 import { OwnerHealth } from '../../components/OwnerHealth'
@@ -45,6 +45,9 @@ export function PackList({ listState, items, user, onOpen, onChanged, onEditors,
     onChanged()
   }
   const opening = useRef(false)
+  // Если во время создания выбрали другой пакет, поздний ответ не должен
+  // переключить редактор с уже открытого экрана.
+  useLayoutEffect(() => () => { opening.current = false }, [])
   const [pending, setPending] = useState(false)
   const openNew = async (bank: boolean) => {
     if (opening.current) return
@@ -53,8 +56,9 @@ export function PackList({ listState, items, user, onOpen, onChanged, onEditors,
     hint.clear()
     try {
       const p = bank ? library?.pack ?? await getOrCreateBank() : await createPack(name.trim())
-      onOpen(p.id)
+      if (opening.current) onOpen(p.id)
     } catch {
+      if (!opening.current) return
       hint.show(bank ? 'Не удалось открыть банк. Проверьте соединение.' :
         'Создание не подтверждено. Обновите список перед повтором.', nameRef.current)
       onChanged()

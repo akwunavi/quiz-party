@@ -267,3 +267,14 @@ function previewMelody(round: LoadedRound, qid: string | undefined, stage?: stri
   }
   return {}
 }
+
+/** Проектор получает пакет без скрытых черновиков. При явном открытии
+ * скрытого вопроса показываем и его — остальные на счётчик не влияют.
+ * У дуэли, лабиринта и шпиона собственная нумерация треков и блоков. */
+export function previewSelection(round: LoadedRound, index: number) {
+  const selected = round.questions[index]
+  if (!selected || ['melody_duel', 'maze', 'spy'].includes(round.mechanic) ||
+      !round.questions.some(q => q.hidden)) return { round, qIndex: index }
+  const questions = round.questions.filter(q => !q.hidden || q === selected)
+  return { round: { ...round, questions }, qIndex: questions.indexOf(selected) }
+}

@@ -176,9 +176,9 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
   }
 
   // «Волшебный лес» (проектор): утверждённая поляна с одуванчиком; таймер рисунка — от того же timer_started_at,
-  // все эффекты выше (автостарт, музыка, переход к разбору) — общие. В предпросмотре редактора — прежний экран.
-  if (!preview && isForestTheme(pack.theme)) {
-    return <ForestSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds} startedAt={gameState.timer_started_at}
+  // все эффекты выше (автостарт, музыка, переход к разбору) — общие. В редакторе отсчёт заморожен.
+  if (isForestTheme(pack.theme)) {
+    return <ForestSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds} startedAt={preview ? null : gameState.timer_started_at}
       countdown={manualStart ? null : countdown}
       questions={questions.map(q => ({ text: q.question_text, img: sprintImg(q) }))} />
   }

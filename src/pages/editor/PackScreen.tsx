@@ -14,6 +14,8 @@ import { AddRound } from './AddRound'
 import { PackSettings } from './PackSettings'
 import { usePackOptions } from './usePackOptions'
 
+const checkSignature = (pack: LoadedPack) => JSON.stringify([pack.name, pack.theme, pack.settings, pack.rounds])
+
 // ── Экран пакета ──
 export function PackScreen({ packId, user, onBack }: {
   packId: string; user: EditorUser; onBack: () => void
@@ -29,22 +31,37 @@ export function PackScreen({ packId, user, onBack }: {
   const [playsN, setPlaysN] = useState(0)
   // результат «Проверить» привязан к содержимому пакета: любая сохранённая правка делает его устаревшим
   const [checkedSig, setCheckedSig] = useState<string | null>(null)
-  const packSig = useMemo(() => pack ? JSON.stringify([pack.name, pack.settings, pack.rounds]) : '', [pack])
+  const packSig = useMemo(() => pack ? checkSignature(pack) : '', [pack])
 
   const [loadError, setLoadError] = useState(false)
   const latest = useRef(0)
+  const protectedRound = useRef<string | null>(null)
+  const onDraft = useCallback((id: string | null) => { protectedRound.current = id }, [])
+  const [detachedRound, setDetachedRound] = useState(false)
+  const checking = useRef(false)
   const reloadP = useCallback(async () => {
     const id = ++latest.current
     try {
       const data = await loadPack(packId, true, true)
       if (id !== latest.current) return
+      // Удаление раунда другим редактором не должно размонтировать
+      // форму с правками. Оставляем локальную копию до явного закрытия.
+      if (protectedRound.current && !data.rounds.some(r => r.id === protectedRound.current)) {
+        setDetachedRound(true)
+        setLoadError(true)
+        return
+      }
+      setDetachedRound(false)
       setPack(data)
       setOpenRoundId(open => open && data.rounds.some(r => r.id === open) ? open : null)
       setLoadError(false)
     } catch { if (id === latest.current) setLoadError(true) }
   }, [packId])
   const reload = useCallback(() => void reloadP(), [reloadP])
-  useEffect(reload, [reload])
+  useEffect(() => {
+    reload()
+    return () => { latest.current++; checking.current = false }
+  }, [reload])
   useEffect(() => {
     if (checkedSig !== null && checkedSig !== packSig) { setProblems(null); setCheckPhase('idle'); setCheckedSig(null) }
   }, [packSig, checkedSig])
@@ -74,29 +91,50 @@ export function PackScreen({ packId, user, onBack }: {
   // банк — хранилище, а не игра: игровые настройки в нём бессмысленны
   const isBank = pack.status === 'bank'
 
-  const openRound = (index: number) => setOpenRoundId(pack.rounds[index]?.id ?? null)
+  const openRound = (index: number) => {
+    if (!checking.current) setOpenRoundId(pack.rounds[index]?.id ?? null)
+  }
   const openRoundIdx = pack.rounds.findIndex(r => r.id === openRoundId)
   if (openRoundIdx >= 0) {
     return <RoundScreen key={pack.rounds[openRoundIdx].id} pack={pack} roundIdx={openRoundIdx} user={user} loadError={loadError}
-      onBack={() => { setOpenRoundId(null); reload() }} onChanged={reload} />
+      detachedRound={detachedRound} onDraft={onDraft}
+      onBack={() => { onDraft(null); setOpenRoundId(null); reload() }} onChanged={reload} />
   }
 
   const runCheck = async () => {
+    if (checking.current || locked || options.savingOption) return
+    checking.current = true
+    let validated = false
+    setCheckedSig(null)
+    setProblems(null)
     setCheckPhase('running')
-    // короткая пауза: проверка мгновенная, а человеку нужно УВИДЕТЬ, что кнопка сработала
-    await new Promise(r => setTimeout(r, 350))
-    const probs = validatePack(pack)
-    setProblems(probs); setCheckedSig(packSig)
     try {
-      if (probs.length === 0 && pack.status === 'draft') { await setPackStatus(pack.id, 'ready'); reload() }
+      if (options.renameP.current) await options.renameP.current
+      const generation = latest.current
+      // Обе кнопки используют одну проверку. За время ожидания содержимое
+      // мог изменить и другой редактор, проверяем свежий снимок пакета.
+      await new Promise(r => setTimeout(r, 350))
+      if (!checking.current || generation !== latest.current) { setCheckPhase('idle'); return }
+      const current = await loadPack(packId, true, true)
+      if (!checking.current || generation !== latest.current) { setCheckPhase('idle'); return }
+      const probs = validatePack(current)
+      validated = true
+      setPack(current)
+      setProblems(probs)
+      setCheckedSig(checkSignature(current))
+      if (probs.length === 0 && current.status === 'draft' && canEditPack(user, current)) {
+        await setPackStatus(current.id, 'ready')
+        reload()
+      }
+      setCheckPhase('done')
     } catch {
-      alert('Проверка завершена, но статус пакета не сохранён.')
+      if (!checking.current) return
+      if (validated) alert('Проверка завершена, но статус пакета не сохранён.')
+      else setLoadError(true)
       setCheckPhase('idle')
       setProblems(null)
       setCheckedSig(null)
-      return
-    }
-    setCheckPhase('done')
+    } finally { checking.current = false }
   }
   const openProblems = () => {
     setView('pack')
@@ -120,8 +158,8 @@ export function PackScreen({ packId, user, onBack }: {
         </div>
       </header>
       <EdToolbar label="Пакет" items={[
-        { key: 'add', icon: 'plus', label: isBank ? 'Добавить рубрику' : 'Добавить раунд', short: isBank ? 'Рубрика' : 'Раунд', hidden: locked, onClick: () => setAdding(true) },
-        { key: 'pack', icon: 'pack', label: isBank ? 'Рубрики' : 'Пакет', active: view === 'pack', onClick: () => setView('pack') },
+        { key: 'add', icon: 'plus', label: isBank ? 'Добавить рубрику' : 'Добавить раунд', short: isBank ? 'Рубрика' : 'Раунд', disabled: checkPhase === 'running', hidden: locked, onClick: () => setAdding(true) },
+        { key: 'pack', icon: 'pack', label: isBank ? 'Рубрики' : 'Пакет', disabled: checkPhase === 'running', active: view === 'pack', onClick: () => setView('pack') },
         { key: 'settings', icon: 'sliders', label: 'Настройки', active: view === 'settings', onClick: () => setView('settings') },
       ]} />
       <div className="ed-main">

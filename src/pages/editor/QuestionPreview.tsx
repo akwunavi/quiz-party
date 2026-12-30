@@ -13,34 +13,35 @@ import {SpyPreview} from '../spy/SpyBoard'
 // понадобилась своя вёрстка, это симптом, что где-то опять заводится копия
 // вместо переиспользования (см. preview-no-copy.test.ts).
 import { HostActions } from '../../components/screens/ProjectorControls'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { QUESTION_SCREEN_MECHANICS } from '../../lib/layoutRects'
 import { isForestTheme } from '../../forest/config'
 import { ThemeLayer } from '../../components/ThemeLayer'
 import { Timer } from '../../components/Timer'
-import { QuestionScreen } from '../../components/screens/QuestionScreen'
-import { AfterRoundNav } from '../../components/AfterRoundNav'
+import { QuestionFrame } from '../host/QuestionFrame'
+import { isNyTheme, isPlainQuestion } from '../../ny/density'
+import { afterRoundPlan } from '../../lib/afterRound'
+import { backFromReview } from '../../lib/hostNavigation'
 import { SprintBoard } from '../rounds/SprintRound'
 import { RevealBoard } from '../rounds/RevealRound'
 import { JeopardyBoard } from '../rounds/JeopardyRound'
 import { MelodyBoard } from '../rounds/MelodyRound'
 import { RaceBoard } from '../rounds/RaceRound'
 import { BlitzBoard } from '../rounds/BlitzRound'
-import { Puzzle } from '../../theatre/puzzles'
-import { answerScreenImages } from '../../lib/answerImages'
 import { TheatreBlitz } from '../../theatre/speed/Speed'
+import { ForestBlitz } from '../../forest/rounds/ForestRounds'
 import { AnagramBoard } from '../rounds/AnagramRound'
 import { DuelBoard } from '../rounds/DuelRound'
 import { MazeBoard } from '../rounds/MazeRound'
 import { initBlitz, showQuestion } from '../../lib/blitzState'
-import { previewTeams, previewAnswers, previewGameState, previewStages } from '../../lib/previewState'
+import { previewTeams, previewAnswers, previewGameState, previewStages, previewSelection } from '../../lib/previewState'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { serverNow } from '../../lib/serverClock'
 import { useLayoutEdit } from './useLayoutEdit'
 import { AnswerScreen } from '../../components/screens/AnswerScreen'
 import { autocheck } from '../../lib/autocheck'
 
-export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false, whyReadOnly, onSaved }: {
+export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex, onClose, canEdit = false, whyReadOnly, onSaved }: {
   /** права на правку пакета (lib/packRights) — для кнопки «Компоновка» */
   canEdit?: boolean; whyReadOnly?: string | null; onSaved?: () => void
   pack: LoadedPack; round: LoadedRound
@@ -50,6 +51,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
   qIndex: number
   onClose: () => void
 }) {
+  const { round, qIndex } = useMemo(() => previewSelection(sourceRound, sourceIndex), [sourceRound, sourceIndex])
   const stages = previewStages(round.mechanic, round.settings)
   const [stageState, setStageKey] = useState(stages[0]?.key)
   const q0 = round.questions[qIndex]
@@ -68,13 +70,14 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
   const roundIdx = Math.max(0, pack.rounds.findIndex(r => r.id === round.id))
   const gameState = previewGameState(pack, round, roundIdx, duelTrack, stageKey)
   const q = lay.qView
-  // У кроссворда отдельная сцена на проекторе. Прочие доски сохраняют
-  // собственный режим preview без фоновых действий ведущего.
-  const forestQuestion = isForestTheme(pack.theme) && QUESTION_SCREEN_MECHANICS.has(round.mechanic) && round.mechanic !== 'crossword'
+  // На одиночной сцене Леса крестик уходит из угла с номером вопроса.
+  // У досок с переключателями фаз место по центру уже занято.
+  const answerPhase = lay.open && lay.screen === 'answer' && round.mechanic !== 'four_pics'
+  const forestQuestion = isForestTheme(pack.theme) && (QUESTION_SCREEN_MECHANICS.has(round.mechanic) || round.mechanic === 'sprint')
 
   return (
     <div className={forestQuestion ? 'pv-backdrop pv-forest-question' : 'pv-backdrop'}>
-      <button className="pv-close ico" data-tip="Закрыть" onClick={onClose}>✕</button>
+      <button className="pv-close ico" data-tip="Закрыть" disabled={lay.saving} onClick={onClose}>✕</button>
       {lay.button && <div className="pv-stages pv-lay">{lay.button}</div>}
       {lay.overlay}
       {stages.length > 1 && (
@@ -86,15 +89,21 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
           ))}
         </div>
       )}
-      {/* phase="question": без него фон Magic-сцены в ГП отличался бы от
-          боевого — [data-phase] управляет плотностью декора (34-magic-
-          environment.css), предпросмотр раньше звал ThemeLayer без phase. */}
-      <ThemeLayer noChrome theme={pack.theme} isProjector={!isForestTheme(pack.theme) || forestQuestion} phase="question">
+      {/* То же полотно и та же плотность декора, что в HostScreen. */}
+      <ThemeLayer noChrome theme={pack.theme} isProjector phase={answerPhase ? 'show_answers' : 'question'}
+        plain={!answerPhase && isNyTheme(pack.theme) && isPlainQuestion(q, round.mechanic)}
+        paper={pack.settings?.play_mode === 'paper'}>
         {(() => {
           switch (round.mechanic) {
-            case 'sprint':
-              return <SprintBoard pack={pack} round={round} gameState={gameState} preview={preview}
-                timerNode={<Timer startedAt={null} seconds={round.timer_seconds} theme={pack.theme} />} />
+            case 'sprint': {
+              const ownStage = forestQuestion || pack.theme === 'theatre'
+              const content = <>
+                <SprintBoard pack={pack} round={round} gameState={gameState} preview={preview}
+                  timerNode={ownStage ? null : <Timer startedAt={null} seconds={round.timer_seconds} theme={pack.theme} chime={false} />} />
+                <HostActions frozen><button type="button" className="ghost dark" tabIndex={-1}>К ответам →</button></HostActions>
+              </>
+              return ownStage ? content : <div className="host-screen grid-bg">{content}</div>
+            }
             case 'four_pics':
               return <RevealBoard pack={pack} round={roundView} gameState={gameState} preview={preview}
                 timerNode={(seconds, key, chime) => <Timer key={key} startedAt={null}
@@ -106,7 +115,7 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
             case 'race':
               return <RaceBoard pack={pack} round={round} gameState={gameState} preview={preview} />
             case 'blitz':
-              return <BlitzPreview round={round} teams={teams} theatre={pack.theme === 'theatre'} />
+              return <BlitzPreview round={round} teams={teams} theme={pack.theme} />
             case 'melody_duel': {
               // ТОТ ЖЕ экран, что на проекторе (preview — без звука и записи). Треки раунда — только не скрытые, как в игре
               const live = round.questions.filter(x => !x.hidden)
@@ -152,23 +161,16 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
                   <p style={{ opacity: .7 }}>В этом раунде нет вопросов — добавь их в редакторе</p>
                 </div>
               )
-              if (!(lay.open && lay.screen === 'answer') && pack.theme==='theatre' && (q.answer.mode==='match'||q.answer.mode==='order'||round.mechanic==='crossword')) {
-                return <Puzzle q={q} round={round} step={qIndex} open={false} imgs={q.media.hidden?[]:answerScreenImages(q.media).questionImgs} seconds={round.timer_seconds}/>
-              }
               // вкладка «Ответ» редактора компоновки: тот же AnswerScreen, что на проекторе (показан ответ, проверка выполнена)
               if (lay.open && lay.screen === 'answer') return (
-                <AnswerScreen pack={pack} round={round} q={q} step={qIndex} total={round.questions.length} roundIdx={roundIdx} paper={false} final
+                <AnswerScreen pack={pack} round={round} q={q} step={qIndex} total={round.questions.length} roundIdx={roundIdx} paper={pack.settings?.play_mode === 'paper'} final
                   rows={teams.map((t, i) => ({ id: `pv-ans-${i}`, team_id: t.id, game_id: '', question_ref: `q-${q.id}`, round_number: round.position, answer_text: ['ответ команды', 'почти', 'не знаем'][i % 3], stake: null, is_correct: null, updated_at: '', created_at: '' }))}
                   teamOf={id => teams.find(t => t.id === id)} checked revealLive={false} shownOf={a => autocheck(q.answer, a.answer_text)}
                   actions={<PreviewActions pack={pack} round={round} gameState={gameState} />} />
               )
               return (
-                <QuestionScreen pack={pack} round={round} roundIdx={roundIdx}
-                  q={q} qIndex={qIndex} qCount={round.questions.length}
-                  timeLow={false} reveal={false} timerRunning={false}
-                  timerSlot={<Timer startedAt={null} seconds={round.timer_seconds} theme={pack.theme} />}
-                  effectsSlot={null}
-                  actionsSlot={<PreviewActions pack={pack} round={round} gameState={gameState} />} />
+                <QuestionFrame pack={pack} round={round} q={q} gameState={gameState}
+                  timerSlot={<Timer startedAt={null} seconds={round.timer_seconds} theme={pack.theme} chime={false} />} />
               )
           }
         })()}
@@ -177,27 +179,25 @@ export function QuestionPreview({ pack, round, qIndex, onClose, canEdit = false,
   )
 }
 
-/** Кнопки ведущего — та же разметка `.host-actions`, что на проекторе (Р1,
- *  HANDOFF.md): видны, чтобы было заметно, если контент на них налезает, но
- *  некликабельны (`.pv-actions-frozen`, 07-editor.css — `pointer-events:
- *  none` + приглушение). Реальные обработчики здесь не нужны: клик всё
- *  равно не долетит. */
+/** Действия скрэмбла и разбора. Из плана перехода берём только подпись:
+ * блокировка мыши сама по себе не защищает от активации клавиатурой. */
 function PreviewActions({ pack, round, gameState }: {
   pack: LoadedPack; round: LoadedRound
   gameState: ReturnType<typeof previewGameState>
 }) {
-  const revealMode = (pack.settings?.answers_reveal && round.answers_reveal === 'after_question'
-    ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
-  const isLast = round.questions.length <= 1
+  const last = gameState.question_index + 1 >= round.questions.length
+  if (round.mechanic === 'anagram') return (
+    <HostActions frozen>
+      <button type="button" tabIndex={-1} className="ghost">{gameState.question_index > 0 ? '← Назад' : '← К титулу'}</button>
+      {!gameState.reveal && <button type="button" tabIndex={-1}>Показать ответ</button>}
+      <button type="button" tabIndex={-1}>{last && gameState.reveal ? afterRoundPlan(pack, gameState).button : 'Дальше →'}</button>
+    </HostActions>
+  )
+  const review = { ...gameState, phase: 'show_answers' as const, reveal: true }
   return (
     <HostActions frozen>
-      <button className="ghost">← Назад</button>
-      {revealMode === 'after_question' && <button>Показать ответ</button>}
-      {!isLast
-        ? <button>Дальше →</button>
-        : revealMode === 'after_round'
-          ? <button>Время ответов →</button>
-          : <AfterRoundNav pack={pack} gameState={gameState} />}
+      {backFromReview(round, review) && <button type="button" tabIndex={-1} className="ghost">← Назад</button>}
+      <button type="button" tabIndex={-1}>{last ? afterRoundPlan(pack, review).button : 'Следующий вопрос →'}</button>
     </HostActions>
   )
 }
@@ -206,17 +206,18 @@ function PreviewActions({ pack, round, gameState }: {
  *  НЕ скрытом вопросе раунда (`showQuestion` — та же чистая функция, что
  *  использует боевой проектор, HANDOFF.md — «новая механика — пять
  *  подключений», предпросмотр теперь входит в их число). */
-function BlitzPreview({ round, teams, theatre }: { round: LoadedRound; teams: ReturnType<typeof previewTeams>; theatre: boolean }) {
+function BlitzPreview({ round, teams, theme }: { round: LoadedRound; teams: ReturnType<typeof previewTeams>; theme: LoadedPack['theme'] }) {
   const order = teams.map(t => t.id)
   const teamSeconds = (round.settings as { teamSeconds?: number }).teamSeconds ?? 60
   let state = initBlitz(order, teamSeconds)
   const firstQ = round.questions.find(x => !x.hidden)
   if (firstQ) state = showQuestion(state, firstQ.id, serverNow())
-  if (theatre) return <TheatreBlitz state={state} teams={teams} bank={round.questions} teamSeconds={teamSeconds}
+  const Scene = theme === 'theatre' ? TheatreBlitz : isForestTheme(theme) ? ForestBlitz : null
+  if (Scene) return <Scene state={state} teams={teams} bank={round.questions} teamSeconds={teamSeconds}
     penalty={(round.settings as { timeoutPenalty?: number }).timeoutPenalty ?? 10}
     question={() => firstQ ? { text: firstQ.question_text, answer: '' } : undefined} />
   return (
-    <BlitzBoard teams={teams} state={state} bank={round.questions}
+    <BlitzBoard book={theme === 'ny_book'} teams={teams} state={state} bank={round.questions}
       questionText={firstQ?.question_text} />
   )
 }

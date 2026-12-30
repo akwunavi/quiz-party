@@ -6,7 +6,7 @@ import { THEME_KEYS, type Question } from '../../types/quiz'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { sceneAreaCss, themeHasLayoutArea } from '../../lib/layoutArea'
 import { answerLayoutUnsupportedReason, layoutUnsupportedReason } from '../../lib/layoutRects'
-import { AnswerScreen } from './AnswerScreen'
+import { AnswerScreen, TheatreAnswerStage } from './AnswerScreen'
 import { QuestionScreen } from './QuestionScreen'
 
 // Единственная старая тема без ручной компоновки имеет отдельную сцену.
@@ -80,5 +80,36 @@ it.each(['classic', 'potter', 'new_year'] as const)('%s · при смене с�
     expect(el.querySelectorAll('.icicles')).toHaveLength(theme === 'new_year' ? 1 : 0)
     draw({ ...base, media: { question: files, hidden: true } })
     expect(el.querySelector('.q-media-grid, .img-answers')).toBeNull()
+  } finally { root.unmount(); el.remove() }
+})
+
+it('«Театр» · до раскрытия и на бланках ответы команд не попадают в разметку', () => {
+  const { round, q } = fixture('theatre')
+  const rows = [{ id: 'a', team_id: 't', game_id: 'g', question_ref: 'q-one', round_number: 0,
+    answer_text: 'Наш ответ', stake: null, is_correct: null, updated_at: '' }]
+  const teamOf = vi.fn(() => ({ id: 't', name: 'Команда', color: '#333' }))
+  const shownOf = vi.fn(() => false)
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  const draw = (shown: boolean, checked: boolean, paper = false) => flushSync(() =>
+    root.render(<TheatreAnswerStage q={{ ...q, service: {} }} round={round} step={0} total={2}
+      title="Особая тема" shown={shown} paper={paper} checked={checked} rows={rows}
+      teamOf={teamOf} shownOf={shownOf} />))
+  try {
+    draw(false, false)
+    expect(el.querySelector('.th-act')?.textContent).toBe('Особая тема')
+    expect(el.querySelector('.th-ticket')?.textContent).toBe('Вопрос 1 из 2')
+    expect(el.textContent).not.toContain('Наш ответ')
+    expect(el.textContent).not.toContain('Четыре')
+    draw(true, true, true)
+    expect(el.textContent).toContain('Четыре')
+    expect(el.textContent).not.toContain('Наш ответ')
+    expect(teamOf).not.toHaveBeenCalled()
+    draw(true, false)
+    expect(el.querySelector('.th-question-cast')?.textContent).toContain('Наш ответ')
+    expect(shownOf).not.toHaveBeenCalled()
+    draw(true, true)
+    expect(el.querySelector('.th-question-cast b')?.textContent).toBe('×')
   } finally { root.unmount(); el.remove() }
 })

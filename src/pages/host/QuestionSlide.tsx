@@ -1,26 +1,14 @@
+import { QuestionFrame } from './QuestionFrame'
 import type { LoadedPack, LoadedRound } from '../../lib/roundMeta'
 import type { GameState, Question, Team } from '../../types/quiz'
 import { afterLastQuestion, backToTitle } from '../../lib/hostNavigation'
 import { screenFrom, forwardFrom, quietStale } from '../../lib/navGuard'
 import { gotoQuestion, revealAnswer } from '../../lib/gameActions'
-import { TheatrePuzzleQuestion } from '../../theatre/puzzles'
 import { AnagramNav } from './AnagramActions'
-import { HostActions } from '../../components/screens/ProjectorControls'
 import { QuestionAudio } from './QuestionAudio'
 import { QuestionAutomation } from '../../components/QuestionAutomation'
-import { isForestTheme } from '../../forest/config'
 import { AnagramBoard } from '../rounds/AnagramRound'
-import { ForestCrosswordQuestion, crosswordGridOf } from '../rounds/ForestCrossword'
 import { Timer } from '../../components/Timer'
-import { QuestionScreen } from '../../components/screens/QuestionScreen'
-import { serverNow } from '../../lib/serverClock'
-
-/** «Назад»: предыдущий вопрос или титул раунда; между раундами не ходит (п.12). */
-function BackBtn({ gameState }: { gameState: GameState }) {
-  return gameState.question_index > 0
-    ? <button className="ghost" onClick={() => void gotoQuestion(gameState.question_index - 1, screenFrom(gameState)).catch(quietStale)}>← Назад</button>
-    : <button className="ghost" onClick={() => void backToTitle(gameState).catch(quietStale)}>← К титулу</button>
-}
 
 type SlideProps = {
   pack: LoadedPack
@@ -61,40 +49,14 @@ export function QuestionSlide({ pack, round, q, gameState, route, teams }: Slide
         teams={data.teams} sheet={data} />} />
   }
 
-  const timeLow = !!gameState.timer_started_at &&
-    (serverNow() - new Date(gameState.timer_started_at).getTime()) / 1000 > round.timer_seconds - 10
-  const actionsSlot = (
-    <HostActions>
-      <BackBtn gameState={gameState} />
-      {revealMode === 'after_question' && !gameState.reveal &&
-        <button onClick={() => void revealAnswer(screenFrom(gameState)).catch(quietStale)}>Показать ответ</button>}
-      {(revealMode !== 'after_question' || gameState.reveal) && (
-        !isLast
-          ? <button onClick={() => void gotoQuestion(gameState.question_index + 1, forwardFrom(gameState)).catch(quietStale)}>Дальше →</button>
-          : <button onClick={() => void afterLastQuestion(round, gameState).run().catch(quietStale)}>
-              {revealMode === 'after_round' ? 'Время ответов →' : 'К ответам →'}
-            </button>
-      )}
-    </HostActions>
-  )
-
-  if (pack.theme === 'theatre' && (q.answer.mode === 'order' || q.answer.mode === 'match' ||
-    (round.mechanic === 'crossword' && crosswordGridOf(round)))) {
-    return <TheatrePuzzleQuestion key={q.id} pack={pack} round={round} q={q} qIndex={gameState.question_index}
-      qCount={round.questions.length} gameState={gameState} effectsSlot={effectsSlot} actionsSlot={actionsSlot} />
-  }
-
-  if (round.mechanic === 'crossword' && isForestTheme(pack.theme) && crosswordGridOf(round)) {
-    return <ForestCrosswordQuestion key={q.id} pack={pack} round={round} q={q} qIndex={gameState.question_index}
-      qCount={round.questions.length} gameState={gameState} effectsSlot={effectsSlot} actionsSlot={actionsSlot} />
-  }
-  return (
-    <QuestionScreen pack={pack} round={round} roundIdx={gameState.round_number}
-      q={q} qIndex={gameState.question_index} qCount={round.questions.length}
-      timeLow={timeLow} reveal={gameState.reveal} timerRunning={!!gameState.timer_started_at}
-      timerStartedAt={gameState.timer_started_at}
-      timerSlot={timerSlot}
-      effectsSlot={effectsSlot}
-      actionsSlot={actionsSlot} />
-  )
+  return <QuestionFrame pack={pack} round={round} q={q} gameState={gameState}
+    timerSlot={timerSlot} effectsSlot={effectsSlot} actions={{
+      back: () => void (gameState.question_index > 0
+        ? gotoQuestion(gameState.question_index - 1, screenFrom(gameState))
+        : backToTitle(gameState)).catch(quietStale),
+      reveal: () => void revealAnswer(screenFrom(gameState)).catch(quietStale),
+      next: () => void (isLast
+        ? afterLastQuestion(round, gameState).run()
+        : gotoQuestion(gameState.question_index + 1, forwardFrom(gameState))).catch(quietStale),
+    }} />
 }

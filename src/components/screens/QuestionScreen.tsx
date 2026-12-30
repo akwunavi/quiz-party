@@ -1,6 +1,5 @@
-import { questionMediaStart } from '../../lib/questionMedia'
 import { QuestionNumber } from './ProjectorControls'
-import { isPackAudioVideo, isPackPicture } from '../../lib/packMediaKind'
+import { isPackAudioVideo, isPackPicture, isQuestionAudio, isQuestionVideo } from '../../lib/packMediaKind'
 import { TheatreQuestion } from '../../theatre/Question'
 // ═══ Экран обычного вопроса (проектор) ═══
 // Вынесено из HostScreen.tsx (9.51, объединение предпросмотра с боевым
@@ -13,7 +12,7 @@ import { TheatreQuestion } from '../../theatre/Question'
 // Механики standard/test_stop/rebus/stakes_unique/stakes_free/thematic_x2/
 // crossword — все идут этим экраном. У sprint/four_pics/jeopardy/melody/
 // race/blitz — свои экраны (rounds/*.tsx), сюда не попадают.
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, type ReactNode } from 'react'
 import { useInShell } from '../../forest/shellCtx'
 import { isForestTheme } from '../../forest/config'
 import { AudioGate } from '../AudioGate'
@@ -34,12 +33,13 @@ import { mediaUrl } from '../../lib/media'
 import { ChoicePlate } from '../ChoicePlate'
 import { choicesLenClass } from '../../lib/questionLayout'
 import { displayRoundNumber } from '../../lib/roundMeta'
-import { createAudio, disposeAudio } from '../../lib/audioSource'
-import { voiceSrcFromUrl, loadFailedFromMemory } from '../../lib/voicePreload'
-import { watchStalls } from '../../lib/audioStall'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Question } from '../../types/quiz'
 import { AnswerPlate } from './AnswerPlate'
+import { displayAnswer } from '../../lib/displayAnswer'
+import { AnswerAudio, QuestionVideo } from './QuestionPlayback'
+
+export { AnswerAudio, QuestionVideo, displayAnswer }
 
 // «Волшебный лес»: свой экран вопроса, грузится отдельным куском и только на проекторе в этой теме
 const ForestQuestionScreen = lazy(() => import('../../forest/question/ForestQuestionScreen'))
@@ -47,74 +47,6 @@ const ForestQuestionScreen = lazy(() => import('../../forest/question/ForestQues
 /** «Книга», сетка картинок: ширина заголовка над сеткой (u сцены). Было 1240; 1100 (x 410–1510) — чтобы строки заголовка не заходили под увеличенный таймер
  *  (его левый край 1524u, 10.76). Тот же размер — в CSS `.bk-ad-grid .q-text`. */
 const BK_HEAD_W = 1100
-
-/** Правильный ответ вопроса одной строкой — для экрана разбора и предпросмотра.
- *  Общая функция: ShowAnswers/RecapSlides/BlitzScreen в HostScreen.tsx и
- *  TileModal читают её же, чтобы формулировка не разъезжалась между экранами. */
-export function displayAnswer(q: Question): string {
-  const empty = '⚠ ответ не заполнен в редакторе'
-  const a = q.answer as unknown as Record<string, unknown>
-  const d = a.display
-  if (Array.isArray(d)) return d.join(' · ')
-  if (typeof d === 'string' && d) return d
-  if (typeof a.correct === 'string' && a.correct) return String(a.correct).split('/')[0].trim()
-  if (typeof a.word === 'string' && a.word) return a.word.toUpperCase()
-  // «Скрэмбл» — на случай, если экран разбора откроют старой кнопкой
-  if (typeof a.phrase === 'string' && a.phrase) return a.phrase.toUpperCase()
-  if (typeof a.correct_choice === 'string' && a.correct_choice) return a.correct_choice
-  if (typeof a.correct_order === 'string' && a.correct_order) return a.correct_order
-  if (Array.isArray(a.correct_pairs) && a.correct_pairs.length)
-    return (a.correct_pairs as string[]).join('  ')
-  return empty
-}
-
-/** Звук, приложенный к ОТВЕТУ, — играет на экране разбора целиком. */
-export function AnswerAudio({ src }: { src: string }) {
-  useEffect(() => {
-    if (document.hidden) return
-    let cancelled = false
-    const a = createAudio()
-    a.src = voiceSrcFromUrl(src)          // из памяти, если скачано заранее (10.75)
-    a.loop = false
-    const unwatch = watchStalls(a, 'звук ответа')
-    a.play().then(() => {
-      if (cancelled) a.pause()
-    }).catch(e => {
-      // blob из памяти не пошёл — один раз пробуем прямой адрес
-      if (!cancelled && loadFailedFromMemory(a, e)) { a.src = src; a.play().catch(() => {}) }
-    })
-    return () => {
-      cancelled = true
-      unwatch()
-      disposeAudio(a)
-    }
-  }, [src])
-  return null
-}
-
-/** Видео вопроса. Если у вопроса есть озвучка — ждём её окончания
- *  (признак: пошёл таймер), иначе играем сразу. Аудио вопроса здесь НЕ
- *  рендерим: им управляет эффект в effectsSlot, иначе трек играл бы дважды. */
-export function QuestionVideo({ src, hidden, waitFor, go, startedAt, seconds, revealed }: {
-  src: string; hidden: boolean; waitFor: boolean; go: boolean; revealed: boolean; startedAt?: string | null; seconds: number
-}) {
-  const ref = useRef<HTMLVideoElement | null>(null)
-  const [offset] = useState(() => revealed ? null : questionMediaStart(startedAt, seconds))
-  const ready = !waitFor || go
-  useEffect(() => {
-    const video = ref.current
-    if (!video || !ready || offset == null) return
-    if (offset > 0) video.currentTime = offset
-    void video.play().catch(() => {})
-    return () => video.pause()
-  }, [src, ready, offset])
-  return (
-    <video ref={ref} src={src} controls={!hidden}
-      style={hidden
-        ? { width: 1, height: 1, opacity: 0 }
-        : { maxHeight: '46vh', borderRadius: 14 }} />
-  )
-}
 
 export type QuestionScreenProps = {
   pack: LoadedPack
@@ -289,7 +221,7 @@ function ClassicQuestionScreen({
 
       {/* Медиа вопроса ждёт озвучку: пока её читают, видео молчит.
           Запуск привязан к таймеру — они стартуют одновременно. */}
-      {!quiet && avs.map((m, i) => /\.(mp4|webm)$/i.test(m)
+      {!quiet && avs.map((m, i) => isQuestionVideo(m)
         ? <QuestionVideo key={JSON.stringify([q.id, i])} revealed={reveal} startedAt={timerStartedAt} seconds={round.timer_seconds} src={mediaUrl(m)} hidden={!!q.media.hidden}
             waitFor={!!q.media.voice} go={timerRunning} />
         : null)}
@@ -319,8 +251,8 @@ function ClassicQuestionScreen({
               картинки показываем, звук играем. */}
           {(() => {
             const amedia = q.media.answer ?? []
-            const pics = amedia.filter(m => !/\.(mp3|wav|m4a|ogg)$/i.test(m))
-            const sound = amedia.find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+            const pics = amedia.filter(m => !isQuestionAudio(m))
+            const sound = amedia.find(isQuestionAudio)
             return (<>
               {sound && <AnswerAudio src={mediaUrl(sound)} />}
               {pics.length > 0 && (

@@ -87,10 +87,10 @@ type BoardProps = {
 
 /** «Угадай мелодию». Тема «Волшебный лес» на проекторе — утверждённая композиция «Колокольчики» (src/forest/stage2),
  *  остальные темы — прежняя доска с модалкой. Автомат стадий, звук, таймеры и запись — общие (useMelodyBoard ниже),
- *  различается только отрисовка. Предпросмотр редактора — всегда прежний вид. */
+ *  различается только отрисовка. В редакторе используем те же сцены без управления игрой. */
 export function MelodyBoard(props: BoardProps) {
   if (props.pack.theme === 'theatre') return <TheatreMelodyBoard {...props} />
-  return isForestTheme(props.pack.theme) && !props.preview ? <ForestMelodyBoard {...props} /> : <ClassicMelodyBoard {...props} />
+  return isForestTheme(props.pack.theme) ? <ForestMelodyBoard {...props} /> : <ClassicMelodyBoard {...props} />
 }
 
 /** Весь автомат стадий мелодии на проекторе: эффекты переходов, звук, предзагрузка, действия ведущего.
@@ -988,7 +988,8 @@ function ForestMelodyBoard(props: BoardProps) {
   const full = m.stage === 'bidding' ? (s.bidSec ?? 10) : m.stage === 'answering' ? (s.answerSec ?? 30)
     : m.stage === 'passed' ? (s.passAnswerSec ?? 10) : m.stage === 'snippet' ? (m.snippetSec ?? 5) : total
   const wrongView = view === 'wrong' && m.stage === 'passed'
-  const timer = deadline && m.stage !== 'listen' && !wrongView ? { n: left, total: Math.max(full, left, 1), seeds: m.stage === 'answering' ? 30 : 10 } : null
+  const clock = props.preview && m.stage === 'snippet' ? m.snippetSec ?? left : left
+  const timer = deadline && m.stage !== 'listen' && !wrongView ? { n: clock, total: Math.max(full, clock, 1), seeds: m.stage === 'answering' ? 30 : 10 } : null
   const firstId = m.order?.[0]
   const firstAns = answers.find(a => a.question_ref === `q-mel-${m.key}` && a.team_id === firstId)
   const firstBid = bidView(m, bids, firstId ?? '').sec ?? 0
@@ -1023,7 +1024,7 @@ function ForestMelodyBoard(props: BoardProps) {
         pickNo={ki + 1} hot={view === 'spinning' ? hot ?? null : null} landed={landed} n={timer ? timer.n : null}
         panel={<MelPanel view={view} d={d} />} starOf={starOf} onPick={!preview && idle && b.manualPick && !starsActive ? b.pickManually : undefined}>
 
-        <ForestMelodyActions b={b} pack={pack} gameState={gameState} />
+        {!preview && <ForestMelodyActions b={b} pack={pack} gameState={gameState} />}
       </MelodyScene>
     </div>
   )

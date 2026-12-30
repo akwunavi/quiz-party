@@ -1,9 +1,11 @@
+import { useStagePage } from '../useStagePage'
 import { Hanging } from '../Hanging'
 import {theatreManual} from '../manual'
 import { useState, useEffect, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type ComponentProps } from 'react'
 import { Stage } from '../Stage'
 import { AudioGate } from '../../components/AudioGate'
-import { AnswerAudio, QuestionVideo } from '../../components/screens/QuestionScreen'
+import { AnswerAudio, QuestionVideo } from '../../components/screens/QuestionPlayback'
+import { isQuestionAudio, isQuestionVideo } from '../../lib/packMediaKind'
 import { mediaUrl } from '../../lib/media'
 import { autocheck } from '../../lib/autocheck'
 import { useFitText } from '../../hooks/useFitText'
@@ -19,9 +21,7 @@ type Review = ComponentProps<typeof ForestCrosswordAnswers>
 type Play = ComponentProps<typeof ForestCrosswordQuestion>
 type Entry = { id: string; name: string; text: string; verdict: boolean | null }
 const vars = (props: Record<string, number|string>) => props as CSSProperties
-const sound = (m: string) => /\.(mp3|wav|m4a|ogg)$/i.test(m)
-const video = (m: string) => /\.(webm|mp4)$/i.test(m)
-const photo = (m: string) => !sound(m) && !video(m)
+const photo = (m: string) => !isQuestionAudio(m) && !isQuestionVideo(m)
 const pic = (src: string, key: number) => <img src={mediaUrl(src)} key={key} alt="" />
 
 function Fit({ text }: { text: string }) {
@@ -29,17 +29,9 @@ function Fit({ text }: { text: string }) {
   return <div className="pz-fit"><span ref={ref}>{text}</span></div>
 }
 
-// Pages are purely visual. Keep the current page when team statuses refresh.
 function usePage(count: number, size: number) {
-  const pages = Math.ceil(count / size)
-  const [i, set] = useState(0)
-  useEffect(() => {
-    if (pages <= 1) return
-    const t = setInterval(() => set(v => (v + 1) % pages), 6000)
-    return () => clearInterval(t)
-  }, [pages])
-  const index = i % (pages || 1)
-  return { start: index * size, end: (index + 1) * size, label: pages > 1 ? <small>{index+1} / {pages}</small> : null }
+  const { start, end, index, pages } = useStagePage(count, size)
+  return { start, end, label: pages > 1 ? <small>{index+1} / {pages}</small> : null }
 }
 
 function Rail({ rows }: { rows: Entry[] }) {
@@ -196,8 +188,8 @@ export function TheatrePuzzleQuestion({round,q,qIndex,gameState,effectsSlot,acti
   const open=round.answers_reveal==='after_question'&&gameState.reveal
   const media=q.media.question??[]
   const reveal=open?(q.media.answer??[]):[]
-  const audio=reveal.find(sound)
-  const vids=media.filter(video)
+  const audio=reveal.find(isQuestionAudio)
+  const vids=media.filter(isQuestionVideo)
   const images=reveal.some(photo)?reveal.filter(photo):q.media.hidden?[]:media.filter(photo)
   const player=vids.length ? vids.map((src,i)=><QuestionVideo revealed={gameState.reveal} startedAt={started} seconds={round.timer_seconds} key={i} src={mediaUrl(src)} hidden={!!q.media.hidden} waitFor={!!q.media.voice} go={!!started}/>):null
   return <>

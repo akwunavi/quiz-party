@@ -1,13 +1,12 @@
 import { backFromReview } from '../../lib/hostNavigation'
-import type { GameState, Question } from '../../types/quiz'
+import type { Answer, GameState, Question } from '../../types/quiz'
 import type { LoadedPack, LoadedRound } from '../../lib/roundMeta'
 import { HostActions } from '../../components/screens/ProjectorControls'
-import { Stage } from '../../theatre/Stage'
-import { Prompt } from '../../theatre/Question'
 import { TheatreSprintReview } from '../../theatre/speed/Speed'
 import { TheatrePuzzleAnswers } from '../../theatre/puzzles'
 import { screenFrom, quietStale } from '../../lib/navGuard'
 import { mediaUrl } from '../../lib/media'
+import { isQuestionAudio, isQuestionVideo } from '../../lib/packMediaKind'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { revealAnswer, gotoAnswers } from '../../lib/gameActions'
 import { isForestTheme } from '../../forest/config'
@@ -24,7 +23,7 @@ import { answerScreenImages } from '../../lib/answerImages'
 import { useAnswers } from '../../hooks/useAnswers'
 import { ForestCrosswordAnswers, crosswordGridOf } from '../rounds/ForestCrossword'
 import { ForestAnswers } from '../rounds/ForestAnswers'
-import { AnswerScreen } from '../../components/screens/AnswerScreen'
+import { AnswerScreen, TheatreAnswerStage } from '../../components/screens/AnswerScreen'
 import { CH_STAGE2_MS, CH_STAGGER_MS, CH_HIGHLIGHT_MS } from '../../components/screens/AnswerBody'
 import { answerAllowsLayout, answerTileCount, isStagedAnswer, screenLayout } from '../../lib/layoutRects'
 import { QuestionScreen, AnswerAudio, displayAnswer } from '../../components/screens/QuestionScreen'
@@ -156,13 +155,15 @@ export function ShowAnswers({ pack, round, q, gameState }: {
   // Видео, которое во время вопроса играло «как аудио» (media.hidden).
   // На разборе показываем его вместе с ответом — 10 секунд, см. RevealVideo.
   const hiddenVideo = q.media.hidden
-    ? (q.media.question ?? []).find(m => /\.(mp4|webm)$/i.test(m))
+    ? (q.media.question ?? []).find(isQuestionVideo)
     : undefined
   // Звук, приложенный к ОТВЕТУ. Раньше из медиа ответа брались только
   // картинки, а mp3 молча выбрасывался — вставленный трек не играл вообще.
-  const track = q.media.answer?.find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+  const track = q.media.answer?.find(isQuestionAudio)
   const audio = revealed && track ? <AnswerAudio key={q.id} src={mediaUrl(track)} /> : null
 
+  const teamOf = (id: string) => teams.find(t => t.id === id) ?? allTeams.find(t => t.id === id)
+  const shownOf = (a: Answer) => a.is_correct ?? autocheck(q.answer, a.answer_text)
   const back = backFromReview(round, gameState)
   const actions = (
       <HostActions>
@@ -200,9 +201,9 @@ export function ShowAnswers({ pack, round, q, gameState }: {
         <Review title={round.title_lines.join(' ')} count={total} step={step}
           q={{ text: q.question_text, answer: displayAnswer(q) }} shown={revealed} verdicts={checked}
           answers={paper ? null : rows.map(a => {
-            const team = teams.find(t => t.id === a.team_id) ?? allTeams.find(t => t.id === a.team_id)
+            const team = teamOf(a.team_id)
             return { team: team?.name ?? '—', color: teamTone(team?.color), text: a.answer_text || '—',
-              ok: checked ? (a.is_correct ?? autocheck(q.answer, a.answer_text)) : null }
+              ok: checked ? shownOf(a) : null }
           })}
           qImgs={q.media.hidden ? [] : questionImgs.map(mediaUrl)} aImgs={revealImgs.map(mediaUrl)} note={q.answer_note || undefined}
           extra={audio} />
@@ -212,14 +213,11 @@ export function ShowAnswers({ pack, round, q, gameState }: {
   }
   // «Волшебный лес», обычные вопросы (открытый ответ, варианты, фото, фото-варианты, сопоставление, порядок, ребус):
   // утверждённые разборы этапа 4. Хуки выше (автопоказ, проверка, запись is_correct) — общие; сцена только рисует.
-  if(pack.theme==='theatre')return <>
-    <Stage key={q.id} title={round.mechanic==='wager'?q.service.topic??'Последняя тема':round.title_lines.join(' ')} label={`Вопрос ${step+1} из ${total}`}>
-     <Prompt q={q} mechanic={round.mechanic} shown={revealed} video={revealed&&hiddenVideo?<RevealVideo src={mediaUrl(hiddenVideo)}/>:null}
-       entries={paper||!revealed?[]:rows.map(a=>({
-         name:(teams.find(t=>t.id===a.team_id)??allTeams.find(t=>t.id===a.team_id))?.name??'—',
-         text:a.answer_text||'—',ok:checked?(a.is_correct??autocheck(q.answer,a.answer_text)):null
-       }))}/>
-    </Stage>
+  if (pack.theme === 'theatre') return <>
+    <TheatreAnswerStage key={q.id} q={q} round={round} step={step} total={total} shown={revealed}
+      title={round.mechanic === 'wager' ? q.service.topic ?? 'Последняя тема' : undefined}
+      video={revealed && hiddenVideo ? <RevealVideo src={mediaUrl(hiddenVideo)} /> : null}
+      paper={paper} rows={rows} teamOf={teamOf} shownOf={shownOf} checked={checked} />
     {audio}{actions}
   </>
   if (isForestTheme(pack.theme) && round.mechanic !== 'crossword' && round.mechanic !== 'anagram'
@@ -250,8 +248,7 @@ export function ShowAnswers({ pack, round, q, gameState }: {
     <AnswerScreen key={configured ? 'configured' : 'auto'} pack={pack} round={round} q={q}
       step={step} total={total} roundIdx={gameState.round_number} paper={paper}
       presentation={!revealed ? 'question' : configured ? 'configured' : 'auto'}
-      rows={rows} teamOf={id => teams.find(t => t.id === id) ?? allTeams.find(t => t.id === id)}
-      shownOf={a => a.is_correct ?? autocheck(q.answer, a.answer_text)}
+      rows={rows} teamOf={teamOf} shownOf={shownOf}
       checked={checked} revealLive={revealLive} actions={actions} extra={effects} />
   )
 }

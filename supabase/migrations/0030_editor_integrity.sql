@@ -22,11 +22,10 @@ declare
   current_fields jsonb;
   next_service jsonb;
 begin
-  select pq.* into q
-  from public.pack_questions pq
-  join public.pack_rounds pr on pr.id = pq.round_id
-  where pq.id = p_question_id and pq.round_id = p_round_id and pr.pack_id = p_pack_id
-  for update of pq for share of pr;
+  perform 1 from public.pack_rounds where id=p_round_id and pack_id=p_pack_id for share;
+  if not found then return 'conflict'; end if;
+  select * into q from public.pack_questions
+    where id=p_question_id and round_id=p_round_id for update;
   if not found then return 'conflict'; end if;
 
   current_fields := jsonb_build_object(
@@ -77,6 +76,7 @@ declare
   a integer;
   b integer;
   temp_position integer := -1;
+  locked integer;
 begin
   if p_first is null or p_second is null or p_first = p_second or p_parent_id is null
      or p_first_position is null or p_second_position is null or p_first_position = p_second_position then
@@ -84,10 +84,14 @@ begin
   end if;
   if p_kind = 'round' then
     perform id from public.pack_rounds where pack_id=p_parent_id and id in (p_first,p_second) order by id for update;
+    get diagnostics locked = row_count;
+    if locked <> 2 then return 'conflict'; end if;
     select max(position) filter (where id=p_first), max(position) filter (where id=p_second)
       into a,b from public.pack_rounds where pack_id=p_parent_id and id in (p_first,p_second);
   elsif p_kind = 'question' then
     perform id from public.pack_questions where round_id=p_parent_id and id in (p_first,p_second) order by id for update;
+    get diagnostics locked = row_count;
+    if locked <> 2 then return 'conflict'; end if;
     select max(position) filter (where id=p_first), max(position) filter (where id=p_second)
       into a,b from public.pack_questions where round_id=p_parent_id and id in (p_first,p_second);
   else
@@ -123,6 +127,101 @@ $$;
 revoke all on function public.swap_editor_positions(text,uuid,uuid,uuid,integer,integer) from public, anon;
 grant execute on function public.swap_editor_positions(text,uuid,uuid,uuid,integer,integer) to authenticated;
 
+-- Один жест перетаскивания. Сравниваем и идентификаторы, и реальные
+-- позиции (после удаления раунда в нумерации возможны пропуски).
+create or replace function public.move_editor_items(
+  p_kind text, p_parent_id uuid, p_ids uuid[], p_positions integer[], p_from integer, p_to integer
+) returns text
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+declare
+  n integer := cardinality(p_ids);
+  step integer := case when p_from < p_to then 1 else -1 end;
+  i integer;
+  pack uuid;
+  actual_ids uuid[];
+  actual_positions integer[];
+  target_ids uuid[];
+begin
+  if p_kind is null or p_kind not in ('round','question')
+    or n is null or n = 0 or cardinality(p_positions) is distinct from n
+    or array_ndims(p_ids) <> 1 or array_ndims(p_positions) <> 1
+    or array_lower(p_ids, 1) <> 1 or array_lower(p_positions, 1) <> 1
+    or p_from is null or p_to is null
+    or p_from < 0 or p_to < 0 or p_from >= n or p_to >= n
+  then return 'conflict'; end if;
+
+  -- Тот же порядок блокировок, что при одном обмене. Блокировка родителя
+  -- также не пропускает вставку нового раунда по внешнему ключу.
+  if p_kind = 'round' then
+    pack := p_parent_id;
+  else
+    select pack_id into pack from public.pack_rounds where id = p_parent_id;
+  end if;
+  perform 1 from public.packs where id = pack for update;
+  if not found then return 'conflict'; end if;
+  if p_kind = 'round' then
+    select array_agg(r.id order by r.position), array_agg(r.position order by r.position)
+    into actual_ids, actual_positions
+    from (select id, position from public.pack_rounds
+          where pack_id = p_parent_id order by id for update) r;
+  else
+    perform 1 from public.pack_rounds where id = p_parent_id and pack_id = pack for update;
+    if not found then return 'conflict'; end if;
+    -- Дуэль и лабиринт передают только видимые треки. Не меняем позиции
+    -- скрытых, но на время операции защищаем и их от смены видимости.
+    select array_agg(q.id order by q.position) filter (where not q.hidden),
+           array_agg(q.position order by q.position) filter (where not q.hidden)
+    into actual_ids, actual_positions
+    from (select id, position, hidden from public.pack_questions
+          where round_id = p_parent_id order by id for update) q;
+  end if;
+  if actual_positions is distinct from p_positions then return 'conflict'; end if;
+
+  -- API принимает индексы с нуля, массивы PostgreSQL начинаются с единицы.
+  target_ids := p_ids;
+  i := p_from + 1;
+  while i <> p_to + 1 loop
+    target_ids[i] := p_ids[i + step];
+    i := i + step;
+  end loop;
+  target_ids[i] := p_ids[p_from + 1];
+  if actual_ids = target_ids then return 'unchanged'; end if;
+  if actual_ids is distinct from p_ids then return 'conflict'; end if;
+
+  -- Вложенная транзакция нужна и для отказа, возвращённого текстом:
+  -- простой return после второго шага сохранил бы первый обмен.
+  begin
+    i := p_from + 1;
+    while i <> p_to + 1 loop
+      if public.swap_editor_positions(
+        p_kind, p_parent_id, p_ids[p_from + 1], p_ids[i + step], p_positions[i], p_positions[i + step]
+      ) is distinct from 'saved' then
+        raise exception 'Item order changed' using errcode = 'PZ001';
+      end if;
+      i := i + step;
+    end loop;
+    if p_kind = 'round' then
+      select array_agg(id order by position), array_agg(position order by position)
+      into actual_ids, actual_positions from public.pack_rounds where pack_id = p_parent_id;
+    else
+      select array_agg(id order by position), array_agg(position order by position)
+      into actual_ids, actual_positions from public.pack_questions where round_id = p_parent_id and not hidden;
+    end if;
+    if actual_ids is distinct from target_ids or actual_positions is distinct from p_positions then
+      raise exception 'Item order mismatch' using errcode = 'PZ001';
+    end if;
+  exception when sqlstate 'PZ001' or unique_violation then
+    return 'conflict';
+  end;
+  return 'saved';
+end;
+$$;
+revoke all on function public.move_editor_items(text, uuid, uuid[], integer[], integer, integer) from public, anon;
+grant execute on function public.move_editor_items(text, uuid, uuid[], integer[], integer, integer) to authenticated;
+
 -- Одна операция на выбранный вопрос. Перенос сохраняет id. При копировании
 -- используем прочитанную на сервере строку, а не содержимое запроса клиента.
 create or replace function public.transfer_editor_question(
@@ -138,22 +237,38 @@ declare
   source_pack public.packs%rowtype;
   target_pack public.packs%rowtype;
   result uuid;
+  snapshot record;
 begin
   if p_action is null or p_action not in ('move','copy') or p_position is null or p_position < 0
      or public.is_editor() is not true then return null; end if;
-  -- Чтение чужой публичной рубрики при копировании не требует записи.
-  -- Блокируем редактируемые стороны до проверки снимка назначения.
+  -- Порядок блокировки совпадает с перемещением раундов. Копирование из
+  -- общедоступного банка не должно требовать права записи в источник.
+  perform id from public.packs where id=(p_expected->>'target')::uuid
+     or (id=(p_expected->>'source')::uuid and (p_action='move' or p_expected->>'source'<>p_expected->>'bank'))
+     order by id for share;
   perform id from public.pack_rounds where id=p_target_id
      or (id=(p_expected->>'round')::uuid and (p_action='move' or p_expected->>'source'<>p_expected->>'bank'))
      order by id for share;
-  select * into source_round from public.pack_rounds where id=(p_expected->>'round')::uuid;
-  select * into target_round from public.pack_rounds where id=p_target_id;
-  if source_round.id is null or target_round.id is null or source_round.pack_id=target_round.pack_id then return null; end if;
-  perform id from public.packs where id=target_round.pack_id
-     or (id=source_round.pack_id and (p_action='move' or p_expected->>'source'<>p_expected->>'bank'))
-     order by id for share;
-  select * into source_pack from public.packs where id=source_round.pack_id;
-  select * into target_pack from public.packs where id=target_round.pack_id;
+  if p_action='move' then
+    perform id from public.pack_questions where id=p_question_id for update;
+    if not found then return null; end if;
+  end if;
+  -- При копировании вопрос и права его владельца должны относиться к
+  -- одному снимку. Выборка чужого банка только для чтения.
+  select pq, sr, tr, sp, tp into snapshot
+    from public.pack_questions pq
+    join public.pack_rounds sr on sr.id=pq.round_id
+    join public.packs sp on sp.id=sr.pack_id
+    join public.pack_rounds tr on tr.id=p_target_id
+    join public.packs tp on tp.id=tr.pack_id
+   where pq.id=p_question_id and pq.round_id=(p_expected->>'round')::uuid
+     and not pq.hidden and sp.id<>tp.id;
+  if not found then return null; end if;
+  q := snapshot.pq;
+  source_round := snapshot.sr;
+  target_round := snapshot.tr;
+  source_pack := snapshot.sp;
+  target_pack := snapshot.tp;
   if source_pack.id is null or target_pack.id is null
      or (source_pack.status='bank') = (target_pack.status='bank')
      or p_expected->>'bank' is distinct from (case when source_pack.status='bank' then source_pack.id else target_pack.id end)::text
@@ -173,13 +288,8 @@ begin
   -- Сверка текущей позиции исключает повторную вставку из старого списка.
   -- Если обе вкладки прочитали один и тот же максимум, второй INSERT или
   -- UPDATE упрётся в уникальность позиции и откатится целиком.
-  if p_position <> (select coalesce(max(position),-1)+1 from public.pack_questions where round_id=p_target_id)
+  if p_position <> (select greatest(-1,coalesce(max(position),-1))+1 from public.pack_questions where round_id=p_target_id)
      then return null; end if;
-  if p_action='move' then
-    select * into q from public.pack_questions where id=p_question_id and round_id=source_round.id and not hidden for update;
-  else
-    select * into q from public.pack_questions where id=p_question_id and round_id=source_round.id and not hidden;
-  end if;
   if q.id is null or (to_jsonb(q) - 'played_at') is distinct from ((p_expected->'question') - 'played_at') then
     return null;
   end if;

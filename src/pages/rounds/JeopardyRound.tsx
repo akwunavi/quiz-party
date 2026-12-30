@@ -48,10 +48,10 @@ type BoardProps = {
 
 /** Своя игра: доска. Тема «Волшебный лес» на проекторе — утверждённая композиция «Цветы цен» (src/forest/stage2),
  *  остальные темы — прежняя сетка плиток. Логика (открыть/закрыть плитку, звук, ответы, оценки) у обеих одна —
- *  useJeopardyBoard/useTileModal ниже; различается только отрисовка. Предпросмотр редактора — всегда прежний вид. */
+ *  useJeopardyBoard/useTileModal ниже; различается только отрисовка. В редакторе используем те же сцены без управления игрой. */
 export function JeopardyBoard(props: BoardProps) {
   if (props.pack.theme === 'theatre') return <TheatreJeopardyBoard {...props} />
-  return isForestTheme(props.pack.theme) && !props.preview ? <ForestJeopardyBoard {...props} /> : <ClassicJeopardyBoard {...props} />
+  return isForestTheme(props.pack.theme) ? <ForestJeopardyBoard {...props} /> : <ClassicJeopardyBoard {...props} />
 }
 
 /** Состояние доски и действия с плитками — общее для обоих видов (перенесено из JeopardyBoard как есть). */
@@ -73,8 +73,8 @@ function useJeopardyBoard({ pack, round, gameState: polled, preview }: BoardProp
     clickOrigin.current = r ? { tile: flat, x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
     void apply(gs => openJeopardyTile(gs, flat, at.key)).catch(quietStale)
   }
-  const onShowAnswer = () => { void apply(showJeopardyAnswer).catch(quietStale) }
-  const onReplay = () => { void apply(replayJeopardyTile).catch(quietStale) }
+  const onShowAnswer = () => { if (!preview) void apply(showJeopardyAnswer).catch(quietStale) }
+  const onReplay = () => { if (!preview) void apply(replayJeopardyTile).catch(quietStale) }
   const onClose = (key: string) => {
     if (preview) return
     void apply(gs => closeJeopardyTile(gs, key)).then(() => setSaveErr(null)).catch(err => {
@@ -98,9 +98,9 @@ function ClassicJeopardyBoard(props: BoardProps) {
     <div className="host-screen grid-bg">
       <div className="mono-tag">СВОЯ ИГРА</div>
       <p>Темы не заполнены — добавь их в редакторе раунда</p>
-      <HostActions>
+      {!preview && <HostActions>
         <button onClick={onBack}>← К титулу</button>
-      </HostActions>
+      </HostActions>}
     </div>
   )
 
@@ -327,9 +327,9 @@ function TileModal(props: TileProps) {
                 {/* оценку можно переставить: раньше кнопки блокировались
                     навсегда, и промах мышью стоил команде баллов */}
                 {showAnswer && <>
-                  <button className={`jp-grade ok${verdict === true ? ' chosen' : ''}`}
+                  <button disabled={!!props.preview} className={`jp-grade ok${verdict === true ? ' chosen' : ''}`}
                     onClick={() => void grade(a.id, true)}>✓</button>
-                  <button className={`jp-grade no${verdict === false ? ' chosen' : ''}`}
+                  <button disabled={!!props.preview} className={`jp-grade no${verdict === false ? ' chosen' : ''}`}
                     onClick={() => void grade(a.id, false)}>✗</button>
                 </>}
               </div>
@@ -338,8 +338,8 @@ function TileModal(props: TileProps) {
         </div>
 
         <div className="jp-modal-foot">
-          {!showAnswer && <button onClick={onShowAnswer}>Показать ответ</button>}
-          <button className="ghost" onClick={onReplay}>↻ Переслушать</button>
+          {!showAnswer && <button disabled={!!props.preview} onClick={onShowAnswer}>Показать ответ</button>}
+          <button disabled={!!props.preview} className="ghost" onClick={onReplay}>↻ Переслушать</button>
           {audioErr && <div className="jp-audio-err">🔇 {audioErr}
             <button className="ghost" style={{ marginLeft: 10 }}
               onClick={() => void probeMedia(mediaUrl(tile.audio)).then(t => alert(t))}>
@@ -352,7 +352,7 @@ function TileModal(props: TileProps) {
               ⚠ не оценено: {rows.filter(a => (localGrades[a.id] ?? a.is_correct) == null).length}
             </div>
           )}
-          <button className="ghost dark" onClick={onClose}>Закрыть плитку</button>
+          <button disabled={!!props.preview} className="ghost dark" onClick={onClose}>Закрыть плитку</button>
         </div>
     </ScrollModal>
   )
@@ -408,9 +408,9 @@ function ForestJeopardyBoard(props: BoardProps) {
     <div className="host-screen grid-bg">
       <div className="mono-tag">СВОЯ ИГРА</div>
       <p>Темы не заполнены — добавь их в редакторе раунда</p>
-      <HostActions>
+      {!props.preview && <HostActions>
         <button onClick={b.onBack}>← К титулу</button>
-      </HostActions>
+      </HostActions>}
     </div>
   )
 
@@ -430,14 +430,14 @@ function ForestJeopardyBoard(props: BoardProps) {
       sub={remain === 0 ? ' · все плитки сыграны' : ` · осталось плиток: ${remain}`}
       themes={themes.map(t => ({ name: t.name || '', hint: t.hint, values: t.tiles.map(x => Number(x.value) || 0) }))}
       layout={layout} stOf={stOf} sel={sel} n={view === 'question' ? n : null}
-      onTile={openTile == null && view === 'board' ? (ti, i) => b.openAt(flatOf(ti, i), undefined) : undefined}>
+      onTile={!props.preview && openTile == null && view === 'board' ? (ti, i) => b.openAt(flatOf(ti, i), undefined) : undefined}>
       {b.saveErr && <div className="jp2-err">⚠ {b.saveErr}</div>}
       {at && openTile != null && (
-        <ForestTileOpen key={openTile} round={round} gameState={gameState} theme={themes[at.ti]} tile={at.tile} tileIndex={openTile}
+        <ForestTileOpen key={openTile} preview={props.preview} round={round} gameState={gameState} theme={themes[at.ti]} tile={at.tile} tileIndex={openTile}
           showAnswer={showAnswer} replayNonce={b.replayNonce} origin={null} onShowAnswer={b.onShowAnswer} onReplay={b.onReplay}
           onClose={() => b.onClose(at.key)} packTheme={pack.theme} view={view} onTimer={setN} />
       )}
-      {!at && <HostActions>
+      {!props.preview && !at && <HostActions>
         {/* кнопки как у прежней доски; на проекторе Леса скрыты стилем (?nav=1 — вернуть) */}
         <AfterRoundNav pack={pack} gameState={gameState} />
       </HostActions>}
@@ -483,7 +483,7 @@ function ForestTileOpen(props: TileProps & { view: JpView; onTimer: (n: number |
         correct={view === 'reveal' ? tile.correct : ''} rows={list} count={rows.length}
         note={<div className="jp2-hint">{audioErr ? `🔇 ${audioErr}` : JP_NOTE}</div>} />
     </>}
-    <HostActions className="jp2-actions">
+    {!props.preview && <HostActions className="jp2-actions">
       {/* те же действия, что в прежней модалке; на проекторе Леса скрыты стилем (?nav=1 — вернуть) */}
       {showAnswer && rows.map((a, pos) => {
         const v = verdictOf(a), team = teams.find(t => t.id === a.team_id)
@@ -497,7 +497,7 @@ function ForestTileOpen(props: TileProps & { view: JpView; onTimer: (n: number |
       {!showAnswer && <button onClick={onShowAnswer}>Показать ответ</button>}
       <button className="ghost" onClick={onReplay}>↻ Переслушать</button>
       <button className="ghost dark" onClick={onClose}>Закрыть плитку</button>
-    </HostActions>
+    </HostActions>}
   </>
 }
 

@@ -6,7 +6,7 @@ import { quietStale } from '../../lib/navGuard'
 import { startTimer } from '../../lib/gameActions'
 import { mediaUrl } from '../../lib/media'
 import { updateMelody } from '../../lib/melodyActions'
-import { isPackAudioVideo } from '../../lib/packMediaKind'
+import { isPackAudioVideo, isQuestionAudio } from '../../lib/packMediaKind'
 import { playReversedQuestionAudio } from '../../lib/reversePlay'
 import type { LoadedPack } from '../../lib/roundMeta'
 import { serverNow } from '../../lib/serverClock'
@@ -65,7 +65,7 @@ export function QuestionAudio({ q, round, timerRunning, revealed = false, pack, 
     ? questionMediaStart(startedAt, seconds ?? round.timer_seconds ?? 60) : null)
   const waitForHost = manual && !hasOwnAV
   // Получение собственного timer_started_at не должно оборвать трек.
-  const own = q.media.question?.find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+  const own = q.media.question?.find(isQuestionAudio)
   const resume = !!own && resumeFrom != null
   const enabled = restoring ? resume : !waitForHost || timerRunning
   const voice = resume ? undefined : q.media.voice

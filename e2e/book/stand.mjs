@@ -18,7 +18,7 @@
 // ОБХОД №2 (пакет): в локальном режиме проектор всё равно читает пакет через
 // `loadPack` → supabase.from('packs'|'pack_rounds'|'pack_questions') (а не через
 // GET /api/pack). Поэтому под /sb/rest/v1/* стенд отвечает крошечным
-// PostgREST-эмулятором ТОЛЬКО на чтение, который отдаёт снимки, залитые через
+// PostgREST-эмулятором с RPC редактора, который отдаёт снимки, залитые через
 // POST /api/pack/<id> (то есть данные лежат там же, где у локального сервера).
 // Плюс /sb/rest/v1/teams (ShowAnswers читает имена команд напрямую из Supabase).
 // Всё остальное под /sb/* — 404/401, как у недоступного облака.
@@ -34,6 +34,7 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
+import { applyEditorRpc, editorOperation } from '../editor/editor-rpc.mjs'
 import { createServer } from '../../local-server/server.mjs'
 import { buildPack, PACK_ONLINE, PACK_PAPER, PACK_ALL } from './make-pack.mjs'
 
@@ -94,8 +95,8 @@ function fakeRest(store, req, res, url) {
     const pid = eqParam(sp, 'pack_id')
     rows = packs.filter(p => p.id === pid).flatMap(p => p.rounds.map(({ questions: _q, ...r }) => r))
   } else if (table === 'pack_questions') {
-    const ids = inParam(sp, 'round_id'), qid = eqParam(sp, 'id')
-    rows = packs.flatMap(p => p.rounds).filter(r => !ids || ids.includes(r.id)).flatMap(r => r.questions).filter(q => !qid || q.id === qid)
+    const ids = inParam(sp, 'round_id'), qid = eqParam(sp, 'id'), rid = eqParam(sp, 'round_id')
+    rows = packs.flatMap(p => p.rounds).filter(r => (!rid || r.id === rid) && (!ids || ids.includes(r.id))).flatMap(r => r.questions).filter(q => !qid || q.id === qid)
   } else if (table === 'teams') {
     rows = st.teams.filter(t => !eqParam(sp, 'id') || t.id === eqParam(sp, 'id')).map(t => ({ id: t.id, name: t.name, color: t.color, icon: t.icon ?? null, game_id: t.game_id }))
   }
@@ -143,7 +144,36 @@ export async function startStand({ noBuild = false, extra = null } = {}) {
     try { url = new URL(req.url, ORIGIN) } catch { res.writeHead(400); res.end(); return }
     if (url.pathname.startsWith('/review/') && req.method === 'GET') return serveReview(url.pathname, res)
     if (extra && url.pathname.startsWith('/review-api/')) return void extra(req, res, url)
-    // правка вопроса из редактора (ручная компоновка): PATCH pack_questions?id=eq.… — применяем в памяти стенда
+    const operation = url.pathname.startsWith('/sb/rest/v1/rpc/') && editorOperation(url.pathname)
+    if (operation && req.method === 'POST') {
+      let body = ''
+      req.on('data', chunk => { body += chunk })
+      req.on('end', () => {
+        let params, result
+        try { params = JSON.parse(body) } catch { res.writeHead(400); res.end(); return }
+        store.mutate('stand.' + operation, {}, () => {
+          const packs = Object.values(store.state().packs)
+          const rounds = packs.flatMap(p => p.rounds)
+          const questions = rounds.flatMap(r => r.questions)
+          result = applyEditorRpc({ packs, pack_rounds: rounds, pack_questions: questions }, operation, params)
+          // В «Книге» пакет вложенный. Возвращаем перенесённые вопросы
+          // нужным родителям и соблюдаем порядок, который выдаёт loadPack.
+          if (operation === 'transfer_editor_question' && result) {
+            for (const r of rounds) r.questions = questions.filter(q => q.round_id === r.id)
+          }
+          if ((result === 'saved' && ['move_editor_items','swap_editor_positions'].includes(operation)) ||
+            (operation === 'transfer_editor_question' && result)) {
+            const byPosition = (a, b) => a.position - b.position
+            for (const p of packs) p.rounds.sort(byPosition)
+            for (const r of rounds) r.questions.sort(byPosition)
+          }
+        })
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(result))
+      })
+      return
+    }
+    // Прямые правки отдельных полей: PATCH pack_questions?id=eq.… — применяем в памяти стенда
     if (url.pathname === '/sb/rest/v1/pack_questions' && req.method === 'PATCH') {
       let body = ''; req.on('data', c => { body += c }); req.on('end', () => {
         const id = eqParam(url.searchParams, 'id'); let n = 0

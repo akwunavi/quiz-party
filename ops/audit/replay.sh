@@ -13,7 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
-  [[ $f == */002[6789]_* ]] && continue
+  [[ $f == */002[6789]_* || $f == */0030_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -99,9 +99,9 @@ sql -f ops/audit/compare.sql > "$lab/pause-repeat"
 diff -u "$lab/pause-postgres" "$lab/pause-repeat"
 
 # Редактор после 0029, чистая установка, обновление и восстановление.
-sha256sum ops/audit/candidate-0030.sql
+sha256sum supabase/migrations/0030_editor_integrity.sql
 for db in postgres legacy restored; do
-  sql -d "$db" -f ops/audit/candidate-0030.sql
+  sql -d "$db" -f supabase/migrations/0030_editor_integrity.sql
   sql -d "$db" -f ops/audit/compare.sql > "$lab/editor-$db"
   diff -u "$lab/editor-postgres" "$lab/editor-$db"
 done
@@ -111,7 +111,10 @@ echo END_REF30
 sha256sum "$lab/editor-postgres"
 sql -f ops/audit/editor-save.sql
 sql -f ops/audit/editor-actions.sql
-sql -f ops/audit/candidate-0030.sql
+sql -f ops/audit/move-editor-rounds-test.sql
+python3 -B ops/audit/editor-concurrent.py
+sql -f supabase/migrations/0030_editor_integrity.sql
 sql -f ops/audit/compare.sql > "$lab/editor-repeat"
 diff -u "$lab/editor-postgres" "$lab/editor-repeat"
+python3 -B ops/release30/test_release.py
 echo 'EDITOR SAVES SWAPS TRANSFERS VERIFIED'

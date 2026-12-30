@@ -1,9 +1,8 @@
 import { isPackPicture } from '../../lib/packMediaKind'
-import { serviceForFormSave } from '../../lib/layoutStore'
+import { saveQuestionDraft } from '../../lib/questionSave'
 import { layoutStatus, tileCount, mergeServiceKeepLayout } from '../../lib/layoutRects'
 import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
-import { updateQuestion } from '../../lib/editorApi'
 import { EdIcon } from './EdUi'
 import { uploadMedia } from '../../lib/mediaUpload'
 import { rebusExpected } from '../../lib/answerCheck'
@@ -17,7 +16,7 @@ import { AiQuestionReview } from './AiReview'
 import { moveItem, nearestIndex, type Rect } from './mediaOrder'
 
 // ═══ Форма вопроса: контент · ответ · превью ═══
-// Автосохранение при каждом изменении (с дебаунсом через кнопку «Сохранить» + on-blur).
+// Изменения попадают в базу только после «Сохранить».
 
 const MODE_NAMES: Record<AnswerSpec['mode'], string> = {
   free_text: 'Текстовый вопрос',
@@ -39,39 +38,97 @@ const MODE_HINTS: Record<AnswerSpec['mode'], string> = {
   anagram: 'Фраза-ответ, буквы перемешиваются; проверка точная (без допуска на опечатки).',
 }
 
-export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }: {
+export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview, detached, onProtect }: {
   pack: LoadedPack; round: LoadedRound; qIdx: number
   onBack: () => void; onChanged: () => void; onPreview?: () => void
+  detached?: Question; onProtect?: (protect: boolean) => void
 }) {
-  const original = round.questions[qIdx]
+  const original = detached ?? round.questions[qIdx]
   const [q, setQ] = useState<Question>(original)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [errors, setErrors] = useState<string[]>([])
 
-  // Перезагрузка пакета (в т.ч. после сохранения компоновки из предпросмотра) меняет identity original. Несохранённый буфер формы терять нельзя:
-  // тот же вопрос — подтягиваем только service.layout (mergeServiceKeepLayout), другой вопрос — заменяем буфер целиком.
-  useEffect(() => setQ(prev => prev.id !== original.id ? original : { ...prev, service: mergeServiceKeepLayout(prev.service, original.service) as Question['service'] }), [original])
+  // При перезагрузке пакета базой остаётся снимок открытия формы. Иначе
+  // свежая чужая правка стала бы основанием для перезаписи старым буфером.
+  const baseline = useRef(original)
+  const uncertain = useRef<Question | null>(null)
+  const writing = useRef(false)
+  const alive = useRef(false)
+  const version = useRef(0)
+  const [dirty, setDirty] = useState(false)
+  const [uploads, setUploads] = useState(0)
+  const onBusy = (busy: boolean) => {
+    if (busy) version.current++
+    setUploads(n => Math.max(0, n + (busy ? 1 : -1)))
+  }
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
+  useEffect(() => {
+    setQ(prev => ({ ...prev, service: mergeServiceKeepLayout(prev.service, original.service) as Question['service'] }))
+  }, [original])
+  const protect = dirty || saving || uploads > 0
+  useEffect(() => {
+    onProtect?.(protect)
+    if (!protect) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [onProtect, protect])
 
-  // Локальный буфер: НИЧЕГО не уходит в БД до кнопки «Сохранить».
-  // Исключение: загрузка медиа-файлов сохраняется сразу (файл уже в Storage).
-  const save = (patch: Partial<Question>) => setQ(prev => ({ ...prev, ...patch }))
-  const persistAll = async (close: boolean) => {
+  const save = (patch: Partial<Question>) => {
+    version.current++
+    setDirty(true)
+    setErrors([])
+    // Загрузки вопроса, ответа и голоса могут завершиться в любом порядке.
+    setQ(prev => patch.media
+      ? { ...prev, ...patch, media: { ...prev.media, ...patch.media } }
+      : { ...prev, ...patch })
+  }
+
+  const persistAll = async () => {
+    if (writing.current || uploads || detached) return
+    const started = version.current
+    const errs = questionErrors(q)
+    const draft: Question = { ...q, status: errs.length ? 'draft' : 'ready' }
+    writing.current = true
     setSaving(true)
     setSaveError('')
     try {
-      const errs = questionErrors(q)
-      const status = errs.length === 0 ? 'ready' as const : 'draft' as const
-      const { id: _id, round_id: _r, position: _p, ...fields } = { ...q, status }
-      // layout (ручная компоновка) живёт в service, но пишется отдельно из предпросмотра: берём его из базы, а не из устаревшего снимка формы
-      fields.service = await serviceForFormSave(q.id, round.id, fields.service)
-      await updateQuestion(q.id, fields, round.id)
-      setErrors(errs)
+      let result = await saveQuestionDraft(pack.id, baseline.current, draft)
+      if (!alive.current) return
+      // Ответ на предыдущую запись потерялся, а автор дописал ещё текст.
+      // Второй допустимый снимок — ровно тот, который он сам отправлял.
+      if (result === 'conflict' && uncertain.current) {
+        result = await saveQuestionDraft(pack.id, uncertain.current, draft)
+        if (!alive.current) return
+      }
+      if (result === 'unavailable') {
+        setSaveError('Сервер ещё не поддерживает безопасное сохранение. Правки остались в форме. Повторите после обновления сервера.')
+        return
+      }
+      if (result === 'conflict') {
+        setSaveError('Вопрос изменён или перенесён. Правки остались в форме. Скопируйте их перед повторным открытием вопроса.')
+        return
+      }
+      baseline.current = draft
+      uncertain.current = null
+      if (started === version.current) {
+        setDirty(false)
+        setErrors(errs)
+        if (!errs.length) { onBack(); return }
+      }
       onChanged()
-      if (close && errs.length === 0) onBack()   // с ошибками остаёмся: видно, что дозаполнить
     } catch {
+      if (!alive.current) return
+      uncertain.current = draft
       setSaveError('Сохранение не подтверждено. Проверьте соединение и убедитесь, что вопрос по-прежнему в этом разделе.')
-    } finally { setSaving(false) }
+    } finally {
+      writing.current = false
+      if (alive.current) setSaving(false)
+    }
   }
 
   const setAnswer = (answer: AnswerSpec) => save({ answer })
@@ -91,9 +148,10 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
           <div className="ed-h">Вопрос {qIdx + 1}</div>
           <div className="ed-sub">{round.title_lines.join(' ')}</div>
         </div>
-        {onPreview && <button className="ico" aria-label="Предпросмотр на весь экран"
+        {onPreview && <button className="ico" disabled={saving} aria-label="Предпросмотр на весь экран"
           onClick={onPreview}>👁‍🗨</button>}
       </div>
+      {detached && <div className="qm-alert" role="alert">Вопрос больше не в этом разделе. Скопируйте правки перед закрытием.</div>}
       {saveError && <div className="qm-alert" role="alert">{saveError}</div>}
       {!saveError && errors.length > 0 && (
         <div className="qm-alert">Не заполнено: {errors.join('; ')} — сохранено как черновик.</div>
@@ -111,38 +169,38 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
             onChange={e => save({ question_text: e.target.value })} /></div>
 
           {questionMedia && (
-            <MediaSlot label={mediaLabel} packId={pack.id}
+            <MediaSlot onBusy={onBusy} label={mediaLabel} packId={pack.id}
               paths={media.question ?? []} max={mediaMax} accept={mediaAccept}
-              onChange={paths => save({ media: { ...media, question: paths } })} />
+              onChange={paths => save({ media: { question: paths } })} />
           )}
           {(media.question ?? []).some(m => /\.(mp4|webm|mp3|wav)$/i.test(m)) && (
             <label className="ed-check" style={{ display: 'block', margin: '4px 0' }}>
               <input type="checkbox" checked={!!media.hidden}
-                onChange={e => save({ media: { ...media, hidden: e.target.checked } })} />
+                onChange={e => save({ media: { hidden: e.target.checked } })} />
               {' '}не показывать видео/обложку на экране — только звук
             </label>
           )}
           {reverseAllowed(mech, media.question) && (
             <label className="ed-check" style={{ display: 'block', margin: '4px 0' }}>
               <input type="checkbox" checked={!!media.reverse}
-                onChange={e => save({ media: { ...media, reverse: e.target.checked } })} />
+                onChange={e => save({ media: { reverse: e.target.checked } })} />
               {' '}играть звук вопроса задом наперёд («наоборот»). Файл тяжелее 12 МБ или длиннее 3 минут не
               развернётся — тогда звука не будет, ведущий увидит пометку на пульте
             </label>
           )}
           {(media.question ?? []).some(m => !/\.(mp4|webm|mp3|wav)$/i.test(m)) && (
             <MediaScale value={media.scale}
-              onChange={scale => save({ media: { ...media, scale } })} />
+              onChange={scale => save({ media: { scale } })} />
           )}
           {layoutStatus(q.service, 'question', (media.question ?? []).filter(isPackPicture), pack.theme, tileCount(q, (media.question ?? []).filter(isPackPicture).length)) === 'stale' && (
             <div className="ed-note" role="status">Ручная раскладка этого вопроса сброшена в авто: картинки или их порядок изменились. Настроить заново — в предпросмотре, кнопка «Компоновка».</div>
           )}
-          {showVoice && <MediaSlot label="Озвучка вопроса (mp3)" packId={pack.id}
+          {showVoice && <MediaSlot onBusy={onBusy} label="Озвучка вопроса (mp3)" packId={pack.id}
             paths={media.voice ? [media.voice] : []} max={1} accept="audio/*"
-            onChange={paths => save({ media: { ...media, voice: paths[0] ?? null } })} />}
-          <MediaSlot label="Медиа ответа" packId={pack.id}
+            onChange={paths => save({ media: { voice: paths[0] ?? null } })} />}
+          <MediaSlot onBusy={onBusy} label="Медиа ответа" packId={pack.id}
             paths={media.answer ?? []} max={4}
-            onChange={paths => save({ media: { ...media, answer: paths } })} />
+            onChange={paths => save({ media: { answer: paths } })} />
 
           <div className="ed-field"><label>Пояснение к ответу</label>
           <input value={q.answer_note ?? ''} style={{ width: '100%', padding: 6 }}
@@ -182,8 +240,8 @@ export function QuestionForm({ pack, round, qIdx, onBack, onChanged, onPreview }
       </div>
       <AiQuestionReview q={q} timerSeconds={round.timer_seconds} />
       <div className="qm-foot">
-        <button onClick={onBack}>Закрыть без сохранения</button>
-        <button className="save" disabled={saving} onClick={() => void persistAll(true)}>Сохранить</button>
+        <button disabled={saving} onClick={onBack}>Закрыть без сохранения</button>
+        <button className="save" disabled={saving || uploads > 0 || !!detached} onClick={() => void persistAll()}>Сохранить</button>
       </div>
 
     </div>
@@ -565,14 +623,16 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
   const pathsRef = useRef(paths)
   pathsRef.current = paths
   const [busy, setBusy] = useState(false)
+  const [checkingLink, setCheckingLink] = useState(false)
+  const working = busy || checkingLink
   const [err, setErr] = useState('')
   // сообщаем редактору о загрузке; закрытие слота посреди загрузки тоже считается её концом
   const busyRef = useRef(false)
   const onBusyRef = useRef(onBusy)
   onBusyRef.current = onBusy
   useEffect(() => {
-    if (busy !== busyRef.current) { busyRef.current = busy; onBusyRef.current?.(busy) }
-  }, [busy])
+    if (working !== busyRef.current) { busyRef.current = working; onBusyRef.current?.(working) }
+  }, [working])
   useEffect(() => () => { if (busyRef.current) { busyRef.current = false; onBusyRef.current?.(false) } }, [])
   // Перетаскивание за «ручку» (порядок = порядок показа): тянем указателем (мышь и палец), ближайшая плитка — место вставки.
   // Ручка с touch-action: none, остальная плитка прокручивает страницу как обычно.
@@ -595,7 +655,7 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
             <label className={`ed-ibtn${busy ? ' is-busy' : ''}`} title="Загрузить файл с устройства" data-tip={busy && iconOnly ? 'Загружаю…' : 'Загрузить файл с устройства'}>
               <EdIcon name="upload" />
               <span className="ed-sr">Загрузить файл</span>
-              <input type="file" accept={accept} disabled={busy} multiple={max > 1} className="ed-file-in"
+              <input type="file" accept={accept} disabled={working} multiple={max > 1} className="ed-file-in"
                 onChange={async e => {
                   const picked = Array.from(e.target.files ?? []).slice(0, max - paths.length)
                   if (picked.length === 0) return
@@ -608,17 +668,20 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
                     : null)
                   if (files.length === 0) { e.target.value = ''; return }
                   setBusy(true); setErr('')
+                  const uploaded: string[] = []
                   try {
-                    const uploaded: string[] = []
                     for (const f of files) uploaded.push(await uploadMedia(packId, f))
-                    // свежий список (а не замыкание на `paths` момента выбора файла): за время загрузки список мог измениться
-                    onChange([...pathsRef.current, ...uploaded].slice(0, max))
+                  } catch (ex) {
+                    setErr(ex instanceof Error ? ex.message : 'ошибка загрузки')
+                  } finally {
+                    // Уже загруженные файлы не пропадают при обрыве на следующем.
+                    if (uploaded.length) onChange([...pathsRef.current, ...uploaded].slice(0, max))
+                    setBusy(false)
+                    e.target.value = ''
                   }
-                  catch (ex) { setErr(ex instanceof Error ? ex.message : 'ошибка загрузки') }
-                  finally { setBusy(false); e.target.value = '' }
                 }} />
             </label>
-            <MediaLink onAdd={u => {
+            <MediaLink uploading={busy} onChecking={setCheckingLink} onAdd={u => {
               if (pathsRef.current.length < max) onChange([...pathsRef.current, u])
             }} />
             {busy && <span className={`ed-media-busy${iconOnly ? ' ed-sr' : ''}`} role="status">загружаю…</span>}
@@ -700,32 +763,36 @@ export function MediaSlot({ label, packId, paths, max, accept, onChange, onBusy,
  *
  *  mediaUrl пропускает абсолютные ссылки без изменений, поэтому дальше по
  *  коду ничего менять не пришлось. */
-function MediaLink({ onAdd }: { onAdd: (url: string) => void }) {
+function MediaLink({ onAdd, onChecking, uploading }: { uploading: boolean; onAdd: (url: string) => void; onChecking: (value: boolean) => void }) {
   const [open, setOpen] = useState(false)
   const [val, setVal] = useState('')
   const [checking, setChecking] = useState(false)
   const hint = useHint()
   const inputRef = useRef<HTMLInputElement | null>(null)
   // закрыли поле (✕) или ушли с вопроса, пока шла проверка — не добавляем
-  const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  const request = useRef(0)
+  useEffect(() => () => { request.current++; onChecking(false) }, [onChecking])
   // 9.81: путь писать не надо — хватает имени файла из папки public/
   // (main.mp3), полный адрес достраивается сам (lib/media.ts)
   const url = normalizeMediaLink(val)
   if (!open) {
     return (
-      <button type="button" className="ghost media-link-toggle ed-ibtn" title="Файл с сайта: имя из public/ или ссылка" data-tip="Файл с сайта: имя из public/ или ссылка"
-        aria-label="Файл с сайта (имя или ссылка)" onClick={() => { alive.current = true; setOpen(true) }}><EdIcon name="link" /></button>
+      <button type="button" disabled={uploading} className="ghost media-link-toggle ed-ibtn" title="Файл с сайта: имя из public/ или ссылка" data-tip="Файл с сайта: имя из public/ или ссылка"
+        aria-label="Файл с сайта (имя или ссылка)" onClick={() => setOpen(true)}><EdIcon name="link" /></button>
     )
   }
   const add = async () => {
     if (!url) return hint.show('Впиши имя файла, например main.mp3', inputRef.current)
+    if (checking || uploading) return
+    const id = request.current + 1
+    request.current = id
     setChecking(true)
+    onChecking(true)
     try {
       // проверяем, что файл правда есть: опечатка в имени иначе всплыла бы
       // только на игре тишиной. Нет связи/не дали проверить — добавляем.
       const r = await fetch(url, { method: 'HEAD', cache: 'no-store' }).catch(() => null)
-      if (!alive.current) return
+      if (request.current !== id) return
       if (r && r.status === 404) {
         const name = url.slice(url.lastIndexOf('/') + 1)
         let shown = name
@@ -733,19 +800,21 @@ function MediaLink({ onAdd }: { onAdd: (url: string) => void }) {
         return hint.show(`Файла ${shown} на сайте нет — проверь имя (и что файл уже задеплоен). `
           + 'Файл с компьютера — кнопкой выбора файла выше', inputRef.current)
       }
-    } finally { setChecking(false) }
-    if (!alive.current) return
+    } finally {
+      if (request.current === id) { setChecking(false); onChecking(false) }
+    }
+    if (request.current !== id) return
     onAdd(url); setVal(''); setOpen(false)
   }
   return (
     <div className="media-link ed-media-link">
       <div className="ed-media-link-row">
-        <input ref={inputRef} value={val} placeholder="main.mp3"
+        <input ref={inputRef} disabled={checking || uploading} value={val} placeholder="main.mp3"
           style={{ flex: '1 1 auto', minWidth: 0, fontSize: 12 }}
           onKeyDown={e => { if (e.key === 'Enter') void add() }}
           onChange={e => setVal(e.target.value)} />
-        <button className="ed-ibtn ed-ibtn-txt" onClick={() => void add()}>{checking ? 'проверяю…' : 'Добавить'}</button>
-        <button className="ghost ed-ibtn" aria-label="Закрыть" onClick={() => { alive.current = false; setVal(''); setOpen(false) }}><EdIcon name="close" /></button>
+        <button className="ed-ibtn ed-ibtn-txt" disabled={checking || uploading} onClick={() => void add()}>{checking ? 'проверяю…' : 'Добавить'}</button>
+        <button className="ghost ed-ibtn" aria-label="Закрыть" onClick={() => { request.current++; setChecking(false); onChecking(false); setVal(''); setOpen(false) }}><EdIcon name="close" /></button>
       </div>
       {url && <div className="ed-hint" style={{ wordBreak: 'break-all' }}>будет: {url}</div>}
       <Hint text={hint.text} />

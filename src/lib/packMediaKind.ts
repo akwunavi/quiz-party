@@ -8,3 +8,13 @@ export function isPackAudioVideo(path: string): boolean {
 export function isPackPicture(path: string): boolean {
   return !isPackAudioVideo(path)
 }
+
+/** При воспроизведении дополнительно поддерживаем M4A и OGG. Не меняем
+ * сохранённые рамки старых пакетов, где isPackPicture считает их картинками. */
+export function isQuestionAudio(path: string): boolean {
+  return /\.(mp3|wav|m4a|ogg)$/i.test(path)
+}
+
+export function isQuestionVideo(path: string): boolean {
+  return /\.(mp4|webm)$/i.test(path)
+}

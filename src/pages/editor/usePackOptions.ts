@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { LoadedPack } from '../../lib/packLoader'
 import { renamePack } from '../../lib/editorApi'
 
@@ -6,32 +6,56 @@ import { renamePack } from '../../lib/editorApi'
 // черновик названия и ожидание записи не должны начинаться заново.
 export function usePackOptions(pack: LoadedPack | null, locked: boolean, reloadP: () => Promise<void>) {
   const [slidesOpen, setSlidesOpen] = useState(false)
-  const [nameDraft, setNameDraft] = useState('')
+  // Снимок пакета обновляется и по посторонним причинам. Пока автор
+  // набирает название, отдаём приоритет его вводу.
+  const [edited, setEdited] = useState<string | null>(null)
+  const nameDraft = edited ?? pack?.name ?? ''
+  const revision = useRef(0)
+  const queued = useRef<number | null>(null)
+  const setNameDraft = (value: string) => {
+    revision.current++
+    setEdited(value)
+    setNameErr('')
+  }
   const [nameErr, setNameErr] = useState('')
   const renameP = useRef<Promise<void> | null>(null)   // идущая запись названия: «назад» дожидается её, а не гонится с blur
   const [savingOption, setSavingOption] = useState(false)
-  useEffect(() => { setNameDraft(pack?.name ?? '') }, [pack?.name])
+  const writingOption = useRef(false)
 
   const saveOption = async (write: () => Promise<unknown>) => {
-    if (savingOption || locked) return
+    if (writingOption.current || locked) return
+    writingOption.current = true
     setSavingOption(true)
     try { await write() }
     catch { alert('Изменение не подтверждено. Проверьте настройку после обновления пакета.') }
-    await reloadP()
-    setSavingOption(false)
+    try { await reloadP() }
+    finally { writingOption.current = false; setSavingOption(false) }
   }
 
   const saveName = () => {
-    if (!pack || locked) return
-    const v = nameDraft.trim()
-    if (!v || v === pack.name) { setNameDraft(pack.name); return }
+    const id = revision.current
+    if (!pack || locked || edited === null || queued.current === id) return
+    const v = edited.trim()
+    const previous = renameP.current
+    if (!v || (!previous && v === pack.name)) { setEdited(null); return }
+    // Последний blur дожидается всех предыдущих, в том числе при уходе
+    // к списку. Запоздалый ответ не имеет права сбросить следующий ввод.
+    queued.current = id
     setNameErr('')
     const w = (async () => {
-      try { await renamePack(pack.id, v); void reloadP() }
-      catch (e) { setNameDraft(pack.name); setNameErr(`Название не сохранено: ${e instanceof Error ? e.message : 'ошибка базы'}`) }
+      if (previous) await previous
+      try {
+        await renamePack(pack.id, v)
+        await reloadP()
+        if (revision.current === id) setEdited(null)
+      } catch (e) {
+        if (revision.current === id) setNameErr(`Название не сохранено: ${e instanceof Error ? e.message : 'ошибка базы'}`)
+      }
     })()
     renameP.current = w
-    void w.finally(() => { if (renameP.current === w) renameP.current = null })
+    void w.finally(() => {
+      if (renameP.current === w) { renameP.current = null; queued.current = null }
+    })
   }
 
   return { slidesOpen, setSlidesOpen, nameDraft, setNameDraft, nameErr, saveName, renameP, savingOption, saveOption }

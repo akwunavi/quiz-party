@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ComponentProps } from 'react'
+import { act, type ComponentProps, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
 import type { MelodyState } from '../../../types/quiz'
@@ -24,6 +24,14 @@ vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => [
 ] }))
 vi.mock('../../../hooks/useEnsureMelodyStars', () => ({ useEnsureMelodyStars: () => {} }))
 vi.mock('../../../hooks/useMelodyAutoJudge', () => ({ useMelodyAutoJudge: () => {} }))
+
+vi.mock('../../../forest/stage1/common', () => ({ useEntrance: () => ({ root: { current: null } }) }))
+vi.mock('../../../forest/stage2/Melody', () => ({
+  MEL_STAGE: new Set(['snippet']),
+  MelodyScene: ({ children, panel, onPick, n }: { children: ReactNode; panel: ReactNode; onPick?: unknown; n: number }) =>
+    <div data-forest data-clock={n} data-active={!!onPick}>{panel}{children}</div>,
+  MelPanel: ({ view }: { view: string }) => <span>{view}</span>,
+}))
 
 function props(melody: MelodyState) {
   return {
@@ -312,4 +320,20 @@ it('при долгом чтении ставок повторный опрос 
   expect(base.state_rev).toBe(9)
   expect(change(m)).toMatchObject({ stage: 'bids' })
   expect(change({ ...m, key: '0-1' })).toBeNull()
+})
+
+it('лесной предпросмотр показывает длительность отрывка без действий ведущего и звука', async () => {
+  const view = mount()
+  const b = props({ key: '0-0', stage: 'snippet', snippetSec: 4, deadline: new Date(Date.now() + 10000).toISOString() })
+  await view.render(<MelodyBoard {...b} pack={{ ...b.pack, theme: 'enchanted_forest' }} preview={{ teams: [], answers: [] }} />)
+  const scene = view.el.querySelector<HTMLElement>('[data-forest]')!
+  expect(scene.textContent).toBe('snippet')
+  expect(scene.dataset.clock).toBe('4')
+  expect(scene.dataset.active).toBe('false')
+  expect(scene.querySelector('button')).toBeNull()
+  await view.render(null)
+  expect(io.play).not.toHaveBeenCalled()
+  expect(io.preload).not.toHaveBeenCalled()
+  expect(io.update).not.toHaveBeenCalled()
+  expect(io.click).not.toHaveBeenCalled()
 })
