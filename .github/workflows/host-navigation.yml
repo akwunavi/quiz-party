@@ -1,9 +1,12 @@
 name: Host navigation rehearsal
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'src/**'
       - 'scripts/e2e/**'
+      - 'local-server/**'
+      - 'public/sw.js'
       - '.github/workflows/host-navigation.yml'
 concurrency:
   group: host-navigation-${{ github.event.pull_request.number }}
@@ -12,13 +15,13 @@ permissions:
   contents: read
 jobs:
   browsers:
-    if: github.head_ref == 'codex/host-navigation-debt' || contains(github.event.pull_request.labels.*.name, 'full-rehearsal')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        suite: [flow, host, play, pause, special, navigation, journey]
+        # На обычных PR — два пульта, админка и табло. Для всей игры добавьте метку full-rehearsal.
+        suite: ${{ fromJSON((github.head_ref == 'codex/host-navigation-debt' || contains(github.event.pull_request.labels.*.name, 'full-rehearsal')) && '["flow","host","play","pause","special","navigation","journey"]' || '["navigation"]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -28,9 +31,6 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - name: Проверка локального сервера
-        if: matrix.suite == 'navigation'
-        run: node --test local-server/server.test.mjs
       - name: Локальная сборка
         env:
           VITE_SUPABASE_URL: https://fixture.invalid

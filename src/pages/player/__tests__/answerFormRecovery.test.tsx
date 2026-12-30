@@ -251,3 +251,29 @@ it('явное стирание удаляет сохранённый ответ
   expect(el.querySelector('.pl-draft')).toBeNull()
   expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: '', stake: 0 }))
 })
+
+it('запоздавшее чтение первой правки после доставки второй не заменяет текст следующей ставки', async () => {
+  const { render, el } = mount()
+  let releaseRead = () => {}
+  let releaseWrite = () => {}
+  io.playerSheet.mockResolvedValueOnce({ rows: [{ ...row, stake: 5 }], counts: [] })
+    .mockImplementationOnce(() => new Promise(resolve => {
+      const updated_at = new Date().toISOString()
+      releaseRead = () => resolve({ rows: [{ ...row, answer_text: 'Милан', stake: 5, updated_at }], counts: [] })
+    }))
+  io.submitAnswer.mockImplementationOnce(() => new Promise(resolve => {
+    releaseWrite = () => resolve(true)
+  }))
+  await render(form('stakes_unique'))
+  for (const city of ['Милан', 'Париж']) {
+    await typeText(el, city)
+    await act(async () => { el.querySelector<HTMLButtonElement>('.pl-send')!.click() })
+  }
+  await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+  await act(async () => { releaseWrite() })
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'Париж' }))
+  await act(async () => { releaseRead() })
+  expect(el.querySelector('input')!.value).toBe('Париж')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-stakes button')!.click() })
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'Париж', stake: 0 }))
+})

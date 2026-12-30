@@ -7,7 +7,7 @@ import { lettersFromAnswers } from '../../components/CrosswordView'
 import { PlayerCrossword } from '../../components/PlayerCrossword'
 import { useAnswerSheet } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
-import { enqueueAnswer, withStake, pendingAnswer, bindSprintDeadline, subscribeQueue, volatileQueue } from '../../lib/answerQueue'
+import { enqueueAnswer, withStake, pendingAnswer, bindSprintDeadline, subscribeQueue, volatileQueue, receiptRevision, receivedSince } from '../../lib/answerQueue'
 import { pickWordAt } from '../../lib/crosswordFit'
 import { isComplete, spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
@@ -153,7 +153,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   const [restoring, setRestoring] = useState(true)
   const poll = restoring || isStakes || Object.keys(state.answers).length > 0
   const game = gameState.game_id
-  const { rows, ready } = useAnswerSheet(poll ? game : null, roundNumber, 4000, team.id)
+  const { rows, ready, readRevision } = useAnswerSheet(poll ? game : null, roundNumber, 4000, team.id, false, receiptRevision)
   const serverRows = useMemo(() => rows.filter(row =>
     row.team_id === team.id && row.game_id === game && row.round_number === roundNumber
   ), [rows, team.id, game, roundNumber])
@@ -178,7 +178,10 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
         const pending = queued[i]
         const inQueue = pending?.game_id === game && pending.round_number === roundNumber
         const sent = sentAt[i]
-        const newer = row && Date.parse(row.updated_at) > sent
+        // В полёте могли быть две правки. Старая строка уже имеет время
+        // позже второго нажатия, но чтение стартовало раньше его подтверждения.
+        const newer = row && Date.parse(row.updated_at) > sent &&
+          !receivedSince(team.id, row.question_ref, readRevision)
         const matches = row && row.answer_text === (answers[i] ?? '') &&
           (stakes[i] == null || stakes[i] === row.stake)
         if (inQueue || (sent != null && !newer && !matches)) {
@@ -206,7 +209,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       return changed ? { ...current, answers, stakes, sentAt } : current
     })
     setRestoring(false)
-  }, [ready, saved, questions, team.id, game, roundNumber, isStakes])
+  }, [ready, saved, questions, team.id, game, roundNumber, isStakes, readRevision])
 
   const push = (qIdx: number, text: string, stake?: number | null) => {
     const q = questions[qIdx]

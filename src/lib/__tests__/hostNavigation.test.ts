@@ -16,6 +16,7 @@ import { afterLastQuestion, backFromAnswerTime, backFromReview, backToTitle, int
 import { StaleNavError, forwardFrom, navMatches, screenFrom } from '../navGuard'
 import { resetGame, revealAnswer, selectPackAndStart } from '../gameActions'
 import { isQuizCache } from '../resetQuizCache'
+import { afterRoundPlan } from '../afterRound'
 
 const view: GameState = {
   id: 1, game_id: 'one', pack_id: 'a', phase: 'question', round_number: 1, question_index: 0,
@@ -104,6 +105,23 @@ describe('Экран, с которого ведущий дал команду',
     expect(room.casSession).toHaveBeenCalledWith('test', 11, {
       phase: 'question', question_index: 0, timer_started_at: null, reveal: false,
     })
+  })
+
+  it.each(['four_pics', 'jeopardy'])('не завершает новый ход %s со старого пульта', async mechanic => {
+    const round = { mechanic, settings: { show_scoreboard_after: true } }
+    const pack = { rounds: [round, round] } as unknown as LoadedPack
+    room.readSession.mockResolvedValue({ ...view, state_rev: 12 })
+    await expect(afterRoundPlan(pack, view).run()).rejects.toBeInstanceOf(StaleNavError)
+    expect(room.casSession).not.toHaveBeenCalled()
+  })
+
+  it('не уходит с разбора, если вторая вкладка снова скрыла ответ', async () => {
+    const round = { mechanic: 'standard', settings: { show_scoreboard_after: true } }
+    const pack = { rounds: [round, round] } as unknown as LoadedPack
+    const review = { ...view, phase: 'show_answers', reveal: true }
+    room.readSession.mockResolvedValue({ ...review, reveal: false })
+    await expect(afterRoundPlan(pack, review).run()).rejects.toBeInstanceOf(StaleNavError)
+    expect(room.casSession).not.toHaveBeenCalled()
   })
 
   it('аварийный сброс оставляет соседние приложения в покое', () => {

@@ -44,9 +44,16 @@ const retries = new Set<string>()
 const unconfirmed = new Set<string>()
 const expired = new Set<string>()
 // Только ответы, подтверждённые записью или повторным чтением в этой вкладке.
-const receipts = new Map<string, PendingAnswer>()
+// Часы телефона и сервера могут расходиться. Порядок чтений и подтверждений
+// внутри одной вкладки сравниваем по монотонному счётчику, без времени.
+let delivered = 0
+const receipts = new Map<string, { row: PendingAnswer; revision: number }>()
+export const receiptRevision = () => delivered
+export function receivedSince(team: string, ref: string, revision: number) {
+  return (receipts.get(JSON.stringify([team, ref]))?.revision ?? 0) > revision
+}
 export function lastReceipt(team: string, ref: string) {
-  return receipts.get(JSON.stringify([team, ref]))
+  return receipts.get(JSON.stringify([team, ref]))?.row
 }
 const key = (a: PendingAnswer) => JSON.stringify([a.team_id, a.question_ref])
 
@@ -344,7 +351,7 @@ export async function flush() {
       const idx = fresh.findIndex(same)
       retries.delete(key(a))
       if (idx !== -1) {
-        if (confirmed) receipts.set(key(a), receipt)
+        if (confirmed) receipts.set(key(a), { row: receipt, revision: ++delivered })
         else (closed ? expired : unconfirmed).add(key(a))
         fresh.splice(idx, 1)
       }
