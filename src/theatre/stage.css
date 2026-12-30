@@ -19,7 +19,6 @@
 .th-stage[data-pair] .th-ticket{padding:0}
 .th-watch svg,.th-stageLeft svg{display:block;width:100%;height:100%}
 .th-read{position:absolute;inset:43% 23% 16%;font:700 7.6cqh/1 Arial,sans-serif;white-space:nowrap;color:#fff3c9}
-.th-read small{font-size:54%}
 .th-stage[data-cue=last] .th-read{color:#ffcb88}
 @media(prefers-reduced-motion:no-preference){
 .th-stage .th-content{animation:th-enter .32s ease-out}
@@ -34,19 +33,6 @@
 .th-stage[data-cue="end"]{--lamp:255 94 40;--strength:0}
 .th-stage[data-cue] .th-spill{opacity:1}
 .th-spill:before,.th-spill:after{content:'';position:absolute;pointer-events:none;transition:background-color .65s,opacity .45s,transform .85s ease}
-[data-lighting="0"] .th-spill:before{
- top:14%;left:77%;width:27%;height:83%;transform-origin:50% 0;
- background-color:rgb(var(--lamp));opacity:var(--strength);
- mask-image:linear-gradient(to bottom,#000,transparent 92%);
- clip-path:polygon(40% 0%,60% 0%,100% 100%,0 100%);
- transform:skewX(-11deg) scaleX(var(--width))
-}
-[data-lighting="0"] .th-spill{filter:blur(.75cqh)}
-[data-lighting="0"] .th-spill:after{
- width:26%;height:6%;bottom:3.4%;right:5.7%;border-radius:50%;
- background-color:rgb(var(--lamp));mask-image:radial-gradient(ellipse,black,transparent 70%);
- opacity:calc(1.5 * var(--strength));transform:scaleX(var(--width))
-}
 [data-lighting="1"] .th-spill:before,[data-lighting="1"] .th-spill:after{
  inset:auto 0 0;height:22%;background-color:rgb(var(--lamp));
  mask-image:radial-gradient(ellipse at bottom,#000,transparent 70%);opacity:calc(var(--strength)*1.45);
@@ -61,7 +47,6 @@
 [data-cue="end"] .th-rays{animation:curtain-call .95s ease-out}
 @keyframes curtain-call{from{opacity:1;box-shadow:inset 0 -4cqh 8cqh #ff852187}to{opacity:0;box-shadow:inset 0 -1cqh 2cqh #ff852100}}
 @media(prefers-reduced-motion:reduce){.th-spill:before,.th-spill:after,.th-watch .tp-housing:before{transition:none!important}}
-[data-lighting="0"] .th-spill:after{right:4.7%;bottom:4.8%;height:8%;opacity:calc(1.9 * var(--strength))}
 .th-stage[data-cue="open"]{--strength:.31}
 .th-stage[data-cue="last"]{--strength:.65}
 [data-lighting="1"] .th-spill:after{height:5.5%;bottom:1.6%;left:10%;width:80%;background-color:rgb(var(--lamp))}
@@ -72,41 +57,62 @@
 }
 .th-spill{position:absolute}
 .th-stage[data-lighting="0"][data-cue]:not([data-cue=end]){--strength:.68}
-.th-stage[data-lighting="0"] .th-spill{filter:blur(.34cqh)}
-[data-lighting="0"] .th-spill:before{
- top:13%;height:81%;background-image:linear-gradient(96deg,#fff3 34%,transparent 42%,#fff5 50%,transparent 62%);
- mask-image:linear-gradient(#000 1%,#0009 36%,#0004 86%,#0006);
- clip-path:polygon(39% 0,61% 0,100% 100%,0 100%);
- transform:skewX(-11deg) scaleX(var(--width))
-}
-[data-lighting="0"] .th-spill:after{right:5.4%;bottom:1.6%;height:9%;width:26%}
-@media(prefers-reduced-motion:no-preference){
-[data-lighting="0"][data-cue] .th-spill:before{animation:search-stage 5s ease-in-out infinite alternate}
-[data-lighting="0"][data-cue] .th-spill:after{animation:follow-stage 5s ease-in-out infinite alternate}
-[data-lighting="0"][data-cue=last] .th-spill{animation:dim-beat 1s ease-in-out infinite}
-@keyframes search-stage{from{transform:skewX(-18deg) scaleX(var(--width))}to{transform:skewX(-5deg) scaleX(var(--width))}}
-@keyframes follow-stage{from{translate:-6cqw}to{translate:5cqw}}
-@keyframes dim-beat{50%{opacity:.63}}
-}
 .th-stageLeft,.th-fillLight{display:none;pointer-events:none;position:absolute}
 /* Both props share one scale, including the inset for the painted bezel. */
 .th-stage.playing[data-lamps] :is(.th-stageLeft,.th-watch){width:38cqh;height:19.22cqh;top:0}
 .th-stage.playing[data-lamps] .th-stageLeft{display:block;left:.5%;transform:scaleX(-1)}
 .th-stage.playing[data-pair] .th-watch{right:.5%}
-[data-pair][data-lighting="0"] .th-spill:before{top:17%;height:77%;left:calc(86% - 19cqh)}
-[data-pair][data-lighting="0"] .th-spill:after{right:calc(34cqh - 12.5%)}
 .th-stage.playing[data-lamps] .th-ticket{padding:0;top:8.45%;height:7.45%;width:20.6cqh;left:calc(.5% + 8.7cqh);font-size:3.2cqh;color:#fff4ce;line-height:1;background:none;text-wrap:balance;transition:none}
 .th-stage[data-pair] .th-ticket span{max-width:100%;white-space:normal;text-align:center}
-.th-stage.playing[data-pair][data-lighting="0"][data-cue]:not([data-cue=end]) .th-fillLight{
- display:block;top:17%;height:77%;width:27%;left:calc(19cqh - 13%);transform-origin:50% 0;transform:skewX(12deg);
- background:linear-gradient(rgb(var(--lamp)/.52),#ffdf9224 65%,#ffcb6917);
- clip-path:polygon(39% 0,61% 0,100% 100%,0 100%)
+/* night.webp (1672 × 941): the boards span y=828…925. Keep their centre
+   at y=875 in the art, shifting the cover crop only when it would be cut off. */
+.th-stage[data-pair][data-lighting="0"] {
+ --night-height:max(100cqh,calc(100cqw * 941 / 1672));
+ --deck:min(95cqh,calc(50cqh + var(--night-height) * (875 / 941 - .5)));
 }
-.th-fillLight:after{content:"";position:absolute;inset:90% 0 -7%;background:radial-gradient(ellipse,#ffe39e99,transparent 68%)}
+.th-stage.theatre-duel[data-pair] { --night-height:100cqh }
+.th-stage[data-pair][data-lighting="0"]:not(.th-melody) .th-night {
+ background-position:center calc(var(--deck) - var(--night-height) * 875 / 941);
+}
+/* Each beam and pool pivot together under the same lamp. Only the beam
+   has the trapezoid clip, so the bottom half of the pool stays visible. */
+.th-stage[data-pair][data-lighting="0"] :is(.th-spill,.th-fillLight) {
+ top:17%; width:27%; bottom:auto; height:calc(var(--deck) - 17cqh);
+ transform-origin:50% 0; will-change:transform;
+}
+.th-stage[data-pair][data-lighting="0"] .th-spill {
+ left:auto; right:calc(19cqh - 13%); transform:skewX(-11deg);
+}
+.th-stage[data-pair][data-lighting="0"] .th-fillLight {
+ display:block; left:calc(19cqh - 13%); transform:skewX(12deg);
+}
+.th-stage[data-cue="end"] :is(.th-spill,.th-fillLight) { opacity:0 }
+[data-pair][data-lighting="0"] :is(.th-spill,.th-fillLight)::before {
+ content:""; position:absolute; inset:0;
+ clip-path:polygon(39% 0,61% 0,100% 100%,0 100%);
+}
+[data-pair][data-lighting="0"] :is(.th-spill,.th-fillLight)::after {
+ content:""; position:absolute; left:0; width:100%; bottom:-4.5cqh; height:9cqh;
+ border-radius:50%; mask-image:radial-gradient(ellipse,black,transparent 70%);
+}
+[data-lighting="0"] .th-spill::before {
+ background-color:rgb(var(--lamp)); opacity:var(--strength);
+ background-image:linear-gradient(96deg,#fff3 34%,transparent 42%,#fff5 50%,transparent 62%);
+ mask-image:linear-gradient(#000 1%,#0009 36%,#0004 86%,#0006);
+ transform:scaleX(var(--width));
+}
+[data-lighting="0"] .th-spill::after {
+ background-color:rgb(var(--lamp)); opacity:calc(1.9 * var(--strength)); transform:scaleX(var(--width));
+}
+.th-fillLight::before { background:linear-gradient(rgb(var(--lamp)/.52),#ffdf9224 65%,#ffcb6917) }
+.th-fillLight::after { background-color:#ffe39e99 }
 @media(prefers-reduced-motion:no-preference){
+.th-stage:not(.quiet)[data-lighting="0"] .th-spill{animation:search-stage 5s ease-in-out infinite alternate}
+.th-stage:not(.quiet)[data-lighting="0"][data-cue=last] .th-spill{animation:search-stage 5s ease-in-out infinite alternate,dim-beat 1s ease-in-out infinite}
+@keyframes search-stage{from{transform:skewX(-18deg)}to{transform:skewX(-5deg)}}
+@keyframes dim-beat{50%{opacity:.63}}
 .th-stage:not(.quiet) .th-fillLight{animation:partner 7s ease-in-out infinite alternate}
 @keyframes partner{from{transform:skewX(8deg)}to{transform:skewX(17deg)}}
-.th-stage.quiet .th-spill:before,.th-stage.quiet .th-spill:after{animation:none}
 .th-stage:not(.quiet)[data-velvet] .th-silk{animation:fold 9s ease-in-out infinite alternate;transform-origin:50% 0}
 @keyframes fold{to{scale:1.009 1.004}}
 }
@@ -118,4 +124,3 @@
 /* Blur only the two light surfaces, leaving the full projection unfiltered. */
 .th-stage[data-lighting="0"] .th-spill{filter:none}
 .th-stage .th-spill:before,.th-stage .th-spill:after{filter:blur(.34cqh);will-change:transform}
-.th-stage .th-fillLight{will-change:transform}

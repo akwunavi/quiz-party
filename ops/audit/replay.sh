@@ -13,7 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
-  [[ $f == */002[6789]_* || $f == */0030_* ]] && continue
+  [[ $f == */002[6789]_* || $f == */003[01]_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -98,6 +98,12 @@ sql -f supabase/migrations/0029_game_pause.sql
 sql -f ops/audit/compare.sql > "$lab/pause-repeat"
 diff -u "$lab/pause-postgres" "$lab/pause-repeat"
 
+if sql -f supabase/migrations/0031_topic_answers.sql >"$lab/skipped-0030" 2>&1; then
+  echo '0031 accepted without 0030' >&2
+  exit 1
+fi
+grep -q '0030 required' "$lab/skipped-0030"
+
 # Редактор после 0029, чистая установка, обновление и восстановление.
 sha256sum supabase/migrations/0030_editor_integrity.sql
 for db in postgres legacy restored; do
@@ -118,3 +124,24 @@ sql -f ops/audit/compare.sql > "$lab/editor-repeat"
 diff -u "$lab/editor-postgres" "$lab/editor-repeat"
 python3 -B ops/release30/test_release.py
 echo 'EDITOR SAVES SWAPS TRANSFERS VERIFIED'
+
+# Отдельная проверка после установщика 0030. Его эталон и пакет остаются прежними.
+for db in postgres legacy restored; do
+  sql -d "$db" -c "select public.topic_action('{\"op\":\"check\",\"capability\":\"answersFromRead\"}')" | grep -Fxq '{}'
+  sql -d "$db" -f supabase/migrations/0031_topic_answers.sql
+  sql -d "$db" -f supabase/migrations/0024_topic_wager_verify.sql > "$lab/topic-verify-$db"
+  grep -Fxq 't|t|t|t|t|t|t' "$lab/topic-verify-$db"
+  sql -d "$db" -f ops/audit/topic.sql
+  sql -d "$db" -f ops/audit/pause.sql
+  sql -d "$db" -f ops/audit/access.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/topic-$db"
+  diff -u "$lab/topic-postgres" "$lab/topic-$db"
+done
+sql -f supabase/migrations/0031_topic_answers.sql
+sql -f ops/audit/topic.sql
+sql -f ops/audit/compare.sql > "$lab/topic-repeat"
+diff -u "$lab/topic-postgres" "$lab/topic-repeat"
+echo BEGIN_REF31
+cat "$lab/topic-postgres"
+echo END_REF31
+sha256sum "$lab/topic-postgres"

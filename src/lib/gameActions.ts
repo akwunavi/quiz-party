@@ -35,8 +35,9 @@ export async function selectPackAndStart(packId: string, from: NavFrom) {
     const reason=wagerProblem(topics[0],pack.settings?.play_mode==='paper')
     if(reason||topics.length>1)throw Error(reason||'Оставьте одну «Последнюю тему» в пакете')
     if(!isLocalMode()){
-      const {error}=await supabase.rpc('topic_action',{p:{op:'check'}})
-      if(error)throw Error('Не удалось проверить тайные ставки. Проверьте подключение и миграцию 0024.')
+      const { data, error } = await supabase.rpc('topic_action', { p: { op: 'check', capability: 'answersFromRead' } })
+      if (error) throw Error('Не удалось проверить тайные ставки. Проверьте подключение.')
+      if (data?.answersFromRead !== true) throw Error('Для «Последней темы» требуется обновление базы 0031.')
     }
   }
   const game_id = uuid()

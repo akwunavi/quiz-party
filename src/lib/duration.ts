@@ -1,3 +1,4 @@
+import { wagerSeconds } from './wager'
 import {spyConfig} from './spy'
 // ═══ ОЦЕНКА ДЛИТЕЛЬНОСТИ РАУНДА И ПАКЕТА ═══
 // Отдельный модуль без зависимостей: его можно тестировать, не поднимая
@@ -31,7 +32,7 @@ export function estimateRoundMinutes(round: DurationRound, teamCount?: number): 
   const intro = 40 // заставка и правила
   const mechanic = round.mechanic ?? 'standard'
 
-  if (mechanic === 'wager') return Math.round((intro + 9 * 15 + 120 + 45) / 60)
+  if (mechanic === 'wager') return Math.round((intro + 9 * 15 + 60 + wagerSeconds(round.settings) + 45) / 60)
   if (mechanic === 'spy') {
     const n = round.questions.filter(q => !q.hidden).length
     return n ? Math.round((intro + n * (10 * (15 + 8) + spyConfig(round.settings).seconds)) / 60) : 0

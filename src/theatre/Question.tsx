@@ -1,7 +1,7 @@
 import { Hanging } from './Hanging'
 import {theatreManual} from './manual'
 import type {ReactNode} from 'react'
-import { useStagePage } from './useStagePage'
+import { Cast, type Entry } from './Cast'
 import {Stage,Fit} from './Stage'
 import {useRealTimer} from '../forest/useTimer'
 import type {QuestionScreenProps} from '../components/screens/QuestionScreen'
@@ -14,13 +14,7 @@ import {AudioGate} from '../components/AudioGate'
 import type {Question} from '../types/quiz'
 import './question.css'
 
-export type Entry={name:string;text:string;ok:boolean|null}
-export function Cast({entries}:{entries:Entry[]}){
- const {start,end,index,pages}=useStagePage(entries.length,9)
- return <div className="th-question-cast">{entries.slice(start,end).map(({name,text,ok},i)=><div key={i}>
-  <Fit>{name}</Fit><Fit>{text}</Fit><b>{ok==null?'':ok?'✓':'×'}</b>
- </div>)}{pages>1&&<small>{index+1} / {pages}</small>}</div>
-}
+export { Cast, type Entry } from './Cast'
 export function Photos({files,video,labels}:{files:string[];video?:ReactNode;labels?:string[]}){
  return <div className="th-photos" data-n={files.length+Number(!!video)}>
   {files.map((src,i)=><div key={src+i}><img src={mediaUrl(src)} alt=""/>{labels?.[i]&&<Fit>{labels[i]}</Fit>}</div>)}

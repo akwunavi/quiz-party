@@ -64,7 +64,7 @@ export function QuestionPhase({ pack, round, gameState, teams }: BoardProps & { 
         <DuelBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
       </Suspense>
     case 'wager':
-      return <WagerBoard round={round} gs={gameState} teams={teams} />
+      return <WagerBoard key={turn} round={round} gs={gameState} teams={teams} />
     case 'spy':
       return <SpyBoard key={gameState.game_id + round.id} round={round} gameState={gameState} />
     case 'maze':

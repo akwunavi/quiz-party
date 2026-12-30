@@ -42,7 +42,9 @@ function release(audio: HTMLAudioElement | null) {
 
 /** HostScreen монтирует новый экземпляр для каждой игры, раунда, вопроса и режима.
  * Уже идущий при подключении таймер не должен перезапускать озвучку. */
-export function QuestionAudio({ q, round, timerRunning, revealed = false, pack, startedAt, seconds, manual = false, gameId, roundNumber, questionIndex }: {
+export function QuestionAudio({ q, round, timerRunning, revealed = false, pack, startedAt, seconds, manual = false, gameId, roundNumber, questionIndex, onCountdown }: {
+  /** Для доски с собственным общим дедлайном. Тот же вызов используется при повторе. */
+  onCountdown?: () => Promise<void>
   revealed?: boolean
   startedAt?: string | null
   seconds?: number
@@ -91,6 +93,11 @@ export function QuestionAudio({ q, round, timerRunning, revealed = false, pack, 
       // Ошибка элемента и отказ play() могут прийти для одной озвучки.
       if (cancelled || started) return
       started = true
+      // На доске звук вопроса запустится по подтверждённому времени, как и видео.
+      if (onCountdown && !restoring) {
+        void onCountdown().catch(quietStale)
+        return
+      }
       if (own && reverse) {
         startReversedOwn(q.id, own, () => cancelled, attach)
       } else if (own) {
@@ -128,7 +135,7 @@ export function QuestionAudio({ q, round, timerRunning, revealed = false, pack, 
       voiceRef.current = null
       release(track)
     }
-  }, [enabled, waitForHost, restoring, resumeFrom, voice, own, reverse, q.id, gameId, roundNumber, questionIndex])
+  }, [enabled, waitForHost, restoring, resumeFrom, voice, own, reverse, q.id, gameId, roundNumber, questionIndex, onCountdown])
 
   // ── Страховка: таймер обязан пойти ──
   // Запрос на старт мог не дойти (у команд и проектора связь рвётся), а
@@ -146,11 +153,11 @@ export function QuestionAudio({ q, round, timerRunning, revealed = false, pack, 
       const v = voiceRef.current
       const voicePlaying = !!v && !v.paused && !v.ended
       if (voicePlaying) return          // ждём дальше, время не идёт
-      void startTimer(gameId && roundNumber != null
-        ? { gameId, roundNumber, questionIndex, questionRef: `q-${q.id}` } : undefined).catch(quietStale)
+      void (onCountdown ? onCountdown() : startTimer(gameId && roundNumber != null
+        ? { gameId, roundNumber, questionIndex, questionRef: `q-${q.id}` } : undefined)).catch(quietStale)
     }, 2000)
     return () => clearInterval(t)
-  }, [q.id, timerRunning, revealed, manual, gameId, roundNumber, questionIndex])
+  }, [q.id, timerRunning, revealed, manual, gameId, roundNumber, questionIndex, onCountdown])
 
   // фоновая музыка раунда, пока тикает таймер
   const background = useRef<HTMLAudioElement | null>(null)

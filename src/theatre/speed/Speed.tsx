@@ -1,3 +1,4 @@
+import { Cast } from '../Cast'
 import { useStagePage } from '../useStagePage'
 import { useState, useEffect, type ComponentProps, type CSSProperties } from 'react'
 import { useRealTimer } from '../../forest/useTimer'
@@ -24,15 +25,7 @@ function usePage<T>(items: T[], size: number) {
 }
 
 function AnswerRows({ rows }: { rows: NonNullable<ReviewProps['answers']> }) {
-  const { entries, folio } = usePage(rows, 6)
-  return <section className="speed-answers">
-    <div className="speed-answers-title"><b>Ответы команд</b>{folio}</div>
-    {entries.map(({team,color,text,ok}, i) =>
-      <div key={i} className={'speed-answer-row speed-' + (ok == null ? 'wait' : ok ? 'yes' : 'no')}>
-        <i style={{background:color}}/><Fit text={team}/><Fit text={text} bold/>
-        <small aria-label={ok == null ? 'Не проверено' : ok ? 'Верно' : 'Неверно'}>{ok == null ? '—' : ok ? '✓' : '×'}</small>
-      </div>)}
-  </section>
+  return <Cast entries={rows.map(({ team, text, ok, color }) => ({ name: team, text, ok, color }))}/>
 }
 
 function Fit({text,bold}: {text:string;bold?:boolean}) {

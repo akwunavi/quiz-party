@@ -66,6 +66,27 @@ it('восстанавливает выбор по вопросу своей к�
   expect(io.submitAnswer).toHaveBeenCalledWith(expect.objectContaining({ answer_text: 'А' }))
 })
 
+it.each(['test_stop', 'stakes_free', 'stakes_unique'])('свёрнутый %s показывает букву рядом с квитанцией, учитывает замену и стирание', async mechanic => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValue({ rows: [{ ...row, answer_text: 'Б' }], counts: [] })
+  await render(form(mechanic, choice))
+  const click = (selector: string) => act(async () => { el.querySelector<HTMLElement>(selector)!.click() })
+  const toggle = () => click('.pl-card-head')
+  const letter = () => el.querySelector('.pl-choice-receipt strong')?.textContent
+  expect(letter()).toBeUndefined()
+  await toggle()
+  expect(letter()).toBe('Б')
+  expect(el.querySelectorAll('.pl-choice-receipt [data-state="saved"] path')).toHaveLength(2)
+  await toggle()
+  await click('.pl-choices button')
+  await toggle()
+  expect(letter()).toBe('А')
+  await toggle()
+  await click('.pl-erase')
+  await toggle()
+  expect(letter()).toBeUndefined()
+})
+
 it('не отправляет ставку с пустым ответом до успешного чтения и сохраняет ответ при смене нулевой ставки', async () => {
   const { render, el } = mount()
   io.playerSheet.mockRejectedValueOnce(new Error('offline'))

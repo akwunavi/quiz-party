@@ -1164,13 +1164,16 @@ function TheatreSong({ b, preview }: { b: MelodyBoardData; preview: boolean }) {
     {!listen && !b.deadline && <Fit className="melody-stake">{m.snippetSec ?? shownBid} с</Fit>}
   </div>
 
-  if (reveal) return <div className="melody-result">
-    <Fit className="melody-team">{m.wonTeam ? teams.find(t => t.id === m.wonTeam)?.name ?? '—' : 'Никто не угадал'}</Fit>
+  if (reveal) return <div className="melody-result" data-winner={!!m.wonTeam}>
+    {m.wonTeam && <>
+      <Fit className="melody-team">{teams.find(t => t.id === m.wonTeam)?.name ?? '—'}</Fit>
+      <div className="melody-rule" aria-hidden>✦</div>
+    </>}
     <Fit className="melody-correct">{track?.correct}</Fit>
-    <div className="melody-rule" aria-hidden>✦</div>
-    <Fit className="melody-verdict">
-      {m.wonTeam ? `✓ Верно · +${(m.wonPts ?? 0).toLocaleString('ru')}` : 'Правильный ответ'}
-    </Fit>
+    {!m.wonTeam && <>
+      <div className="melody-rule" aria-hidden>✦</div>
+      <Fit className="melody-verdict">Правильный ответ</Fit>
+    </>}
   </div>
 
   return <div className="melody-turn">

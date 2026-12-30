@@ -104,7 +104,8 @@
   grid-template-columns: minmax(0,1fr);
 }
 .melody-turn { grid-template-rows: 29% 11% 9% 34% 17% }
-.melody-result { grid-template-rows: 25% 44% 9% 22% }
+.melody-result { grid-template-rows: 62% 9% 29% }
+.melody-result[data-winner=true] { grid-template-rows: 29% 9% 62% }
 .melody-result :is(.melody-team, .melody-correct) { padding-block: 1.4cqh }
 .melody-turn .melody-team { padding-bottom: 1cqh }
 .melody-audio { grid-template-rows: 61% 28% 11% }

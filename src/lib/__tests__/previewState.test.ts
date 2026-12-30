@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import { countsByDog, raceRef, scoreRows } from '../bulldog/bets'
+import { topFor } from '../melodyAuction'
 import { previewAnswers, previewGameState, previewStages, previewTeams } from '../previewState'
 import { anagramHintsOpen, anagramWinner, anagramElapsedMs } from '../anagram'
 import type { LoadedPack, LoadedRound } from '../packLoader'
 import type { MechanicKey } from '../../types/quiz'
 
-const ALL_MECHANICS: MechanicKey[] = [
+const ALL_MECHANICS = [
   'standard', 'test_stop', 'rebus', 'jeopardy', 'stakes_unique', 'stakes_free',
   'thematic_x2', 'crossword', 'sprint', 'melody', 'race', 'blitz', 'four_pics', 'anagram', 'melody_duel',
-]
+  'wager', 'spy', 'maze',
+] as const satisfies readonly MechanicKey[]
 
 function fakeRound(mechanic: MechanicKey, over: Partial<LoadedRound> = {}): LoadedRound {
   return {
@@ -41,7 +44,35 @@ describe('previewStages', () => {
   })
 
   it('MechanicKey из типов не разъехался со списком в тесте (сверка на будущее)', () => {
-    expect(ALL_MECHANICS.length).toBe(15)
+    expectTypeOf<(typeof ALL_MECHANICS)[number]>().toEqualTypeOf<MechanicKey>()
+  })
+})
+
+describe('индекс раунда при пропусках в позициях пакета', () => {
+  const prior = fakeRound('standard', { id: 'previous', position: 0 })
+  const teams = previewTeams()
+  it('счётчик и итог забега видят все ставки', () => {
+    const round = fakeRound('race', { position: 5 })
+    const pack = fakePack([prior, round])
+    for (const stage of ['betting', 'running', 'done']) {
+      const gs = previewGameState(pack, round, 1, 0, stage)
+      const rows = previewAnswers(round, 0, stage, teams, gs.round_number)
+      const bets = rows.filter(a => a.game_id === gs.game_id && a.round_number === gs.round_number &&
+        a.question_ref === raceRef(gs.round_number))
+      expect(countsByDog(bets)).toEqual([1, 1, 1, 1, 0])
+      expect(scoreRows(teams, bets, [1, 2, 0, 4, 3]).map(x => x.points)).toEqual([3, 5, 4, 1])
+    }
+  })
+  it('лимит и ставки мелодии принадлежат одной игре и одному раунду', () => {
+    const round = fakeRound('melody', { position: 5, settings: {
+      themes: [{ name: 'Тема', tracks: [{ audio: 'q.mp3', correct: 'Ответ' }] }], topLimit: 2,
+    } })
+    const gs = previewGameState(fakePack([prior, round]), round, 1, 0, 'bids')
+    const bids = previewAnswers(round, 0, 'bids', teams, gs.round_number)
+    expect(topFor(gs.melody!, gs.round_number, gs.game_id)?.n).toBe(2)
+    expect(topFor(gs.melody!, round.position, gs.game_id)).toBeNull()
+    expect(bids).toHaveLength(4)
+    for (const a of bids) expect(a).toMatchObject({ game_id: '', round_number: 1, question_ref: 'q-mel-0-0-bid' })
   })
 })
 
@@ -100,7 +131,7 @@ describe('предпросмотр «Скрэмбла»', () => {
     expect(gs.reveal).toBe(true)
     expect(Date.now() - Date.parse(gs.timer_started_at!)).toBeGreaterThan(30_000)
     const teams = previewTeams()
-    const answers = previewAnswers(round, 0, 'answer', teams)
+    const answers = previewAnswers(round, 0, 'answer', teams, gs.round_number)
     expect(anagramWinner(answers, 'ПРИВЕТ')).toBe(teams[0].id)
     const w = answers.find(a => a.team_id === teams[0].id)!
     expect(Math.round(anagramElapsedMs(w, gs.timer_started_at))).toBeGreaterThanOrEqual(7470)

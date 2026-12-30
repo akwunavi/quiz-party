@@ -167,7 +167,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
         </Group>
 
         <Group title="Хранилище">
-          <div className="ed-hintline wide"><EdIcon name="help" size={14} />Медиа пакета в хранилище: <b>{mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</b></div>
+          <div className="ed-hintline wide"><EdIcon name="help" size={14} />В папке пакета <b>{mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</b></div>
           <div className="ed-expo wide"><MediaCleanup pack={pack} owner={user.role === 'owner'} onDone={reload} /></div>
         </Group>
       </fieldset>

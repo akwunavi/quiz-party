@@ -16,6 +16,7 @@
 // записать стадию механики в ЖИВУЮ сессию текущей игры или запустить
 // таймер — см. HANDOFF.md.
 import { teamColor } from './teamColors'
+import { raceRef } from './bulldog/bets'
 import type { LoadedPack, LoadedRound } from './packLoader'
 import type { Answer, GameState, MechanicKey, MelodySettings, MelodyState, Team } from '../types/quiz'
 import { melodyKeys } from './melody'
@@ -109,11 +110,13 @@ export function previewStages(mech: MechanicKey, settings?: unknown): { key: str
 /** Фиктивные ответы команд — только там, где экран их показывает: разбор
  *  «3 попыток», ставки мелодии, счётчик ставок скачек. Текст правдоподобный,
  *  но однозначно ненастоящий — не должен выглядеть как реальный ответ игрока. */
-export function previewAnswers(round: LoadedRound, qIndex: number, stage: string, teams: Team[]): Answer[] {
+export function previewAnswers(round: LoadedRound, qIndex: number, stage: string, teams: Team[], roundIdx: number): Answer[] {
+  // После удаления раунда позиции в БД могут быть 0, 3, 5.
+  // В игре ответы, ставки и лимиты всегда используют индексы 0, 1, 2.
   const now = serverIso()
   const mk = (ref: string, text: string, i: number): Answer => ({
     id: `pv-a-${i}`, team_id: teams[i % teams.length]?.id ?? `pv-${i + 1}`,
-    game_id: '', question_ref: ref, round_number: round.position,
+    game_id: '', question_ref: ref, round_number: roundIdx,
     answer_text: text, stake: null, is_correct: null, updated_at: now, created_at: now,
   })
   if (round.mechanic === 'four_pics' && stage === 'review') {
@@ -121,7 +124,7 @@ export function previewAnswers(round: LoadedRound, qIndex: number, stage: string
     return teams.map((_, i) => mk(`q-${q?.id ?? 'pv'}`, 'ПРЕДПРОСМОТР ОТВЕТА', i))
   }
   if (round.mechanic === 'race') {
-    return teams.map((_, i) => mk(`q-race-${round.position}`, String((i % 5) + 1), i))
+    return teams.map((_, i) => mk(raceRef(roundIdx), String((i % 5) + 1), i))
   }
   // «Угадай мелодию», показ ставок (10.91): строки ставок команд — без них экран нарисовал бы «— сек»
   if (round.mechanic === 'melody' && stage === 'bids') {
@@ -185,7 +188,7 @@ export function previewGameState(
     : round.mechanic === 'maze'
       ? { maze: previewMazeState(round.settings, roundIdx, qIndex, stage ?? 'preview', previewTeams().map(t => t.id), serverNow(),
         round.questions.filter(x => !x.hidden).length) }
-      : withPreviewStars(previewMelody(round, q?.id, stage), round, roundIdx)
+      : withPreviewStars(previewMelody(round, roundIdx, q?.id, stage), round, roundIdx)
   // вердикт предпросмотра принадлежит ЭТОМУ (фиктивному) раунду/игре — иначе экран с областью (10.118) его не признал бы своим
   const melody = melody0.judge ? { ...melody0, judge: { ...melody0.judge, round: roundIdx, game: '' } } : melody0
   return {
@@ -222,7 +225,7 @@ function auctionRules(round: LoadedRound): { topN: number; n2: number; n4: numbe
   return { topN: Math.max(n2, n4), n2, n4, voidTies: !!st.voidTies }
 }
 
-function previewMelody(round: LoadedRound, qid: string | undefined, stage?: string): MelodyState {
+function previewMelody(round: LoadedRound, roundIdx: number, qid: string | undefined, stage?: string): MelodyState {
   if (round.mechanic === 'four_pics') {
     const s = round.settings as { p1Sec?: number }
     const phase = stage === 'phase2' ? 2 : stage === 'phase3' ? 3 : stage === 'review' ? 'review' : 1
@@ -246,7 +249,7 @@ function previewMelody(round: LoadedRound, qid: string | undefined, stage?: stri
     // «Показ ставок»: фиктивный лот — урезанная топ-ставка (2→6) и две совпавшие (если гашение включено); правила выкл — как раньше
     const bidsLot = stage === 'bids' && (topN > 0 || voidTies) ? {
       order: teams.map(t => t.id),
-      top: topN > 0 ? { round: round.position, game: '', n: topN, n2, n4, spent: {} } : undefined,
+      top: topN > 0 ? { round: roundIdx, game: '', n: topN, n2, n4, spent: {} } : undefined,
       lot: { key: '0-0', openAt: new Date(serverNow() - 20_000).toISOString(),
         eff: { [teams[0].id]: 4, [teams[1].id]: 6, [teams[2].id]: 8, [teams[3].id]: 8 },
         raw: { [teams[0].id]: 4, [teams[1].id]: topN > 0 ? (n2 > 0 ? 2 : 4) : 6, [teams[2].id]: 8, [teams[3].id]: 8 },

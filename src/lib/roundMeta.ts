@@ -1,3 +1,4 @@
+import { wagerSeconds } from './wager'
 // ═══ Чистые хелперы по раунду/пакету — БЕЗ сети ═══
 // Вынесены из packLoader.ts (9.43): тот безусловно импортирует ./supabase
 // (loadPack — сетевой), а эти четыре функции чистые и нужны местам, которым
@@ -34,7 +35,7 @@ export function scoredRounds(pack: LoadedPack): LoadedRound[] {
 /** Автогенерация metaLine: «10 ВОПРОСОВ · 30 СЕК · 1 БАЛЛ» */
 export function metaLine(round: LoadedRound): string {
   if (round.meta_line_override) return round.meta_line_override
-  if (round.mechanic === 'wager') return '10 ТЕМ · ТАЙНАЯ СТАВКА · 60 СЕКУНД'
+  if (round.mechanic === 'wager') return `10 ТЕМ · ТАЙНАЯ СТАВКА · ${wagerSeconds(round.settings)} СЕК`
   if (round.mechanic === 'spy') return `ШПИОН · ${round.questions.filter(q=>!q.hidden).length * 10} ТРЕКОВ · ДА / НЕТ`
   if (round.mechanic === 'melody') {
     const themes = (round.settings as { themes?: { tracks: unknown[] }[] }).themes ?? []

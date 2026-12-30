@@ -1,3 +1,4 @@
+import { wagerSeconds } from '../../lib/wager'
 import {SpyEditor} from './SpyEditor'
 import { canEditPack, whyReadOnly } from '../../lib/packRights'
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
@@ -208,6 +209,7 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, detachedR
     round.off_scoreboard ? 'разогрев' : null,
     isDuel ? `ответ ${duelSettingsView(round.settings).answerSec} с · кругов ${duelSettingsView(round.settings).circles}` : null,
     isMaze ? `путь ${mazeSettingsView(round.settings).pathLen} · ответ ${mazeSettingsView(round.settings).answerSec} с` : null,
+    round.mechanic === 'wager' ? `ответ ${wagerSeconds(round.settings)} с` : null,
     round.timer_seconds && !noQuestions && !isBlitz && !isFourPics && !ownTracks && round.mechanic!=='wager' ? `таймер ${round.timer_seconds} с` : null,
     round.rules.some(r => r.trim()) ? `правил: ${round.rules.filter(r => r.trim()).length}` : null,
   ].filter(Boolean).join(' · ')
@@ -285,7 +287,13 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, detachedR
               onChange={e => void patch({ off_scoreboard: e.target.checked })} /><span>Разогрев: баллы не идут в общий зачёт</span></label>} />
         </Group>
 
-        {round.mechanic==='wager'&&<p>10 тем, по одному вопросу со свободным ответом. По 60 секунд на ставки и ответ. Для игры нужны телефоны.</p>}
+        {round.mechanic === 'wager' && <Group title="Время и ответы">
+          <Field label="На ответ" help="После озвучки. Без озвучки отсчёт начинается сразу.">
+            <NumField value={wagerSeconds(round.settings)} min={5} max={600} suffix="сек" disabled={locked}
+              onCommit={v => void patch({ settings: { ...round.settings, wagerAnswerSec: v || 60 } as never })} />
+          </Field>
+          <p>10 тем, по одному вопросу со свободным ответом. На ставки 60 секунд. Для игры нужны телефоны.</p>
+        </Group>}
         {!noQuestions && !isBlitz && !isFourPics && !ownTracks && round.mechanic!=='wager' &&
           <Group title="Время и ответы">
             <Field label="Таймер" help="Секунды, можно ввести с клавиатуры (5–600).">

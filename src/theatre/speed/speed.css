@@ -100,15 +100,6 @@
 .speed-review-cloth img { display:block; min-height:0; width:auto; max-width:55%; max-height:34cqh; object-fit:contain; filter:drop-shadow(0 .6cqh .6cqh #704f34a0); }
 .speed-review-cloth .speed-answer { font-size: 7.1cqh; color:#75342d; line-height:1.05; }
 .speed-review-cloth p { font-size:3.3cqh; line-height:1.16; }
-.speed-answers { display:grid; grid-template-rows:auto; grid-auto-rows:minmax(0,1fr); align-self: center; gap:0; min-width:0; width:100%; max-height:100%; border-top:.45cqh double #c8935d; border-bottom:.45cqh double #c8935d; padding: 1.5cqh 1.4cqw; background: linear-gradient(90deg,#532530c9,#7b383bc4,#3c1d27dd); box-shadow: 0 1.3cqh 2cqh #1a0a13; }
-.speed-answers-title { display:flex; justify-content:space-between; align-items: baseline; gap: .5cqw; color:#ffdfac; font-size:3.5cqh; padding: 1cqh 0 1.4cqh; }
-.speed-answer-row { min-height: 0; display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto; align-items:center; gap:.6cqw; padding:1.35cqh 0; border-top:1px solid #e8b78662; line-height:1.15; font-size:2.67cqh; }
-.speed-answer-row i { width: .85cqh; height:.85cqh; border-radius:50%; background: var(--speed-team); }
-.speed-answer-row strong { text-align:right; font-size:inherit; }
-.speed-answer-row small { font: bold 2.7cqh system-ui,sans-serif; text-align:center; }
-.speed-answer-row.speed-yes small { color:#b8e3b2; }
-.speed-answer-row.speed-no small { color:#ffb7a5; }
-.speed-answer-row.speed-wait small { color:#dab988; }
 
 .speed-reveal { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; gap:2.3cqw; }
 .speed-reveal-side { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); }
@@ -161,8 +152,6 @@
 .speed-stage .speed-fit { display:grid; align-items:center; min-width:0; min-height:0; height:100% }
 .speed-fit > span { display:block }
 .speed-bold { font-weight:700 }
-.speed-answers { height:100%; grid-template-rows:auto; grid-auto-rows:minmax(0,1fr) }
-.speed-answer-row .speed-bold { text-align:right }
 .speed-crew-member { grid-template-rows:minmax(0,1fr) minmax(0,.9fr) }
 .speed-crew-member > span { min-height:0; grid-template-rows:minmax(0,1fr); grid-template-columns:minmax(0,1fr) }
 .speed-crew-member > span .speed-fit { width:100% }

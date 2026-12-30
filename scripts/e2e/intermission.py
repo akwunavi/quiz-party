@@ -9,6 +9,32 @@ from playwright.sync_api import expect, sync_playwright
 from local_game import local_game
 
 
+def check_lights(host):
+    host.emulate_media(reduced_motion='reduce')
+    try:
+        for w, h in [(1024, 768), (1900, 887), (2560, 1080), (1280, 720)]:
+            host.set_viewport_size(dict(width=w, height=h))
+            host.locator('.th-stage[data-pair]').evaluate("""stage => {
+                const width = stage.clientWidth, height = stage.clientHeight
+                const night = stage.querySelector('.th-night')
+                const offset = parseFloat(getComputedStyle(night).backgroundPositionY)
+                const deck = offset + Math.max(height / 941, width / 1672) * 875
+                if (!(deck > height * .9 && deck < height * .97)) throw Error('floor outside frame: ' + deck)
+                for (const selector of ['.th-spill', '.th-fillLight']) {
+                    const light = stage.querySelector(selector)
+                    const cone = getComputedStyle(light, '::before')
+                    const pool = getComputedStyle(light, '::after')
+                    const bottom = light.offsetTop + light.offsetHeight
+                    const center = bottom - parseFloat(pool.bottom) - parseFloat(pool.height) / 2
+                    if (!(Math.abs(bottom - deck) < 2 && Math.abs(center - deck) < 2 &&
+                          parseFloat(cone.height) > .7 * height && parseFloat(pool.height) > 0 &&
+                          light.getAnimations().length === 0)) throw Error('light off deck: ' + selector)
+                }
+            }""")
+    finally:
+        host.emulate_media(reduced_motion='no-preference')
+
+
 def check(browser, mode, theme, width, origin, pin, api):
     paper = mode == 'paper'
     team = api('teams', dict(name='Альфа', game_id='test'))
@@ -53,19 +79,21 @@ def check(browser, mode, theme, width, origin, pin, api):
         phase('Перерыв')
         timer.wait_for()
         assert api('session')['timer_started_at']
+        if theme == 'theatre':
+            check_lights(host)
         age(65)
-        expect(timer).to_have_text(re.compile(r'^(00:)?[1-5]\d( сек)?$'), timeout=25000)
+        expect(timer).to_have_text(re.compile(r'^(00:)?[1-5]\d$'), timeout=25000)
         host.reload(wait_until='commit')
-        expect(timer).to_have_text(re.compile(r'^(00:)?[0-5]?\d( сек)?$'), timeout=30000)
+        expect(timer).to_have_text(re.compile(r'^(00:)?[0-5]?\d$'), timeout=30000)
         print('reload', timer.inner_text())
         shot('break')
         tap('← Назад')
         phase('Табло')
         tap('Дальше')
         phase('Перерыв')
-        expect(timer).to_have_text(re.compile(r'^(1\d\d сек|0[12]:\d\d)$'), timeout=20000)
+        expect(timer).to_have_text(re.compile(r'^(1\d\d|0[12]:\d\d)$'), timeout=20000)
         age(125)
-        expect(timer).to_have_text(re.compile('^(0 сек|00:00)$'), timeout=20000)
+        expect(timer).to_have_text(re.compile('^(0|00:00)$'), timeout=20000)
         assert api('session')['phase'] == 'break'
         shot('zero')
         # После перерыва именно основная кнопка должна вести к подсчёту на бланках.
@@ -75,9 +103,9 @@ def check(browser, mode, theme, width, origin, pin, api):
         if paper:
             assert api('session')['phase'] == 'counting'
             phase('Подсчёт')
-            expect(timer).to_have_text(re.compile(r'^(2[5-9]\d сек|300 сек|0[45]:\d\d)$'), timeout=20000)
+            expect(timer).to_have_text(re.compile(r'^(2[5-9]\d|300|0[45]:\d\d)$'), timeout=20000)
             age(305)
-            expect(timer).to_have_text(re.compile('^(0 сек|00:00)$'), timeout=20000)
+            expect(timer).to_have_text(re.compile('^(0|00:00)$'), timeout=20000)
             assert api('session')['phase'] == 'counting'
             row = admin.locator('.paper-row').filter(has_text='Альфа')
             row.locator('input').fill('7')

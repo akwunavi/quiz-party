@@ -110,6 +110,6 @@ it('«Театр» · до раскрытия и на бланках ответ�
     expect(el.querySelector('.th-question-cast')?.textContent).toContain('Наш ответ')
     expect(shownOf).not.toHaveBeenCalled()
     draw(true, true)
-    expect(el.querySelector('.th-question-cast b')?.textContent).toBe('×')
+    expect(el.querySelector('.th-question-cast td[data-correct="false"]')?.textContent).toBe('✗')
   } finally { root.unmount(); el.remove() }
 })

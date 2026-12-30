@@ -15,30 +15,6 @@
 .wg-panel button:disabled {
   opacity: 0.42;
 }
-.wg-phone {
-  max-width: 520px;
-  margin: auto;
-  padding: max(24px, env(safe-area-inset-top)) 20px 50px;
-  background: #141528;
-  color: #fff;
-  min-height: 100dvh;
-  align-content: center;
-  font: 18px/1.35 system-ui;
-}
-.wg-phone input {
-  background: #242842;
-  color: white;
-  border: 1px solid #9896ac;
-  margin-top: 8px;
-}
-.wg-phone button {
-  background: #ffcf80;
-  color: #200d1d;
-  font-weight: bold;
-}
-.wg-phone strong {
-  color: #96edc3;
-}
 .wg-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -83,27 +59,6 @@
   position: absolute;
   inset: 23% 10% 12%;
 }
-.wg-rack:before {
-  content: '';
-  position: absolute;
-  inset: -1% 0 7%;
-  background: linear-gradient(
-    90deg,
-    transparent 11%,
-    #ca915d 11% 11.18%,
-    transparent 11.18% 47%,
-    #ca915d 47% 47.18%,
-    transparent 47.18% 53%,
-    #ca915d 53% 53.18%,
-    transparent 53.18% 89%,
-    #ca915d 89% 89.18%,
-    transparent 89.18%
-  );
-  transition: opacity 0.4s;
-}
-.wg-rack.single:before {
-  opacity: 0;
-}
 .wg-sign {
   position: absolute;
   width: 40%;
@@ -115,11 +70,19 @@
   background: url('/theatre/team-sign.webp') center/100% 100%;
   color: #36132a;
   font-size: 3.55cqh;
-  transition:
-    left 0.85s 0.65s,
-    top 0.85s 0.65s,
-    transform 0.85s 0.65s;
+  transform-origin: 6% 14%;
 }
+.wg-sign::before, .wg-sign::after {
+  content: '';
+  position: absolute;
+  bottom: 86%;
+  height: 45%;
+  width: max(2px, .19cqw);
+  left: 6%;
+  transform-origin: 50% 100%;
+  background: linear-gradient(90deg, #7a4521, #ffdb95, #9f6039);
+}
+.wg-sign::after { left: 94%; }
 .wg-sign b {
   font: 700 2.8cqh Scene;
   color: #923727;
@@ -128,46 +91,33 @@
   height: 75%;
   min-width: 0;
 }
-.wg-sign.gone {
-  opacity: 0;
-  animation: wg-drop 0.84s ease-in both;
-  z-index: 2;
+.wg-sign.gone { opacity: 0; pointer-events: none; }
+.wg-sign.winner { filter: drop-shadow(0 0 2cqh #ffa64780); }
+@media (prefers-reduced-motion: no-preference) {
+  .wg-sign[data-fall] {
+    z-index: 2;
+    animation: wg-drop 1.65s both;
+  }
+  .wg-sign[data-fall]::after { animation: wg-snap .17s ease-out both; }
+  .wg-sign[data-fall]::before { animation: wg-hold 1.65s both; }
 }
-.wg-sign.gone:after {
-  content: '';
-  position: absolute;
-  inset: 25% 10%;
-  background: #a52527;
-  clip-path: polygon(0 90%, 99% 0, 100% 14%, 40% 62%, 98% 56%, 98% 72%, 0 100%);
-}
-.wg-sign.winner {
-  left: 30% !important;
-  top: 36% !important;
-  transform: scale(1.6);
-  filter: drop-shadow(0 0 3cqh #ffa64780);
+/* Right cord breaks. The left stays vertical until the second release. */
+@keyframes wg-snap {
+  from { transform: none; }
+  to { transform: rotate(38deg) scaleY(.1); opacity: 0; }
 }
 @keyframes wg-drop {
-  0%,
-  32% {
-    opacity: 1;
-    transform: scale(1.04);
-  }
-  50% {
-    transform: rotate(-5deg);
-  }
-  75% {
-    opacity: 1;
-    transform: translateY(60%) rotate(9deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(90cqh) rotate(23deg);
-  }
+  0%, 6% { opacity: 1; transform: none; animation-timing-function: ease-in; }
+  33% { transform: rotate(49deg); animation-timing-function: ease-out; }
+  49% { transform: rotate(33deg); }
+  62% { opacity: 1; transform: rotate(39deg); animation-timing-function: ease-in; }
+  91% { opacity: 1; }
+  to { transform: translateY(105cqh) rotate(54deg); opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .wg-sign,
-  .wg-sign.gone {
-    animation: none;
-    transition: none;
-  }
+@keyframes wg-hold {
+  0%, 6% { transform: none; animation-timing-function: ease-in; }
+  33% { transform: rotate(-49deg); animation-timing-function: ease-out; }
+  49% { transform: rotate(-33deg); }
+  62% { transform: rotate(-39deg); opacity: 1; }
+  68%, 100% { transform: rotate(-40deg) scaleY(.1); opacity: 0; }
 }

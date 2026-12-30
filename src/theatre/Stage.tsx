@@ -44,7 +44,7 @@ export function Stage({title,label,seconds,total,children,className='',soloLamp=
    <div className="th-night"/><div className="th-silk"/>
    {paired&&<><div className="th-spill"/><div className="th-fillLight"/></>}
    {(paired||soloLamp)&&<div className="th-stageLeft"><Lamp/></div>}
-   {paired&&<div className="th-watch" role="timer"><Lamp/><Fit className="th-read">{left}<small> сек</small></Fit></div>}
+   {paired&&<div className="th-watch" role="timer" aria-label={left+' сек'}><Lamp/><Fit className="th-read">{left}</Fit></div>}
    {label&&<Fit className="th-ticket">{label}</Fit>}
    {title&&<Fit className="th-act">{title}</Fit>}
    <div className="th-content">{children}</div>

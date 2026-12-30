@@ -11,8 +11,24 @@ export type Wager = {
   phase: 'choose' | 'bid' | 'read' | 'answer' | 'checking' | 'closed'
   deadline: number
   extra?: string
+  answerSec?: number
+  readRev?: number
   text?: string
 }
+// timer_seconds in older packs was a hidden generic 30, never the wager time.
+export function wagerSeconds(settings: unknown): number {
+  const value = (settings as { wagerAnswerSec?: unknown } | null)?.wagerAnswerSec
+  return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 600 ? value : 60
+}
+
+export function wagerCountdown(w: Wager, settings: unknown, now: number, extra?: string): Wager {
+  if (extra ? w.phase !== 'answer' || now < w.deadline || !w.order.includes(extra) : w.phase !== 'read')
+    throw Error('Ход уже изменился')
+  const answerSec = extra ? 60 : wagerSeconds(settings)
+  return { ...w, phase: 'answer', answerSec, extra, readRev: extra ? undefined : w.rev,
+    deadline: now + answerSec * 1000 }
+}
+
 export function wagerProblem(round: LoadedRound, paper: boolean) {
   if (round.off_scoreboard) return '«Последняя тема» должна идти в зачёт'
   if (paper) return '«Последняя тема» требует телефонов'

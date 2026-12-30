@@ -331,8 +331,10 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
           const isLocked = locked(i)
           const isOpen = !collapsible || openIdx === i
           const toggle = collapsible && isUnlocked ? () => pickOpen(isOpen ? null : i) : undefined
+          const choiceKey = q.answer.mode === 'choice'
+            ? q.answer.choices.find(c => c.key === state.answers[i])?.key : undefined
           const receipt = <AnswerReceipt teamId={team.id} questionRef={`q-${q.id}`}
-            choice={q.answer.mode==='choice' && q.answer.choices.some(c=>c.key===state.answers[i])}
+            choice={!!choiceKey}
             stake={isStakes ? stakeOf(i) : undefined} savedStake={serverRow(i)?.stake}
             text={state.answers[i]} saved={serverText(i)} />
           const placement = grid?.words.find(w => q.answer.mode === 'crossword_word' &&
@@ -358,7 +360,12 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                   {!isUnlocked && <span className="dim"> · {sprintOver ? 'время вышло' : 'ещё не зачитан'}</span>}
                   {isLocked && <span className="err"> · 🔒</span>}
                 </span>
-                {(!isOpen || !isUnlocked) && receipt}
+                {(!isOpen || !isUnlocked) && (isUnlocked && choiceKey ? (
+                  <span className="pl-choice-receipt">
+                    <strong aria-label={'Выбрано ' + choiceKey}>{choiceKey}</strong>
+                    {receipt}
+                  </span>
+                ) : receipt)}
                 {collapsible && (
                   <span className="pl-preview">
                     {stakeOf(i) != null && <span className="acc"> · ст.{stakeOf(i)}</span>}

@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
 import { PreviewPlayback } from '../../../components/previewPlayback'
 import { QuestionPreview } from '../QuestionPreview'
+import type { Answer, GameState, Question } from '../../../types/quiz'
 
 // Проверяем весь путь от выбора механики до свойств сцены. Вместо отрисовки
 // графики проверяем её входные данные. Опрос, звук и запись недопустимы.
@@ -22,7 +23,10 @@ vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: (id: string | null) =>
 vi.mock('../../../hooks/useScrambleReveal', () => ({ useScrambleReveal: String }))
 vi.mock('../../../components/AfterRoundNav', () => ({ AfterRoundNav: () => <button>Переход</button> }))
 vi.mock('../../../components/ManualLayout', () => ({}))
-vi.mock('../../../components/screens/AnswerScreen', () => ({}))
+vi.mock('../../../components/screens/AnswerScreen', () => ({
+  AnswerScreen: ({ rows, roundIdx }: { rows: Answer[]; roundIdx: number }) =>
+    <div data-round={roundIdx} data-rows={rows.filter(a => a.round_number === roundIdx).length} />,
+}))
 vi.mock('../../../components/Timer', () => ({}))
 vi.mock('../../../components/ThemeLayer', () => ({
   ThemeLayer: ({ children, isProjector }: { children: ReactNode; isProjector: boolean }) =>
@@ -50,15 +54,23 @@ vi.mock('../../../theatre/boards/Board', () => ({}))
 vi.mock('../../rounds/BlitzRound', () => ({
   BlitzBoard: ({ book }: { book: boolean }) => <div data-blitz={book ? 'book' : 'classic'} />,
 }))
-vi.mock('../useLayoutEdit', () => ({ useLayoutEdit: () => ({ saving: io.saving, open: false }) }))
+vi.mock('../useLayoutEdit', () => ({
+  useLayoutEdit: ({ q, round }: { q?: Question; round: { mechanic: string } }) =>
+    ({ saving: io.saving, open: round.mechanic === 'standard', screen: 'answer', qView: q }),
+}))
 vi.mock('../../rounds/SprintRound', () => ({}))
 vi.mock('../../rounds/MelodyRound', () => ({}))
-vi.mock('../../rounds/RaceRound', () => ({}))
+vi.mock('../../rounds/RaceRound', () => ({
+  RaceBoard: ({ preview, gameState }: { preview: { answers: Answer[] }; gameState: GameState }) =>
+    <div data-round={gameState.round_number}
+      data-rows={preview.answers.filter(a => a.question_ref === 'q-race-' + gameState.round_number).length} />,
+}))
 vi.mock('../../rounds/AnagramRound', () => ({}))
 vi.mock('../../rounds/DuelRound', () => ({}))
 vi.mock('../../rounds/MazeRound', () => ({}))
 vi.mock('../../host/QuestionFrame', () => ({}))
 vi.mock('../../wager/Wager', () => ({}))
+vi.mock('../../wager/WagerPrompt', () => ({}))
 vi.mock('../../spy/SpyBoard', () => ({}))
 
 beforeEach(() => {
@@ -68,15 +80,15 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
 })
 
-async function preview(mechanic: string, theme = 'enchanted_forest', paper = false) {
+async function preview(mechanic: string, theme = 'enchanted_forest', paper = false, gap = false) {
   const view = mount()
   const round = {
-    id: 'r', position: 0, title_lines: ['Вопросы'], mechanic,
+    id: 'r', position: gap ? 5 : 0, title_lines: ['Вопросы'], mechanic,
     settings: { themes: [{ name: 'Тема', tiles: [{ value: 10, audio: 'q.mp3', correct: 'Ответ' }] }], p2Sec: 17 },
     questions: [{ id: 'q', question_text: 'Вопрос', media: {}, service: {}, answer: { mode: 'crossword_word', word: 'ЛЕС' } }],
   }
   const props = {
-    round, pack: { id: 'p', theme, rounds: [round], settings: { play_mode: paper ? 'paper' : 'phones' } },
+    round, pack: { id: 'p', theme, rounds: gap ? [{ ...round, id: 'previous', position: 0 }, round] : [round], settings: { play_mode: paper ? 'paper' : 'phones' } },
     qIndex: 0, onClose: vi.fn(),
   } as unknown as ComponentProps<typeof QuestionPreview>
   await view.render(<QuestionPreview {...props} />)
@@ -88,6 +100,11 @@ async function preview(mechanic: string, theme = 'enchanted_forest', paper = fal
   }
   return { ...view, scene, stage, close: props.onClose }
 }
+
+it.each(['race', 'standard'])('после удаления соседнего раунда все ответы видны в %s', async mechanic => {
+  const { scene } = await preview(mechanic, 'classic', false, true)
+  expect(scene.querySelector('[data-round="1"][data-rows="4"]')).not.toBeNull()
+})
 
 it('своя игра от доски до ответа не запускает звук, оценивание и навигацию', async () => {
   const { scene, stage, render } = await preview('jeopardy')

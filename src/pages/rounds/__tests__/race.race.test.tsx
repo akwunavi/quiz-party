@@ -3,6 +3,7 @@ import { act, type ComponentProps } from 'react'
 import { expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
 import { RaceBoard } from '../RaceRound'
+import type { StageInput } from '../../../lib/bulldog/stage'
 import { T } from '../../../lib/bulldog/config'
 
 const io = vi.hoisted(() => ({
@@ -10,7 +11,10 @@ const io = vi.hoisted(() => ({
 }))
 vi.mock('../../../lib/transport', () => ({ room: { listAnswers: io.read, upsertAnswers: io.write } }))
 vi.mock('../../../lib/raceActions', () => ({ finishRace: io.finish }))
-vi.mock('../../../components/BulldogStage', () => ({ BulldogStage: () => null }))
+vi.mock('../../../components/BulldogStage', () => ({
+  BulldogStage: ({ input }: { input: StageInput }) =>
+    <canvas data-arena={input.arena?.arenaId} data-time={input.frozenElapsed} />,
+}))
 vi.mock('../../../components/AfterRoundNav', () => ({ AfterRoundNav: () => null }))
 vi.mock('../../../hooks/useTeams', () => ({ useTeams: () => [] }))
 vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => io.answers }))
@@ -125,4 +129,24 @@ it('долгое чтение ставок переживает опрос, но
   expect(io.write.mock.calls[0][0][0].team_id).toBe('a')
   expect(io.finish).toHaveBeenCalledOnce()
   expect(io.finish.mock.calls[0][1]).toBe(2)
+})
+
+it('Театр на проекторе и в просмотре использует одну сцену и уважает явный выбор зимней арены', async () => {
+  const view = mount()
+  const render = async (theme: string, preview: boolean, arenaId?: string) => {
+    const props = {
+      pack: { theme, settings: {} }, round: { settings: { arenaId }, title_lines: ['Гонка'] },
+      gameState: { game_id: 'g', round_number: 0, phase: 'question', paused_at: new Date(16000).toISOString(),
+        melody: { race: { seed: 328, D: 42, stage: 'running', startedAt: new Date(0).toISOString(), noMusic: true } } },
+      preview: preview ? { teams: [], answers: [] } : undefined,
+    } as unknown as ComponentProps<typeof RaceBoard>
+    await view.render(<RaceBoard {...props} />)
+    return view.el.querySelector('canvas')!.dataset
+  }
+  expect((await render('theatre', false)).arena).toBe('theatre')
+  expect(view.el.querySelector('.race-theatre canvas')?.getAttribute('data-time')).toBe('16')
+  expect((await render('theatre', true)).arena).toBe('theatre')
+  expect((await render('theatre', false, 'winter')).arena).toBe('winter')
+  expect((await render('ny_book', false)).arena).toBe('night')
+  expect(view.el.querySelector('.race-theatre')).toBeNull()
 })

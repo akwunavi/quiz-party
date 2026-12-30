@@ -81,7 +81,7 @@
 }
 .theme-theatre[data-player] button { clip-path: none; touch-action: manipulation; }
 .theme-theatre[data-player] :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.theme-theatre[data-player] :is(.pl-register, .pl-input-col, .pl-blitz, .wg-phone) input,
+.theme-theatre[data-player] :is(.pl-register, .pl-input-col, .pl-blitz) input,
 .theme-theatre[data-player] textarea {
   min-width: 0;
   max-width: 100%;
@@ -94,7 +94,7 @@
   caret-color: var(--accent);
 }
 .theme-theatre[data-player] :is(input, textarea)::placeholder { color: #bfb2bd; }
-.theme-theatre[data-player] :is(.pl-send, .pl-bz-send, .pl-fb-comment > button, .wg-phone button),
+.theme-theatre[data-player] :is(.pl-send, .pl-bz-send, .pl-fb-comment > button),
 .theme-theatre[data-player] .pl-register > button:not([type]) {
   min-height: 48px;
   padding: 12px;
@@ -107,7 +107,7 @@
   border-radius: 10px;
   box-shadow: inset 0 0 0 2px #fff1be55, 0 3px #8f512c;
 }
-.theme-theatre[data-player] :is(.pl-send, .pl-bz-send, .pl-fb-comment > button, .wg-phone button):disabled,
+.theme-theatre[data-player] :is(.pl-send, .pl-bz-send, .pl-fb-comment > button):disabled,
 .theme-theatre[data-player] .pl-register > button:not([type]):disabled {
   opacity: 1;
   color: #d0c3be;
@@ -358,11 +358,10 @@
 .theme-theatre[data-player] :is(.pl-blitz.waiting, .pl-bz-state:not(.bad):not(.sent), .pl-bz-skip) { color: var(--muted); }
 .theme-theatre[data-player] .dlp-root .dlp-pass.armed { color: #3a1724; }
 .theme-theatre[data-player] .pl-blitz.waiting:not(.ready) .pl-bz-head { color: var(--fg); }
-.theme-theatre[data-player] .wg-phone,
 .theme-theatre[data-player] .spy-phone { background: transparent; color: var(--fg); }
 .theme-theatre[data-player] .spy-phone { height: calc(100dvh - var(--pause-height, 0px)); }
 .theme-theatre[data-player] .spy-phone header { background: var(--bg); border-color: var(--brass); }
-.theme-theatre[data-player] :is(.spy-phone h2, .wg-phone h2, .bd-name) { font-family: var(--font-display); }
+.theme-theatre[data-player] :is(.spy-phone h2, .bd-name) { font-family: var(--font-display); }
 .theme-theatre[data-player] .spy-row.lit { background: var(--bg2); border-color: var(--accent); }
 @media (max-width: 360px) {
   .theme-theatre[data-player] .pl-opt { gap: 5px; padding-inline: 6px; }

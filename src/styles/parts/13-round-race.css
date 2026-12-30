@@ -5,6 +5,9 @@
 /* На дорожке и пьедестале уже есть зрительские трибуны. Отдаём сцене весь проектор. */
 .host-screen.race-screen.race-night { padding: 0; gap: 0; }
 .host-screen.race-night > .host-topbar { display: none; }
+/* На нестандартных проекторах поля 16:9 продолжают сцену, сохраняя все пять дорожек. */
+.host-screen.race-screen.race-theatre { background: #100923 url('/theatre/night.webp') center / cover; }
+.theme-theatre:has(.race-theatre) .pack-badge { display: none; }
 .bulldog-stage { position: relative; width: 100%; flex: 1; min-height: 0; }
 .bulldog-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .race-betbar { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }

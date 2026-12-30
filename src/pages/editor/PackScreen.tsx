@@ -72,13 +72,14 @@ export function PackScreen({ packId, user, onBack }: {
     return () => { off = true }
   }, [packId])
 
-  // суммарный объём медиа пакета в Storage
+  // При выходе из раунда или после очистки pack.updated_at может не измениться.
   const [mediaSizeMb, setMediaSizeMb] = useState<number | null | undefined>()
   useEffect(() => {
     let off = false
+    if (!pack || openRoundId) return
     void packMediaSize(packId).then(mb => { if (!off) setMediaSizeMb(mb) }).catch(() => { if (!off) setMediaSizeMb(null) })
     return () => { off = true }
-  }, [packId, pack?.updated_at])
+  }, [packId, pack, openRoundId])
 
   const locked = loadError || !pack || !canEditPack(user, pack)
   const options = usePackOptions(pack, locked, reloadP)
@@ -190,7 +191,7 @@ export function PackScreen({ packId, user, onBack }: {
             <Chip>{playLbl}</Chip>
             <Chip>{revealLbl}</Chip>
             <Chip>{editsN === -1 ? 'правок без ограничений' : `правок: ${editsN}`}</Chip>
-            <Chip>медиа {mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</Chip>
+            <Chip>папка {mediaSizeMb === undefined ? '…' : mediaSizeMb === null ? 'нет данных' : `${mediaSizeMb} МБ`}</Chip>
             {playsN > 0 && <Chip>{playsWord(playsN)}</Chip>}
           </div>
         </section>}

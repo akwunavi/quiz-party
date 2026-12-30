@@ -1,5 +1,6 @@
 import {Stage as TopicStage} from '../../theatre/Stage'
-import {Prompt as TopicPrompt} from '../../theatre/Question'
+import { WagerPrompt } from '../wager/WagerPrompt'
+import { wagerSeconds } from '../../lib/wager'
 import {WagerBoard} from '../wager/Wager'
 import {SpyPreview} from '../spy/SpyBoard'
 // ═══ Полноэкранный предпросмотр вопроса: ровно как увидят на проекторе ═══
@@ -66,10 +67,10 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
   // «3 попытки» получает раунд с подставленным черновиком компоновки (RevealBoard читает q из round.questions)
   const roundView = round.mechanic === 'four_pics' && lay.qView ? { ...round, questions: round.questions.map((x, i) => (i === qIndex ? lay.qView! : x)) } : round
   const teams = previewTeams()
-  const answers = previewAnswers(round, qIndex, stageKey, teams)
-  const preview = { teams, answers, showAllPics: lay.open && lay.screen === 'question' }
   const roundIdx = Math.max(0, pack.rounds.findIndex(r => r.id === round.id))
   const gameState = previewGameState(pack, round, roundIdx, duelTrack, stageKey)
+  const answers = previewAnswers(round, qIndex, stageKey, teams, gameState.round_number)
+  const preview = { teams, answers, showAllPics: lay.open && lay.screen === 'question' }
   const q = lay.qView
   // На одиночной сцене Леса крестик уходит из угла с номером вопроса.
   // У досок с переключателями фаз место по центру уже занято.
@@ -129,7 +130,10 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
             }
             case 'wager':
               if(stageKey==='topics'||!q)return <WagerBoard preview round={round} gs={gameState} teams={teams}/>
-              return <TopicStage title={q.service.topic??''} label="Вопрос 1 из 1" seconds={stageKey==='answer'?null:60} total={60}><TopicPrompt q={q} shown={stageKey==='answer'}/></TopicStage>
+              return <TopicStage title={q.service.topic??''} label="Вопрос 1 из 1"
+                seconds={stageKey === 'answer' ? null : wagerSeconds(round.settings)} total={wagerSeconds(round.settings)}>
+                <WagerPrompt key={q.id} round={round} q={q} shown={stageKey === 'answer'} />
+              </TopicStage>
             case 'spy': return <SpyPreview round={round} gameState={gameState} index={qIndex} stage={stageKey} teams={teams}/>
             case 'maze': {
               // ТОТ ЖЕ экран, что на проекторе (preview — без звука, записи и опроса базы). Треки раунда — только не скрытые, как в игре
@@ -165,7 +169,7 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
               // вкладка «Ответ» редактора компоновки: тот же AnswerScreen, что на проекторе (показан ответ, проверка выполнена)
               if (lay.open && lay.screen === 'answer') return (
                 <AnswerScreen pack={pack} round={round} q={q} step={qIndex} total={round.questions.length} roundIdx={roundIdx} paper={pack.settings?.play_mode === 'paper'} final
-                  rows={teams.map((t, i) => ({ id: `pv-ans-${i}`, team_id: t.id, game_id: '', question_ref: `q-${q.id}`, round_number: round.position, answer_text: ['ответ команды', 'почти', 'не знаем'][i % 3], stake: null, is_correct: null, updated_at: '', created_at: '' }))}
+                  rows={teams.map((t, i) => ({ id: `pv-ans-${i}`, team_id: t.id, game_id: '', question_ref: `q-${q.id}`, round_number: gameState.round_number, answer_text: ['ответ команды', 'почти', 'не знаем'][i % 3], stake: null, is_correct: null, updated_at: '', created_at: '' }))}
                   teamOf={id => teams.find(t => t.id === id)} checked revealLive={false} shownOf={a => autocheck(q.answer, a.answer_text)}
                   actions={<PreviewActions pack={pack} round={round} gameState={gameState} />} />
               )

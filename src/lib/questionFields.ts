@@ -39,7 +39,10 @@ export function questionFields(mech: MechanicKey, mode?: AnswerSpec['mode']): Qu
     mediaLabel: 'Трек (mp3)', mediaMax: 1, mediaAccept: 'audio/*',
   }
   // «Лабиринт»: трек = вопрос без темы (звук, ответ, «принимаем также»), озвучки нет — отрывок играет сама игра
-  if (mech === 'wager') return { fixedMode:true, questionMedia:false, voice:false, mediaLabel:'', mediaMax:0 }
+  if (mech === 'wager') return {
+    fixedMode: true, questionMedia: true, voice: true, mediaMax: 1,
+    mediaLabel: 'Медиа вопроса', mediaAccept: 'image/*,video/*,audio/*',
+  }
   if (mech === 'spy') return { fixedMode: true, questionMedia: true, voice: false, mediaLabel: 'Портрет', mediaMax: 1, mediaAccept: 'image/*' }
   if (mech === 'maze') return {
     fixedMode: true, questionMedia: true, voice: false,

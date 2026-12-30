@@ -1,3 +1,4 @@
+import { Cast } from '../Cast'
 import { useStagePage } from '../useStagePage'
 import { Hanging } from '../Hanging'
 import {theatreManual} from '../manual'
@@ -35,18 +36,7 @@ function usePage(count: number, size: number) {
 }
 
 function Rail({ rows }: { rows: Entry[] }) {
-  const page = usePage(rows.length, rows.some(r => r.text.length > 28 || r.name.length > 35) ? 5 : 8)
-  const list = rows.slice(page.start, page.end)
-  return <aside className="pz-team-rail">
-    <div className="pz-rail-heading">Ответы команд{page.label}</div>
-    <div className="pz-team-list" style={vars({'--pz-size':list.length})}>
-      {list.map(r => <div key={r.id} className="pz-team-row">
-        <div className="pz-team-name"><Fit text={r.name}/></div>
-        <div className="pz-team-value"><Fit text={r.text || '—'}/></div>
-        {r.verdict != null && <b className={r.verdict?'pz-team-mark pz-right':'pz-team-mark pz-wrong'}>{r.verdict?'✓':'×'}</b>}
-      </div>)}
-    </div>
-  </aside>
+  return <Cast entries={rows.map(({ name, text, verdict }) => ({ name, text, ok: verdict }))}/>
 }
 
 export function TheatreGrid({grid, current, shown=[]}: {grid:CrosswordGrid; current?:number|null; shown?:(number|null)[]}) {

@@ -229,18 +229,24 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
   const betting = !race.stage || race.stage === 'betting'
   const scores = useMemo(() => raceObj && (done || allFinished) ? scoreRows(teams, bets, raceObj.places) : [], [raceObj, done, allFinished, teams, bets])
 
-  const scene = arena ?? {
+  // В игре сохраняется исходная арена. Меняется только оформление обычной
+  // ночной трассы в Театре. Явный выбор зимней арены остаётся в силе.
+  const id = raceArenaId(!preview && race.arenaId ? race : s)
+  const scene: NonNullable<StageInput['arena']> = arena ?? {
     slotBase: `${import.meta.env.BASE_URL}arena/`,
-    arenaId: raceArenaId(!preview && race.arenaId ? race : s),
+    arenaId: pack.theme === 'theatre' && id === 'night' ? 'theatre' : id,
   }
-  const fullStage = scene.arenaId === 'night' && (running || done)
+  const theatre = scene.arenaId === 'theatre'
+  const fullStage = (scene.arenaId === 'night' || theatre) && (running || done)
+  const pausedMs = gameState.paused_at ? Date.parse(gameState.paused_at) : NaN
   const resumeBlocked = wantMusic && running && resumeMusic && !allFinished && musicStatus === 'blocked'
   const prepTrouble = preparing && (prepStatus === 'audio_blocked' || prepStatus === 'error')
   return (
-    <div className={`host-screen grid-bg race-screen${fullStage ? ' race-night' : ''}`}>
+    <div className={`host-screen grid-bg race-screen${fullStage ? ' race-night' : ''}${theatre && fullStage ? ' race-theatre' : ''}`}>
       <div className="host-topbar"><span className="qnum">{round.title_lines.join(' ') || 'СКАЧКИ БУЛЬДОГОВ'}</span></div>
       <BulldogStage onStats={st => { setStageStats(st); onStats?.(st) }} input={{
         race: race.seed != null && raceObj && (preparing || (startedMs != null && (running || done))) ? { seed: race.seed, D, startedMs: preparing ? null : startedMs } : null,
+        frozenElapsed: theatre && startedMs != null && Number.isFinite(pausedMs) ? (pausedMs - startedMs) / 1000 : undefined,
         counts, names, scores, arena: scene,
         prep: preparing ? PREP_TEXT[prepStatus](prepMsg) : null,
       }} />

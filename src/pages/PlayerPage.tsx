@@ -4,7 +4,7 @@ import '../theatre/player.css'
 import { claimTransfer } from '../lib/transport/teamDevice'
 import { isLocalMode } from '../lib/transport/mode'
 import {registerWager} from '../lib/wagerActions'
-import {WagerPhone} from './wager/Wager'
+import { WagerPhone } from './wager/WagerPhone'
 import {reviewRound} from '../lib/wager'
 import {SpyPlayer} from './spy/SpyPlayer'
 import { AnswerForm } from './player/AnswerForm'
@@ -93,7 +93,9 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
   if (phase === 'question' && round?.mechanic === 'melody_duel')
     return <DuelPlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
   // «Лабиринт» (10.138, HANDOFF §3he): свой экран игрока; общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
-  if(phase==='question'&&round?.mechanic==='wager')return <WagerPhone key={gameState.game_id+round.id+team.id+gameState.melody?.wagers?.[gameState.round_number]?.phase} gs={gameState} round={round} team={team}/>
+  if (phase === 'question' && round?.mechanic === 'wager')
+    return <WagerPhone gs={gameState} round={round} team={team}
+      roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'spy')
     return <SpyPlayer key={gameState.game_id + round.id + team.id} round={round} team={team} gameState={gameState}/>
   if (phase === 'question' && round?.mechanic === 'maze')

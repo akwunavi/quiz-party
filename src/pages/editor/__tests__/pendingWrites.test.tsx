@@ -8,7 +8,7 @@ import { usePackOptions } from '../usePackOptions'
 import { AddRound } from '../AddRound'
 import { PackList } from '../PackList'
 
-const ops = vi.hoisted(() => ({ renamePack: vi.fn(), createRound: vi.fn(), createPack: vi.fn() }))
+const ops = vi.hoisted(() => ({ renamePack: vi.fn(), createRound: vi.fn(), createPack: vi.fn(), duplicatePack: vi.fn() }))
 vi.mock('../../../lib/editorApi', () => ops)
 vi.mock('../../../components/OwnerHealth', () => ({ OwnerHealth: () => null }))
 
@@ -75,4 +75,23 @@ it('создание пакета не переключает экран пос�
   await render(null)
   await act(async () => { finish() })
   expect(open).not.toHaveBeenCalled()
+})
+
+it('при обрыве связи после дублирования перечитывает список и не повторяет запись', async () => {
+  const { render, el } = mount()
+  const changed = vi.fn()
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+  const pack = { id: 'p', name: 'Пакет', status: 'draft' } as LoadedPack
+  try {
+    ops.duplicatePack.mockRejectedValueOnce(new Error('private-detail'))
+    await render(<PackList user={{ role: 'editor' } as EditorUser} listState="ready"
+      items={[{ pack, rounds: 1, plays: 0, bankQuestions: null, bankRubrics: null }]}
+      onOpen={vi.fn()} onChanged={changed} onEditors={vi.fn()} onLogout={vi.fn()} />)
+    const button = el.querySelector<HTMLButtonElement>('[aria-label="Дублировать пакет"]')!
+    await act(async () => { button.click(); button.click() })
+    expect(ops.duplicatePack.mock.calls).toEqual([['p']])
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('список пакетов'))
+    expect(alert.mock.calls.flat().join(' ')).not.toContain('private-detail')
+  } finally { alert.mockRestore() }
 })

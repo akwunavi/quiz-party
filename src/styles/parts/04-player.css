@@ -39,6 +39,8 @@
 .pl-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .pl-qlabel { font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em; color: var(--muted); }
 .pl-qlabel .dim { color: var(--dim); } .pl-qlabel .err { color: var(--danger); }
+.pl-choice-receipt { display: inline-flex; align-items: center; gap: 4px; flex: none;
+  margin-inline-start: auto; font-size: 1em; line-height: 1; white-space: nowrap; }
 .pl-preview { display: flex; align-items: center; gap: 8px; min-width: 0;
   font-family: 'Rajdhani', sans-serif; font-size: 16px; color: var(--ok);
   max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

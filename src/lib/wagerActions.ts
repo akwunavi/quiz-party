@@ -65,7 +65,9 @@ export function personal(w: Wager, team: string, op: string, fields: Record<stri
   const key = 'qp-ticket-' + w.game + '-' + team
   const ticket = localStorage.getItem(key)
   if (!ticket) throw Error('Нужен телефон, с которого команда зарегистрировалась')
-  return topic(w, op, { team, ticket, ...fields })
+  // Запрос на границе озвучки и таймера привязан к одному и тому же вопросу.
+  const source = op === 'answer' ? { qid: survivor(w), sourcePhase: w.phase } : {}
+  return topic(w, op, { team, ticket, ...fields, ...source })
 }
 export async function change(gs: GameState, next: Wager) {
   const result = await updateMelodyBag(
