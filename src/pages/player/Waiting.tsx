@@ -7,7 +7,7 @@ export function Waiting({ message, sub, team, retry }: { retry?: () => void; mes
     <div className="pl-center">
       <ConnectionDot />
       {team && <div className="pl-team-badge" style={{ color: team.color }}>
-        <TeamName team={team} markClass="pl-team-icon" />
+        <TeamName team={team} markClass="pl-team-icon" nameClass="pl-team-title" />
       </div>}
       <div className="pl-wait">{message}</div>
       {retry && <button className="pl-send" onClick={retry}>Повторить</button>}

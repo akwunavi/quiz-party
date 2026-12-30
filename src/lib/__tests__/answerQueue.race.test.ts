@@ -401,3 +401,26 @@ describe('приём мелодии при общей паузе', () => {
     expect(submitAnswer).toHaveBeenCalledOnce()
   })
 })
+
+it('после закрытия без события online сразу сверяет ответ при первом свежем снимке той же ревизии', async () => {
+  const clock = await import('../serverClock')
+  const sync = vi.spyOn(clock, 'clockSynced').mockReturnValue(true)
+  const player = await import('../playerClock')
+  const now = vi.spyOn(player, 'playerNow').mockReturnValue(10000)
+  try {
+    const q = await import('../answerQueue')
+    const sprint = { started: 1000, origin: 1000 }
+    q.syncQueueClock('g', 0, 0, sprint)
+    localStorage.setItem('qp-answer-queue', JSON.stringify([{ ...sample, sprint, pauseMs: 0, expiresAt: 12000 }]))
+    now.mockReturnValue(15000)
+    await q.flush()
+    expect(listAnswers).not.toHaveBeenCalled()
+    q.syncQueueClock('g', 0, 0, sprint)
+    expect(listAnswers).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(q.deliveryState('a', 'q-1')).toBe('expired'))
+    expect(submitAnswer).not.toHaveBeenCalled()
+  } finally {
+    now.mockRestore()
+    sync.mockRestore()
+  }
+})

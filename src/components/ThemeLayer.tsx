@@ -13,8 +13,8 @@ import { isForestTheme } from '../forest/config'
 // Лес грузится отдельным куском и только на проекторе в этой теме: телефоны и пульт его не тянут
 const ForestFrame = lazy(() => import('../forest/shell').then(m => ({ default: m.ForestFrame })))
 
-export function ThemeLayer({ theme, isProjector, phase, plain, paper, turn, noChrome, children }: {
-  theme: ThemeKey; isProjector?: boolean
+export function ThemeLayer({ theme, isPlayer, isProjector, phase, plain, paper, turn, noChrome, children }: {
+  theme: ThemeKey; isPlayer?: boolean; isProjector?: boolean
   /** Не трогать цвет рамки страницы (theme-color/фон html) — предпросмотр в редакторе. */
   noChrome?: boolean
   /** «Книга» (прототип этапа 2): снимок для перелистывания страницы при смене вопроса */
@@ -48,7 +48,9 @@ export function ThemeLayer({ theme, isProjector, phase, plain, paper, turn, noCh
     )
   }
   return (
-    <div ref={rootRef} className={`theme-${theme}${theme==='theatre' && nyNavEnabled() ? " th-nav" : ""}${ny && nyNavEnabled() ? ' ny-nav' : ''}`} data-ny-density={ny ? nyDensity(theme, phase, plain) : undefined}>
+    <div ref={rootRef} className={`theme-${theme}${theme==='theatre' && nyNavEnabled() ? " th-nav" : ""}${ny && nyNavEnabled() ? ' ny-nav' : ''}`}
+      data-player={isPlayer && theme === 'theatre' ? 'theatre' : undefined}
+      data-ny-density={ny ? nyDensity(theme, phase, plain) : undefined}>
       {ny && isProjector && <NyBackdrop theme={theme} phase={phase} plain={plain} />}
       {theme === 'classic' && isProjector && <CyberScene />}
       {theme === 'new_year' && isProjector && <>

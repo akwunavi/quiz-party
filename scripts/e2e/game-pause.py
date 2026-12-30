@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import sys
+from time import monotonic
 from datetime import datetime, timezone, timedelta
 
 from playwright.sync_api import expect, sync_playwright
@@ -211,6 +212,21 @@ def check(browser, mode, origin, pin, api):
             assert min(seconds) > 0 and max(seconds) - min(seconds) <= 1, seconds
             # Ещё одна команда нажала «Отправить» вовремя, но вернулась уже после закрытия.
             late = players[2]
+            trace = []
+            begin = monotonic()
+
+            def record(request, result):
+                route = request.url.split('?', 1)[0].split('/')[-1]
+                if route in ('session', 'server-now', 'answers'):
+                    trace.append((round(monotonic() - begin, 2), request.method, route, result))
+
+            late.on('response', lambda r: record(r.request, r.status))
+            late.on('requestfailed', lambda r: record(r, 'failed'))
+            late.evaluate("""() => {
+                window.networkEvents = []
+                for (const event of ['online','offline','qp-clock-sync','visibilitychange'])
+                    window.addEventListener(event, () => window.networkEvents.push(event))
+            }""")
             late.context.set_offline(True)
             late.get_by_placeholder('Ответ', exact=True).fill('Берлин')
             late.locator('.pl-send').tap()
@@ -230,7 +246,20 @@ def check(browser, mode, origin, pin, api):
             assert pending['answer_text'] == 'Берлин'
             print('late reconnect ms', now - deadline, 'queue deadline delta', pending.get('expiresAt', 0) - deadline)
             late.context.set_offline(False)
-            late.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0", timeout=12000)
+            connected = monotonic()
+            try:
+                late.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').length === 0",
+                                       timeout=12000, polling=100)
+            finally:
+                print('reconnect', round(connected - begin, 2), 'checked', round(monotonic() - connected, 2),
+                      'requests', trace, 'browser', late.evaluate("""() => ({
+                        events: window.networkEvents, online: navigator.onLine, visible: document.visibilityState,
+                        queue: JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').map(x => ({
+                            verifyOnly: !!x.verifyOnly, expired: x.expiresAt <= Date.now()
+                        }))
+                      })"""))
+                assert {r['team_id']: r['answer_text'] for r in api('answers')} == expected
+                print('server retained five accepted answers')
             actual = {r['team_id']: r['answer_text'] for r in api('answers')}
             print('saved before review', actual[teams[2]['id']])
             assert actual == expected

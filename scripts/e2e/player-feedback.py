@@ -10,20 +10,20 @@ from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 
 
-def check(page, build, out):
+def check(page, build, out, theme):
     team = dict(id='team', game_id='test', name='Три сосны')
     session = dict(id='room', game_id='test', pack_id='p', phase='question', round_number=0,
                    question_index=0, reveal=False, melody={})
     data = {
         'game_sessions': [session],
         'teams': [team],
-        'packs': dict(id='p', name='Игра', theme='classic', settings=dict(play_mode='phones')),
+        'packs': dict(id='p', name='Игра', theme=theme, settings=dict(play_mode='phones')),
         'pack_rounds': [dict(id='r', title_lines=['Раунд'], position=0, mechanic='standard',
                              settings={}, rules=[], timer_seconds=30)],
         'player_pack_questions': [dict(id='q1', position=0, round_id='r', question_text='Столица?',
                                       answer=dict(mode='free_text'), media={}, service={})],
     }
-    held, errors, claims = [], [], []
+    held, errors, claims, reads = [], [], [], []
     revoked = False
     headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*',
                'Access-Control-Allow-Methods': 'GET, POST, DELETE, PATCH, OPTIONS',
@@ -55,6 +55,7 @@ def check(page, build, out):
             payload = r.request.post_data_json
             assert (payload['g'], payload['t'], payload['k']) == ('test','team',claims[0])
             if table == 'team_sheet':
+                reads.extend(row['answer_text'] for row in data.get('answers', []))
                 return r.fulfill(json={'rows': data.get('answers', []), 'counts': None}, headers=headers)
             if table == 'team_presence':
                 if revoked:
@@ -111,14 +112,20 @@ def check(page, build, out):
     # Успешная запись HTTP без строки не подтверждает доставку.
     page.get_by_placeholder('Ответ', exact=True).fill('Рим')
     page.locator('.pl-send').tap()
-    receipt = page.locator('.pl-receipt')
-    expect(receipt).to_contain_text('Ответ не подтверждён', timeout=15000)
-    expect(receipt).to_contain_text('Сообщите ведущему', timeout=20000)
+    receipt = page.locator('.pl-card .qp-checks')
+    expect(receipt).to_have_attribute('data-state', 'error', timeout=15000)
+    expect(receipt).to_have_accessible_name('Нет подтверждения. Повторите отправку или сообщите ведущему')
     shot('unconfirmed')
     data['answers'] = [dict(team_id='team', question_ref='q-q1', answer_text='Париж')]
-    expect(receipt).to_contain_text('Последний ответ на сервереПариж', timeout=15000)
+    # Дождаться чтения именно несовпадающей строки, а не предыдущей ошибки.
+    end = monotonic() + 15
+    while 'Париж' not in reads and monotonic() < end:
+        page.wait_for_timeout(100)
+    assert 'Париж' in reads
+    expect(receipt).to_have_attribute('data-state', 'error')
     data['answers'][0]['answer_text'] = 'Рим'
-    expect(receipt).to_contain_text('Ответ доставленРим', timeout=15000)
+    expect(receipt).to_have_attribute('data-state', 'saved', timeout=15000)
+    expect(receipt.locator('svg path')).to_have_count(2)
     toggle.tap()
     marks.nth(7).tap()
     rating = request()
@@ -182,5 +189,5 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         page = browser.new_page(viewport=dict(width=393, height=852), has_touch=True, service_workers='block')
-        check(page, Path(sys.argv[1]).resolve(), directory)
+        check(page, Path(sys.argv[1]).resolve(), directory, sys.argv[3] if len(sys.argv) > 3 else 'classic')
         browser.close()

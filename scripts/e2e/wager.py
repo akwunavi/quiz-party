@@ -35,6 +35,11 @@ def check(origin,pin,api,browser,out):
         return p
     a,h,p=page('admin'),page(''),page('player')
     a.on('dialog',lambda dialog:dialog.accept())
+    def delivered(value):
+        row=p.locator('.wg-phone strong:has(.qp-checks[data-state="saved"])')
+        expect(row).to_have_text(value,timeout=10000)
+        expect(row.get_by_role('status',name='Доставлено',exact=True)).to_be_visible()
+        expect(row.locator('.qp-checks svg path')).to_have_count(2)
     def tap(name):
         print(name,flush=True)
         a.get_by_role('button',name=name,exact=True).first.click()
@@ -52,7 +57,7 @@ def check(origin,pin,api,browser,out):
         tap('Открыть ставки')
         p.get_by_label('Ставка').fill('4,2')
         p.get_by_text('Поставить',exact=True).click()
-        expect(p.locator('body')).to_contain_text('Ставка принята')
+        delivered('4,2')
         personal(0,'bid',value=32)
         personal(1,'bid',value=57)
         assert personal(2,'mine')['bid']==0
@@ -60,7 +65,7 @@ def check(origin,pin,api,browser,out):
         tap('Начать 60 секунд')
         p.get_by_label('Ответ').fill('Панда')
         p.get_by_text('Отправить',exact=True).click()
-        expect(p.locator('body')).to_contain_text('Ответ принят')
+        delivered('Панда')
         personal(0,'answer',text='Медведь')
         personal(2,'answer',text='Панда')
         h.wait_for_selector('.th-watch')
