@@ -63,6 +63,7 @@ export function SpyEditor(props: Props) {
   )
 }
 function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Question; i: number }) {
+  const baseline = useRef(q)
   const [name, setName] = useState(q.question_text)
   const [photo, setPhoto] = useState(q.media.question ?? [])
   const [songs, setSongs] = useState(() => tracks(q))
@@ -114,10 +115,10 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
   const issue = spyIssues(draft)
   const save = () =>
     run(async () => {
-      const result = await saveQuestionDraft(round.pack_id, q, {
-        ...q,
+      const next: Question = {
+        ...baseline.current,
         question_text: draft.question_text,
-        media: draft.media,
+        media: { ...baseline.current.media, question: photo, answer: files },
         answer_note: draft.answer_note,
         answer: {
           mode: 'free_text',
@@ -125,8 +126,10 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
           display: songs.map((t) => t.artist + ' — ' + t.title),
         },
         status: issue ? 'draft' : 'ready',
-      })
+      }
+      const result = await saveQuestionDraft(round.pack_id, baseline.current, next)
       if (result !== 'saved' && result !== 'unchanged') throw new Error(result)
+      baseline.current = next
     })
   return (
     <details open={i === 0 || !q.question_text}>

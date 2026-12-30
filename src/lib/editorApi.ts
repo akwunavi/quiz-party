@@ -67,52 +67,36 @@ export async function createPack(name: string): Promise<Pack> {
 }
 
 export async function renamePack(id: string, name: string) {
-  const { error } = await supabase.from('packs').update({ name }).eq('id', id)
+  const { error } = await supabase.from('packs').update({ name }).eq('id', id).select('id').single()
   if (error) throw error
   void log('pack', id, 'update', { name })
 }
 
 export async function setPackStatus(id: string, status: Pack['status']) {
-  const { error } = await supabase.from('packs').update({ status }).eq('id', id)
+  const { error } = await supabase.from('packs').update({ status }).eq('id', id).select('id').single()
   if (error) throw error
   void log('pack', id, 'status', { status })
 }
 
-export async function setPackSettings(id: string, settings: Record<string, unknown>) {
-  const { error } = await supabase.from('packs').update({ settings }).eq('id', id)
+export async function setPackSettings(id: string, settings: Record<string, unknown>, expected?: string) {
+  const update = supabase.from('packs').update({ settings }).eq('id', id)
+  const { error } = await (expected ? update.eq('updated_at', expected) : update).select('id').single()
   if (error) throw error
   void log('pack', id, 'update', { settings: Object.keys(settings) })
 }
 
 export async function setPackTheme(id: string, theme: string) {
-  const { error } = await supabase.from('packs').update({ theme }).eq('id', id)
+  const { error } = await supabase.from('packs').update({ theme }).eq('id', id).select('id').single()
   if (error) throw error
 }
 
 /** Дублирование пакета целиком (раунды + вопросы). */
 export async function duplicatePack(id: string): Promise<Pack> {
-  const { data: src } = await supabase.from('packs').select('*').eq('id', id).single()
-  const { data: rounds } = await supabase.from('pack_rounds')
-    .select('*').eq('pack_id', id).order('position')
-  const copy = await createPack(`${src!.name} (копия)`)
-  for (const r of rounds ?? []) {
-    const { data: newRound, error } = await supabase.from('pack_rounds').insert({
-      ...stripIds(r), pack_id: copy.id,
-    }).select().single()
-    if (error) throw error
-    const { data: qs } = await supabase.from('pack_questions')
-      .select('*').eq('round_id', r.id).order('position')
-    for (const q of qs ?? []) {
-      await supabase.from('pack_questions').insert({ ...stripIds(q), round_id: newRound.id })
-    }
-  }
-  void log('pack', copy.id, 'duplicate', { from: id })
-  return copy
-}
-
-function stripIds<T extends { id?: string }>(row: T): Omit<T, 'id'> {
-  const { id: _id, ...rest } = row
-  return rest
+  const { data, error } = await supabase.rpc('duplicate_editor_pack', { p_pack_id: id })
+  if (error) throw error
+  if (!data || typeof data.id !== 'string' || data.id === id) throw new Error('Создание копии не подтверждено')
+  void log('pack', data.id, 'duplicate', { from: id })
+  return data as Pack
 }
 
 // ── Раунды ──

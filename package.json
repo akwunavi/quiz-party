@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "lint": "eslint . --max-warnings=0",
-    "check": "tsc --noEmit && npm run lint && vitest run",
+    "check": "tsc --noEmit && npm run lint && vitest run && node e2e/editor/verify-rpc.mjs",
     "build:verified": "vite build && node scripts/verify-web-build.mjs",
     "demo:bulldog": "node scripts/bulldog/build-demo.mjs",
     "lab": "vite --open /quiz-party/labs/newyear/",

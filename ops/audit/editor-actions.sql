@@ -2,12 +2,13 @@
 begin;
 create function public.reject_editor_swap() returns trigger language plpgsql as $$
 begin
-  if current_setting('quiz.test_reject',true)='on' and new.position=0 then
+  if (current_setting('quiz.test_reject',true)='on' and new.position=0)
+     or (current_setting('quiz.test_reject',true)='copy' and new.question_text='B') then
     raise exception 'test swap fault' using errcode='P7501';
   end if;
   return new;
 end $$;
-create trigger reject_swap before update on pack_questions
+create trigger reject_swap before insert or update on pack_questions
   for each row execute function public.reject_editor_swap();
 do $$
 declare
@@ -16,6 +17,7 @@ declare
   private_game uuid; own_r uuid; g uuid; b uuid; r uuid; r2 uuid; rb uuid;
   q uuid; q2 uuid; copied uuid;
   stamp jsonb;
+  duplicate_id uuid;
 begin
   insert into auth.users(id) values(u),(outsider);
   insert into editor_roles(user_id,role,can_edit_all) values(u,'owner',true),(outsider,'editor',false);
@@ -75,7 +77,27 @@ begin
   if transfer_editor_question('copy',q,own_r,0,stamp) is null then raise exception 'copy from shared bank'; end if;
   perform set_config('request.jwt.claim.sub',u::text,true);
   update packs set is_private=true where id=b;
+  update packs set is_private=true, theme='theatre',settings='{"max_edits":2}' where id=g;
+  update pack_questions set hidden=true, played_at=now() where id=q2;
+  perform set_config('quiz.test_reject','copy',true);
+  begin
+    perform duplicate_editor_pack(g);
+    raise exception 'partial copy accepted';
+  exception when sqlstate 'P7501' then null;
+  end;
+  perform set_config('quiz.test_reject','off',true);
+  if exists(select from packs where name='editor-game (копия)') then raise exception 'partial copy remained'; end if;
+  duplicate_id := (duplicate_editor_pack(g)->>'id')::uuid;
+  if not exists(select from packs where id=duplicate_id and is_private and theme='theatre'
+                and status='draft' and settings='{"max_edits":2}'::jsonb)
+     or (select count(*) from pack_rounds where pack_id=duplicate_id) <> 2
+     or (select count(*) from pack_questions pq join pack_rounds pr on pr.id=pq.round_id
+          where pr.pack_id=duplicate_id and pq.played_at is null) <> 2
+     or not exists(select from pack_questions pq join pack_rounds pr on pr.id=pq.round_id
+          where pr.pack_id=duplicate_id and pq.question_text='B' and pq.hidden)
+  then raise exception 'private copy changed or incomplete'; end if;
   perform set_config('request.jwt.claim.sub',outsider::text,true);
+  if duplicate_editor_pack(g) is not null then raise exception 'private copy allowed'; end if;
   if transfer_editor_question('copy',q,own_r,1,stamp) is not null then raise exception 'private bank'; end if;
 end $$;
 rollback;

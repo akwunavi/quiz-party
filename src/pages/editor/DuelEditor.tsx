@@ -84,12 +84,12 @@ export function DuelEditor({ pack, round, locked, onChanged, setOpen, onPreview 
   }
 
   const { patchQ, error, setError } = useTrackEdits(round.pack_id, onChanged)
-  const setCorrect = (q: Question, v: string) => patchQ(q, { answer: duelCorrectAnswer(q.answer, v) })
-  const setAccept = (q: Question, next: string[]) => {
-    const a = q.answer.mode === 'free_text' ? q.answer : { mode: 'free_text' as const, correct: '', display: '' }
+  const setCorrect = (q: Question, v: string) => patchQ(q, base => ({ answer: duelCorrectAnswer(base.answer, v) }))
+  const setAccept = (q: Question, next: string[]) => patchQ(q, base => {
+    const a = base.answer.mode === 'free_text' ? base.answer : { mode: 'free_text' as const, correct: '', display: '' }
     const { accept: _drop, ...rest } = a; void _drop
-    patchQ(q, { answer: (next.length ? { ...rest, accept: next } : rest) as Question['answer'] })
-  }
+    return { answer: (next.length ? { ...rest, accept: next } : rest) as Question['answer'] }
+  })
   const move = async (from: number, to: number) => {
     if (!canMove || busy.current || from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return
     busy.current = true
@@ -183,7 +183,7 @@ export function DuelEditor({ pack, round, locked, onChanged, setOpen, onPreview 
                       <span className="ed-no">{i + 1}</span>
                       <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy} compact iconOnly
                         paths={q.media.question?.[0] ? [q.media.question[0]] : []}
-                        onChange={paths => patchQ(q, { media: { ...q.media, question: paths } })} />
+                        onChange={paths => patchQ(q, base => ({ media: { ...base.media, question: paths } }))} />
                       <CommitInput className="ed-duel-topic" value={q.question_text} disabled={locked} placeholder="тема мелодии" label={`Тема, трек ${i + 1}`}
                         testId={`ed-duel-topic-${i}`} onSave={v => patchQ(q, { question_text: v })} />
                       <CommitInput className="ed-ans" value={a?.correct ?? ''} disabled={locked} placeholder="правильный ответ" label={`Правильный ответ, трек ${i + 1}`}

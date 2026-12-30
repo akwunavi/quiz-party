@@ -2,6 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
+import { PreviewPlayback } from '../../../components/previewPlayback'
 import { QuestionPreview } from '../QuestionPreview'
 
 // Проверяем весь путь от выбора механики до свойств сцены. Вместо отрисовки
@@ -25,7 +26,9 @@ vi.mock('../../../components/screens/AnswerScreen', () => ({}))
 vi.mock('../../../components/Timer', () => ({}))
 vi.mock('../../../components/ThemeLayer', () => ({
   ThemeLayer: ({ children, isProjector }: { children: ReactNode; isProjector: boolean }) =>
-    <section data-projector={isProjector}>{children}</section>,
+    <PreviewPlayback.Consumer>{silent =>
+      <section data-projector={isProjector} data-silent={silent}>{children}</section>
+    }</PreviewPlayback.Consumer>,
 }))
 vi.mock('../../../forest/stage1/common', () => ({ useEntrance: () => ({ root: { current: null } }) }))
 vi.mock('../../../forest/stage2/Jeopardy', () => ({
@@ -78,6 +81,7 @@ async function preview(mechanic: string, theme = 'enchanted_forest', paper = fal
   } as unknown as ComponentProps<typeof QuestionPreview>
   await view.render(<QuestionPreview {...props} />)
   const scene = view.el.querySelector<HTMLElement>('[data-projector=true]')!
+  expect(scene.dataset.silent).toBe('true')
   const stage = async (index: number) => {
     act(() => view.el.querySelectorAll<HTMLButtonElement>('.pv-stage')[index].click())
     await act(async () => { await vi.advanceTimersByTimeAsync(3000) })

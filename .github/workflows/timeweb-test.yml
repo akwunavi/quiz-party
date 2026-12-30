@@ -63,6 +63,7 @@ jobs:
             ${{ runner.temp }}/install-0030.py
           if-no-files-found: error
   installation:
+    needs: postgres
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -76,9 +77,14 @@ jobs:
             ops/release27
             ops/release28
             ops/release29
+            ops/release30
             ops/packages
             ops/audit
             supabase/migrations
+      - uses: actions/download-artifact@v8
+        with:
+          name: isolated-editor-0030
+          path: ${{ runner.temp }}/editor30
       - name: Smoke test in a disposable runner without production credentials
         shell: bash
         run: |
@@ -172,6 +178,21 @@ jobs:
           gate29 apply-0029 | grep -Fx APPLIED
           gate29 plan-0029 | grep -Fx VERIFIED
           gate29 check-0026 | grep -Fx VERIFIED
+          # Only the disposable Ubuntu runner, with the installer built by this run.
+          python3 -B ops/release30/build.py "$RUNNER_TEMP/editor30/reference-0030.txt" > "$RUNNER_TEMP/install30.py"
+          cmp "$RUNNER_TEMP/install30.py" "$RUNNER_TEMP/editor30/install-0030.py"
+          sudo python3 -I "$RUNNER_TEMP/install30.py" stage
+          sudo python3 -I "$RUNNER_TEMP/install30.py" enable | grep -Fx 'REHEARSED ENABLED 0026-0030'
+          gate30() {
+            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0030/gate -c quiz-0024
+          }
+          if gate30 'apply-0030 other'; then exit 1; else test "$?" = 64; fi
+          if gate30 check-0030; then exit 1; fi
+          gate30 plan-0030 | grep -Fx REHEARSED
+          sudo python3 -I "$RUNNER_TEMP/install30.py" disable
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0029/gate
+          # The separate signed package experiment starts at 0029.
+          # The transactional apply and recovery of 0030 run in replay.sh.
           bash ops/packages/ubuntu.sh after
           # End the disposable installation test. No production rollback.
           sudo python3 -I "$RUNNER_TEMP/install29.py" disable

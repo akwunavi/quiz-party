@@ -22,7 +22,7 @@ FILES = {
     'reference-0027.txt': '7f0cb3bcfc1e6903d57739953451781641537529a70ff555bd102af09ab05c69',
     CHANGES['0029']: '6c4902ee2172de5e437f25a2f1b48ef7f40ce5480e3b20adbd0d9522002864f5',
     'reference-0029.txt': '12397ff10cff3ae964c1563ef28585f8eb48e64cf040b880daaabf9e8dafbad8',
-    CHANGES['0030']: 'ec3abd4e41c9214a064e1fa66791d888e27cc0de2bdbf7ccda2964a168e481f4',
+    CHANGES['0030']: '5af27a5e3d403844fa3cea16efd7273bc3fb8e08ad34c2d7651438c5729c1c17',
     'reference-0030.txt': '',  # sealed by build.py
 }
 QUIET = """
@@ -32,6 +32,13 @@ DO $quiet$ BEGIN
             WHERE last_seen_at >= clock_timestamp()-interval '10 minutes')
  THEN RAISE EXCEPTION 'recent team activity'; END IF;
 END $quiet$;
+"""
+EDITOR_QUIET = """
+DO $active$ BEGIN
+ IF EXISTS (SELECT FROM public.game_sessions WHERE paused_at IS NOT NULL
+       OR phase IS NULL OR phase NOT IN ('lobby','finale') OR (phase='lobby' AND pack_id IS NOT NULL))
+ THEN RAISE EXCEPTION 'active or paused session'; END IF;
+END $active$;
 """
 RIGHTS = """
 DO $rights$ DECLARE role_name text; signature text;
@@ -69,6 +76,7 @@ BEGIN
  FOREACH signature IN ARRAY ARRAY[
      'save_editor_question(uuid,uuid,uuid,jsonb,jsonb)',
      'save_editor_layout(uuid,uuid,jsonb,jsonb)',
+     'duplicate_editor_pack(uuid)',
      'move_editor_items(text,uuid,uuid[],integer[],integer,integer)',
      'swap_editor_positions(text,uuid,uuid,uuid,integer,integer)',
      'transfer_editor_question(text,uuid,uuid,integer,jsonb)'] LOOP
@@ -157,7 +165,8 @@ END $v25$;
     _, sql = files[name].split('\nbegin;\n')
     if not sql.endswith('\ncommit;\n'):
         raise ValueError('unexpected transaction')
-    batch = base.START + guard + QUIET + check(current) + sql.removesuffix('commit;\n')
+    idle = QUIET + (EDITOR_QUIET if version == '0030' else '')
+    batch = base.START + guard + idle + check(current) + sql.removesuffix('commit;\n')
     if version == '0026':
         batch += """
 CREATE TABLE quiz_release.access_history(

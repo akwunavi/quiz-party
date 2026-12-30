@@ -55,6 +55,11 @@ def test():
     tc.assertEqual(call('0026', 'check', 'deploy_before30'), 'VERIFIED')
     with tc.assertRaisesRegex(ValueError, 'migration required'):
         call('0030', 'check', 'check_before30')
+    # Recent activity can be absent while the room is still playing.
+    base.query("insert into game_sessions(name,game_id,phase) values ('editor30live',gen_random_uuid(),'question')")
+    with tc.assertRaises(subprocess.CalledProcessError):
+        call('0030', 'plan', 'active30')
+    base.query("delete from game_sessions where name='editor30live'")
     tc.assertEqual(call('0030', 'plan', 'preview30'), 'REHEARSED')
     with patch.object(base, 'snapshot', side_effect=OSError()), tc.assertRaises(OSError):
         call('0030', 'apply', 'no_backup30')

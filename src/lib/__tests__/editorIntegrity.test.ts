@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoundBase } from '../../types/quiz'
-import { createQuestion, createRound, swapQuestions, swapRounds } from '../editorApi'
+import { createQuestion, createRound, duplicatePack, swapQuestions, swapRounds } from '../editorApi'
 
 const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }))
 vi.mock('../supabase', () => ({
@@ -11,6 +11,14 @@ const a = { id: 'a', position: 0, pack_id: 'p' } as RoundBase
 const b = { id: 'b', position: 4, pack_id: 'p' } as RoundBase
 describe('Порядок раундов и вопросов', () => {
   beforeEach(() => { vi.clearAllMocks() })
+
+  it('при отказе копирования не дозаписывает пакет отдельными запросами', async () => {
+    rpc.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({ data: { id: 'copy', is_private: true } })
+    await expect(duplicatePack('p')).rejects.toThrow()
+    await expect(duplicatePack('p')).resolves.toMatchObject({ id: 'copy', is_private: true })
+    expect(rpc).toHaveBeenCalledWith('duplicate_editor_pack', { p_pack_id: 'p' })
+    expect(from).not.toHaveBeenCalled()
+  })
 
   it('передаёт оба ожидаемых номера в одну транзакцию', async () => {
     rpc.mockResolvedValueOnce({ data: 'saved' }).mockResolvedValueOnce({ data: 'unchanged' })

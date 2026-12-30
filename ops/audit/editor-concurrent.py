@@ -1,6 +1,7 @@
 """Two editor sessions on the disposable cluster created by replay.sh."""
 import os
 from pathlib import Path
+import select
 import subprocess
 import time
 from uuid import uuid4
@@ -54,7 +55,7 @@ with subprocess.Popen(cmd, text=True, stdin=subprocess.PIPE, stdout=subprocess.P
     try:
         first.stdin.write(edit(u, "first") + "\n")
         first.stdin.flush()
-        if first.stdout.readline().strip() != "saved":
+        if not select.select([first.stdout], [], [], 10)[0] or first.stdout.readline().strip() != "saved":
             raise RuntimeError("first session could not edit")
         second.stdin.write(edit(v, "second") + "\ncommit;\n")
         second.stdin.flush()

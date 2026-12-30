@@ -9,12 +9,12 @@ export function useTrackEdits(packId: string, onChanged: () => void) {
   const [error, setError] = useState('')
   const queues = useRef(new Map<string, { source: Question; last: Promise<Question> }>())
 
-  function patchQ(source: Question, patch: Partial<Question>) {
+  function patchQ(source: Question, patch: Partial<Question> | ((base: Question) => Partial<Question>)) {
     const { id } = source
     const previous = queues.current.get(id)
     const start = previous?.source === source ? previous.last : Promise.resolve(source)
     const last = start.then(async base => {
-      const next = { ...base, ...patch }
+      const next = { ...base, ...(typeof patch === 'function' ? patch(base) : patch) }
       const result = await saveQuestionDraft(packId, base, next)
       if (result !== 'saved' && result !== 'unchanged') throw new Error(result)
       return next

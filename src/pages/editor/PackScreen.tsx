@@ -40,7 +40,8 @@ export function PackScreen({ packId, user, onBack }: {
   const [detachedRound, setDetachedRound] = useState(false)
   const checking = useRef(false)
   const reloadP = useCallback(async () => {
-    const id = ++latest.current
+    const id = latest.current + 1
+    latest.current = id
     try {
       const data = await loadPack(packId, true, true)
       if (id !== latest.current) return

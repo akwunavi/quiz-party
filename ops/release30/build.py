@@ -15,8 +15,8 @@ def seal(reference):
         raise ValueError('invalid reference')
     for old, new in zip(rows, current):
         if old.startswith('functions|'):
-            if not re.fullmatch(r'functions\|35\|[a-f0-9]{24}', new):
-                raise ValueError('expected five editor functions')
+            if not re.fullmatch(r'functions\|36\|[a-f0-9]{24}', new):
+                raise ValueError('expected six editor functions')
         elif old != new:
             raise ValueError('unexpected schema change in 0030')
     runner.FILES['reference-0030.txt'] = hashlib.sha256(reference.encode()).hexdigest()

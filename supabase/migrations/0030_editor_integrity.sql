@@ -340,5 +340,53 @@ $$;
 revoke all on function public.save_editor_layout(uuid,uuid,jsonb,jsonb) from public, anon;
 grant execute on function public.save_editor_layout(uuid,uuid,jsonb,jsonb) to authenticated;
 
+-- Дублирование не зависит от лимита строк PostgREST. Читаем исходные
+-- данные одним снимком. При любой ошибке весь новый пакет откатывается.
+create or replace function public.duplicate_editor_pack(p_pack_id uuid) returns jsonb
+language plpgsql security invoker
+set search_path = pg_catalog, public
+as $$
+declare
+  src record;
+  result public.packs%rowtype;
+  r public.pack_rounds%rowtype;
+  new_round uuid;
+  inserted integer;
+  total integer := 0;
+begin
+  if public.is_editor() is not true then return null; end if;
+  select p.name, p.theme, p.settings, p.is_private,
+    array(select pr from public.pack_rounds pr where pr.pack_id=p.id order by pr.position) as rounds,
+    array(select pq from public.pack_questions pq join public.pack_rounds pr on pr.id=pq.round_id
+            where pr.pack_id=p.id order by pr.position,pq.position) as questions
+    into src from public.packs p
+    where p.id=p_pack_id and p.status<>'bank' and (not p.is_private or public.is_owner());
+  if not found then return null; end if;
+  insert into public.packs(name,theme,settings,is_private,created_by)
+    values (src.name || ' (копия)',src.theme,src.settings,src.is_private,auth.uid())
+    returning * into result;
+  if not found then raise exception 'Missing copy'; end if;
+  foreach r in array src.rounds loop
+    insert into public.pack_rounds(pack_id,position,mechanic,title_lines,rules,rules_audio,timer_seconds,
+                                   settings,off_scoreboard,answers_reveal,meta_line_override,status)
+    values(result.id,r.position,r.mechanic,r.title_lines,r.rules,r.rules_audio,r.timer_seconds,
+           r.settings,r.off_scoreboard,r.answers_reveal,r.meta_line_override,r.status)
+    returning id into new_round;
+    if not found then raise exception 'Missing round'; end if;
+    insert into public.pack_questions(round_id,position,question_text,media,answer,answer_note,service,
+                                     is_final_question,status,hidden)
+      select new_round,q.position,q.question_text,q.media,q.answer,q.answer_note,q.service,
+             q.is_final_question,q.status,q.hidden
+        from unnest(src.questions) as q where q.round_id=r.id;
+    get diagnostics inserted = row_count;
+    total := total + inserted;
+  end loop;
+  if total <> cardinality(src.questions) then raise exception 'Incomplete copy'; end if;
+  return to_jsonb(result);
+end;
+$$;
+revoke all on function public.duplicate_editor_pack(uuid) from public, anon;
+grant execute on function public.duplicate_editor_pack(uuid) to authenticated;
+
 notify pgrst, 'reload schema';
 commit;

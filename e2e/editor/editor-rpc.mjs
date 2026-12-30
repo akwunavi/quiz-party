@@ -53,7 +53,7 @@ function transferQuestion(db, params) {
 }
 
 const operations = new Set(['save_editor_layout','save_editor_question','transfer_editor_question',
-  'swap_editor_positions','move_editor_items'])
+  'swap_editor_positions','move_editor_items','duplicate_editor_pack'])
 
 export function editorOperation(path) {
   const name = path.split('/rpc/')[1]
@@ -64,5 +64,19 @@ export function applyEditorRpc(db, name, params) {
   if (name === 'save_editor_layout') return applyScreenLayout(db.pack_questions, params)
   if (name === 'save_editor_question') return saveQuestion(db, params)
   if (name === 'transfer_editor_question') return transferQuestion(db, params)
+  if (name === 'duplicate_editor_pack') {
+    const source = db.packs.find(p => p.id === params.p_pack_id && p.status !== 'bank')
+    if (!source) return null
+    const copy = { ...serial(source), id: randomUUID(), name: source.name + ' (копия)', status: 'draft', last_game_id: null }
+    db.packs.push(copy)
+    for (const r of db.pack_rounds.filter(x => x.pack_id === source.id)) {
+      const round = { ...serial(r), id: randomUUID(), pack_id: copy.id }
+      db.pack_rounds.push(round)
+      for (const q of db.pack_questions.filter(x => x.round_id === r.id)) {
+        db.pack_questions.push({ ...serial(q), id: randomUUID(), round_id: round.id, played_at: null })
+      }
+    }
+    return copy
+  }
   return applyEditorOrder(db, name, params)
 }

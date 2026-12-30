@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { PreviewPlayback } from '../previewPlayback'
 import { questionMediaStart } from '../../lib/questionMedia'
 import { createAudio, disposeAudio } from '../../lib/audioSource'
 import { voiceSrcFromUrl, loadFailedFromMemory } from '../../lib/voicePreload'
@@ -6,8 +7,9 @@ import { watchStalls } from '../../lib/audioStall'
 
 /** Звук, приложенный к ОТВЕТУ, — играет на экране разбора целиком. */
 export function AnswerAudio({ src }: { src: string }) {
+  const preview = useContext(PreviewPlayback)
   useEffect(() => {
-    if (document.hidden) return
+    if (preview || document.hidden) return
     let cancelled = false
     const a = createAudio()
     a.src = voiceSrcFromUrl(src)          // из памяти, если скачано заранее (10.75)
@@ -24,7 +26,7 @@ export function AnswerAudio({ src }: { src: string }) {
       unwatch()
       disposeAudio(a)
     }
-  }, [src])
+  }, [src, preview])
   return null
 }
 
@@ -36,7 +38,8 @@ export function QuestionVideo({ src, hidden, waitFor, go, startedAt, seconds, re
 }) {
   const ref = useRef<HTMLVideoElement | null>(null)
   const [offset] = useState(() => revealed ? null : questionMediaStart(startedAt, seconds))
-  const ready = !waitFor || go
+  const preview = useContext(PreviewPlayback)
+  const ready = !preview && (!waitFor || go)
   useEffect(() => {
     const video = ref.current
     if (!video || !ready || offset == null) return

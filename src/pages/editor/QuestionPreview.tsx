@@ -17,6 +17,7 @@ import { useMemo, useState } from 'react'
 import { QUESTION_SCREEN_MECHANICS } from '../../lib/layoutRects'
 import { isForestTheme } from '../../forest/config'
 import { ThemeLayer } from '../../components/ThemeLayer'
+import { PreviewPlayback } from '../../components/previewPlayback'
 import { Timer } from '../../components/Timer'
 import { QuestionFrame } from '../host/QuestionFrame'
 import { isNyTheme, isPlainQuestion } from '../../ny/density'
@@ -75,7 +76,7 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
   const answerPhase = lay.open && lay.screen === 'answer' && round.mechanic !== 'four_pics'
   const forestQuestion = isForestTheme(pack.theme) && (QUESTION_SCREEN_MECHANICS.has(round.mechanic) || round.mechanic === 'sprint')
 
-  return (
+  return <PreviewPlayback.Provider value={true}>
     <div className={forestQuestion ? 'pv-backdrop pv-forest-question' : 'pv-backdrop'}>
       <button className="pv-close ico" data-tip="Закрыть" disabled={lay.saving} onClick={onClose}>✕</button>
       {lay.button && <div className="pv-stages pv-lay">{lay.button}</div>}
@@ -106,8 +107,8 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
             }
             case 'four_pics':
               return <RevealBoard pack={pack} round={roundView} gameState={gameState} preview={preview}
-                timerNode={(seconds, key, chime) => <Timer key={key} startedAt={null}
-                  seconds={seconds} theme={pack.theme} chime={chime} />} />
+                timerNode={(seconds, key) => <Timer key={key} startedAt={null}
+                  seconds={seconds} theme={pack.theme} chime={false} />} />
             case 'jeopardy':
               return <JeopardyBoard pack={pack} round={round} gameState={gameState} preview={preview} />
             case 'melody':
@@ -176,7 +177,7 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
         })()}
       </ThemeLayer>
     </div>
-  )
+  </PreviewPlayback.Provider>
 }
 
 /** Действия скрэмбла и разбора. Из плана перехода берём только подпись:

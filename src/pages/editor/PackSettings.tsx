@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { EditorUser } from '../../lib/auth'
 import type { LoadedPack } from '../../lib/packLoader'
 import { setPackStatus, setPackTheme, setPackSettings } from '../../lib/editorApi'
@@ -29,13 +30,15 @@ interface Props {
 }
 
 export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeMb, options, check }: Props) {
+  const [uploads, setUploads] = useState(0)
+  const uploadChanged = (inProgress: boolean) => setUploads(n => Math.max(0, n + (inProgress ? 1 : -1)))
   const { slidesOpen, setSlidesOpen, nameDraft, setNameDraft, nameErr, saveName, savingOption, saveOption } = options
   const { phase: checkPhase, problems, run: runCheck, open: openProblems } = check
   const isBank = pack.status === 'bank'
 
   return (
     <section className="ed-card ed-settings" aria-busy={savingOption}>
-      <fieldset className="ed-setgrid" disabled={savingOption || locked || checkPhase === 'running'}>
+      <fieldset className="ed-setgrid" disabled={uploads > 0 || savingOption || locked || checkPhase === 'running'}>
         <Group title="Пакет">
           <Field label="Название пакета" wide>
             <input value={nameDraft} disabled={locked} aria-label="Название пакета" onChange={e => setNameDraft(e.target.value)}
@@ -76,7 +79,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
               <Seg label="Доступ к пакету" value={pack.is_private ? 'private' : 'editors'}
                 options={[{ v: 'editors', label: 'Для редакторов', icon: 'users' }, { v: 'private', label: 'Приватный', icon: 'lock' }]}
                 onChange={v => void saveOption(async () => {
-                  const { error } = await supabase.from('packs').update({ is_private: v === 'private' }).eq('id', pack.id)
+                  const { error } = await supabase.from('packs').update({ is_private: v === 'private' }).eq('id', pack.id).select('id').single()
                   if (error) throw error
                 })} />
             </Field>
@@ -96,7 +99,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
           </Field>
           <Field label="Как играем" help="Бумага: блок «ответы команд» скрыт, баллы вводит ведущий вручную в админке; раунды «Своя игра» и «Угадай мелодию» в этом режиме пропускаются (им нужны телефоны).">
             <select value={pack.settings?.play_mode ?? 'phones'} aria-label="Как играем"
-              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), play_mode: ev.target.value as never }))}>
+              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), play_mode: ev.target.value as never }, pack.updated_at))}>
               <option value="phones">на телефонах</option>
               <option value="paper">на бумаге</option>
             </select>
@@ -107,7 +110,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
         <Group title="Ответы по умолчанию">
           <Field label="Показ ответов" wide help="Настройка по умолчанию для раундов; в раунде можно переопределить.">
             <select value={pack.settings?.answers_reveal ?? 'after_round'} aria-label="Показ ответов (по умолчанию)"
-              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), answers_reveal: ev.target.value as never }))}>
+              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), answers_reveal: ev.target.value as never }, pack.updated_at))}>
               <option value="after_question">сразу после вопроса</option>
               <option value="after_round">в конце раунда</option>
               <option value="never">не показывать</option>
@@ -115,7 +118,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
           </Field>
           <Field label="Правок ответа" wide help="Сколько раз команда может переписать ответ. Стереть ответ можно всегда.">
             <select value={pack.settings?.max_edits ?? 2} aria-label="Правок ответа (по умолчанию)"
-              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), max_edits: Number(ev.target.value) }))}>
+              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), max_edits: Number(ev.target.value) }, pack.updated_at))}>
               <option value={0}>без правок</option><option value={1}>1</option>
               <option value={2}>2</option><option value={3}>3</option>
               <option value={-1}>без ограничений</option>
@@ -133,20 +136,19 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
             <Field key={key} label={label} help={help}>
               <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} compact
                 paths={pack.settings?.[key] ? [pack.settings[key] as string] : []}
-                onChange={async paths => {
-                  await setPackSettings(pack.id, { ...(pack.settings ?? {}), [key]: paths[0] })
-                  reload()
-                }} />
+                onBusy={uploadChanged}
+                onChange={paths => void saveOption(() =>
+                  setPackSettings(pack.id, { ...(pack.settings ?? {}), [key]: paths[0] }, pack.updated_at))} />
             </Field>
           ))}
         </Group>
 
         <Group title="Заставки и слайды">
           <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_intro}
-              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_intro: ev.target.checked }))} />
+              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_intro: ev.target.checked }, pack.updated_at))} />
               <span>Интро перед 1-м раундом</span></label>} help="Отсчёт, пролёт по фразам, разлом экрана — киберпанк-заставка на весь экран. Идёт один раз, сразу после лобби и перед слайдом «lobby» (если он есть) или раундом 1." />
           <Field plain wide label={<label className="ed-chk"><input type="checkbox" checked={!!pack.settings?.show_final_cinematic}
-              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_final_cinematic: ev.target.checked }))} />
+              onChange={ev => void saveOption(() => setPackSettings(pack.id, { ...(pack.settings ?? {}), show_final_cinematic: ev.target.checked }, pack.updated_at))} />
               <span>Финальная заставка перед финалом</span></label>} help="Дрон летит через киберпанк-пространство мимо надписей, врезается в последнюю — экран трескается и рассыпается. Идёт один раз, сразу после последнего вопроса, ДО ретроспективы по раундам и показа победителя." />
           <Field label="Слайды-брифинги" wide help="Правила, туториал, реклама. Показываются кнопкой из админки в любой момент игры — к раундам не привязаны.">
             <button type="button" className="ed-btn wide" onClick={() => setSlidesOpen(true)}>
@@ -159,7 +161,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
         </Group>
 
       </fieldset>
-      <fieldset className="ed-setgrid" disabled={savingOption || loadError || checkPhase === 'running'}>
+      <fieldset className="ed-setgrid" disabled={uploads > 0 || savingOption || loadError || checkPhase === 'running'}>
         <Group title="Выгрузка">
           <PackExport key={pack.id} pack={pack} />
         </Group>
