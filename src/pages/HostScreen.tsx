@@ -4,6 +4,7 @@ import { Finale } from './host/Finale'
 import { ShowAnswers } from './host/ShowAnswers'
 import { AnswerTime, RecapSlides } from './host/RoundClosing'
 export { stopAllAudio as stopAllMedia } from '../lib/audioSource'
+import { needsProjectorGraphics, prepareGraphics } from '../lib/projectorGraphics'
 import { useActivePack } from '../hooks/useActivePack'
 import { useProjectorWakeLock } from '../hooks/useProjectorWakeLock'
 import { useRemoteAudio } from './RemoteAudio'
@@ -40,6 +41,10 @@ import { QuestionPhase, UnavailablePhase } from './host/QuestionPhase'
 export function HostScreen() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'host')
+  const warm = needsProjectorGraphics(pack?.theme, pack?.settings?.show_intro, pack?.settings?.show_final_cinematic)
+  useEffect(() => {
+    if (warm) void prepareGraphics()
+  }, [warm, pack?.id])
   const wakeNotice = useProjectorWakeLock(roomId, gameState)
   useRemoteAudio(gameState?.paused_at ? null : gameState)
   // 9.76: колонки/ТВ не засыпают в паузах — иначе съедается начало озвучки

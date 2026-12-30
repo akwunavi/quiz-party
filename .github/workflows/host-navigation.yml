@@ -56,6 +56,25 @@ jobs:
             -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/qp-report:/report" quiz-browser-test "$@"
           SHELL
           chmod +x "$RUNNER_TEMP/qa"
+      - name: Эталон экрана для рефакторинга проектора
+        if: ${{ matrix.suite == 'flow' && github.event.pull_request.number == 115 }}
+        uses: actions/checkout@v6
+        with:
+          ref: 508d0b193737b1f513cf691b83f8af5a77adba3b
+          path: .qp-reference
+          persist-credentials: false
+          sparse-checkout: src
+      - name: projector-bundle.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
+        run: |
+          baseline=()
+          if [ -d .qp-reference/src ]; then
+            ln -s "$PWD/node_modules" .qp-reference/node_modules
+            ln -s "$PWD/public" .qp-reference/public
+            (cd .qp-reference && VITE_SUPABASE_URL=https://fixture.invalid VITE_SUPABASE_ANON_KEY=local-fixture-key ../node_modules/.bin/vite build --logLevel error)
+            baseline=(.qp-reference/dist)
+          fi
+          "$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/projector-bundle.py dist /report/projector "${baseline[@]}"
       - name: host-rehearsal.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-rehearsal.py dist /report/host'

@@ -56,7 +56,9 @@ export function QuestionSlide({ pack, round, q, gameState, route, teams }: Slide
     return <AnagramBoard key={q.id} pack={pack} round={round} roundIdx={gameState.round_number}
       q={q} qIndex={gameState.question_index} qCount={round.questions.length}
       gameState={gameState} timerSlot={timerSlot} effectsSlot={effectsSlot}
-      actionsSlot={<AnagramNav pack={pack} round={round} gameState={gameState} teams={teams} />} />
+      projectorTeams={teams}
+      renderActions={data => <AnagramNav pack={pack} round={round} gameState={gameState}
+        teams={data.teams} sheet={data} />} />
   }
 
   const timeLow = !!gameState.timer_started_at &&

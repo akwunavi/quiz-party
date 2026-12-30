@@ -1,5 +1,5 @@
 import type { LoadedPack, LoadedRound } from '../../lib/roundMeta'
-import type { GameState, Team } from '../../types/quiz'
+import type { Answer, GameState, Team } from '../../types/quiz'
 import { backToTitle } from '../../lib/hostNavigation'
 import { screenFrom, quietStale } from '../../lib/navGuard'
 import { gotoQuestion, gotoQuestionShown, revealAnswer } from '../../lib/gameActions'
@@ -16,17 +16,20 @@ import { serverNow } from '../../lib/serverClock'
  *  «Дальше» без показанного ответа сначала показывает ответ (раньше
  *  проектор уходил дальше без показа), «Назад» — к ПОКАЗАННОМУ вопросу, не
  *  перезапуская его (ревью 9.74). */
-export function AnagramNav({ pack, round, gameState, teams }: {
+export function AnagramNav({ pack, round, gameState, teams, sheet }: {
   pack: LoadedPack
   teams: Team[]
   round: LoadedRound
   gameState: GameState
+  sheet?: { answers: Answer[]; shown: ReadonlyMap<string, string> }
 }) {
   const hint = useHint()
-  const shownMap = useQuestionShown(gameState.game_id)
-  const wasRun = anagramWasRun(shownMap, round.questions)
-  const aAnswers = useAnswers(gameState.game_id, gameState.round_number)
-  const allAnswered = anagramAllAnswered(teams, aAnswers, round.questions[gameState.question_index]?.id ?? '', pack.settings?.play_mode === 'paper')
+  // Самостоятельные кнопки читают данные сами. На доске опрос уже идёт.
+  const gameId = sheet ? null : gameState.game_id
+  const shown = useQuestionShown(gameId)
+  const answers = useAnswers(gameId, gameState.round_number)
+  const wasRun = anagramWasRun(sheet?.shown ?? shown, round.questions)
+  const allAnswered = anagramAllAnswered(teams, sheet?.answers ?? answers, round.questions[gameState.question_index]?.id ?? '', pack.settings?.play_mode === 'paper')
   const step = anagramAdvance({ reveal: gameState.reveal, timerStartedAt: gameState.timer_started_at,
     index: gameState.question_index, count: round.questions.length, nowMs: serverNow(), wasRun, allAnswered })
   const back = () => {

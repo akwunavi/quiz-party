@@ -4,6 +4,7 @@ import {
   type OfflineStatus, type PreloadProgress, type PersistResult,
 } from '../lib/packPreload'
 import type { LoadedPack } from '../lib/packLoader'
+import { needsProjectorGraphics } from '../lib/projectorGraphics'
 import { warmServiceWorker } from '../lib/sw'
 import { arenaUrls } from '../lib/bulldog/arena/prefetch'
 
@@ -34,12 +35,12 @@ export function usePackOffline(pack: LoadedPack | null) {
     // Прогрев кеша Service Worker'а (шаг 8) — тем же нажатием, что качает
     // медиа пакета в IndexedDB (шаг 5). Не блокирует и не тормозит закачку
     // пакета — это отдельный, независимый кеш (сама страница, не медиа).
-    void warmServiceWorker(arenaUrls(import.meta.env.BASE_URL, pack.rounds))
+    const graphics = needsProjectorGraphics(pack.theme, pack.settings?.show_intro, pack.settings?.show_final_cinematic)
+    void warmServiceWorker(arenaUrls(import.meta.env.BASE_URL, pack.rounds), graphics)
     const result = await downloadPackForOffline(pack, p => setProgress(p))
     setStatus({ total: result.total, have: result.total - result.failed.length })
     return result
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- persist читаем один раз за скачивание, повторный запрос браузеру не нужен
-  }, [pack])
+  }, [pack, persist])
 
   return { status, progress, persist, start, running: progress?.running ?? false }
 }

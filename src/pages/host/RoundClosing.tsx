@@ -7,7 +7,6 @@ import { teamTone } from '../../forest/rounds/views'
 import { ForestAnswerTime, ForestRecap } from '../../forest/stage5/game5'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
-import { answerScreenImages } from '../../lib/answerImages'
 import { answeredCount } from '../../lib/answeredCount'
 import { createAudio, disposeAudio } from '../../lib/audioSource'
 import { watchStalls } from '../../lib/audioStall'
@@ -73,9 +72,11 @@ export function RecapSlides({ pack, round, gameState }: Props) {
       <button onClick={next}>{last ? 'К ответам →' : 'Следующий →'}</button>
     </HostActions>
   )
-  // «Волшебный лес»: тот же утверждённый экран вопроса, без таймера и без ответа (озвучка и отсчёт слайда — выше, общие)
+  // Флаг «только звук» скрывает и обложки в повторе, как на самом вопросе.
+  // Озвучка и отсчёт слайда остаются общими для всех тем.
+  const imgs = q.media.hidden ? [] : (q.media.question ?? []).filter(isPackPicture)
   if(pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) return <>
-    <Puzzle q={q} round={round} step={i} open={false} imgs={q.media.hidden?[]:answerScreenImages(q.media).questionImgs}/>{recapActions}
+    <Puzzle q={q} round={round} step={i} open={false} imgs={imgs}/>{recapActions}
   </>
   if(pack.theme==='theatre') return <><Stage key={q.id} title={round.title_lines.join(' ')} label={`Повтор · ${i+1} из ${questions.length}`}><Prompt q={q} shown={false}/></Stage>{recapActions}</>
   if (isForestTheme(pack.theme)) return (
@@ -85,7 +86,6 @@ export function RecapSlides({ pack, round, gameState }: Props) {
       {recapActions}
     </>
   )
-  const imgs = (q.media.question ?? []).filter(isPackPicture)
   const hasText = !!q.question_text.trim()
   // Классы те же, что на экране вопроса: без них правила вписывания
   // картинок сюда не достают, и снимок наползал на текст — ровно тот же

@@ -63,3 +63,40 @@ it('обычная картинка и вариант с буквой одина
   expect(boxes[0].style.getPropertyValue('--ar')).toBe('2')
   expect(boxes[1].querySelector('.ia-key')?.textContent).toBe('А')
 })
+
+it('новый файл не наследует размеры и прозрачность старого, после ошибки можно вернуть картинку', async () => {
+  const { el, render } = mount()
+  const show = (src: string) => render(<><PictureGrid q={q} files={[src]} /><FitAnswer src={src} badge="А" /></>)
+  const boxes = () => Array.from(el.querySelectorAll<HTMLElement>('.q-img, .img-answer'))
+  const check = (ar: number, alpha: boolean) => {
+    expect(boxes()).toHaveLength(2)
+    for (const box of boxes()) {
+      expect(box.style.flexGrow).toBe(String(ar))
+      expect(box.hasAttribute('data-alpha')).toBe(alpha)
+    }
+    expect(boxes()[0].style.getPropertyValue('--ar')).toBe(String(ar))
+  }
+  const fire = (event: 'load' | 'error', width = 0) => act(async () => {
+    for (const img of el.querySelectorAll('img')) {
+      Object.defineProperties(img, {
+        naturalWidth: { configurable: true, value: width },
+        naturalHeight: { configurable: true, value: width ? 200 : 0 },
+      })
+      img.dispatchEvent(new Event(event))
+    }
+  })
+  await show(photos[0])
+  await fire('load', 800)
+  check(4, true)
+  await show('https://example.test/other.jpg')
+  check(1.5, false)
+  await fire('error')
+  check(1.5, false)
+  await fire('load', 100)
+  check(0.5, false)
+  await fire('error')
+  check(1.5, false)
+  await show(photos[0])
+  await fire('load', 800)
+  check(4, true)
+})

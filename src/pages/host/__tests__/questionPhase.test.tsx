@@ -36,7 +36,8 @@ vi.mock('../../rounds/ForestCrossword', () => ({
 }))
 vi.mock('../AnagramActions', () => ({ AnagramNav: () => 'Скрэмбл' }))
 vi.mock('../../rounds/AnagramRound', () => ({
-  AnagramBoard: (s: Slots) => <>{s.actionsSlot}{s.timerSlot}{s.effectsSlot}</>,
+  AnagramBoard: (s: ComponentProps<typeof import('../../rounds/AnagramRound').AnagramBoard>) =>
+    <>{s.renderActions?.({ teams: [], answers: [], shown: new Map() })}{s.timerSlot}{s.effectsSlot}</>,
 }))
 vi.mock('../../rounds/SprintRound', () => ({
   SprintBoard: ({ timerNode }: { timerNode: ReactNode }) => <>Спринт{timerNode}</>,

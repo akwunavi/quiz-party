@@ -82,13 +82,30 @@ type BoardProps = {
   preview?: PreviewCtx
 }
 
-/** «Волшебный лес» на проекторе — утверждённая сцена «Семена над поляной» (src/forest/stage3); «Книга» (ny_book, и в
- *  предпросмотре редактора) — перепутанные буквы прямо в клетках слов, без кучи плиток (AnagramBoardBook); остальные темы
- *  и предпросмотр леса — прежняя доска с плитками. Хуков здесь нет: выбор только между компонентами. */
-export function AnagramBoard(props: BoardProps) {
-  if (isForestTheme(props.pack.theme) && !props.preview) return <ForestAnagramBoard {...props} />
-  if (props.pack.theme === 'ny_book' || props.pack.theme === 'theatre') return <AnagramBoardBook {...props} />
-  return <AnagramBoardClassic {...props} />
+type BoardData = { teams: Team[]; answers: Answer[]; shown: ReadonlyMap<string, string> }
+type SceneProps = BoardProps & BoardData
+
+/** Все темы и кнопки ведущего используют одни ответы и историю показов.
+ * Состав уже опрашивается у проектора. Отдельно открытая доска читает его сама. */
+export function AnagramBoard({ projectorTeams, renderActions, ...props }: BoardProps & {
+  projectorTeams?: Team[]
+  renderActions?: (data: BoardData) => ReactNode
+}) {
+  const { preview, gameState } = props
+  const gameId = preview ? null : gameState.game_id
+  const teams = useTeams(projectorTeams !== undefined ? null : gameId)
+  const answers = useAnswers(gameId, gameState.round_number)
+  const shown = useQuestionShown(gameId)
+  const data: BoardData = preview
+    ? { teams: preview.teams, answers: preview.answers, shown: new Map() }
+    : { teams: projectorTeams ?? teams, answers, shown }
+
+  // У Леса в редакторе остаётся классическая доска. Театр и Книга показывают буквы в клетках.
+  const theme = props.pack.theme
+  const Scene = isForestTheme(theme) && !preview ? ForestAnagramBoard
+    : theme === 'ny_book' || theme === 'theatre' ? AnagramBoardBook : AnagramBoardClassic
+  const actionsSlot = !preview && renderActions ? renderActions(data) : props.actionsSlot
+  return <Scene {...props} {...data} actionsSlot={actionsSlot} />
 }
 
 /** Тик подсказок и их число — общие для обеих досок: считается от timer_started_at, после показа ответа замирает. */
@@ -234,14 +251,8 @@ function AnagramResult({ book, race, winnerTeam, winnerMs, start, rightTeams, no
 
 function AnagramBoardClassic({
   pack, round, roundIdx, q, qIndex, qCount, gameState, timerSlot, effectsSlot, actionsSlot, preview,
-}: BoardProps) {
-  // ── все хуки — до любого раннего return (React #310) ──
-  const liveTeams = useTeams(preview ? null : gameState.game_id)
-  const liveAnswers = useAnswers(preview ? null : gameState.game_id, gameState.round_number)
-  const shown = useQuestionShown(preview ? null : gameState.game_id)
-  const teams = preview ? preview.teams : liveTeams
-  const answers = preview ? preview.answers : liveAnswers
-
+  teams, answers, shown,
+}: SceneProps) {
   const { s, phrase, orderKey, template, letters, order, tiles, hinted } = useAnagramHints(q, round, gameState)
   const startedAt = gameState.timer_started_at
   const reveal = gameState.reveal
@@ -455,13 +466,8 @@ function BookResultLine({ race, winnerTeam, rightTeams, time }: {
  *  логика (проверка, подсказки, гонка, очки) не тронута; ничего не пишется в сеть. */
 function AnagramBoardBook({
   pack, round, roundIdx, q, qIndex, qCount, gameState, timerSlot, effectsSlot, actionsSlot, preview,
-}: BoardProps) {
-  // ── все хуки — до любого раннего return (React #310) ──
-  const liveTeams = useTeams(preview ? null : gameState.game_id)
-  const liveAnswers = useAnswers(preview ? null : gameState.game_id, gameState.round_number)
-  const shown = useQuestionShown(preview ? null : gameState.game_id)
-  const teams = preview ? preview.teams : liveTeams
-  const answers = preview ? preview.answers : liveAnswers
+  teams, answers, shown,
+}: SceneProps) {
   const { s, phrase, template, order, hinted } = useAnagramHints(q, round, gameState)
   const startedAt = gameState.timer_started_at
   const reveal = gameState.reveal
@@ -540,10 +546,9 @@ function AnagramBoardBook({
 /** «Скрэмбл» в «Волшебном лесу». Данные и правила — те же, что у прежней доски (useAnagramHints, anagramOutcome),
  *  звук/автопоказ/автопролистывание и кнопки — те же слоты из HostScreen. Таймер-одуванчик считает от того же
  *  timer_started_at; гонг играет он (кольцо timerSlot здесь не монтируется — иначе гонг прозвучал бы дважды). */
-function ForestAnagramBoard({ pack, round, q, qIndex, qCount, gameState, effectsSlot, actionsSlot }: BoardProps) {
-  const teams = useTeams(gameState.game_id)
-  const answers = useAnswers(gameState.game_id, gameState.round_number)
-  const shown = useQuestionShown(gameState.game_id)
+function ForestAnagramBoard({
+  pack, round, q, qIndex, qCount, gameState, effectsSlot, actionsSlot, teams, answers, shown,
+}: SceneProps) {
   const { s, phrase, template, letters, order, hinted } = useAnagramHints(q, round, gameState)
   const startedAt = gameState.timer_started_at
   const reveal = gameState.reveal

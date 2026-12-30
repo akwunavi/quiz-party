@@ -21,10 +21,10 @@ import type { CSSProperties, ReactNode } from 'react'
 import { usePictureFit } from '../hooks/usePictureFit'
 
 export function FitImg({ src, children }: { src: string; children?: ReactNode }) {
-  const { ar, alpha, onLoad } = usePictureFit()
+  const { ar, alpha, onLoad, onError } = usePictureFit(src)
   return (
     <figure className="q-img" data-alpha={alpha ? '' : undefined} style={{ flexGrow: ar, flexBasis: 0, '--ar': ar } as CSSProperties}>
-      <img src={src} alt="" onLoad={onLoad} />
+      <img src={src} alt="" onLoad={onLoad} onError={onError} />
       {children}
     </figure>
   )

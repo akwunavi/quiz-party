@@ -12,12 +12,12 @@ import { usePictureFit } from '../hooks/usePictureFit'
 export function FitAnswer({ src, badge, children }: {
   src: string; badge: string; children?: ReactNode
 }) {
-  const { ar, alpha, onLoad } = usePictureFit()
+  const { ar, alpha, onLoad, onError } = usePictureFit(src)
   return (
     <div className="img-answer" data-alpha={alpha ? '' : undefined} style={{ flexGrow: ar, flexBasis: 0 } as CSSProperties}>
       <span className="ia-frame">
         <span className="ia-key">{badge}</span>
-        <img src={src} alt="" onLoad={onLoad} />
+        <img src={src} alt="" onLoad={onLoad} onError={onError} />
       </span>
       {children}
     </div>

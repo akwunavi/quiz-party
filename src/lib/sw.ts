@@ -3,6 +3,8 @@
 // Этот файл — то, что зовёт браузер: регистрация и «прогрев» кеша по
 // сигналу от кнопки предзагрузки пакета (шаг 5, `usePackOffline.ts`).
 
+import { prepareGraphics } from './projectorGraphics'
+
 /** Регистрировать SW только в защищённом контексте. На `http://192.168.x.x`
  *  (локальный режим, шаг 6/Part B) `isSecureContext` будет `false` — SW там
  *  и не должен появляться, это ожидаемо, а не баг: у mixed-content origin
@@ -25,7 +27,7 @@ export function registerServiceWorker(): void {
  *  но гарантированно оставляет запись в `performance.getEntriesByType`,
  *  даже если пользователь успел кликнуть кнопку раньше, чем сработал
  *  фоновый Prefetch. */
-export async function warmServiceWorker(extraPaths: readonly string[] = []): Promise<void> {
+export async function warmServiceWorker(extraPaths: readonly string[] = [], graphics = false): Promise<void> {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return
   const registration = await navigator.serviceWorker.ready.catch(() => null)
   if (!registration) return
@@ -33,6 +35,7 @@ export async function warmServiceWorker(extraPaths: readonly string[] = []): Pro
   await Promise.allSettled([
     import('../pages/HostScreen'),
     import('../pages/AdminPage'),
+    ...(graphics ? [prepareGraphics()] : []),
   ])
 
   const controller = navigator.serviceWorker.controller

@@ -240,16 +240,19 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
       glitch3D()
     }
 
+    function countdownDigit(n: number) {
+      const el = document.createElement('div')
+      el.className = 'intro-glyph'
+      el.setAttribute('data-t', String(n))
+      el.textContent = String(n)
+      frameRef.current?.replaceChildren(el)
+      return el
+    }
+
     async function runCountdown() {
       for (let n = 5; n >= 1 && !cancelled; n--) {
-        const frame = frameRef.current
-        if (!frame) return
-        frame.innerHTML = ''
-        const el = document.createElement('div')
-        el.className = 'intro-glyph'
-        el.setAttribute('data-t', String(n))
-        el.textContent = String(n)
-        frame.appendChild(el)
+        if (!frameRef.current) return
+        const el = countdownDigit(n)
         glitchHit()
         hammerHit()
         const anim = el.animate([
@@ -650,16 +653,19 @@ export function IntroScreen({ onDone,theatre=false }: { onDone: () => void; thea
         // Без сети или поддержки WebGL остаётся текстовый отсчёт.
         if (stageRef.current) stageRef.current.style.display = 'flex'
         for (let n = 5; n >= 1 && !cancelled; n--) {
-          if (frameRef.current) frameRef.current.textContent = String(n)
+          countdownDigit(n)
           await sleep(400)
         }
-        if (stageRef.current) stageRef.current.style.display = 'none'
+        if (cancelled || !frameRef.current) return
         playIntroMusic()
-        if (flightLabelRef.current) flightLabelRef.current.classList.add('intro-on')
+        const title = document.createElement('div')
+        title.className = 'intro-flat-title'
+        frameRef.current.replaceChildren(title)
+        if (sublineRef.current) sublineRef.current.hidden = true
         for (const phase of PHASES) {
           if (cancelled) return
-          if (flightSubRef.current) flightSubRef.current.textContent = phase.text
-          await sleep(900)
+          title.textContent = phase.text
+          await sleep(1600)
         }
         finish()
         return
