@@ -107,7 +107,11 @@ async function run() {
             const box = panel.getBoundingClientRect()
             if (box.top < -1 || box.bottom > innerHeight + 1) return 'dialog too tall'
             if (box.left < -1 || box.right > innerWidth + 1 || panel.scrollWidth > panel.clientWidth + 1) {
-              return 'dialog horizontal overflow'
+              const edges = Array.from(panel.children, el=>{
+                const rect=el.getBoundingClientRect()
+                return [el.id || el.className || el.nodeName, rect.left, rect.right, el.scrollWidth]
+              })
+              return 'dialog horizontal overflow '+JSON.stringify([panel.scrollWidth,panel.clientWidth,edges])
             }
           }
         }
@@ -340,8 +344,10 @@ async function run() {
         return audio && Math.abs(audio.volume - .65) < .001
       })
       const mute = panel+' button:has-text("Приглушить медиа")'
+      await host.waitForSelector(mute)
       const [muted] = await Promise.all([waitApi('volume'), host.click(mute)])
       assert.equal(muted.volume,0)
+      await host.waitForSelector(panel+' button:has-text("Вернуть звук медиа")')
       await closePanel()
       await openPanel('Звук')
       const [restored] = await Promise.all([waitApi('volume'), host.click(panel+' button:has-text("Вернуть звук медиа")')])

@@ -45,7 +45,7 @@ jobs:
           node-version: '22'
       - name: Install Chromium for seven isolated browser contexts
         run: |
-          npm install --prefix "$RUNNER_TEMP/tv" --ignore-scripts --no-audit --no-fund playwright@1.56.1 esbuild@0.25.12 preact@10.28.3
+          npm install --prefix "$RUNNER_TEMP/tv" --ignore-scripts --no-audit --no-fund playwright@1.56.1 esbuild@0.25.12 preact@10.28.3 react@18.3.1 react-dom@18.3.1
           "$RUNNER_TEMP/tv/node_modules/.bin/playwright" install chromium --only-shell
       - name: Install Android SDK 35 if missing
         run: |
@@ -74,10 +74,18 @@ jobs:
           sha256sum QuizParty-TV.apk > SHA256SUMS
           python3 ../../scripts/tv-pilot/size.py QuizParty-TV-debug.apk QuizParty-TV.apk "$RUNNER_TEMP/packed"
       - name: Build and verify portable sample, update, standalone editor and streaming source
+        id: packs
         env:
           NODE_PATH: ${{ runner.temp }}/tv/node_modules
         run: node scripts/tv-pilot/pack/build.cjs "$RUNNER_TEMP/quizpack"
+      - name: Compare React and TV phone controls at three widths
+        env:
+          QUIZ_TV_PACKED: ${{ runner.temp }}/packed
+          NODE_PATH: ${{ runner.temp }}/tv/node_modules
+          SHOTS: ${{ runner.temp }}/tv-screens
+        run: node scripts/tv-pilot/compare-phone.cjs
       - name: Test the room and rehearse using the compact APK's actual assets
+        if: ${{ !cancelled() && steps.packs.outcome == 'success' }}
         working-directory: labs/android-tv
         env:
           QUIZ_TV_TEST_ROOT: ${{ github.workspace }}
