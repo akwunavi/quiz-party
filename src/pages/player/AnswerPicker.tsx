@@ -10,10 +10,11 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
   const [draft, setDraft] = useState(value)
   const previous = useRef(value)
   useEffect(() => {
-    // Пока загружалась ведомость команды, игрок уже мог начать печатать.
-    const restoring = previous.current === '' && value !== ''
+    // Сверка с ведомостью может обновить уже показанный ответ, пока
+    // игрок печатает следующий. Черновик ещё не отправлен.
+    const before = previous.current
     previous.current = value
-    setDraft(current => restoring && current.trim() && current.trim() !== value ? current : value)
+    setDraft(current => current.trim() && current.trim() !== before && current.trim() !== value ? current : value)
   }, [value])
 
   if (spec.mode === 'choice' && choicesHaveText(spec.choices)) {

@@ -70,7 +70,8 @@ export function BlitzControls({ round, gameState, onFinished }: {
             console.warn('банк блица: не обновился —', err instanceof Error ? err.message : err))
         }
       })
-    } finally { setBusy(false) }
+    } catch { /* runAction показывает отказ. «Дальше» повторно сверяет итог. */ }
+    finally { setBusy(false) }
   }
 
   // ── Раунд ещё не начат: кубик выбирает первую команду ──
@@ -128,7 +129,7 @@ export function BlitzControls({ round, gameState, onFinished }: {
             ))}
           </tbody>
         </table>
-        <MainButton className="adm-btn primary" onClick={onFinished}>ДАЛЬШЕ →</MainButton>
+        <MainButton className="adm-btn primary" disabled={busy} onClick={onFinished}>ДАЛЬШЕ →</MainButton>
       </div>
     )
   }

@@ -292,7 +292,7 @@ def run(browser, origin, pin, api, width, height, out):
         shot('double')
 
     def jeopardy():
-        move(9, started=stamp())
+        move(9, started=stamp(), melody=dict(jp=dict(tile=0, answer=False, replay=1)))
         loc('.pl-tile-value').wait_for()
         loc('.pl-input-col input').first.fill('Март')
         loc('.pl-send').first.tap()

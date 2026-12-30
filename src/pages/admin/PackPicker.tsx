@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { displayRoundNumber, type LoadedPack, listPacks } from '../../lib/packLoader'
 import { selectPackAndStart } from '../../lib/gameActions'
 import { runAction } from '../../lib/actionStatus'
-import { quietStale, screenFrom } from '../../lib/navGuard'
+import { quietStale, exactScreen } from '../../lib/navGuard'
 import { type Pack, type GameState } from '../../types/quiz'
 
 // ── Выбор пакета (новое: раньше пакет был один, зашитый в код) ──
@@ -32,7 +32,7 @@ export function PackPicker({ current }: { current: GameState }) {
           ? 'Пакетов пока нет. Их создают в редакторе — вкладка «Редактор», кнопка «+ Новый пакет».'
           : 'Сначала выбери пакет в списке выше — из него соберётся игра.', selectRef.current)
         if (current.pack_id && !confirm('Создать новую игру с пакетом «' + packs.find(p => p.id === sel)?.name + '»? Командам придётся зарегистрироваться заново.')) return
-        const from = screenFrom(current)
+        const from = exactScreen(current)
         void runAction('запуск игры с выбранным пакетом', () => selectPackAndStart(sel, from)).catch(quietStale)
       }}>{current.pack_id ? 'Создать новую игру' : 'НАЧАТЬ ИГРУ'}</MainButton>
       <Hint text={hint.text} />

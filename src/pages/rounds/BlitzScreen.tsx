@@ -89,6 +89,9 @@ export function BlitzScreen({ pack, round, gameState }: {
         void afterBlitzFinished(round.id, blitzShownIds(state, next)).catch(err =>
           console.warn('банк блица: неотыгранные не вернулись —', err instanceof Error ? err.message : err))
       }
+    } catch (err) {
+      // Переход на табло повторно проверит запись и восстановит пропуски.
+      console.warn('Блиц не подтвердил запись', err)
     } finally { busy.current = false }
   }
 

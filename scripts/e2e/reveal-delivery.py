@@ -73,6 +73,20 @@ def check(page, build, out):
         print(method, submission(r)['question_ref'], flush=True)
         return r
 
+    def receipt(state, timeout=10000):
+        label, paths = {
+            'sending': ('Отправляется', 1),
+            'saved': ('Доставлено', 2),
+            'error': ('Нет подтверждения. Повторите отправку или сообщите ведущему', 0),
+        }[state]
+        status = page.locator('.pl-card .qp-checks[role=status]')
+        expect(status).to_have_attribute('data-state', state, timeout=timeout)
+        expect(status).to_be_visible()
+        expect(status).to_have_accessible_name(label)
+        expect(status.locator('svg path')).to_have_count(paths)
+        if state == 'error':
+            expect(status).to_have_text('!')
+
     def shot(name):
         assert not errors, errors
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -92,33 +106,50 @@ def check(page, build, out):
     field.fill('Рим', timeout=60000)
     page.locator('.pl-send').tap()
     first = request()
+    assert submission(first)['answer_text'] == 'Рим'
+    receipt('sending')
     first.fulfill(body='null', headers=headers)
     page.wait_for_function("localStorage.getItem('qp-answer-queue') === null")
-    status = page.locator('.pl-sent')
-    page.wait_for_timeout(500)
-    expect(status).to_contain_text('не подтверждён', timeout=20000)
+    # Успех HTTP без строки и без ответа в team_sheet не подтверждает доставку.
+    receipt('error', timeout=20000)
     expect(page.locator('.pl-send')).to_have_text('Повторить отправку')
-    print('RPC without row', status.inner_text())
-    assert 'не подтвержд' in status.inner_text().lower()
+    expect(page.locator('.pl-send')).to_be_enabled()
     shot('unconfirmed')
     page.locator('.pl-send').tap()
     again = request()
     assert submission(again)['answer_text'] == 'Рим'
+    receipt('sending')
     again.fulfill(body='null', headers=headers)
-    expect(status).to_contain_text('не подтверждён', timeout=20000)
+    receipt('error', timeout=20000)
+    expect(page.locator('.pl-send')).to_have_text('Повторить отправку')
     field.fill('Париж')
     page.locator('.pl-send').tap()
     retry = request()
     row = submission(retry)
+    assert (row['question_ref'], row['answer_text'], row['stake']) == ('q-q1', 'Париж', 1)
+    receipt('sending')
+    # На сервере ответ принят уже во второй фазе. После сверки в ней
+    # остаётся поле для правок, в третьей виден только сохранённый ответ.
     data['answers'] = [dict(row, id='a', stake=2)]
     session['melody']['rv']['phase'] = 2
     retry.fulfill(json=data['answers'][0], headers=headers)
-    expect(status).to_have_text('Отправлено: Париж', timeout=20000)
+    expect(page.locator('.pl-notice')).to_contain_text('ФАЗА 2', timeout=20000)
+    receipt('saved', timeout=20000)
+    expect(field).to_have_value('Париж')
+    expect(field).to_be_enabled()
+    expect(page.locator('.pl-send')).to_be_disabled()
     session['melody']['rv']['phase'] = 3
-    expect(status).to_contain_text('Ответ принят в фазе 2: Париж', timeout=20000)
+    expect(page.get_by_test_id('reveal-locked')).to_contain_text('Ваш ответ · Париж', timeout=20000)
+    expect(field).to_have_count(0)
+    expect(page.locator('.pl-send')).to_have_count(0)
+    receipt('saved')
     shot('locked')
+    data['answers'][0]['is_correct'] = True
     session['melody']['rv']['phase'] = 'review'
-    expect(status).to_have_text('Ваш ответ: Париж', timeout=20000)
+    expect(page.locator('.pl-notice')).to_contain_text('РАЗБОР', timeout=20000)
+    expect(page.locator('.pl-card-body')).to_contain_text('Ваш ответ · Париж')
+    expect(page.locator('.pl-list strong[role=status]')).to_have_text('Верно', timeout=10000)
+    receipt('saved')
     shot('review')
     # Устаревший снимок фазы остаётся на телефоне даже после нуля.
     def stamp(t):
@@ -145,11 +176,15 @@ def check(page, build, out):
     page.locator('.pl-send').tap()
     late = request()
     row = submission(late)
-    assert row['stake'] == 3 and 'expiresAt' not in row
+    assert (row['question_ref'], row['answer_text'], row['stake']) == ('q-q2', 'Черновик', 3)
+    receipt('sending')
     expect(page.locator('.pl-send')).to_have_text('Приём закрыт', timeout=9000)
+    receipt('sending')
     data['answers'] = [dict(row, id='a2')]
     late.fulfill(json=data['answers'][0], headers=headers)
-    expect(status).to_contain_text('Отправлено: Черновик', timeout=10000)
+    receipt('saved')
+    expect(field).to_have_value('Черновик')
+    expect(page.locator('.pl-send')).to_be_disabled()
     # Safari без Vibration API. Получение фазы раньше старта, закрытие без обновления.
     page.evaluate('Object.defineProperty(navigator, "vibrate", {value: undefined})')
     start = time() + 3
@@ -164,13 +199,15 @@ def check(page, build, out):
     expect(page.get_by_role('button', name='Вибрация за пять секунд')).to_have_count(0)
     shot('bidding')
     assert page.evaluate('window.pulses.length') == 1
-    keys.first.tap()
+    page.get_by_role('button', name='10 секунд', exact=True).tap()
     post = request()
     bid = submission(post)
-    assert bid['question_ref'] == 'q-mel-0-0-bid' and 'expiresAt' not in bid
+    assert (bid['question_ref'], bid['answer_text'], bid['round_number']) == ('q-mel-0-0-bid', '10', 1)
+    receipt('sending')
     data['answers'] = [dict(bid, id='b1')]
     post.fulfill(json=data['answers'][0], headers=headers)
-    expect(status).to_contain_text('Ставка принята')
+    receipt('saved', timeout=5000)
+    expect(page.locator('.mel-keys button.sel .mk-v')).to_have_text('10')
     expect(keys).to_have_count(0, timeout=9000)
     expect(page.locator('.mel-wait')).to_contain_text('СТАВКИ ЗАКРЫТЫ')
     marks = page.evaluate('''performance.getEntriesByType('mark')

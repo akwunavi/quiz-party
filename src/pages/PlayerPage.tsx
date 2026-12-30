@@ -1,3 +1,4 @@
+import { acceptsRoundAnswers } from '../lib/roundRoute'
 import './gamePause.css'
 import '../theatre/player.css'
 import { claimTransfer } from '../lib/transport/teamDevice'
@@ -105,12 +106,12 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
     return <AnagramPlayer key={`${gameState.game_id}-${round.questions[gameState.question_index]?.id ?? 'none'}`}
       team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
-  // «Скрэмбл» фазы «время ответов» не использует (ответ показывается после
-  // каждого вопроса) — общий AnswerForm сюда пускать нельзя
-  if (phase === 'answer_time' && round?.mechanic === 'anagram')
+  // Старый пульт мог выставить answer_time даже для механики без сбора.
+  // Её закрытые вопросы и ставки не должны попасть в общую форму.
+  if (phase === 'answer_time' && round && !acceptsRoundAnswers(round))
     return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
   if (phase === 'question' && round?.mechanic === 'jeopardy')
-    return <JeopardyPlayer team={team} gameState={gameState} round={round}
+    return <JeopardyPlayer key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, gameState.question_index, !!gameState.timer_started_at])} team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'blitz')
     return <BlitzPlayer team={team} gameState={gameState} round={round} />

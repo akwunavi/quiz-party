@@ -76,6 +76,12 @@ def check(origin,pin,api,browser,out):
         tap('Завершить приём')
         tap('Сохранить ответы')
         tap('Показать разбор')
+        tap('← НАЗАД')
+        expect(a.get_by_role('button',name='Показать разбор',exact=True)).to_be_visible(timeout=15000)
+        expect(p.locator('.wg-phone')).to_be_visible(timeout=15000)
+        expect(p.locator('.pl-card')).to_have_count(0)
+        assert api('session')['phase']=='question' and api('session')['melody']['wagers']['1']['phase']=='closed'
+        tap('Показать разбор')
         expect(h.locator('body')).to_contain_text('Панда',timeout=20000)
         h.wait_for_timeout(2500)
         for width in [1280,1920]:

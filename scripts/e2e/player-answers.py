@@ -101,7 +101,12 @@ def check(origin, pin, api, out):
         expect(first.locator('.pl-send')).to_be_disabled()
         first.get_by_placeholder('Ответ', exact=True).fill('Париж')
         expect(first.locator('.pl-draft')).to_be_visible()
-        expect(first.get_by_role('status')).to_have_attribute('data-state', 'saved')
+        # Подтверждение относится к сохранённому Риму, не к черновику «Париж».
+        previous = first.locator('.qp-checks[role=status]')
+        expect(previous).to_have_attribute('data-state', 'saved')
+        expect(previous.locator('svg path')).to_have_count(2)
+        expect(previous).to_be_hidden()
+        expect(first.get_by_role('status', name='Доставлено')).to_have_count(0)
         stored('Текст', 'Рим')
         shot('draft')
         offline = True

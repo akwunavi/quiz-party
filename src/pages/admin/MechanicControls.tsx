@@ -10,6 +10,8 @@ import { RemoteSeconds } from '../RemoteClock'
 import { MainButton } from './Dock'
 import { raceOf } from '../../lib/bulldog/bets'
 import { gotoAnswers } from '../../lib/gameActions'
+import { backToTitle } from '../../lib/hostNavigation'
+import { afterRoundPlan } from '../../lib/afterRound'
 import { runHostAction } from '../../lib/actionStatus'
 import { screenFrom } from '../../lib/navGuard'
 import { DuelControls } from './DuelControls'
@@ -54,8 +56,12 @@ export function MechanicControls({ pack, round, gameState, teams, answers,
             телефоне была ровно одна кнопка «ЗАВЕРШИТЬ РАУНД» и надпись
             «управляется с проектора» — вести раунд с телефона было нельзя. */}
         {isJeopardy && (
-          <JeopardyControls round={round} gameState={gameState}
-            onBack={backToIntro} onFinish={endRound} />
+          <JeopardyControls key={JSON.stringify([gameState.game_id, gameState.round_number])} round={round} gameState={gameState} teams={teams} answers={answers}
+            onBack={screen => runHostAction('назад к раунду', () => backToTitle(screen))}
+            onFinish={screen => {
+              const next = afterRoundPlan(pack, screen)
+              runHostAction(next.label, next.run)
+            }} />
         )}
 
         {round.mechanic === 'melody_duel' && (

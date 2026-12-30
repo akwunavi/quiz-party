@@ -3,6 +3,8 @@ import { room } from '../lib/transport'
 import { createPollLoop } from '../lib/pollLoop'
 import type { Answer } from '../types/quiz'
 
+const EMPTY = { rows: [] as Answer[], counts: [] as number[], ready: false }
+
 const BACKOFF_STEPS = [5000, 10000]
 
 /** @param intervalMs Период опроса. По умолчанию 2000 — обычным экранам
@@ -18,9 +20,10 @@ export function useAnswers(gameId: string | null, roundNumber?: number, interval
 
 export function useAnswerSheet(gameId: string | null, roundNumber: number | undefined, intervalMs: number, teamId?: string, race = false) {
   // Пустая ведомость и ещё не завершившееся первое чтение — разные состояния.
-  const [sheet, setSheet] = useState<{ rows: Answer[]; counts: number[]; ready: boolean }>({
-    rows: [], counts: [], ready: false,
-  })
+  // Эффекты выполняются после рендера. До первого чтения нового раунда
+  // нельзя даже на один кадр отдавать строки и ставки предыдущего.
+  const scope = JSON.stringify([gameId, roundNumber, teamId, race])
+  const [sheet, setSheet] = useState({ ...EMPTY, scope: '' })
   useEffect(() => {
     if (!gameId) return
     const loop = createPollLoop(
@@ -28,11 +31,11 @@ export function useAnswerSheet(gameId: string | null, roundNumber: number | unde
         if (teamId && roundNumber !== undefined) return room.playerSheet(gameId, roundNumber, teamId, race)
         return { rows: await room.listAnswers(gameId, roundNumber), counts: [] }
       },
-      data => setSheet({ ...data, ready: true }),
+      data => setSheet({ ...data, ready: true, scope }),
       { intervalMs, backoffStepsMs: BACKOFF_STEPS },
     )
     void loop.poll()
     return () => loop.stop()
-  }, [gameId, roundNumber, intervalMs, teamId, race])
-  return sheet
+  }, [gameId, roundNumber, intervalMs, teamId, race, scope])
+  return sheet.scope === scope && gameId ? sheet : EMPTY
 }

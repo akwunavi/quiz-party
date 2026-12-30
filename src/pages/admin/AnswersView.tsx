@@ -2,7 +2,8 @@ import { MainButton } from './Dock'
 import { useEffect, useState } from 'react'
 import { useGameState } from '../../hooks/useGameState'
 import { type LoadedPack } from '../../lib/packLoader'
-import { revealAnswer, gotoAnswers, startAnswerTime, setPhase } from '../../lib/gameActions'
+import { backFromReview } from '../../lib/hostNavigation'
+import { revealAnswer, gotoAnswers } from '../../lib/gameActions'
 import { runAction, runHostAction } from '../../lib/actionStatus'
 import { afterRoundPlan } from '../../lib/afterRound'
 import { autocheck } from '../../lib/autocheck'
@@ -30,7 +31,7 @@ export function AnswersView({ pack, round, gameState, answers, teams, onGrade }:
   const exit = afterRoundPlan(pack, gameState)
   const [hideOn] = useHideAnswers()
   const paperMode = pack.settings?.play_mode === 'paper'
-  const recapOn = !!(round.settings as { recap_before_answers?: boolean }).recap_before_answers
+  const back = backFromReview(round, gameState)
 
   // Запасное автораскрытие. Основной таймер (3 с) — на проекторе (ShowAnswers); если его вкладка спит/скрыта, ответ
   // раньше не раскрывался вообще. Пульт ведущего дублирует его с запасом (6 с): запись идёт с `from`, а уже
@@ -94,16 +95,7 @@ export function AnswersView({ pack, round, gameState, answers, teams, onGrade }:
       })}
 
       <div className="adm-answers-nav">
-        {/* На первом вопросе разбора «Назад» раньше просто гас — вернуться
-            во «время ответов» или к повтору вопросов было некуда, хотя
-            маршрут туда есть (см. RoundView.goBack). */}
-        <button className="adm-btn" onClick={() => {
-          // 9.78: только если разбор всё ещё на этом вопросе (lib/navGuard.ts)
-          const from = screenFrom(gameState)
-          if (step > 0) { runHostAction('предыдущий ответ', () => gotoAnswers(step - 1, true, from)); return }
-          if (recapOn) runHostAction('назад к повтору вопросов', () => setPhase('recap', from))
-          else runHostAction('назад ко времени ответов', () => startAnswerTime(from))
-        }}>← НАЗАД</button>
+        {back && <button className="adm-btn" onClick={() => runHostAction(back.label, back.run)}>← НАЗАД</button>}
         {/* Пока ответ не раскрыт, главное действие — раскрыть его (раньше кнопки на пульте не было вовсе:
             раскрытие зависело от авто-таймера на проекторе). Повторное нажатие безопасно: патч уже достигнутого
             состояния ничего не пишет (navGuard.targetReached), анимации не перезапускаются. */}

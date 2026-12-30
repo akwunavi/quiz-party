@@ -4,7 +4,7 @@ import { useGameState } from '../../hooks/useGameState'
 import { type LoadedPack } from '../../lib/packLoader'
 import { showSlide } from '../../lib/gameActions'
 import { runAction } from '../../lib/actionStatus'
-import { navFrom, quietStale } from '../../lib/navGuard'
+import { exactScreen, quietStale } from '../../lib/navGuard'
 
 /** Показ слайдов-брифингов из админки. Работает в ЛЮБОЙ фазе: слайд не
  *  привязан к раунду, и вернуться можно туда же, откуда ушёл. */
@@ -26,7 +26,7 @@ export function InfoSlidesButtons({ pack, gameState }: {
           {slides.map((sl, i) => (
             <button key={sl.id} className="adm-btn"
               onClick={() => {
-                void runAction('показ слайда', () => showSlide(i, navFrom(gameState))).catch(quietStale)
+                void runAction('показ слайда', () => showSlide(i, exactScreen(gameState))).catch(quietStale)
                 setOpen(false)
               }}>
               {i + 1}. {sl.title || 'без названия'}

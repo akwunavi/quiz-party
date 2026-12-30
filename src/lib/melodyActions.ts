@@ -24,10 +24,14 @@ function updateTrack(base: GameState, fn: BagFn) {
   return updateMelodyBag(base, fn, 3, melodyGuard(base))
 }
 
+function isTrackAnswer(gs: GameState, answer: Answer) {
+  return answer.game_id === gs.game_id && answer.round_number === gs.round_number &&
+    !!gs.melody?.key && answer.question_ref === 'q-mel-' + gs.melody.key
+}
+
 function sameTurn(gs: GameState, current: MelodyState, answer?: Answer) {
   const origin = gs.melody ?? {}
-  if (answer && (answer.game_id !== gs.game_id || answer.round_number !== gs.round_number ||
-      answer.question_ref !== 'q-mel-' + origin.key)) return false
+  if (answer && !isTrackAnswer(gs, answer)) return false
   const turn = origin.turn ?? 0
   if (!melodyMatches(current, { key: origin.key, stage: ['answering', 'passed'], turn })) return false
   const team = current.order?.[turn]
@@ -105,7 +109,7 @@ export async function autoJudgeMelody(gs: GameState, ans: Answer, j: JudgeResult
   bidSec: number): Promise<'written' | 'skipped' | 'conflict'> {
   const m = gs.melody ?? {}
   const key = m.key
-  if (!key) return 'skipped'
+  if (!key || !isTrackAnswer(gs, ans)) return 'skipped'
   const turn = m.turn ?? 0
   const text = ans.answer_text
   let pts = 0
@@ -132,7 +136,7 @@ export async function healMelodyWin(gs: GameState, answers: Answer[]): Promise<b
   const j = m.judge
   if (!j || j.verdict !== 'ok' || j.key !== m.key || j.team !== m.wonTeam
     || j.round !== gs.round_number || j.game !== gs.game_id) return false
-  const row = answers.find(a => a.team_id === m.wonTeam && a.question_ref === `q-mel-${m.key}`)
+  const row = answers.find(a => a.team_id === m.wonTeam && isTrackAnswer(gs, a))
   if (!row || row.is_correct != null) return false
   await room.patchAnswer(row.id, { is_correct: true, stake: m.wonPts ?? 0 }, { onlyUngraded: true })
   return true

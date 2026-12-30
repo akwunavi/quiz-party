@@ -1,4 +1,4 @@
-import { screenFrom } from '../../lib/navGuard'
+import { exactScreen } from '../../lib/navGuard'
 import type { GameState } from '../../types/quiz'
 import { SecretFinale } from './SecretFinale'
 import { HostActions } from '../../components/screens/ProjectorControls'
@@ -27,7 +27,7 @@ import { tableSize } from './tableSize'
 import { FinalCinematic } from '../../components/FinalCinematic'
 import { TeamMark } from '../../components/TeamMark'
 function NewGameButton({ gameState }: { gameState: GameState }) {
-  return <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame(gameState.game_id, screenFrom(gameState)).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.')) }}>⟲ Новая игра</button>
+  return <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame(gameState.game_id, exactScreen(gameState)).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.')) }}>⟲ Новая игра</button>
 }
 
 export function Finale({ pack, gameState }: {

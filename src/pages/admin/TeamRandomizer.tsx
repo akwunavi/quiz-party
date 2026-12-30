@@ -1,9 +1,9 @@
 import { isLocalMode } from '../../lib/transport/mode'
 import { useEffect, useState } from 'react'
 import { clearLobby } from '../../lib/gameActions'
-import { runAction, runHostAction } from '../../lib/actionStatus'
+import { runAction } from '../../lib/actionStatus'
 import { teamColor } from '../../lib/teamColors'
-import { patchSessionFrom, screenFrom } from '../../lib/navGuard'
+import { patchSessionFrom, exactScreen } from '../../lib/navGuard'
 import { type Team, type GameState } from '../../types/quiz'
 
 // ── Рандомайзер команд (перенос as is) ──
@@ -40,7 +40,7 @@ export function TeamRandomizer({ gameState, lobby, draw }: { gameState: GameStat
   const publish = async () => {
     if (!preview) return
     setPublishing(true)
-    try { await runAction('Рандомайзер команд', () => patchSessionFrom(screenFrom(gameState), { random_groups: preview })) }
+    try { await runAction('Рандомайзер команд', () => patchSessionFrom(exactScreen(gameState), { random_groups: preview })) }
     catch { /* runAction reports errors in the host panel. */ }
     finally { setPublishing(false) }
   }
@@ -64,7 +64,7 @@ export function TeamRandomizer({ gameState, lobby, draw }: { gameState: GameStat
             const ids = lobby.teams.map(t => t.id)
             if (!confirm(`Удалить команды из этого лобби? Всего команд — ${ids.length}. История прошлых игр сохранится.`)) return
             if (!confirm('Командам придётся подключиться заново. Удалить?')) return
-            runHostAction('очистка лобби', () => clearLobby(lobby.game, ids))
+            void runAction('очистка лобби', () => clearLobby(lobby.game, ids))
               .then(() => alert('Команды удалены из лобби.'))
               .catch(e => alert(e instanceof Error ? e.message : 'Очистка не подтверждена'))
         }}>Очистить лобби · {lobby.teams.length}</button>}

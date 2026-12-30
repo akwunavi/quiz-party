@@ -1,22 +1,9 @@
-import type { GameState, MechanicKey } from '../types/quiz'
+import type { GameState } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './roundMeta'
 import { gotoAnswers, gotoQuestion, gotoRound, setPhase, slideForRound, startAnswerTime } from './gameActions'
-import { screenFrom } from './navGuard'
+import { exactScreen, forwardFrom, screenFrom } from './navGuard'
 
-// Новый тип раунда должен выбрать маршрут при компиляции. Особые механики
-// сохраняют свой пульт. Общие переходы используют снимок того же экрана.
-export const routes = {
-  standard: 'questions', test_stop: 'questions', rebus: 'questions',
-  stakes_unique: 'questions', stakes_free: 'questions', thematic_x2: 'questions',
-  crossword: 'questions', sprint: 'sheet', anagram: 'anagram',
-  jeopardy: 'board', race: 'board', melody: 'board', blitz: 'board',
-  four_pics: 'board', melody_duel: 'board', spy: 'board', maze: 'board', wager: 'board',
-} as const satisfies Record<MechanicKey, 'questions' | 'sheet' | 'anagram' | 'board'>
-
-export function interactiveRound(round: LoadedRound, phase: string) {
-  return routes[round.mechanic] === 'board' &&
-    !(round.mechanic === 'wager' && phase === 'show_answers')
-}
+export { routes, interactiveRound } from './roundRoute'
 
 export function introDone(pack: LoadedPack, state: GameState) {
   return gotoRound(0, slideForRound(pack.settings?.info_slides, 0) ?? undefined, screenFrom(state))
@@ -25,7 +12,7 @@ export function introDone(pack: LoadedPack, state: GameState) {
 // Стадия интерактивного раунда может смениться без смены номера вопроса.
 // Не прерываем новый ход кнопкой со старой панели.
 export function backToTitle(state: GameState) {
-  return setPhase('round_intro', { ...screenFrom(state), expectedRev: state.state_rev })
+  return setPhase('round_intro', exactScreen(state))
 }
 
 export function hasRecap(round: LoadedRound) {
@@ -34,7 +21,7 @@ export function hasRecap(round: LoadedRound) {
 }
 
 export function afterLastQuestion(round: LoadedRound, state: GameState) {
-  const from = screenFrom(state)
+  const from = forwardFrom(state)
   if (hasRecap(round)) return { label: 'повтор вопросов', run: () => setPhase('recap', from) }
   if (round.answers_reveal === 'after_question') {
     return { label: 'переход к разбору ответов', run: () => gotoAnswers(0, false, from) }
@@ -46,4 +33,18 @@ export function backFromAnswerTime(round: LoadedRound, state: GameState) {
   const from = screenFrom(state)
   if (hasRecap(round)) return { label: 'назад к повтору вопросов', run: () => setPhase('recap', from) }
   return { label: 'назад к вопросам', run: () => gotoQuestion(round.questions.length - 1, from) }
+}
+
+// Не открываем сбор обычных ответов после завершения спринта или торга.
+export function backFromReview(round: LoadedRound, state: GameState) {
+  const from = screenFrom(state)
+  if (state.question_index > 0) return {
+    label: 'предыдущий ответ', run: () => gotoAnswers(state.question_index - 1, true, from),
+  }
+  if (round.mechanic === 'sprint') return null
+  if (round.mechanic === 'wager') return {
+    label: 'назад к раунду', run: () => gotoQuestion(0, from),
+  }
+  if (hasRecap(round)) return { label: 'назад к повтору вопросов', run: () => setPhase('recap', from) }
+  return { label: 'назад ко времени ответов', run: () => startAnswerTime(from) }
 }

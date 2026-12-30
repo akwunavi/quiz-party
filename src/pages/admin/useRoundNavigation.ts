@@ -5,7 +5,7 @@ import { type LoadedPack } from '../../lib/packLoader'
 import { gotoQuestion, revealAnswer, gotoAnswers, startAnswerTime, setPhase, gotoQuestionShown } from '../../lib/gameActions'
 import { runHostAction } from '../../lib/actionStatus'
 import { afterRoundPlan } from '../../lib/afterRound'
-import { screenFrom } from '../../lib/navGuard'
+import { forwardFrom, screenFrom } from '../../lib/navGuard'
 import { type Answer, type Team, type GameState } from '../../types/quiz'
 import { anagramAdvance, anagramBack, anagramAllAnswered, anagramFirst, anagramWasRun } from '../../lib/anagram'
 import { serverNow } from '../../lib/serverClock'
@@ -61,7 +61,7 @@ export function useRoundNavigation({ pack, round, gameState, teams, answers }: R
         return runAfterRound()
       }
       if (step + 1 < round.questions.length) {
-        runHostAction('следующий вопрос', () => gotoQuestion(step + 1, from)); return
+        runHostAction('следующий вопрос', () => gotoQuestion(step + 1, forwardFrom(gameState))); return
       }
 
       const next = afterLastQuestion(round, gameState)

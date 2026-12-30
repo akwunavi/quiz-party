@@ -12,8 +12,8 @@ vi.mock('../stakesPenaltyActions', () => ({
 }))
 vi.mock('../packLoader', () => ({ loadPack: async () => ({ rounds: [] }) }))
 vi.mock('../transport/mode', () => ({ isLocalMode: () => true }))
-import { afterLastQuestion, backFromAnswerTime, backToTitle, introDone, interactiveRound, routes } from '../hostNavigation'
-import { StaleNavError, screenFrom } from '../navGuard'
+import { afterLastQuestion, backFromAnswerTime, backFromReview, backToTitle, introDone, interactiveRound, routes } from '../hostNavigation'
+import { StaleNavError, forwardFrom, navMatches, screenFrom } from '../navGuard'
 import { resetGame, revealAnswer, selectPackAndStart } from '../gameActions'
 import { isQuizCache } from '../resetQuizCache'
 
@@ -85,6 +85,24 @@ describe('Экран, с которого ведущий дал команду',
     expect(interactiveRound(r, 'question')).toBe(true)
     expect(interactiveRound(r, 'show_answers')).toBe(false)
     expect(Object.keys(routes)).toHaveLength(18)
+  })
+
+  it('первый автозапуск не блокирует переход, повтор отсчёта и пауза блокируют', () => {
+    const waiting = { ...view, timer_started_at: null }
+    expect(navMatches(view, forwardFrom(waiting))).toBe(true)
+    expect(navMatches(view, screenFrom(waiting))).toBe(false)
+    expect(navMatches({ ...view, pause_ms: 10 }, forwardFrom(waiting))).toBe(false)
+    expect(navMatches({ ...view, timer_started_at: '2026-01-01T10:01:00Z' }, forwardFrom(view))).toBe(false)
+  })
+
+  it('возврат из разбора не возобновляет приём в спринте и не показывает выбывшие темы', async () => {
+    const review = { ...view, phase: 'show_answers', timer_started_at: null, reveal: true }
+    room.readSession.mockResolvedValue(review)
+    expect(backFromReview({ mechanic: 'sprint' } as LoadedRound, review)).toBeNull()
+    await backFromReview({ mechanic: 'wager' } as LoadedRound, review)!.run()
+    expect(room.casSession).toHaveBeenCalledWith('test', 11, {
+      phase: 'question', question_index: 0, timer_started_at: null, reveal: false,
+    })
   })
 
   it('аварийный сброс оставляет соседние приложения в покое', () => {

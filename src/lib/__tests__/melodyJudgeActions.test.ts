@@ -466,9 +466,21 @@ describe('вердикт не переживает новый старт тре�
     fake.set({ ...fake.get(), round_number: 2 })
     const gs = fake.get()
     await expect(passMelody(gs, row(A), { onlyIfJudge: { key: '0-0', turn: 0, team: A } })).rejects.toThrow()
-    // и автопроверка судит новый ответ заново (вердикт «чужой» → перезапись)
-    expect(await autoJudgeMelody(gs, row(A), MAYBE, 4)).toBe('written')
+    // Старая строка не относится к текущему раунду даже при одинаковом ключе.
+    expect(await autoJudgeMelody(gs, row(A), MAYBE, 4)).toBe('skipped')
+    expect(await autoJudgeMelody(gs, row(A, '0-0', { round_number: 2 }), MAYBE, 4)).toBe('written')
     expect(fake.get().melody!.judge).toMatchObject({ verdict: 'maybe', round: 2 })
     expect((fake.get().melody!.jlog!['0-0']).length).toBe(1)
   })
+})
+
+it.each([{ round_number: 0 }, { game_id: 'g2' }])('одноимённый трек другого раунда не меняет победителя %o', async delta => {
+  const { autoJudgeMelody, healMelodyWin } = await import('../melodyActions')
+  fake.set(answering())
+  const stale = row(A, '0-0', delta)
+  expect(await autoJudgeMelody(fake.get(), stale, OK, 4)).toBe('skipped')
+  expect(events).toEqual([])
+  expect(await autoJudgeMelody(fake.get(), row(A), OK, 4)).toBe('written')
+  expect(await healMelodyWin(fake.get(), [stale])).toBe(false)
+  expect(fake.patches).toHaveLength(1)
 })

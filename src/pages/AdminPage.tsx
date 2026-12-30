@@ -22,7 +22,7 @@ import { useAnswers } from '../hooks/useAnswers'
 import { displayRoundNumber } from '../lib/packLoader'
 import { gotoRound, slideForRound, gotoQuestion, startGame } from '../lib/gameActions'
 import { runHostAction } from '../lib/actionStatus'
-import { screenFrom } from '../lib/navGuard'
+import { exactScreen } from '../lib/navGuard'
 import { usePackOffline } from '../hooks/usePackOffline'
 import { VoiceStatusLine } from '../components/VoiceStatusLine'
 import { TeamName } from '../components/TeamName'
@@ -97,7 +97,7 @@ export function AdminPage() {
     if (!confirm('Начать раунд «' + title + '» на проекторе? Текущий показ прервётся.')) return
     close()
     runHostAction('переход к раунду',()=>gotoRound(i,
-      slideForRound(pack.settings?.info_slides,i)??undefined,screenFrom(gameState)))
+      slideForRound(pack.settings?.info_slides,i)??undefined,exactScreen(gameState)))
   }
   const browse=(dir:number)=>{
     const target=idx+dir
@@ -143,7 +143,7 @@ export function AdminPage() {
               лишь выбор раунда; в Лесу и ny-темах кнопки проектора скрыты — ведущий не знал, как начать. */}
           <MainButton className="adm-btn primary" onClick={() => {
             if (teams.length === 0 && !confirm('Пока ни одна команда не подключилась. Всё равно начать игру?')) return
-            const from = screenFrom(gameState)
+            const from = exactScreen(gameState)
             runHostAction('старт игры', () => startGame({ intro: !!pack.settings?.show_intro,
               slide: slideForRound(pack.settings?.info_slides, 0) ?? undefined }, from))
           }}>Начать игру</MainButton>
@@ -227,7 +227,7 @@ export function AdminPage() {
             {item&&<><p>{item.question_text||'Вопрос с медиа'}</p><SecretAnswer revealed={false} resetKey={item.id}>{correctOf(item)}</SecretAnswer></>}
             {!!focus.questions.length&&<div className="remote-numbers">{focus.questions.filter(q=>phase!=='show_answers'||preview.r!==rn||!q.hidden).map((q,j)=><button className={'adm-btn'+(j===preview.q?' primary':'')} key={q.id} onClick={()=>previewAt(preview.r,j)}>{j+1}</button>)}</div>}
             {item&&rn===preview.r&&visible&&phase==='question'&&idx!==preview.q&&round.mechanic!=='four_pics'&&round.mechanic!=='anagram'&&
-              <button className="adm-btn" onClick={()=>{if(confirm('Перейти к вопросу '+(preview.q+1)+' и запустить его заново?')){close();runHostAction('перейти к вопросу',()=>gotoQuestion(preview.q,screenFrom(gameState)))}}}>Перейти к вопросу {preview.q+1}</button>}
+              <button className="adm-btn" onClick={()=>{if(confirm('Перейти к вопросу '+(preview.q+1)+' и запустить его заново?')){close();runHostAction('перейти к вопросу',()=>gotoQuestion(preview.q,exactScreen(gameState)))}}}>Перейти к вопросу {preview.q+1}</button>}
             {canStartRound(preview.r)&&<button className="adm-btn" onClick={()=>confirmRound(preview.r)}>К началу раунда</button>}
           </div>}
           {pack.rounds.map((r,j)=><button key={r.id} className="adm-btn" onClick={()=>j===rn || !canStartRound(j) ? previewAt(j,-1) : confirmRound(j)}>{j===rn?'● ':''}Р{displayRoundNumber(pack,j)} · {r.title_lines.join(' ')}</button>)}

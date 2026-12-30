@@ -23,7 +23,7 @@ import { prefetchArena } from '../lib/bulldog/arena/prefetch'
 import { installAudioKeepAlive } from '../lib/audioKeepAlive'
 import { QuestionAutomation } from '../components/QuestionAutomation'
 import { afterLastQuestion, backToTitle, introDone } from '../lib/hostNavigation'
-import { screenFrom, quietStale } from '../lib/navGuard'
+import { exactScreen, forwardFrom, screenFrom, quietStale } from '../lib/navGuard'
 import { getRoomId } from '../lib/room'
 import { mediaUrl, primeMedia, releaseMedia } from '../lib/media'
 import { collectUsedPaths } from '../lib/usedPaths'
@@ -220,7 +220,7 @@ function HostInner({ gameState, pack }: {
   const lobbyActions = (
     <HostActions>
       <button className="ghost dark" onClick={() => {
-        if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame(gameState.game_id, screenFrom(gameState)).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.'))
+        if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame(gameState.game_id, exactScreen(gameState)).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.'))
       }}>⟲ Сменить пакет</button>
       <button onClick={() => void startGame({ intro: !!pack?.settings?.show_intro,
         slide: slideForRound(pack?.settings?.info_slides, 0) ?? undefined }, screenFrom(gameState)).catch(quietStale)}>
@@ -285,7 +285,7 @@ function HostInner({ gameState, pack }: {
                 const p = packs.find(x => x.id === selectedId)
                 if (p && p.status === 'draft' &&
                     !confirm('Пакет — черновик (валидатор не пройден). Играть как есть?')) return
-                void selectPackAndStart(selectedId, screenFrom(gameState)).catch(e=>alert(e.message))
+                void selectPackAndStart(selectedId, exactScreen(gameState)).catch(e=>alert(e.message))
               }}>
               Начать игру
             </button>
@@ -533,7 +533,7 @@ function HostInner({ gameState, pack }: {
 
   // ── Своя игра: сетка плиток ──
   if (gameState.phase === 'question' && round.mechanic === 'jeopardy') {
-    return <JeopardyBoard pack={pack} round={round} gameState={gameState} />
+    return <JeopardyBoard key={JSON.stringify([gameState.game_id, gameState.round_number])} pack={pack} round={round} gameState={gameState} />
   }
 
   // ── «Скрэмбл»: доска плиток ──
@@ -584,11 +584,13 @@ function HostInner({ gameState, pack }: {
             <BackBtn gameState={gameState} />
             {(revealMode === 'after_question' || round.mechanic === 'jeopardy') && !gameState.reveal &&
               <button onClick={() => void revealAnswer(screenFrom(gameState)).catch(quietStale)}>Показать ответ</button>}
-            {gameState.question_index + 1 < round.questions.length
-              ? <button onClick={() => void gotoQuestion(gameState.question_index + 1, screenFrom(gameState)).catch(quietStale)}>Дальше →</button>
-              : revealMode === 'after_round'
-                ? <button onClick={() => void afterLastQuestion(round, gameState).run().catch(quietStale)}>Время ответов →</button>
-                : <AfterRoundNav pack={pack} gameState={gameState} />}
+            {(revealMode !== 'after_question' || gameState.reveal) && (
+              gameState.question_index + 1 < round.questions.length
+                ? <button onClick={() => void gotoQuestion(gameState.question_index + 1, forwardFrom(gameState)).catch(quietStale)}>Дальше →</button>
+                : <button onClick={() => void afterLastQuestion(round, gameState).run().catch(quietStale)}>
+                    {revealMode === 'after_round' ? 'Время ответов →' : 'К ответам →'}
+                  </button>
+            )}
           </HostActions>
     )
     // «Волшебный лес»: кроссворд — утверждённое «Созвездие светлячков» (те же слоты звука/автопоказа/кнопок; гонг — у одуванчика)

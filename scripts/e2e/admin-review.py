@@ -216,7 +216,7 @@ def panels():
     text(p, "Обновить список").click()
     text(p, pack["name"]).wait_for()
     bad = "packs"
-    text(p, "Банк").click()
+    text(p, "Банк вопросов").click()
     p.get_by_text("Не удалось открыть банк", exact=False).first.wait_for()
     assert "packs" not in writes, writes
     text(p, "Новый пакет").click()

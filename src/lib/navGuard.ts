@@ -84,6 +84,21 @@ export function screenFrom(state: GameState): NavFrom {
   return from
 }
 
+/** Во время обычного перехода проектор может впервые запустить таймер
+ * раньше ближайшего опроса пульта. Уже видимый отсчёт защищаем от повтора.
+ * Для раскрытия ответа и прерывания остаётся строгая проверка. */
+export function forwardFrom(state: GameState): NavFrom {
+  const from = screenFrom(state)
+  if (state.phase === 'question' && state.timer_started_at === null) delete from.timer_started_at
+  return from
+}
+
+// Для прерывания игры, смены пакета и выхода из механики проверяем и
+// ревизию. Ход внутри раунда меняется без смены номера вопроса.
+export function exactScreen(state: GameState): NavFrom {
+  return { ...screenFrom(state), expectedRev: state.state_rev }
+}
+
 /** Свежее состояние уже совпадает с целью перехода. Время старта таймера
  *  не сравниваем — оно у каждого вызова своё. */
 export function targetReached(cur: GameState, patch: SessionPatch): boolean {

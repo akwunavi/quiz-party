@@ -3,7 +3,8 @@
 // Все переходы — «откуда жали» (`navFrom`), штраф за ставки пишет общий `nav` в gameActions.
 import { afterRoundStep } from './flow'
 import { finishGame, gotoRound, showScoreboard, showSlide, slideBeforeFinale, slideForRound, startBreak, startCounting } from './gameActions'
-import { navFrom } from './navGuard'
+import { confirmBlitzResults } from './blitzFinal'
+import { exactScreen, navFrom } from './navGuard'
 import type { LoadedPack } from './packLoader'
 import type { GameState } from '../types/quiz'
 
@@ -19,7 +20,19 @@ export function finaleEntry(pack: LoadedPack, gs: GameState, from = navFrom(gs))
 
 /** `resetMelody` — при переходе в СЛЕДУЮЩИЙ раунд обнулить мешок `melody` (у дуэли так принято с этапа 2). */
 export function afterRoundPlan(pack: LoadedPack, gs: GameState, o: { phase?: string; resetMelody?: boolean } = {}): AfterRoundPlan {
-  const from = navFrom(gs)
+  const plan = nextPlan(pack, gs, o)
+  const round = pack.rounds[gs.round_number]
+  if (gs.phase !== 'question' || round?.mechanic !== 'blitz') return plan
+  const penalty = (round.settings as { timeoutPenalty?: number })?.timeoutPenalty ?? 10
+  return { ...plan, run: async () => {
+    await confirmBlitzResults(gs, penalty)
+    await plan.run()
+  } }
+}
+
+function nextPlan(pack: LoadedPack, gs: GameState, o: { phase?: string; resetMelody?: boolean }): AfterRoundPlan {
+  const from = gs.phase === 'question' && pack.rounds[gs.round_number]?.mechanic === 'jeopardy'
+    ? exactScreen(gs) : navFrom(gs)
   if (gs.phase === 'question' && pack.rounds[gs.round_number]?.mechanic === 'melody') {
     const { key, stage, turn } = gs.melody ?? {}
     from.clearMelody = { key, stage, turn }

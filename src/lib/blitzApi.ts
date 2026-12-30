@@ -42,15 +42,11 @@ export async function saveBlitzResults(
   gameId: string, roundNumber: number,
   rows: { teamId: string; place: number; score: number }[],
 ): Promise<void> {
-  try {
-    await room.upsertAnswers(rows.map(r => ({
+  await room.upsertAnswers(rows.map(r => ({
       team_id: r.teamId, game_id: gameId, question_ref: 'q-blitz',
       round_number: roundNumber, answer_text: `место ${r.place}`, stake: r.score,
       updated_at: new Date().toISOString(),
-    })))
-  } catch (err) {
-    console.error('блиц: итоги не записались', err)
-  }
+  })))
 }
 
 const BLITZ_POLL_MS = 1000

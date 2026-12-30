@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [flow, host, play, pause, special]
+        suite: [flow, host, play, pause, special, navigation]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -79,9 +79,6 @@ jobs:
       - name: info-slides.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/info-slides.py dist /report/slides'
-      - name: scoreboard.py
-        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
-        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/scoreboard.py dist /report/scores'
       - name: finale.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/finale.py dist /report/finale'
@@ -130,9 +127,15 @@ jobs:
       - name: ratings-view.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'special' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/ratings-view.py dist /report/ratings'
+      - name: host-two-remotes.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-two-remotes.py dist /report/remotes'
       - name: admin-review.py
-        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'special' }}
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/admin-review.py dist /report/admin'
+      - name: scoreboard.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/scoreboard.py dist /report/scores'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

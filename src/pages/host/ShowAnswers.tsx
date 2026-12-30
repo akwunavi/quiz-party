@@ -5,7 +5,7 @@ import { Stage } from '../../theatre/Stage'
 import { Prompt } from '../../theatre/Question'
 import { TheatreSprintReview } from '../../theatre/speed/Speed'
 import { TheatrePuzzleAnswers } from '../../theatre/puzzles'
-import { navFrom, quietStale } from '../../lib/navGuard'
+import { screenFrom, quietStale } from '../../lib/navGuard'
 import { mediaUrl } from '../../lib/media'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { revealAnswer, gotoAnswers } from '../../lib/gameActions'
@@ -106,13 +106,13 @@ export function ShowAnswers({ pack, round, q, gameState }: {
   const revealLive = revealLiveRef.current.live
 
   // Запоздалое раскрытие старого вопроса отсекает navGuard.
-  const { phase, game_id, round_number } = gameState
+  const { phase, game_id, round_number, pack_id, pause_ms } = gameState
   useEffect(() => {
     if (revealed) return
-    const from = navFrom({ game_id, phase, round_number, question_index: step })
+    const from = { game_id, pack_id, pause_ms, phase, round_number, question_index: step, reveal: false }
     const t = setTimeout(() => { void revealAnswer(from).catch(quietStale) }, 3000)
     return () => clearTimeout(t)
-  }, [revealed, step, game_id, phase, round_number])
+  }, [revealed, step, game_id, pack_id, pause_ms, phase, round_number])
 
   // Сброс в эффекте сам по себе опаздывает на один рендер. До окончания
   // показа именно этого вопроса запрещены и галочки, и запись is_correct.
@@ -164,11 +164,11 @@ export function ShowAnswers({ pack, round, q, gameState }: {
 
   const actions = (
       <HostActions>
-        {step > 0 && <button className="ghost" onClick={() => void gotoAnswers(step - 1, true, navFrom(gameState)).catch(quietStale)}>← Назад</button>}
+        {step > 0 && <button className="ghost" onClick={() => void gotoAnswers(step - 1, true, screenFrom(gameState)).catch(quietStale)}>← Назад</button>}
         {!revealed
-          ? <button onClick={() => void revealAnswer(navFrom(gameState)).catch(quietStale)}>Показать ответ →</button>
+          ? <button onClick={() => void revealAnswer(screenFrom(gameState)).catch(quietStale)}>Показать ответ →</button>
           : step < total - 1
-            ? <button onClick={() => void gotoAnswers(step + 1, false, navFrom(gameState)).catch(quietStale)}>Следующий вопрос →</button>
+            ? <button onClick={() => void gotoAnswers(step + 1, false, screenFrom(gameState)).catch(quietStale)}>Следующий вопрос →</button>
             : <AfterRoundNav pack={pack} gameState={gameState} />}
       </HostActions>
   )

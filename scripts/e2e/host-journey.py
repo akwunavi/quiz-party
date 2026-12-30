@@ -65,8 +65,15 @@ def run(browser, origin, pin, api, out):
 
     def move(button, heading, phase, rnd, index=None):
         print(button, '→', heading, rnd + 1, flush=True)
+        current = api('session')
+        expect(admin.locator('.remote-head')).to_have_attribute(
+            'data-state-rev', str(current['state_rev']), timeout=15000)
         admin.locator('.remote-slot').get_by_text(button, exact=True).tap()
-        expect(admin.locator('.remote-head > div:first-child > small')).to_have_text(heading)
+        try:
+            expect(admin.locator('.remote-head > div:first-child > small')).to_have_text(heading, timeout=15000)
+        except AssertionError:
+            print('Current stage', api('session')['phase'], 'remote', admin.locator('body').inner_text()[:600], errors)
+            raise
         state = api('session')
         assert (state['game_id'], state['phase'], state['round_number']) == ('test', phase, rnd), state
         if index is not None:

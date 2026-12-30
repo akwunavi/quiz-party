@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
-import { forgetQueue } from '../../../lib/answerQueue'
+import { flush, forgetQueue } from '../../../lib/answerQueue'
 import type { LoadedRound } from '../../../lib/packLoader'
 import type { GameState, Team } from '../../../types/quiz'
 import { AnswerForm } from '../AnswerForm'
@@ -32,6 +32,14 @@ beforeEach(() => {
   io.playerSheet.mockReset().mockResolvedValue({ rows: [row], counts: [] })
   io.submitAnswer.mockReset().mockResolvedValue(true)
 })
+
+async function typeText(el: HTMLElement, value: string) {
+  const input = el.querySelector('input')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
 
 it.each(['crossword', 'sprint'])('новый телефон восстанавливает %s и подтверждение без повторной записи', async mechanic => {
   const { render, el } = mount()
@@ -91,10 +99,7 @@ it('запоздавшая ведомость не затирает несохр
   }))
   await render(form('test_stop'))
   const input = el.querySelector('input')!
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Париж')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  await typeText(el, 'Париж')
   await act(async () => { finish() })
   expect(input.value).toBe('Париж')
   expect(el.querySelector('.pl-draft')).not.toBeNull()
@@ -107,7 +112,7 @@ it('не воскрешает ответ при стирании до прихо
   io.playerSheet.mockImplementationOnce(() => new Promise(resolve => {
     finish = () => resolve({ rows: [row], counts: [] })
   }))
-  localStorage.setItem('qp-answers-g-r', JSON.stringify({ answers: { 0: 'Рим' }, stakes: {}, edits: {} }))
+  localStorage.setItem('qp-answers-g-r', JSON.stringify({ teamId: team.id, answers: { 0: 'Рим' }, stakes: {}, edits: {} }))
   await render(form('test_stop'))
   await act(async () => { el.querySelector<HTMLButtonElement>('.pl-erase')!.click() })
   await act(async () => { finish() })
@@ -131,3 +136,106 @@ it('после пустой ведомости не опрашивает обы�
   await act(async () => { await vi.advanceTimersByTimeAsync(12000) })
   expect(io.playerSheet).toHaveBeenCalledOnce()
 })
+
+it.each([0, 5])('перезагрузка, отправка из очереди, запоздалый GET и следующая правка сохраняют ставку %i', async stake => {
+  const { render, el } = mount()
+  localStorage.setItem('qp-answer-queue', JSON.stringify([{ ...row, answer_text: 'Париж', stake }]))
+  const old = { ...row, stake: 5 - stake, updated_at: new Date(Date.now() - 15000).toISOString() }
+  let finish = () => {}
+  io.playerSheet.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ rows: [old], counts: [] })
+  }))
+  await render(form('stakes_unique'))
+  await act(async () => { await flush() })
+  expect(localStorage.getItem('qp-answer-queue')).toBeNull()
+  await act(async () => { finish() })
+  expect(el.querySelector('input')!.value).toBe('Париж')
+  expect(el.querySelector('.pl-stakes .sel')?.textContent).toBe(String(stake))
+  await typeText(el, 'Лондон')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-send')!.click() })
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'Лондон', stake }))
+})
+
+it('свежая ведомость обновляет кеш и текст для ставки, сохраняя несданный черновик', async () => {
+  const { render, el } = mount()
+  localStorage.setItem('qp-answers-g-r', JSON.stringify({
+    teamId: team.id, answers: { 0: 'Москва' }, stakes: { 0: 5 }, edits: { 0: 1 },
+  }))
+  io.playerSheet.mockResolvedValueOnce({ rows: [{ ...row, stake: 0 }], counts: [] })
+    .mockResolvedValue({ rows: [{ ...row, answer_text: 'Париж', stake: 0, updated_at: new Date().toISOString() }], counts: [] })
+  await render(form('stakes_unique'))
+  expect(el.querySelector('input')!.value).toBe('Рим')
+  expect(el.querySelector('.pl-stakes .sel')?.textContent).toBe('0')
+  await typeText(el, 'Лондон')
+  await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+  expect(el.querySelector('input')!.value).toBe('Лондон')
+  expect(el.querySelector('.pl-draft')).not.toBeNull()
+  expect(el.querySelector('.pl-sent')?.textContent).toContain('1/2')
+  expect(io.submitAnswer).not.toHaveBeenCalled()
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-stakes button:last-child')!.click() })
+  expect(io.submitAnswer).toHaveBeenCalledWith(expect.objectContaining({ answer_text: 'Париж', stake: 5 }))
+  expect(el.querySelector('input')!.value).toBe('Лондон')
+})
+
+it('после своей правки принимает более новую правку другого телефона и её нулевую ставку', async () => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValueOnce({ rows: [{ ...row, stake: 5 }], counts: [] })
+    .mockResolvedValue({ rows: [{ ...row, answer_text: 'Берлин', stake: 0,
+      updated_at: new Date(Date.now() + 1500).toISOString() }], counts: [] })
+  await render(form('stakes_unique'))
+  await typeText(el, 'Париж')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-send')!.click() })
+  expect(io.submitAnswer).toHaveBeenCalledWith(expect.objectContaining({ answer_text: 'Париж', stake: 5 }))
+  await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+  expect(el.querySelector('input')!.value).toBe('Берлин')
+  expect(el.querySelector('.pl-stakes .sel')?.textContent).toBe('0')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-stakes button:last-child')!.click() })
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'Берлин', stake: 5 }))
+})
+
+it('до первого GET изменение ответа не отправляет ставку из старого кеша', async () => {
+  const { render, el } = mount()
+  localStorage.setItem('qp-answers-g-r', JSON.stringify({
+    teamId: team.id, answers: { 0: 'Рим' }, stakes: { 0: 5 }, edits: {},
+  }))
+  let finish = () => {}
+  io.playerSheet.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ rows: [{ ...row, stake: 0 }], counts: [] })
+  }))
+  await render(form('stakes_unique'))
+  await typeText(el, 'Париж')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-send')!.click() })
+  expect(io.submitAnswer.mock.calls[0][0]).not.toHaveProperty('stake')
+  await act(async () => { finish() })
+  expect(el.querySelector('input')!.value).toBe('Париж')
+  expect(el.querySelector('.pl-stakes .sel')?.textContent).toBe('0')
+})
+
+it('стирание из очереди не воскрешается старой ведомостью при следующей ставке', async () => {
+  const { render, el } = mount()
+  const old = { ...row, stake: 0, updated_at: new Date(Date.now() - 15000).toISOString() }
+  io.playerSheet.mockResolvedValue({ rows: [old], counts: [] })
+  localStorage.setItem('qp-answer-queue', JSON.stringify([{ ...row, answer_text: '', stake: 0 }]))
+  await render(form('stakes_unique'))
+  await act(async () => { await flush(); await vi.advanceTimersByTimeAsync(4000) })
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-stakes button:last-child')!.click() })
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: '', stake: 5 }))
+})
+
+it.each([{}, { teamId: 'old' }, { teamId: 't', roundNumber: 2 }])(
+  'чужая или неподписанная копия %j, очередь и чужие строки не влияют на форму', async identity => {
+    const { render, el } = mount()
+    localStorage.setItem('qp-answers-g-r', JSON.stringify({
+      ...identity, answers: { 0: 'Москва' }, stakes: { 0: 5 }, edits: { 0: 2 },
+    }))
+    const foreign = [{ ...row, game_id: 'old', stake: 5 }, { ...row, round_number: 2, stake: 0 },
+      { ...row, team_id: 'old', stake: 5 }]
+    localStorage.setItem('qp-answer-queue', JSON.stringify(foreign))
+    io.playerSheet.mockResolvedValue({ rows: foreign, counts: [] })
+    await render(form('stakes_unique'))
+    expect(el.querySelector('input')!.value).toBe('')
+    expect(el.querySelector('.pl-sent')?.textContent).toContain('0/2')
+    expect(el.querySelector('.pl-stakes .sel, .qp-checks')).toBeNull()
+    expect(io.submitAnswer).not.toHaveBeenCalled()
+  },
+)

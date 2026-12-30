@@ -3,7 +3,7 @@ import { useGameState } from '../../hooks/useGameState'
 import { type LoadedPack } from '../../lib/packLoader'
 import { resetGame } from '../../lib/gameActions'
 import { runAction, runHostAction } from '../../lib/actionStatus'
-import { navFrom, patchSessionFrom, screenFrom } from '../../lib/navGuard'
+import { navFrom, patchSessionFrom, exactScreen } from '../../lib/navGuard'
 import { casEnabled } from '../../lib/sessionBag'
 import { usePackOffline } from '../../hooks/usePackOffline'
 import { OfflineDownloadPanel } from '../../components/OfflineDownload'
@@ -51,7 +51,7 @@ export function ServiceDrawer({ pack, round, gameState, offline }: {
           )}
           <button className="adm-link danger" onClick={() => {
             if (confirm('НОВАЯ ИГРА: сбросить состояние игры? Ответы останутся в БД.'))
-              runHostAction('новая игра', () => resetGame(gameState.game_id, screenFrom(gameState)))
+              runHostAction('новая игра', () => resetGame(gameState.game_id, exactScreen(gameState)))
           }}>⟲ НОВАЯ ИГРА (ПОЛНЫЙ СБРОС)</button>
         <ResetServiceWorkerButton />
       </details>

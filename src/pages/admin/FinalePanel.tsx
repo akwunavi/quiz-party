@@ -1,4 +1,4 @@
-import { screenFrom } from '../../lib/navGuard'
+import { exactScreen } from '../../lib/navGuard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Hint, useHint } from '../../components/Hint'
 import { TeamName } from '../../components/TeamName'
@@ -123,7 +123,7 @@ export function FinalePanel({ pack, gameId, teams, gameState }: {
 
       <button className="adm-link danger" onClick={() => {
         if (confirm('Начать новую игру?\n\nКоманды и ответы сохранятся в базе. '
-          + 'История прошлых игр останется доступна.')) runHostAction('новая игра', () => resetGame(gameId, gameState ? screenFrom(gameState) : undefined))
+          + 'История прошлых игр останется доступна.')) runHostAction('новая игра', () => resetGame(gameId, gameState ? exactScreen(gameState) : undefined))
       }}>⟲ НОВАЯ ИГРА</button>
     </div>
   )
