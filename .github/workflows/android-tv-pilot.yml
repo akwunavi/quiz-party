@@ -6,6 +6,15 @@ on:
       - '.github/workflows/android-tv-pilot.yml'
       - 'public/theatre/**'
       - 'scripts/tv-pilot/**'
+      - 'src/pages/admin/**'
+      - 'src/pages/AdminPage.tsx'
+      - 'src/pages/GamePause.tsx'
+      - 'src/pages/gamePause.css'
+      - 'src/styles/parts/*admin.css'
+      - 'src/components/SecretAnswer.tsx'
+      - 'src/hooks/useHideAnswers.ts'
+      - 'src/lib/hideAnswers.ts'
+      - 'src/lib/clipboard.ts'
   workflow_dispatch:
 
 permissions:
@@ -36,7 +45,7 @@ jobs:
           node-version: '22'
       - name: Install Chromium for seven isolated browser contexts
         run: |
-          npm install --prefix "$RUNNER_TEMP/tv" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/tv" --ignore-scripts --no-audit --no-fund playwright@1.56.1 esbuild@0.25.12 preact@10.28.3
           "$RUNNER_TEMP/tv/node_modules/.bin/playwright" install chromium --only-shell
       - name: Install Android SDK 35 if missing
         run: |
@@ -50,6 +59,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get -y install --no-install-recommends webp ffmpeg
           fi
+          export NODE_PATH="$RUNNER_TEMP/tv/node_modules"
           cwebp -version
           gradle --no-daemon assembleDebug assembleCompact assembleCompactAndroidTest
           cp app/build/outputs/apk/compact/app-compact.apk QuizParty-TV.apk

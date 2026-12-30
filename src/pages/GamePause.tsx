@@ -3,16 +3,8 @@ import { getRoomId } from '../lib/room'
 import { stopShared } from '../lib/sharedAudio'
 import { room } from '../lib/transport'
 import type { GameState } from '../types/quiz'
+import { RemotePauseButton, RemotePauseScreen } from './admin/RemoteParts'
 import './gamePause.css'
-
-function PauseIcon({ play = false }: { play?: boolean }) {
-  return <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true">
-    {play ? <path d="M6 3L21 12L6 21Z" /> : <>
-      <rect x="5" y="3" width="5" height="18" rx="1.5" />
-      <rect x="14" y="3" width="5" height="18" rx="1.5" />
-    </>}
-  </svg>
-}
 
 // Повтор PATCH после потери подтверждения вернёт конфликт версий.
 // Проверяем достигнутое состояние, не отправляем команду с новой версией.
@@ -66,13 +58,8 @@ export function PauseButton({ game }: { game: GameState }) {
     setStatus(confirmed ? 'confirmed' : 'error')
     window.dispatchEvent(new Event('qp-session-refresh'))
   }
-  return <>
-    <button type="button" className="game-pause-button" aria-busy={pending} disabled={pending || !available}
-      onClick={toggle} aria-label={paused ? 'Продолжить игру' : 'Пауза'}>
-      <PauseIcon play={paused} />{paused ? 'Продолжить игру' : 'Пауза'}
-    </button>
-    {status === 'error' && <div role="alert" className="game-pause-error">Проверьте связь и состояние игры. Повторите при необходимости.</div>}
-  </>
+  return <RemotePauseButton paused={paused} pending={pending} disabled={!available}
+    onClick={toggle} error={status === 'error'} />
 }
 
 export function GamePause({ admin }: { admin?: GameState }) {
@@ -83,10 +70,7 @@ export function GamePause({ admin }: { admin?: GameState }) {
     document.addEventListener('play', stop, true)
     return () => document.removeEventListener('play', stop, true)
   }, [])
-  return <main className="game-pause-screen">
-    <div aria-hidden="true"><PauseIcon /></div>
-    <h1>Пауза</h1>
-    <p role="status">{admin ? 'Таймеры и медиа остановлены. Открытые формы принимают ответы.' : 'Игра продолжится по команде ведущего'}</p>
+  return <RemotePauseScreen admin={!!admin}>
     {admin && <PauseButton key={admin.game_id} game={admin} />}
-  </main>
+  </RemotePauseScreen>
 }

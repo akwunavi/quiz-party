@@ -70,7 +70,7 @@ public class PackLibraryTest {
         now[0] += 3000;
         assertTrue(room.call(room.screen, command("problem", 3).put("key", key)).getBoolean("failed"));
         now[0] += 20000;
-        assertEquals(7000L, room.call(team, command("answer", 4).put("index", 0)
+        assertEquals(7000L, room.call(team, command("answer", 4).put("index", 0).put("turn", waiting.getString("turn"))
                 .put("previous", -1).put("choice", 0)).getLong("ms"));
         room.call(host, command("retry", 4));
         assertThrows(Room.Refused.class, () -> room.call(host, command("resume", 5)));

@@ -46,7 +46,8 @@ public class RoomTest {
     }
 
     private JSONObject answer(String id, int choice) throws Exception {
-        return action(id, "answer", "index", 0, "choice", choice, "previous", -1, "score", 100);
+        return action(id, "answer", "index", 0, "choice", choice, "previous", -1, "score", 100,
+                "turn", action(id, "state").optString("turn"));
     }
 
     @Test public void privateAnswersAndDurability() throws Exception {

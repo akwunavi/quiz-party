@@ -19,7 +19,8 @@ import { useActivePack } from '../hooks/useActivePack'
 import { RemoteTiming } from './RemoteTiming'
 import { RemoteClock, RemoteSeconds } from './RemoteClock'
 import { RemoteAudio } from './RemoteAudio'
-import { Dock, MainButton, SymbolIcon } from './admin/Dock'
+import { Dock, MainButton } from './admin/Dock'
+import { RemoteDock, RemoteHead, RemoteLobby, RemoteNav, RemoteQuestion, RemoteReplies } from './admin/RemoteParts'
 import './admin/remote.css'
 import { GamePause, PauseButton } from './GamePause'
 import { raceOf } from '../lib/bulldog/bets'
@@ -163,42 +164,25 @@ export function AdminPage() {
   return (
     <Dock.Provider value={dock}>
     <div className={'cyber adm-root remote'+(blue?' indigo':'')}>
-      <div className="remote-head" data-state-rev={gameState.state_rev}>
-        <div><small>{phaseName[phase]??phase}{visible?` · ${idx+1} из ${round.questions.length}`:''}</small>
-          <b>{pack && round && phase!=='lobby' && phase!=='finale' ? 'Р'+displayRoundNumber(pack,rn)+' · '+round.title_lines.join(' ') : pack?.name||'Quiz Party'}</b>
-        </div>
-        <LinkBadge />
-        {pack&&<button aria-label="Команды" onClick={()=>setPanel('Команды')}><SymbolIcon name="team"/>{teams.length}</button>}
-      </div>
+      <RemoteHead rev={gameState.state_rev} badge={<LinkBadge />} count={teams.length}
+        phase={(phaseName[phase] ?? phase) + (visible ? ` · ${idx+1} из ${round.questions.length}` : '')}
+        title={pack && round && phase!=='lobby' && phase!=='finale' ? 'Р'+displayRoundNumber(pack,rn)+' · '+round.title_lines.join(' ') : pack?.name||'Quiz Party'}
+        onTeams={pack ? () => setPanel('Команды') : undefined} />
       {panel !== 'Управление' && <Hint text={linkHint.text} />}
       {gameState.pack_id && <VoiceStatusLine gameState={gameState} />}
 
       {!gameState.pack_id && <PackPicker />}
 
       {gameState.pack_id && phase === 'lobby' && pack && (
-        <div className="adm-pad">
-          {/* Старт игры с пульта: раньше кнопка «К первому раунду →» была только на проекторе, а в админке —
-              лишь выбор раунда; в Лесу и ny-темах кнопки проектора скрыты — ведущий не знал, как начать. */}
-          <MainButton className="adm-btn primary" onClick={() => {
+        <RemoteLobby count={teams.length} connections={connections} paper={pack.settings?.play_mode === 'paper'}
+          roster={teams.slice(0, 5).map(team => <TeamName key={team.id} team={team} markClass="pl-team-icon" />)}
+          onRounds={() => setPanel('Выбрать раунд')} onTeams={() => setPanel('Команды')}
+          onStart={() => {
             if (teams.length === 0 && !confirm('Пока ни одна команда не подключилась. Всё равно начать игру?')) return
             const from = navFrom(gameState)
             void runAction('старт игры', () => startGame({ intro: !!pack.settings?.show_intro,
               slide: slideForRound(pack.settings?.info_slides, 0) ?? undefined }, from))
-          }}>Начать игру</MainButton>
-          {connections}
-          <div className="remote-guide">
-            <strong>Перед стартом</strong>
-            <span>{pack.settings?.play_mode === 'paper'
-              ? 'Добавьте команды и проверьте, что в зале видно проектор.'
-              : 'Проверьте проектор и дождитесь всех команд.'}</span>
-            <span>«Начать игру» — с первого раунда. Для другого старта выберите раунд ниже.</span>
-          </div>
-          <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>
-          <div className="remote-roster remote-lobby-teams">
-            <button className="adm-btn" onClick={()=>setPanel('Команды')}>Команды · {teams.length}</button>
-            {teams.slice(0,5).map(team => <div key={team.id}><TeamName team={team} markClass="pl-team-icon" /></div>)}
-          </div>
-        </div>
+          }} />
       )}
 
       {phase === 'finale' && <FinalePanel pack={pack} gameId={gameState.game_id}
@@ -213,22 +197,15 @@ export function AdminPage() {
         && phase !== 'counting' && pack && round && (
         <RoundView pack={pack} round={reviewRound(gameState,round)} gameState={gameState} teams={teams} answers={answers} />
       )}
-      <div className="remote-dock">
-        <div className={canPause ? 'remote-tools with-pause' : 'remote-tools'}>
-          <button aria-label="Ход игры" disabled={!pack} onClick={()=>previewAt(rn,visible?idx:-1)}><SymbolIcon name="list"/><span>Обзор</span></button>
-          <button aria-label="Время" disabled={!round} onClick={()=>setPanel('Время')}><SymbolIcon name="time"/><span>Время</span>{pack&&round&&<RemoteSeconds {...{pack,round,gameState}}/>}</button>
-          <button aria-label="Звук" onClick={()=>setPanel('Звук')}><SymbolIcon name="sound"/><span>Звук</span></button>
-          {canPause && <PauseButton key={`${gameState.game_id}-${rn}-${phase}-${idx}`} game={gameState} />}
-          <button aria-label="Ещё" onClick={()=>setPanel('Управление')}><SymbolIcon name="more"/><span>Ещё</span></button>
-        </div>
-        <div className="remote-actions">
-          <button aria-label="Просмотр назад" disabled={!round||(!rn&&(!visible||!idx))} onClick={()=>browse(-1)}><SymbolIcon name="back"/></button>
-          <div className="remote-slot" ref={setDock}>
-            <button className="remote-fallback" onClick={()=>setPanel('Управление')}>Управление</button>
-          </div>
-          <button aria-label="Просмотр вперёд" disabled={!pack||!round||(rn===pack.rounds.length-1 && (!visible||idx+1>=round.questions.length))} onClick={()=>browse(1)}><SymbolIcon name="forward"/></button>
-        </div>
-      </div>
+      <RemoteDock setDock={setDock}
+        onOverview={pack ? () => previewAt(rn, visible ? idx : -1) : undefined}
+        onTime={round ? () => setPanel('Время') : undefined}
+        seconds={pack && round && <RemoteSeconds {...{pack, round, gameState}} />}
+        onSound={() => setPanel('Звук')}
+        pause={canPause && <PauseButton key={`${gameState.game_id}-${rn}-${phase}-${idx}`} game={gameState} />}
+        onMore={() => setPanel('Управление')}
+        onPrevious={!round || (!rn && (!visible || !idx)) ? undefined : () => browse(-1)}
+        onNext={!pack || !round || (rn === pack.rounds.length - 1 && (!visible || idx+1 >= round.questions.length)) ? undefined : () => browse(1)} />
       {panel&&<AdmOverlay key={panel} title={panel} onClose={close}>
         {panel==='Команды'&&pack&&<ResultsPanel pack={pack} gameState={gameState} teams={teams} initiallyOpen/>}
         {panel==='Время'&&pack&&round&&<>
@@ -688,34 +665,23 @@ export function RoundView({ pack, round, gameState, teams, answers }: {
             обычный маршрут и так доводит до разбора кнопкой «Дальше»). */}
         {!isInteractive && !(isSprint && phase === 'question') && phase !== 'show_answers'
           && phase !== 'info' && (
-          <div className="adm-row-btns">
-            <button className="adm-btn" onClick={goBack} hidden={phase==='round_intro'||phase==='intro'}>← Назад</button>
-            {(timerQuestion || phase === 'answer_time') && (
-              <button className="adm-btn" onClick={() => isAnagram && phase === 'question' && gameState.reveal
-                // «Скрэмбл»: после показа ответа повтор ломает гонку (таймер
-                // при показанном ответе, сдвиг shown_at) — объяснить, не писать
-                ? navHint.show('Ответ уже показан — повтор этого вопроса невозможен')
-                : void runAction('повтор вопроса', () =>
-                  repeatTimer(gameState, timerQuestion ? `q-${timerQuestion.id}` : undefined))}
-                title="Заново запустить таймер на этом же вопросе">↻ ПОВТОР ВОПРОСА</button>
-            )}
-            {/* На бумаге вопрос читает ведущий вслух — «Дальше» неактивна,
-                пока не нажата «▶ ПРОЧИТАЛ» ниже: иначе можно проскочить
-                вопрос, ни разу не пустив по нему время. */}
-            {/* показанный вопрос «Скрэмбла» (в т.ч. возвращённый «Назад») на
-                бумаге таймера не имеет — «Дальше» не блокируем */}
-            <MainButton inline={needsPaperStart} className="adm-btn primary" onClick={() => {
+          <RemoteNav onBack={goBack} hideBack={phase==='round_intro'||phase==='intro'}
+            onRepeat={(timerQuestion || phase === 'answer_time') ? () => isAnagram && phase === 'question' && gameState.reveal
+              // «Скрэмбл»: после показа ответа повтор ломает гонку.
+              ? navHint.show('Ответ уже показан — повтор этого вопроса невозможен')
+              : void runAction('повтор вопроса', () =>
+                repeatTimer(gameState, timerQuestion ? `q-${timerQuestion.id}` : undefined)) : undefined}
+            inline={needsPaperStart}
+            reveal={manualReveal || (isAnagram && phase === 'question' && !gameState.reveal)}
+            label={phase === 'answer_time' ? 'К ОТВЕТАМ →' : phase === 'recap' ? 'Пропустить повтор' : undefined}
+            onAdvance={() => {
               // серая кнопка молчит — вместо неё живая, которая говорит, чего не хватает (CLAUDE.md §4)
               if (needsPaperStart)
                 return navHint.show('Сначала прочитайте вопрос залу и нажмите «Запустить таймер»')
               if (awaitingTimer) return navHint.show('Дождитесь запуска медиа на проекторе')
               if(manualReveal)return void runAction('показ ответа',()=>revealAnswer(navFrom(gameState)))
               advance()
-            }}>
-              {phase === 'answer_time' ? 'К ОТВЕТАМ →'
-                : phase==='recap'?'Пропустить повтор':manualReveal || (isAnagram && phase === 'question' && !gameState.reveal) ? 'Показать ответ' : 'Дальше'}
-            </MainButton>
-          </div>
+            }} />
         )}
         {/* Слайд-брифинг — отдельный, ВНЕ гейта !isInteractive: слайд может
             стоять перед любым раундом, в том числе перед «Своей игрой» или
@@ -1167,18 +1133,15 @@ function QuestionTextOnly({ round, gameState }: {
     // отдельно): картинку/медиа сюда сознательно не выводим, это шпаргалка
     // для чтения вслух, а не копия экрана зала.
     return (
-      <div className="adm-qgame">
-        <div className="adm-dim" style={{ textAlign: 'right' }}>ВОПРОС {step + 1} / {round.questions.length}</div>
-        <div className="adm-qtext">{q?.question_text || '(без текста — только медиа на проекторе)'}</div>
-        {q && <div className="adm-correct">Верный:{' '}
-          <SecretAnswer revealed={!!gameState.reveal} resetKey={`q-${q.id}`}><b>{correctOf(q)}</b></SecretAnswer></div>}
+      <RemoteQuestion index={step} total={round.questions.length} text={q?.question_text}
+        answer={q && <SecretAnswer revealed={!!gameState.reveal} resetKey={`q-${q.id}`}><b>{correctOf(q)}</b></SecretAnswer>}>
         {q?.answer_note && <div className="adm-dim" style={{ textAlign: 'right' }}>
           <SecretAnswer revealed={!!gameState.reveal} resetKey={`n-${q.id}`}>{q.answer_note}</SecretAnswer></div>}
         {/* «Наоборот» (10.88): проектор пишет сюда итог разворота; не получилось — звук вопроса не играет вовсе */}
         {q?.media.reverse && (gameState.melody?.reverse?.qid === q.id && gameState.melody.reverse.state === 'failed'
           ? <div className="adm-audio-chip bad" role="status">⚠ «Наоборот»: звук вопроса НЕ играет — {reverseFailText(gameState.melody.reverse.reason)}. Читайте вопрос сами</div>
           : <div className="adm-audio-chip ok" role="status">↺ Звук вопроса играет задом наперёд</div>)}
-      </div>
+      </RemoteQuestion>
     )
   }
   return null
@@ -1192,23 +1155,11 @@ function AnsweredIndicator({ round, gameState, answers, teams }: {
 }) {
   const q = round.questions[gameState.question_index]
   const filled = [...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => ({
-    team: t,
+    id: t.id,
+    name: <TeamName team={t} markClass="pl-team-icon" />,
     done: answers.some(a => a.team_id === t.id && a.question_ref === `q-${q?.id}` && a.answer_text?.trim()),
   }))
-  const doneCount = filled.filter(f => f.done).length
-  return (
-    <details className="remote-replies">
-      <summary>Ответили <strong>{doneCount} / {teams.length}</strong></summary>
-      <progress value={doneCount} max={Math.max(1,teams.length)} />
-      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-        {filled.map(({ team, done }) => (
-          <span key={team.id} className={`adm-chip${done ? ' done' : ''}`}>
-            {done ? '✓ ' : ''}<TeamName team={team} markClass="pl-team-icon" />
-          </span>
-        ))}
-      </div>
-    </details>
-  )
+  return <RemoteReplies teams={filled} />
 }
 
 /** «Время ответов» (8.62): голый счётчик секунд — те же startedAt/seconds,

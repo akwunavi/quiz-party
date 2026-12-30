@@ -28,8 +28,8 @@ android {
     applicationVariants.all { variant ->
         if (variant.buildType.name == 'compact') {
             variant.outputs.all {
-                versionCodeOverride = 2
-                versionNameOverride = '0.2'
+                versionCodeOverride = 3
+                versionNameOverride = '0.3'
             }
         }
     }
@@ -48,6 +48,22 @@ def art = tasks.register('stageTheatre', Sync) {
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/theatre'))
 tasks.named('preBuild').configure { dependsOn(art) }
+
+// Package the shared mobile remote without the cloud client or editor.
+def remoteAssets = layout.buildDirectory.dir('generated/remote')
+def phone = tasks.register('bundlePhone', Exec) {
+    inputs.dir('../remote')
+    inputs.files(fileTree('../../../src') {
+        include 'pages/admin/*.tsx', 'pages/admin/remote.css', 'pages/gamePause.css',
+                'components/SecretAnswer.tsx', 'hooks/useHideAnswers.ts',
+                'lib/clipboard.ts', 'lib/hideAnswers.ts', 'styles/parts/*admin.css'
+    })
+    inputs.file('../../../scripts/tv-pilot/build-remote.cjs')
+    outputs.dir(remoteAssets)
+    commandLine 'node', '../../../scripts/tv-pilot/build-remote.cjs', remoteAssets.get().asFile.absolutePath
+}
+android.sourceSets.main.assets.srcDir(remoteAssets)
+tasks.named('preBuild').configure { dependsOn(phone) }
 
 // At packaging time only. Higher priority than main assets, so one backdrop
 // goes into the APK. No transcoder, second resolution or network fetch on TV.

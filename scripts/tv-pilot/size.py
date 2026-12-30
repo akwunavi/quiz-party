@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import zipfile
 
-ASSETS = {"app.css", "library.js", "app.js", "index.html", "house.webp",
+ASSETS = {"app.css", "library.js", "remote.js", "remote.css", "app.js", "index.html", "house.webp",
           "lora-cyrillic-700-normal.woff2", "lora-latin-700-normal.woff2"}
 
 

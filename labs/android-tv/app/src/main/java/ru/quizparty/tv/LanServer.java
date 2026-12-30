@@ -70,6 +70,8 @@ class LanServer extends NanoHTTPD {
         if (req.getMethod() == Method.GET) {
             switch (path) {
                 case "/": return asset("index.html", "text/html; charset=utf-8");
+                case "/remote.css": return asset("remote.css", "text/css; charset=utf-8");
+                case "/remote.js": return asset("remote.js", "application/javascript; charset=utf-8");
                 case "/library.js": return asset("library.js", "application/javascript; charset=utf-8");
                 case "/poster.svg": return newFixedLengthResponse(Response.Status.OK, "image/svg+xml",
                         "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>");

@@ -85,6 +85,8 @@ final class Room {
         require(modifying, "Сначала открой библиотеку");
         if (next == null) next = demo();
         JSONObject draft = new JSONObject(state.toString());
+        draft.remove("seconds");
+        draft.remove("activeSeconds");
         draft.put("selected", next.getString("id")).put("edition", next.getInt("revision"))
                 .put("source", url).put("remote", url.isEmpty() ? null : next).put("rev", state.getInt("rev") + 1);
         disk.save(draft.toString());
@@ -157,6 +159,18 @@ final class Room {
             state.getInt("rev");
             state.getLong("deadline");
             state.getLong("paused");
+            // The original pilot could only play questions in order. Preserve
+            // those reveals when opening its snapshot on the new navigator.
+            if (!state.has("revealed")) {
+                JSONArray shown = new JSONArray();
+                int count = state.getInt("index");
+                if ("reveal".equals(state.getString("phase")) || "final".equals(state.getString("phase"))) count++;
+                for (int j = 0; j < count; j++) shown.put(true);
+                state.put("revealed", shown);
+                if ("question".equals(state.getString("phase")) || "loading".equals(state.getString("phase")))
+                    state.put("turn", token()).put("activeSeconds", pack.getInt("seconds"));
+            }
+            state.getJSONArray("revealed");
             // Browser identities are scoped to one LAN origin. Never move a live
             // roster to an address at which none of its members can sign in.
             if (state.has("origin") && !origin.equals(state.getString("origin"))
@@ -190,11 +204,18 @@ final class Room {
     private static JSONObject fresh() throws Exception {
         return new JSONObject().put("format", 1).put("pair", token()).put("join", token())
                 .put("host", "").put("teams", new JSONArray()).put("rev", 0).put("index", 0)
-                .put("phase", "lobby").put("deadline", 0L).put("paused", 0L);
+                .put("phase", "lobby").put("deadline", 0L).put("paused", 0L)
+                .put("revealed", new JSONArray());
     }
 
     private static void require(boolean valid, String message) throws Refused {
         if (!valid) throw new Refused(message);
+    }
+
+    private static int integer(JSONObject body, String key) throws Refused {
+        Object value = body.opt(key);
+        require(value instanceof Integer, "Ожидается целое число");
+        return (Integer) value;
     }
 
     private static JSONObject member(JSONArray teams, String id) throws Exception {
@@ -249,18 +270,22 @@ final class Room {
             s.put("host", id).put("pair", "");
             return;
         }
-        if (action.equals("reconnect")) {
-            require(screen.equals(id), "Нужен телевизор");
-            if (p.equals("question") && s.getLong("paused") == 0) {
-                s.put("paused", remaining(s, now)).put("rev", s.getInt("rev") + 1);
+        if (action.equals("reconnect") || action.equals("cancelPair")) {
+            require(screen.equals(id) || host, "Нужен пульт ведущего");
+            int rev = s.getInt("rev");
+            if (host) require(integer(b, "rev") == rev, "Игра уже перешла дальше");
+            boolean freeze = false;
+            if (action.equals("reconnect")) {
+                require(s.getString("pair").isEmpty(), "Код уже на экране");
+                freeze = p.equals("question") && s.getLong("paused") == 0;
+                if (freeze) s.put("paused", remaining(s, now));
+                // The old host stays connected until the replacement actually pairs.
+                s.put("pair", token());
+            } else {
+                require(!s.getString("host").isEmpty() && !s.getString("pair").isEmpty(), "Код уже скрыт");
+                s.put("pair", "");
             }
-            s.put("pair", token());
-            // The old host stays connected until the replacement actually pairs.
-            return;
-        }
-        if (action.equals("cancelPair")) {
-            require(screen.equals(id) && !s.getString("host").isEmpty(), "Нет ведущего");
-            s.put("pair", "");
+            if (host || freeze) s.put("rev", rev + 1);
             return;
         }
         if (action.equals("join")) {
@@ -280,13 +305,15 @@ final class Room {
         }
         if (action.equals("answer")) {
             require(team != null, "Нужна команда");
-            require(p.equals("question") && b.getInt("index") == q, "Приём ответов закрыт");
-            int choice = b.getInt("choice");
+            require(p.equals("question") && integer(b, "index") == q, "Приём ответов закрыт");
+            require(!s.optString("turn").isEmpty() && s.getString("turn").equals(b.opt("turn")),
+                    "Вопрос уже сменился");
+            int choice = integer(b, "choice");
             require(choice >= 0 && choice < 4, "Выбери вариант");
             JSONArray sheet = team.getJSONArray("answers");
             int previous = sheet.optInt(q, -1);
             if (previous == choice) return;
-            require(b.getInt("previous") == previous, "Ответ уже изменился");
+            require(integer(b, "previous") == previous, "Ответ уже изменился");
             sheet.put(q, choice);
             return;
         }
@@ -302,7 +329,7 @@ final class Room {
                 } else {
                     require(s.getString("pair").isEmpty(), "Сначала вернись к вопросу");
                     s.put("phase", "question").put("boot", clock.boot()).put("failed", false)
-                            .put("deadline", now + pack.getInt("seconds") * 1000L);
+                            .put("deadline", now + activeSeconds(s) * 1000L);
                 }
             } else {
                 if (s.optBoolean("failed")) return;
@@ -317,13 +344,57 @@ final class Room {
         }
         require(host, "Нужен пульт ведущего");
         int rev = s.getInt("rev");
-        require(b.getInt("rev") == rev, "Игра уже перешла дальше");
+        require(integer(b, "rev") == rev, "Игра уже перешла дальше");
+        require(s.getString("pair").isEmpty(), "Сначала вернись к игре на ТВ");
+        boolean atQuestion = p.equals("question") || p.equals("closed") || p.equals("reveal");
         switch (action) {
+            case "intro":
+                require(!p.equals("final") && teams.length() > 0, "Ждём команды");
+                if (p.equals("lobby")) checkLocal();
+                clearQuestion(s, "round_intro", 0);
+                break;
+            case "back":
+                require(atQuestion || p.equals("loading"), "Нужен вопрос");
+                if (q == 0) clearQuestion(s, "round_intro", 0);
+                else open(s, q - 1, now);
+                break;
+            case "jump":
+                require(atQuestion || p.equals("round_intro"), "Переход сейчас недоступен");
+                int target = integer(b, "index");
+                require(target >= 0 && target < questions().length(), "Такого вопроса нет");
+                open(s, target, now);
+                break;
+            case "repeat":
+                require(p.equals("question") || p.equals("closed"), "Повтор вопроса недоступен");
+                open(s, q, now);
+                break;
+            case "timing":
+                int seconds = integer(b, "seconds");
+                require(!p.equals("final") && seconds >= 10 && seconds <= 180, "Выбери от 10 до 180 секунд");
+                s.put("seconds", seconds);
+                break;
+            case "volume":
+                int volume = integer(b, "value");
+                require(volume >= 0 && volume <= 100, "Выбери громкость от 0 до 100");
+                s.put("volume", volume);
+                break;
+            case "shift":
+                int delta = integer(b, "delta");
+                long left = remaining(s, now);
+                require(p.equals("question") && s.getLong("paused") == 0 && left > 3000 &&
+                        ((delta == 5 && left + 5000 <= activeSeconds(s) * 1000L) ||
+                        (delta == -5 && left > 8000)), "Время уже нельзя изменить на 5 секунд.");
+                s.put("deadline", s.getLong("deadline") + delta * 1000L);
+                break;
+            case "grade":
+                require(p.equals("reveal") && q == integer(b, "index"), "Покажи ответ на этот вопрос");
+                grade(teams, q, b.optString("name"), integer(b, "value"));
+                break;
             case "start":
                 require(p.equals("lobby") && teams.length() > 0, "Ждём команды");
                 // The selected revision was verified before activation. A
                 // missing or unreadable local object still blocks this start.
-                if (source.isEmpty() && !"demo".equals(selected())) shelf.checkSizes(pack);
+                checkLocal();
                 open(s, 0, clock.now());
                 break;
             case "pause":
@@ -343,27 +414,104 @@ final class Room {
                 break;
             case "close":
                 require(p.equals("question") || p.equals("closed") || p.equals("loading"), "Вопрос уже закрыт");
-                s.put("phase", "reveal").put("recovering", false).put("failed", false).put("mediaKey", "").put("deadline", 0L).put("paused", 0L);
+                s.getJSONArray("revealed").put(q, true);
+                clearQuestion(s, "reveal", q);
                 break;
             case "next":
-                require(p.equals("reveal"), "Сначала покажи ответ");
-                if (q + 1 == questions().length()) s.put("phase", "final");
+                require(p.equals("reveal") || p.equals("round_intro"), "Сначала покажи ответ");
+                if (p.equals("round_intro")) open(s, 0, now);
+                else if (q + 1 == questions().length()) clearQuestion(s, "final", q);
                 else open(s, q + 1, now);
                 break;
             case "again":
                 require(p.equals("final"), "Игра не завершена");
-                s.put("teams", new JSONArray()).put("index", 0).put("join", token()).put("phase", "lobby");
+                clearQuestion(s, "lobby", 0);
+                s.put("teams", new JSONArray()).put("join", token()).put("revealed", new JSONArray());
+                s.remove("seconds");
+                s.remove("activeSeconds");
                 break;
             default: throw new Refused("Неизвестная команда");
         }
         s.put("rev", rev + 1);
     }
 
+    private void checkLocal() throws Exception {
+        if (source.isEmpty() && !"demo".equals(selected())) shelf.checkSizes(pack);
+    }
+
+    private int seconds(JSONObject s) throws Exception {
+        return s.optInt("seconds", pack.getInt("seconds"));
+    }
+
+    // Settings affect the next opening, never the active timer or its shifts.
+    private int activeSeconds(JSONObject s) throws Exception {
+        return s.optInt("activeSeconds", pack.getInt("seconds"));
+    }
+
+    private static void clearQuestion(JSONObject s, String phase, int index) throws Exception {
+        s.put("phase", phase).put("index", index).put("deadline", 0L).put("paused", 0L)
+                .put("mediaKey", "").put("failed", false).put("recovering", false);
+        s.remove("turn");
+        s.remove("reason");
+        s.remove("activeSeconds");
+    }
+
     private void open(JSONObject s, int index, long now) throws Exception {
+        // Back, round restart and jumping may only review a revealed answer.
+        if (s.getJSONArray("revealed").optBoolean(index, false)) {
+            clearQuestion(s, "reveal", index);
+            return;
+        }
         boolean waiting = questions().getJSONObject(index).has("media");
-        s.put("boot", clock.boot()).put("index", index).put("phase", waiting ? "loading" : "question")
-                .put("deadline", waiting ? 0L : now + pack.getInt("seconds") * 1000L).put("paused", 0L)
-                .put("failed", false).put("recovering", false).put("mediaKey", waiting ? token() : "");
+        clearQuestion(s, waiting ? "loading" : "question", index);
+        s.put("activeSeconds", seconds(s)).put("boot", clock.boot()).put("turn", token())
+                .put("deadline", waiting ? 0L : now + activeSeconds(s) * 1000L)
+                .put("mediaKey", waiting ? token() : "");
+    }
+
+    // An override changes credit only. The original receipt stays intact.
+    private static void grade(JSONArray teams, int index, String name, int value) throws Exception {
+        require(value >= -1 && value <= 1, "Неверная оценка");
+        for (int i = 0; i < teams.length(); i++) {
+            JSONObject t = teams.getJSONObject(i);
+            if (!name.equals(t.getString("name"))) continue;
+            require(t.getJSONArray("answers").optInt(index, -1) >= 0, "У команды нет ответа");
+            if (!t.has("grades")) t.put("grades", new JSONArray());
+            t.getJSONArray("grades").put(index, value);
+            return;
+        }
+        throw new Refused("Команда не найдена");
+    }
+
+    private static int mark(JSONObject team, int index) {
+        JSONArray marks = team.optJSONArray("grades");
+        return marks == null ? -1 : marks.optInt(index, -1);
+    }
+
+    private boolean credited(JSONObject team, int index) throws Exception {
+        int override = mark(team, index);
+        if (override != -1) return override == 1;
+        return team.getJSONArray("answers").optInt(index, -1) ==
+                questions().getJSONObject(index).getInt("correct");
+    }
+
+    private int score(JSONObject team) throws Exception {
+        int total = 0;
+        for (int i = 0; i < questions().length(); i++) if (credited(team, i)) total++;
+        return total;
+    }
+
+    private JSONArray preview() throws Exception {
+        JSONArray list = new JSONArray();
+        JSONArray shown = state.getJSONArray("revealed");
+        for (int i = 0; i < questions().length(); i++) {
+            JSONObject question = questions().getJSONObject(i);
+            int k = question.getInt("correct");
+            String answer = "АБВГ".charAt(k) + " · " + question.getJSONArray("options").getString(k);
+            list.put(new JSONObject().put("text", question.getString("text"))
+                    .put("answer", answer).put("revealed", shown.optBoolean(i, false)));
+        }
+        return list;
     }
 
     private JSONObject view(String id, long now) throws Exception {
@@ -378,7 +526,15 @@ final class Room {
         JSONObject out = new JSONObject().put("role", tv ? "screen" : host ? "host" : "player")
                 .put("index", q).put("total", questions().length())
                 .put("packTitle", pack.getString("title")).put("online", !source.isEmpty()).put("phase", p).put("count", teams.length());
-        if (host || tv) out.put("rev", state.getInt("rev")).put("packId", selected());
+        boolean showing = !lobby && !end && !p.equals("round_intro");
+        if (state.has("turn") && showing && !tv) out.put("turn", state.getString("turn"));
+        if (host || tv) out.put("rev", state.getInt("rev")).put("packId", selected())
+                .put("volume", state.optInt("volume", 100));
+        if (host) {
+            out.put("pairing", !state.getString("pair").isEmpty()).put("preview", preview())
+                    .put("seconds", seconds(state)).put("activeSeconds", state.optInt("activeSeconds", seconds(state)));
+            if (lobby) out.put("joinLink", origin + "/#join=" + state.getString("join"));
+        }
         if (tv) {
             boolean pairing = !state.getString("pair").isEmpty();
             out.put("pairing", pairing).put("paired", !state.getString("host").isEmpty());
@@ -391,7 +547,7 @@ final class Room {
                 out.put("link", url).put("qr", qr);
             }
         }
-        if (!lobby && !end) {
+        if (showing) {
             JSONObject item = questions().getJSONObject(q);
             out.put("failed", state.optBoolean("failed")).put("recovering", state.optBoolean("recovering"))
                     .put("ms", remaining(state, now))
@@ -409,25 +565,28 @@ final class Room {
             if (reveal) out.put("correct", item.getInt("correct"));
         }
         if (mine != null) {
-            out.put("name", mine.getString("name")).put("choice", mine.getJSONArray("answers").optInt(q, -1));
+            out.put("name", mine.getString("name"))
+                    .put("choice", showing ? mine.getJSONArray("answers").optInt(q, -1) : -1);
+            if (reveal) out.put("credited", credited(mine, q));
         }
         int received = 0;
+        JSONArray status = new JSONArray();
         List<JSONObject> rows = new ArrayList<>();
         for (int i = 0; i < teams.length(); i++) {
             JSONObject team = teams.getJSONObject(i);
             JSONArray answers = team.getJSONArray("answers");
-            if (answers.optInt(q, -1) >= 0) received++;
+            int choice = showing ? answers.optInt(q, -1) : -1;
+            if (choice >= 0) received++;
+            if (host) status.put(new JSONObject().put("name", team.getString("name"))
+                    .put("choice", choice).put("done", choice >= 0).put("score", score(team))
+                    .put("grade", showing ? mark(team, q) : -1).put("correct", showing && credited(team, q)));
             if (end || (lobby && (tv || host))) {
                 JSONObject row = new JSONObject().put("name", team.getString("name"));
-                if (end) {
-                    int score = 0;
-                    for (int j = 0; j < questions().length(); j++)
-                        if (answers.optInt(j, -1) == questions().getJSONObject(j).getInt("correct")) score++;
-                    row.put("score", score);
-                }
+                if (end) row.put("score", score(team));
                 rows.add(row);
             }
         }
+        if (host) out.put("teamStatus", status);
         if (tv || host) out.put("received", received);
         if (end) Collections.sort(rows, (a, b) -> b.optInt("score") - a.optInt("score"));
         if (!rows.isEmpty()) out.put("rows", new JSONArray(rows));

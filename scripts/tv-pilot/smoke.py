@@ -124,8 +124,8 @@ def fresh_trial(label):
     joining_address, joining = scan("join")
     assert joining_address == address
     request(player, "join", code=joining, name="Команда ТВ")
-    request(host, "start", rev=0)
-    assert request(player, "answer", index=0, choice=1, previous=-1)["choice"] == 1
+    started = request(host, "start", rev=0)
+    assert request(player, "answer", index=0, choice=1, previous=-1, turn=started["turn"])["choice"] == 1
     request(host, "pause", rev=1)
     footprint(label + " · saved")
     resume(host, player)
@@ -155,6 +155,12 @@ def media_trial(host, player):
     scan("host")
     adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
     state = request(host, "state")
+    for _ in range(25):
+        if not state["pairing"]:
+            break
+        time.sleep(0.3)
+        state = request(host, "state")
+    assert not state["pairing"], "Pairing QR still on screen"
     for _ in range(state["total"]):
         state = request(host, "close", rev=state["rev"])
         state = request(host, "next", rev=state["rev"])
@@ -209,7 +215,7 @@ def media_trial(host, player):
             state = request(host, "state")
         assert state["index"] == index and state["text"] == question["text"]
         choice = question["correct"]
-        reply = request(player, "answer", index=index, choice=choice, previous=-1)
+        reply = request(player, "answer", index=index, choice=choice, previous=-1, turn=state["turn"])
         assert reply["choice"] == choice and "correct" not in reply
         state = request(host, "close", rev=state["rev"])
         assert state["phase"] == "reveal" and state["correct"] == choice

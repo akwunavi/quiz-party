@@ -87,23 +87,41 @@ async function run() {
       return page
     }
 
+    let host
     async function checkLayout(page, label) {
       await page.evaluate(() => document.fonts.ready.then(() => undefined))
-      const outside = await page.evaluate(() => {
+      const outside = await page.evaluate(({ isHost, width }) => {
         const view = document.documentElement
         if (view.scrollWidth > innerWidth + 1) return 'horizontal overflow'
         if (innerWidth > 1000 && view.scrollHeight > innerHeight + 1) return 'TV overflow'
         const shelf = document.getElementById('shelf')
         if (shelf && shelf.scrollWidth > shelf.clientWidth + 1) return 'library overflow'
-        for (const el of (shelf || document).querySelectorAll('button, input, #qr, #final tr, [data-choice], #stage-media img, #stage-media video')) {
+        const panel = document.querySelector('.adm-ov-panel')
+        if (isHost) {
+          if (innerWidth > width + 1) return 'phone viewport expanded'
+          if (panel) {
+            const box = panel.getBoundingClientRect()
+            if (box.top < -1 || box.bottom > innerHeight + 1) return 'dialog too tall'
+            if (box.left < -1 || box.right > innerWidth + 1 || panel.scrollWidth > panel.clientWidth + 1) {
+              return 'dialog horizontal overflow'
+            }
+          }
+        }
+        for (const el of (shelf || panel || document).querySelectorAll('button, input, #qr, #final tr, [data-choice], #stage-media img, #stage-media video')) {
           const r = el.getBoundingClientRect()
           if (!r.width || !r.height) continue
-          if (r.left < -1 || r.right > innerWidth + 1 || !shelf && (r.top < -1 || r.bottom > innerHeight + 1)) {
-            return el.id || el.tagName
+          // Only the scrollable phone content can extend below the fold.
+          const fixed = isHost && !shelf && (panel ? el.matches('[aria-label="Закрыть"]') :
+            el.closest('.remote-dock, .remote-tools, .remote-actions'))
+          const name = el.id || el.getAttribute('aria-label') || el.tagName
+          if (r.left < -1 || r.right > innerWidth + 1) return name
+          if ((!isHost || fixed) && (r.top < -1 || r.bottom > innerHeight + 1)) return name
+          if (fixed && !el.disabled && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+            return name + ' covered'
           }
         }
         return null
-      })
+      }, { isHost: page === host, width: page.viewportSize().width })
       assert.equal(outside, null, label + ': ' + outside)
     }
     async function snapshot(page, name) {
@@ -135,7 +153,8 @@ async function run() {
       assert.ok(Math.abs(background[1] - 720) < 2)
       assert.equal(background[2], true)
     }
-    const host = await open(await qr('host'), phone)
+    const firstPair = await qr('host')
+    host = await open(firstPair, phone)
     async function joinTeams() {
       const join = await qr('join')
       return Promise.all(teams.map(async ([name]) => {
@@ -149,7 +168,6 @@ async function run() {
     await host.waitForSelector('#count:text-is("5")')
     await host.reload()
     await host.waitForSelector('#count:text-is("5")')
-    await host.click('#start')
 
     const phase = (name, i) => Promise.all([tv, host, ...players].map(page => page.waitForSelector(
       'body[data-phase="' + name + '"]' + (i == null ? '' : '[data-index="' + i + '"]')
@@ -162,23 +180,146 @@ async function run() {
       await snapshot(host, 'host-' + name)
       await snapshot(players[1], 'player-' + name)
     }
+    const widths = [{width: 320, height: 640}, phone, {width: 430, height: 932}]
+    const panel = '.adm-ov-panel'
+    const tool = name => (name === 'Команды' ? '.remote-head' : '.remote-tools') + ' [aria-label="' + name + '"]'
+    async function waitApi(action) {
+      const res = await host.waitForResponse(r => r.request().method() === 'POST' &&
+        new URL(r.url()).pathname === '/api' && r.request().postDataJSON().action === action)
+      assert.ok(res.ok(), 'Host API rejected ' + action)
+      return res.json()
+    }
+    async function openPanel(name) {
+      await host.click(tool(name))
+      await host.waitForSelector(panel + ' [aria-label="Закрыть"]')
+      await host.locator(panel).evaluate(el => Promise.all(el.getAnimations()
+        .filter(anim => anim.effect?.getTiming().iterations === 1)
+        .map(anim => anim.finished.catch(() => {}))))
+    }
+    async function closePanel() {
+      await host.click(panel + ' [aria-label="Закрыть"]')
+      await host.waitForSelector(panel, { state: 'hidden' })
+    }
+    async function hostLobby() {
+      const joining = await qr('join')
+      for (const viewport of widths) {
+        await host.setViewportSize(viewport)
+        await snapshot(host, 'host-lobby-' + viewport.width)
+        await library()
+        await snapshot(host, 'host-library-' + viewport.width)
+        await host.click('#shelf-close')
+        await host.waitForSelector('#shelf', { state: 'detached' })
+        await openPanel('Команды')
+        await snapshot(host, 'host-teams-' + viewport.width)
+        await closePanel()
+        await openPanel('Ещё')
+        await snapshot(host, 'host-more-' + viewport.width)
+        await closePanel()
+      }
+      await host.setViewportSize(phone)
+      await openPanel('Ещё')
+      host.once('dialog', d => d.accept())
+      await host.click('#change-host')
+      await host.waitForSelector('#cancel-host')
+      assert.ok((await qr('host')) !== firstPair, 'Replacement QR must rotate')
+      await host.click('#cancel-host')
+      assert.ok((await qr('join')) === joining, 'Cancelling replacement must keep the original team QR')
+      await host.waitForSelector('#count:text-is("5")')
+      await host.waitForSelector(panel, { state: 'hidden' })
+      console.log('The phone opened and cancelled host replacement, preserving registration.')
+    }
+    async function hostQuestion() {
+      await host.waitForSelector('#time')
+      const before = await waitApi('state')
+      for (const viewport of widths) {
+        await host.setViewportSize(viewport)
+        await host.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+        await checkLayout(host, 'scrolled remote ' + viewport.width)
+        await host.evaluate(() => window.scrollTo(0, 0))
+        await snapshot(host, 'host-question-' + viewport.width)
+        for (const [name, id] of [['Ход игры', 'overview'], ['Время', 'clock'], ['Звук', 'sound']]) {
+          await openPanel(name)
+          if (id === 'overview' && viewport.width === 320) {
+            const previous = await host.locator(panel).innerText()
+            await host.click(panel + ' .remote-numbers button:nth-child(2)')
+            await host.waitForFunction(([selector, old]) => {
+              const view = document.querySelector(selector)
+              return view && view.innerText !== old
+            }, [panel, previous])
+          }
+          await snapshot(host, 'host-' + id + '-' + viewport.width)
+          await closePanel()
+        }
+      }
+      await host.setViewportSize(phone)
+      const after = await waitApi('state')
+      for (const key of ['phase', 'index', 'rev', 'received', 'paused']) {
+        assert.equal(after[key], before[key], 'Opening controls changed ' + key)
+      }
+      assert.ok(after.ms > 0 && after.ms < before.ms, 'The question clock should keep running during preview')
+      await phase('question', 0)
+      console.log('Phone controls at 320, 375 and 430 passed. Preview did not change the live question.')
+    }
+    async function repeatQuestion() {
+      const before = await waitApi('state')
+      const [after] = await Promise.all([waitApi('repeat'), host.click('#repeat')])
+      assert.ok(after.rev > before.rev && after.ms > before.ms, 'Repeat should restart the question clock')
+      assert.equal(after.index, before.index)
+      assert.equal(after.received, teams.length)
+      await phase('question', 0)
+      for (const [k, player] of players.entries()) {
+        await player.waitForSelector('[data-choice="' + teams[k][1][0] + '"][aria-pressed="true"] .receipt')
+      }
+      console.log('Repeat restarted the timer without dropping the five receipts.')
+    }
+    async function revisitAnswer() {
+      await host.click('#back')
+      await phase('reveal', 0)
+      await host.waitForSelector('#received:text-is("5")')
+      for (const player of players) {
+        assert.equal(await player.locator('button[data-choice]:enabled').count(), 0, 'Revealed question must stay sealed')
+      }
+      await host.click('#next')
+      await phase('question', 1)
+      console.log('Back showed the sealed answer and Next returned to the next question.')
+    }
+    async function volumeFromPhone() {
+      await openPanel('Звук')
+      const volume = host.locator('#volume[type="range"]')
+      const [after] = await Promise.all([waitApi('volume'), volume.evaluate(el => {
+        el.value = '65'
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      })])
+      assert.equal(after.volume, 65)
+      await tv.waitForFunction(() => {
+        const audio = document.querySelector('#stage-media audio')
+        return audio && Math.abs(audio.volume - .65) < .001
+      })
+      if (await host.locator(panel).isVisible()) await closePanel()
+      console.log('The host phone adjusted the volume on the active TV audio element.')
+    }
     async function play(mode, manifest, origin) {
       if (manifest) {
         players = await joinTeams()
         await host.waitForSelector('#count:text-is("5")')
-        if (origin) testingOutage = true
-        await host.click('#start')
-        if (origin) {
-          await host.waitForSelector('#retry', { timeout: 20000 })
-          assert.ok(origin.failed > 0, 'First online media failed at the origin')
-          await snapshot(host, 'host-online-retry')
-          origin.broken = false
-          await host.click('#retry')
-        }
+      } else await hostLobby()
+      await host.click('#start')
+      await phase('round_intro')
+      if (!manifest) await capture('round-intro')
+      if (origin) testingOutage = true
+      await host.click('#next')
+      if (origin) {
+        await host.waitForSelector('#retry', { timeout: 20000 })
+        assert.ok(origin.failed > 0, 'First online media failed at the origin')
+        await snapshot(host, 'host-online-retry')
+        origin.broken = false
+        await host.click('#retry')
       }
       for (let i = 0; i < 3; i++) {
         await phase('question', i)
         testingOutage = false
+        if (mode === 'demo' && i === 0) await hostQuestion()
+        if (mode === 'demo' && i === 1) await revisitAnswer()
         if (manifest) {
           const hash = manifest.questions[i].media
           if (hash) {
@@ -195,6 +336,7 @@ async function run() {
           for (const phone of [host, ...players]) {
             assert.equal(await phone.locator('#stage-media img, audio, video').count(), 0)
           }
+          if (mode === 'offline' && i === 1) await volumeFromPhone()
           if (origin && i === 2) {
             // Different from the 503 on first load. Force a decoder error
             // during playback and check that recovery keeps the timer paused.
@@ -209,6 +351,7 @@ async function run() {
             })
             await host.waitForSelector('#retry')
             assert.equal(await host.locator('#time').innerText(), 'Пауза')
+            await snapshot(host, 'host-video-recovery')
             await host.click('#retry')
             await host.waitForSelector('#resume')
             await tv.waitForFunction(() => {
@@ -223,6 +366,8 @@ async function run() {
           if (i === 0) {
             await host.click('#pause')
             await host.waitForSelector('#resume')
+            assert.match(await host.locator('#resume').innerText(), /продолжить игру/i)
+            await snapshot(host, 'host-' + mode + '-pause')
           }
         }
         await Promise.all(players.map(async (page, k) => {
@@ -236,15 +381,18 @@ async function run() {
           }
           assert.equal(await page.locator('[data-choice][aria-pressed="true"]').count(), 1)
         }))
+        if (manifest && i === 0) {
+          await host.click('#resume')
+          await host.waitForSelector('#pause')
+        }
         await host.waitForSelector('#received:text-is("5")')
-        if (i === 0) {
-          if (manifest) {
-            await host.click('#resume')
-            await host.waitForSelector('#pause')
-          } else await capture('question')
+        if (!manifest && i === 0) {
+          await capture('question')
+          await repeatQuestion()
         }
         await host.click('#close')
         await phase('reveal', i)
+        if (!manifest && i === 0) await capture('answer')
         await host.click('#next')
         console.log(mode + ' question ' + (i + 1) + ' complete')
       }
@@ -284,6 +432,7 @@ async function run() {
       host.once('dialog', d => d.accept())
       await host.click('#again')
       await host.waitForSelector('#count:text-is("0")')
+      await tv.waitForSelector('body[data-phase="lobby"] #qr')
       await library()
     }
     async function select(selector) {
@@ -320,14 +469,8 @@ async function run() {
     await host.setInputFiles('#shelf-file', path.join(packs, 'update.qptv'))
     await install(2)
     assert.deepEqual(uploads.slice().sort(), hashes, 'Same media must not be sent twice')
-    await host.click('#shelf-close')
-    await tv.waitForSelector('body[data-phase="lobby"] #qr')
-    await tv.evaluate(() => window.tvBrowse(1))
-    assert.equal(await tv.locator('#notice').innerText(), '', 'The TV should have opened its own library')
-    await tv.waitForSelector('#tv-shelf:visible')
-    assert.match(await tv.locator('#tv-shelf h1').innerText(), /Цвет и звук/)
-    await tv.evaluate(() => window.tvOk())
-    await host.waitForSelector('.pack:has-text("Цвет и звук")')
+    await select(pack)
+    await host.waitForSelector('.remote-head b:has-text("Цвет и звук")')
     await play('offline', manifest)
 
     await again()
@@ -364,8 +507,8 @@ async function run() {
       assert.deepEqual(uploads.slice().sort(), hashes, 'No media relayed via phone')
       await snapshot(host, 'host-library-downloaded')
       await select(pack)
-      await host.waitForSelector('.pack:has-text("Цвет и звук")')
-      assert.doesNotMatch(await host.locator('.pack').innerText(), /онлайн/)
+      await host.waitForSelector('.remote-head b:has-text("Цвет и звук")')
+      assert.doesNotMatch(await host.locator('.remote-head b').first().innerText(), /онлайн/i)
       assert.deepEqual(errors, [])
       console.log('Offline repeats, recovery from 503, streaming and explicit download passed.')
     } finally {

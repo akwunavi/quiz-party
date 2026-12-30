@@ -95,6 +95,12 @@ async function request(body) {
     const data = await response.json()
     if (!response.ok) {
       if (body.action === 'state' || body.action === 'pair') {
+        if (state && state.role === 'host') {
+          if (window.tvRemote) window.tvRemote(root, null)
+          if ($('shelf')) $('shelf').remove()
+          document.documentElement.classList.remove('shelf-open')
+          document.body.className = ''
+        }
         root.textContent = data.error
         poll = false
         state = null
@@ -114,7 +120,7 @@ async function request(body) {
       notice('')
     }
     if (uncertainAnswer && data.role === 'player') {
-      if (uncertainAnswer.index !== data.index || data.phase === 'final') {
+      if (uncertainAnswer.index !== data.index || (data.turn && uncertainAnswer.turn !== data.turn) || data.phase === 'final') {
         notice('Не удалось подтвердить прошлый ответ')
       } else if (uncertainAnswer.choice !== data.choice) {
         notice(data.phase === 'question' ? 'Ответ не пришёл. Нажми ещё раз' : 'Ответ не успел дойти')
@@ -157,7 +163,7 @@ function paintQr(s) {
 }
 
 function tick() {
-  if (!state || !$('time')) return
+  if (!state || state.role === 'host' || !$('time')) return
   const ms = state.ms - (state.paused ? 0 : Math.max(0, Date.now() - receivedAt))
   $('time').textContent = state.paused ? 'Пауза' : ms <= 0 ? 'Время вышло' : Math.ceil(ms / 1000) + ' сек'
   if (ms <= 0) root.querySelectorAll('button[data-choice]').forEach(el => { el.disabled = true })
@@ -165,11 +171,6 @@ function tick() {
 
 function list(s) {
   return '<ul>' + (s.rows || []).map(t => '<li>' + escapeText(t.name) + '</li>').join('') + '</ul>'
-}
-
-function button(action, title, secondary = false, disabled = false) {
-  return '<button id="' + action + '" class="' + (secondary ? 'secondary' : 'primary') +
-    '"' + (disabled ? ' disabled' : '') + '>' + title + '</button>'
 }
 
 function title(s) {
@@ -184,18 +185,13 @@ function lobby(s) {
         'Один телефон на команду. Подключитесь к той же сети, что и телевизор.') +
       '</p>' + (s.pairing ? '' : list(s)) + '</div><canvas id="qr" aria-label="QR-код"></canvas></div>'
   }
-  if (s.role === 'host') {
-    return '<div class="strip pack"><span>' + title(s) + '</span>' + button('library', 'Пакеты', true) + '</div><h1>Команды · <span id="count">' + s.count + '</span></h1>' +
-      (s.count ? list(s) : '<p>Ждём подключения игроков</p>') + button('start', 'Начать игру', false, !s.count)
-  }
   return '<p class="eyebrow">Команда в игре</p><h1>' + escapeText(s.name) + '</h1><p>Ждём первый вопрос</p>'
 }
 
 function question(s) {
   if (s.phase === 'loading') {
     return '<p class="eyebrow">Вопрос ' + (s.index + 1) + ' из ' + s.total + '</p><h1>' +
-      (s.failed ? 'Не удалось открыть медиа' : 'Загружаем вопрос…') + '</h1>' +
-      (s.role === 'host' && s.failed ? button('retry', 'Повторить загрузку') + button('close', 'Показать ответ', true) : '')
+      (s.failed ? 'Не удалось открыть медиа' : 'Загружаем вопрос…') + '</h1>'
   }
   const reveal = s.phase === 'reveal'
   const player = s.role === 'player'
@@ -208,20 +204,12 @@ function question(s) {
       '<b>' + letters[i] + '</b><span>' + escapeText(text) + '</span>' +
       (mine ? '<small class="receipt" aria-label="Ответ доставлен">✓✓</small>' : '') + '</' + tag + '>'
   }).join('')
-  let control = ''
-  if (s.role === 'host') {
-    control = reveal ? button('next', s.index + 1 === s.total ? 'Итоги' : 'Следующий вопрос') :
-      '<div class="actions">' + (s.phase === 'question' ?
-        s.failed ? button('retry', 'Повторить загрузку') :
-          s.recovering ? button('waiting', 'Загрузка…', true, true) : button(s.paused ? 'resume' : 'pause', s.paused ? 'Продолжить' : 'Пауза', true) : '') +
-        button('close', 'Показать ответ') + '</div>'
-  }
   return '<div class="strip"><span>Вопрос ' + (s.index + 1) + ' из ' + s.total + '</span>' +
     (reveal ? '<strong>Правильный ответ</strong>' : '<strong id="time"></strong>') +
     '</div><h1>' + escapeText(s.text) + '</h1><div class="options">' + choices + '</div>' +
-    (player ? (reveal ? '<p>' + (s.choice === -1 ? 'Нет ответа' : s.choice === s.correct ?
+    (player ? (reveal ? '<p>' + (s.choice === -1 ? 'Нет ответа' : s.credited ?
       'Верно · +1 балл' : 'Неверно') + '</p>' : '') :
-      '<p class="stats">Ответили · <span id="received">' + s.received + '</span> из ' + s.count + '</p>') + control
+      '<p class="stats">Ответили · <span id="received">' + s.received + '</span> из ' + s.count + '</p>')
 }
 
 function result(s) {
@@ -231,7 +219,7 @@ function result(s) {
       if (!i || s.rows[i-1].score !== t.score) rank = i + 1
       return '<tr data-name="' + escapeText(t.name) + '"><td>' + rank + '</td><td>' +
         escapeText(t.name) + '</td><td class="score">' + t.score + '</td></tr>'
-    }).join('') + '</tbody></table>' + (s.role === 'host' ? button('again', 'Новая игра') : '')
+    }).join('') + '</tbody></table>'
 }
 
 // A receipt must not replay the clip or refetch it. Keep the element
@@ -301,6 +289,7 @@ function media(s) {
     }
     box.appendChild(el)
     watch()
+    if (el.play) el.volume = s.volume / 100
     el.src = '/media/' + item.key
     return
   }
@@ -311,6 +300,7 @@ function media(s) {
     return
   }
   const el = current.el
+  if (el.play && el.volume !== s.volume / 100) el.volume = s.volume / 100
   if (el.play && s.phase === 'question') {
     if (s.paused) {
       el.pause()
@@ -331,7 +321,48 @@ function fitStage() {
   if (root.offsetHeight > max) root.classList.add('compact')
 }
 
+// Only the paired phone loads the operator's interface. A slow asset
+// response must never resurrect the previous host after a transfer.
+let loadingRemote = false
+function hostView(s) {
+  if (window.tvRemote && !loadingRemote) {
+    window.tvRemote(root, {
+      s,
+      send(action, fields) {
+        if (state && state.role === 'host' && !pending) request({ action, rev: s.rev, ...fields })
+      },
+      packets() {
+        window.openShelf(auth.id, s.rev, () => request({ action: 'state' }))
+      },
+    })
+    return
+  }
+  if (loadingRemote) return
+  loadingRemote = true
+  const files = ['/remote.css', '/remote.js', '/library.js'].map(path => new Promise((ok, fail) => {
+    const css = path.endsWith('.css')
+    const tag = document.createElement(css ? 'link' : 'script')
+    if (css) { tag.rel = 'stylesheet'; tag.href = path } else tag.src = path
+    tag.onload = ok
+    tag.onerror = () => { tag.remove(); fail() }
+    document.head.appendChild(tag)
+  }))
+  Promise.all(files).then(() => {
+    loadingRemote = false
+    root.textContent = ''
+    if (state && state.role === 'host') hostView(state)
+  }).catch(() => {
+    root.textContent = 'Не удалось открыть пульт. Обновите страницу.'
+  })
+}
 function render(s) {
+  if (s.role === 'host') {
+    document.body.className = s.role
+    document.body.dataset.phase = s.phase
+    document.body.dataset.index = String(s.index)
+    hostView(s)
+    return
+  }
   const key = JSON.stringify({ ...s, ms: undefined, qr: undefined })
   if (key !== lastRender) {
     lastRender = key
@@ -339,13 +370,15 @@ function render(s) {
     root.className = ''
     document.body.dataset.phase = s.phase
     document.body.dataset.index = String(s.index)
-    $('role').textContent = s.role === 'host' ? 'Пульт' : s.role === 'screen' ? 'TV' : s.name
+    $('role').textContent = s.role === 'screen' ? 'TV' : s.name
     $('foot').textContent = s.role === 'screen' ?
       (s.phase === 'lobby' ? '← → Пакеты на ТВ　 ·　 ' : '') +
       (s.pairing ? (s.paired ? 'ОК на пульте ТВ — скрыть код' : 'Телевизор и телефон должны быть в одной сети') :
         'ОК на пульте ТВ — сменить ведущего') : ''
     if (browse && (s.phase !== 'lobby' || browse.rev !== s.rev)) hideShelf()
     if (s.phase === 'lobby' || s.pairing) root.innerHTML = lobby(s)
+    else if (s.phase === 'round_intro') root.innerHTML =
+      '<p class="eyebrow">Раунд 1</p><h1>' + title(s) + '</h1><p>Вопросов · ' + s.total + '</p>'
     else if (s.phase === 'final') root.innerHTML = result(s)
     else root.innerHTML = question(s)
     if ($('qr')) paintQr(s)
@@ -360,19 +393,13 @@ function render(s) {
 root.addEventListener('click', e => {
   const el = e.target.closest('button')
   if (!el || !state || el.disabled) return
-  if (el.id === 'library') {
-    window.openShelf(auth.id, state.rev, () => request({ action: 'state' }))
-    return
-  }
+  if (state.role === 'host') return
   if (pending) {
     if (el.dataset.choice != null) notice("Отправляем ответ…")
     return
   }
   if (el.dataset.choice != null) {
-    request({ action: 'answer', choice: Number(el.dataset.choice), previous: state.choice, index: state.index })
-  } else if (state.role === 'host') {
-    if (el.id === 'again' && !window.confirm('Начать заново? Результаты этой игры удалятся.')) return
-    request({ action: el.id, rev: state.rev })
+    request({ action: 'answer', choice: Number(el.dataset.choice), previous: state.choice, index: state.index, turn: state.turn })
   }
 })
 // Viewing and choosing installed packs is safe with just the D-pad.
