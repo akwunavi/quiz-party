@@ -169,7 +169,7 @@ function useMelodyBoard({ pack, round, gameState, preview }: BoardProps) {
   const { key: playbackKey, pause, listenEnd } = melodyPlaybackScope(gameState, trackAudio)
   const playback = useMemo(() => melodyPlayback({ key: playbackKey, pause, listenEnd }),
     [playbackKey, pause, listenEnd])
-  useEffect(() => { if (!preview) return playback.remember }, [preview, playback])
+  useEffect(() => { if (!preview) return playback.restore() }, [preview, playback])
   const progress = playback.progress
   const bidRef = `q-mel-${m.key}-bid`
   const ansRef = `q-mel-${m.key}`

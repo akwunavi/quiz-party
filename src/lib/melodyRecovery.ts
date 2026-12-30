@@ -53,7 +53,17 @@ export function melodyPlaybackScope(game: GameState, src?: string) {
 }
 
 export function melodyPlayback({ key, pause, listenEnd }: ReturnType<typeof melodyPlaybackScope>) {
-  const progress: Progress = last && last.key === key && pause > last.pause && Math.abs(last.listenEnd - listenEnd) <= 1
-    ? { ...last.progress } : { heardMs: 0, position: 0 }
-  return { progress, remember() { last = { key, pause, listenEnd, progress } } }
+  const progress: Progress = { heardMs: 0, position: 0 }
+  return {
+    progress,
+    restore() {
+      // Короткая пауза между опросами видна лишь по pause_ms. Во время
+      // рендера прошлый звук ещё играет. После очистки эффектов позиция
+      // уже сохранена, а новый трек ещё не запущен.
+      if (last && last.key === key && pause > last.pause && Math.abs(last.listenEnd - listenEnd) <= 1) {
+        Object.assign(progress, last.progress)
+      }
+      return () => { last = { key, pause, listenEnd, progress } }
+    },
+  }
 }

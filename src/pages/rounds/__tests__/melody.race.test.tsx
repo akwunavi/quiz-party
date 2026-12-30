@@ -169,15 +169,18 @@ it('срок отрывка не продлевается от повторно�
   expect(io.update.mock.calls[1][1](playing)).toMatchObject({ stage: 'answering' })
 })
 
-it('после паузы на переданном ходу длинный трек продолжается с позиции в этой вкладке', async () => {
+it.each([false, true])('после паузы трек второй команды продолжается с прежней позиции, экран паузы был виден = %s', async sawPause => {
   const view = mount()
   const m: MelodyState = { key: '0-0', stage: 'passed', turn: 1, order: ['a', 'b'] }
   const p = props(m)
   await view.render(<MelodyBoard {...p} />)
   const audio: HTMLAudioElement = io.play.mock.calls[0][0]
   await act(async () => { audio.dispatchEvent(new Event('playing')); audio.currentTime = 8.5 })
-  await view.render(null)
-  await view.render(<MelodyBoard {...p} gameState={{ ...p.gameState, pause_ms: 5000 }} />)
+  if (sawPause) await view.render(null)
+  const continued = { ...p.gameState, pause_ms: sawPause ? 5000 : 100 }
+  await view.render(<MelodyBoard {...p} gameState={continued} />)
+  await view.render(<MelodyBoard {...p} gameState={{ ...continued }} />)
+  expect(io.play).toHaveBeenCalledTimes(2)
   expect(io.play.mock.calls[1][2]).toBe(8.5)
   await act(async () => { audio.dispatchEvent(new Event('ended')) })
   expect(io.update).toHaveBeenCalledTimes(1)
