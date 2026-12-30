@@ -147,6 +147,9 @@ jobs:
       - name: ratings-view.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'special' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/ratings-view.py dist /report/ratings'
+      - name: routes-export.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/routes-export.py dist /report/export'
       - name: host-two-remotes.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-two-remotes.py dist /report/remotes'
