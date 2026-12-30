@@ -41,6 +41,16 @@ final class PackLibrary {
         } finally { room.release(); }
     }
 
+    private int probeFiles(JSONObject manifest) throws Exception {
+        JSONArray files = manifest.getJSONArray("files");
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject f = files.getJSONObject(i);
+            check(probe.accepts(shelf.file(f.getString("hash")), f.getString("mime")),
+                    "Телевизор не распознал медиа. Проверь файлы пакета");
+        }
+        return files.length();
+    }
+
     synchronized JSONObject call(String host, JSONObject body) throws Exception {
         String op = body.getString("action");
         int rev = body.getInt("rev");
@@ -63,12 +73,17 @@ final class PackLibrary {
                 return plan.put("ticket", ticket).put("title", pack.getString("title"))
                         .put("id", pack.getString("id")).put("revision", pack.getInt("revision"));
             }
-            if (op.equals("select") || op.equals("remove")) {
+            if (op.equals("select") || op.equals("remove") || op.equals("verify")) {
                 String id = body.getString("id");
                 boolean demo = "demo".equals(id);
                 JSONObject pack = demo ? null : shelf.get(id);
                 check((demo ? 1 : pack == null ? -1 : pack.getInt("revision")) == body.getInt("revision")
                         && (demo || pack != null), "Обнови список пакетов");
+                if (op.equals("verify")) {
+                    check(!demo, "Выбери пакет на ТВ");
+                    shelf.verify(pack);
+                    return ok.put("files", probeFiles(pack));
+                }
                 if (op.equals("remove")) {
                     check(!demo && !room.local(id), "Сначала выбери другой пакет");
                     shelf.remove(id);
@@ -100,12 +115,7 @@ final class PackLibrary {
                 case "commit":
                     check(installing, "Сначала подготовь пакет");
                     check(!room.local(candidate.getString("id")), "Сначала выбери другой пакет");
-                    JSONArray files = candidate.getJSONArray("files");
-                    for (int i = 0; i < files.length(); i++) {
-                        JSONObject f = files.getJSONObject(i);
-                        check(probe.accepts(shelf.file(f.getString("hash")), f.getString("mime")),
-                                "Телевизор не распознал медиа. Проверь файлы пакета");
-                    }
+                    probeFiles(candidate);
                     shelf.commit(candidate);
                     break;
                 case "online":

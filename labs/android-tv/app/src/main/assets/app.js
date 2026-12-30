@@ -71,7 +71,8 @@ function enter() {
       if (name) request({ action: 'join', name, code: auth.last })
     }
   } else if (auth.pending === 'team') {
-    request({ action: 'takeTeam', code: auth.last })
+    const previous = JSON.parse(localStorage.getItem('quiz-tv') || 'null')
+    request({ action: 'takeTeam', code: auth.last, previousId: previous && previous.id })
   } else if (auth.pending === 'host') {
     request({ action: 'pair', code: auth.last })
   } else request({ action: 'state' })
@@ -81,7 +82,8 @@ function enter() {
 let queued = null, uncertainAnswer = null
 async function request(body) {
   if (busy) {
-    if (body.action !== 'state' && !pending && !queued) queued = body
+    // Keep only the most recent tap while a poll or answer is in flight.
+    if (body.action === 'answer' || (body.action !== 'state' && !pending && !queued)) queued = body
     return
   }
   busy = true
@@ -89,7 +91,7 @@ async function request(body) {
   clearTimeout(timer)
   const controller = new AbortController()
   const abort = setTimeout(() => controller.abort(), 4500)
-  let retry = null, delay = 700, poll = true
+  let retry = null, delay = 700, poll = true, confirmed = false
   try {
     if (body.action === 'state' && state && state.role === 'host' && state.preview) {
       body = { ...body, knownPreview: state.rev }
@@ -101,10 +103,11 @@ async function request(body) {
     const data = await response.json()
     if (!response.ok) {
       if (body.action === 'state' || body.action === 'pair' || body.action === 'takeTeam') {
-        if (auth.pending && response.status >= 500) {
+        if (response.status >= 500) {
+          if (queued && queued.action === 'answer') uncertainAnswer = queued
           $('notice').dataset.offline = '1'
           notice(data.error, true)
-          retry = body
+          retry = auth.pending ? body : { action: 'state' }
           delay = 3500
           return
         }
@@ -148,10 +151,14 @@ async function request(body) {
     if (data.role === 'host' && !data.preview && state && state.role === 'host' &&
         data.rev === state.rev && data.packId === state.packId) data.preview = state.preview
     state = data
+    confirmed = true
     receivedAt = Date.now()
     render(data)
   } catch (error) {
-    if (body.action === 'answer') uncertainAnswer = body
+    // A failed poll can also have a tap waiting behind it. Reconcile
+    // the last user intent, not just the first in-flight request.
+    if (queued && queued.action === 'answer') uncertainAnswer = queued
+    else if (body.action === 'answer') uncertainAnswer = body
     $('notice').dataset.offline = '1'
     notice(error.name === 'AbortError' ? 'ТВ не отвечает. Повторяем…' : 'Нет связи с ТВ. Подключаемся…', true)
     delay = 1500
@@ -162,8 +169,15 @@ async function request(body) {
     clearTimeout(abort)
     busy = false
     pending = false
-    const next = queued
+    let next = queued
     queued = null
+    if (next && next.action === 'answer') {
+      // Only chain a change to our own durable receipt. Never carry a tap
+      // into a new turn or apply an edit on top of a conflicting receipt.
+      if (!confirmed || !state || state.turn !== next.turn || state.phase !== 'question' ||
+          state.choice === next.choice) next = null
+      else if (body.action === 'answer' && state.choice === body.choice) next.previous = state.choice
+    }
     if (next && poll) request(next)
     else if (poll) timer = setTimeout(() => request(retry || { action: 'state' }), delay)
   }
@@ -446,10 +460,6 @@ root.addEventListener('click', e => {
   const el = e.target.closest('button')
   if (!el || !state || el.disabled) return
   if (state.role === 'host') return
-  if (pending) {
-    if (el.dataset.choice != null) notice("Отправляем ответ…")
-    return
-  }
   if (el.dataset.choice != null) {
     request({ action: 'answer', choice: Number(el.dataset.choice), previous: state.choice, index: state.index, turn: state.turn })
   }

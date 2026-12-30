@@ -447,6 +447,53 @@ async function run() {
             await snapshot(host, 'host-' + mode + '-pause')
           }
         }
+        if (mode === 'offline' && i === 0) {
+          const rapid = players[3]
+          let received
+          const saved = new Promise(resolve=>{received=resolve})
+          let release
+          const wait = new Promise(resolve=>{release=resolve})
+          const delayFirst = async route=>{
+            if(route.request().postDataJSON().action!=='answer') return route.continue()
+            const response = await route.fetch()
+            received()
+            await wait
+            await route.fulfill({response})
+          }
+          await rapid.route('**/api',delayFirst)
+          await rapid.click('button[data-choice="2"]')
+          await saved
+          assert.equal(await rapid.locator('.receipt').count(),0)
+          await rapid.click('button[data-choice="1"]')
+          await rapid.click('button[data-choice="0"]')
+          assert.equal(await rapid.locator('#notice').textContent(),'')
+          release()
+          await rapid.waitForSelector('[data-choice="0"] .receipt')
+          await rapid.unroute('**/api',delayFirst)
+          console.log('Rapid edits: only confirmed answers received ticks and the last choice won.')
+
+          // Simulate an interrupted JSON receipt after the TV accepted an
+          // earlier choice. The last tap must not vanish behind that receipt.
+          let accepted, interrupt
+          const uploaded = new Promise(resolve=>{accepted=resolve})
+          const disconnect = new Promise(resolve=>{interrupt=resolve})
+          const lost = async route=>{
+            if (route.request().postDataJSON().action!=='answer') return route.continue()
+            await route.fetch()
+            accepted()
+            await disconnect
+            await route.fulfill({status:200,contentType:'application/json',body:'{'})
+          }
+          await rapid.route('**/api',lost)
+          await rapid.click('button[data-choice="2"]')
+          await uploaded
+          await rapid.click('button[data-choice="0"]')
+          interrupt()
+          await rapid.waitForSelector('#notice:text-matches("Ответ не пришёл")')
+          await rapid.waitForSelector('[data-choice="2"] .receipt')
+          await rapid.unroute('**/api',lost)
+          console.log('Lost receipt: confirmed server choice restored, undelivered edit reported.')
+        }
         await Promise.all(players.map(async (page, k) => {
           const choice = '[data-choice="' + teams[k][1][i] + '"]'
           assert.equal(await page.locator('[data-choice]').count(), 4)
@@ -465,6 +512,10 @@ async function run() {
           await host.waitForSelector('#qr[data-url*="#team="]')
           assert.equal(await tv.locator('#qr').count(), 0)
           const transfer = await host.locator('#qr').getAttribute('data-url')
+          const occupied = await players[1].context().newPage()
+          await occupied.goto(transfer)
+          await occupied.getByText('Этот телефон уже в игре. Возьми другой телефон').waitFor({timeout:5000})
+          await occupied.close()
           retiringPhone = prior
           players[0] = await open(transfer, phone)
           const receipt = '[data-choice="' + teams[0][1][i] + '"][aria-pressed="true"] .receipt'
@@ -594,6 +645,12 @@ async function run() {
     assert.deepEqual(uploads.slice().sort(), hashes, 'Same media must not be sent twice')
     await select(pack)
     await host.waitForSelector('.remote-head b:has-text("Цвет и звук")')
+    await library()
+    await host.click('[data-verify="tv-senses"]')
+    await host.waitForSelector('#shelf-status:text-matches("Проверено файлов · 3")')
+    await host.click('#shelf-close')
+    await host.waitForSelector('#shelf', { state:'detached' })
+    assert.deepEqual(uploads.slice().sort(), hashes, 'Local verification does not transfer media')
     await play('offline', manifest)
 
     await again()

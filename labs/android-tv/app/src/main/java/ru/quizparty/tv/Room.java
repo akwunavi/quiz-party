@@ -320,7 +320,12 @@ final class Room {
         } else if (!action.equals("state")) {
             require(!modifying || action.equals("join"), "Дождись завершения работы с пакетом");
             JSONObject draft = new JSONObject(state.toString());
+            JSONObject existing = invitation(state, now);
             change(draft, id, action, body, now);
+            // The operator may need to stop the clock while the captain
+            // scans the QR. Media readiness is not a new question, either.
+            if (existing != null && (action.equals("pause") || action.equals("ready") || action.equals("problem")))
+                draft.getJSONObject("move").put("rev", draft.getInt("rev"));
             disk.save(draft.toString());
             state = draft;
         }
@@ -368,6 +373,9 @@ final class Room {
             String code = b.optString("code");
             // If the reply was lost only the same new phone can retry.
             if (team != null && !code.isEmpty() && code.equals(team.optString("receipt"))) return;
+            String previous = b.optString("previousId", "");
+            require(previous.isEmpty() || (!previous.equals(s.getString("host")) &&
+                    member(teams, previous) == null), "Этот телефон уже в игре. Возьми другой телефон");
             JSONObject offer = invitation(s, now);
             require(!host && !screen.equals(id) && team == null && offer != null &&
                     offer.getString("code").equals(code), "Попроси у ведущего новый QR-код");

@@ -135,6 +135,9 @@ public class PackLibraryTest {
         lib.call(user, command("commit", 0).put("ticket", nonce));
         lib.call(user, command("select", 0).put("id", "sample").put("revision", 2));
         assertThrows(Room.Refused.class, () -> lib.call(user, command("remove", 1).put("id", "sample").put("revision", 2)));
+        JSONObject check = command("verify", 1).put("id","sample").put("revision",2);
+        assertThrows(Room.Refused.class, () -> lib.call(team, check));
+        assertEquals(0, lib.call(user, check).getInt("files"));
         JSONObject first = room.call(user, command("start", 1));
         assertEquals(10000L, first.getLong("ms"));
         assertThrows(Room.Refused.class, () -> lib.call(user, command("plan", 2).put("manifest", quiz())));

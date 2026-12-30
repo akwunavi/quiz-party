@@ -76,7 +76,7 @@ def packBackground = tasks.register('packTvBackground', Exec) {
     inputs.files('src/main/assets/app.js', 'src/main/assets/library.js', 'src/main/assets/app.css',
             '../../../scripts/tv-pilot/compact.cjs')
     def target = compactArtDir.get().file('house.webp').asFile
-    outputs.file(target)
+    outputs.dir(compactArtDir)
     doFirst { target.parentFile.mkdirs() }
     commandLine 'cwebp', '-quiet', '-resize', '1280', '0', '-m', '6',
             '-q', '78', '-metadata', 'none', background.absolutePath, '-o', target.absolutePath

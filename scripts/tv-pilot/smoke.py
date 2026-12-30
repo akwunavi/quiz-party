@@ -151,6 +151,12 @@ def fresh_trial(label):
         visible = request(host, "state")
         assert not visible["hidden"] and visible["paused"] and visible["ms"] == frozen["ms"]
         print("HOME and return: manual resume required, time preserved", flush=True)
+        offer = request(host, "transfer", name="Команда ТВ", rev=visible["rev"])
+        assert offer["moving"] == "Команда ТВ" and "#team=" in offer["link"]
+        player = secrets.token_hex(24)
+        moved = request(player, "takeTeam", code=offer["link"].split("#team=")[1])
+        assert moved["choice"] == 1 and moved["paused"] and moved["ms"] == frozen["ms"]
+        print("Team replacement on installed APK preserved the answer and clock", flush=True)
     else:
         request(host, "pause", rev=1)
     footprint(label + " · saved")
@@ -221,6 +227,8 @@ def media_trial(host, player):
     assert plan["ready"] and plan["missing"] == []
     assert library("commit", ticket=plan["ticket"])["ok"]
     assert library("select", id=manifest["id"], revision=manifest["revision"])["ok"]
+    state = wait_display(host)
+    assert library("verify", id=manifest["id"], revision=manifest["revision"])["files"] == 3
     joining_address, joining = scan("join")
     assert joining_address == address
     request(player, "join", code=joining, name="Команда ТВ")

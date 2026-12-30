@@ -164,6 +164,17 @@ public class RoomTest {
         assertEquals(0, action(host,"state").getJSONArray("teamStatus").getJSONObject(0).getInt("score"));
     }
 
+    @Test public void handoffSurvivesPauseAndPreservesAnExistingPhoneRole() throws Exception {
+        lobby();
+        String code = offer();
+        action(host,"pause","rev",2);
+        for (String id : new String[]{one, two, host}) {
+            assertThrows(Room.Refused.class, () -> action(Room.token(),"takeTeam","code",code,"previousId",id));
+        }
+        assertTrue(action(Room.token(),"takeTeam","code",code,"previousId",Room.token()).getBoolean("paused"));
+        assertEquals("Вторая", action(two,"state").getString("name"));
+    }
+
     @Test public void handoffCanExpireOrBeCancelledAndDoesNotSurviveHostChanges() throws Exception {
         lobby();
         action(host, "pause", "rev", 1);
@@ -232,6 +243,18 @@ public class RoomTest {
         assertEquals(0, action(host,"state").getInt("count"));
         assertThrows(Room.Refused.class, () -> Results.archive(disk.history,game.put("count",99).toString()));
         assertEquals(3, action(host,"history","offset",0).getJSONArray("games").getJSONObject(0).getInt("count"));
+        org.json.JSONArray partial = Results.page(disk.history,0,"{").getJSONArray("games");
+        assertEquals(2, partial.length());
+        assertTrue(partial.getJSONObject(0).getBoolean("damaged"));
+        assertEquals(game.getString("id"), partial.getJSONObject(1).getString("id"));
+        java.io.File file = new java.io.File(disk.history, game.getString("id"));
+        game.put("count",3);
+        first.put("score", 1);
+        java.nio.file.Files.write(file.toPath(), game.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(action(host,"history","offset",0).getJSONArray("games").getJSONObject(0).getBoolean("damaged"));
+        game.getJSONArray("teams").put(0,JSONObject.NULL);
+        java.nio.file.Files.write(file.toPath(), game.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(action(host,"history","offset",0).getJSONArray("games").getJSONObject(0).getBoolean("damaged"));
     }
 
     @Test public void noSilentReset() {

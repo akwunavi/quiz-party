@@ -14,22 +14,29 @@ for (const name of ['app.js', 'library.js', 'app.css']) {
   fs.writeFileSync(path.join(dest, name), result.code)
 }
 
-// Preserve the 1280px stage and the original typed overlays. Compare only
-// the static scenery to the existing q78 output, never copy a second image.
+// Compare the artwork to the same scaled master. Using only one lossy
+// encode as the reference penalizes changes to its compression artefacts.
+// All text, borders, questions and QR codes are native overlays.
 const reference = path.join(dest, 'house.webp')
 const candidate = reference + '.tmp'
+function similarity(a,b) {
+  const test = spawnSync('ffmpeg', ['-nostdin','-hide_banner','-i',a,'-i',b,
+    '-lavfi','[0:v]scale=1280:-2:flags=lanczos,format=yuv420p[s];[s][1:v]ssim',
+    '-f','null','-'], { encoding:'utf8' })
+  return test.status === 0 ? Number(test.stderr?.match(/All:([.0-9]+)/)?.[1]) : NaN
+}
 try {
   const old = fs.statSync(reference).size
-  for (const q of [66, 72]) {
+  const baseline = similarity(source,reference)
+  if (Number.isFinite(baseline)) for (const q of [72,74,76]) {
     const enc = spawnSync('cwebp', ['-quiet', '-resize','1280','0','-m','6','-q',String(q),
       '-metadata','none', source,'-o',candidate])
     if (enc.status !== 0) break
-    const test = spawnSync('ffmpeg', ['-nostdin','-hide_banner','-i',reference,'-i',candidate,
-      '-lavfi','ssim','-f','null','-'], { encoding:'utf8' })
-    const metric = Number(test.stderr?.match(/All:([.0-9]+)/)?.[1])
+    const original = similarity(source,candidate)
+    const previous = similarity(reference,candidate)
     const bytes = fs.statSync(candidate).size
-    console.log('TV scenery', {q, old, bytes, ssim:metric})
-    if (test.status === 0 && metric >= 0.99 && bytes < old) {
+    console.log('TV scenery', {q, old, bytes, baseline, original, previous})
+    if (original >= baseline - .003 && previous >= .975 && bytes < old) {
       fs.renameSync(candidate,reference)
       break
     }

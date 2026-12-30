@@ -167,16 +167,23 @@
       add(card, 'h3', title)
       add(card, 'p', 'Вопросов · ' + item.count + ' · ' + (id === 'demo' ? 'Встроенный' : size(item.bytes)))
       if (id !== 'demo') add(card, 'p', id + ' · редакция ' + revision)
-      if (chosen) return
+      if (chosen && id === 'demo') return
       const row = add(card, 'div', '')
       row.className = 'actions'
+      if (id !== 'demo') {
+        button(row, 'Проверить файлы', () => run('Проверяем файлы на ТВ…', async () => {
+          const checked = await post('verify', { id, revision })
+          await showList('Проверено файлов · ' + checked.files + ' · «' + title + '»', id)
+        }, true), '', true).dataset.verify = id
+      }
+      if (chosen) return
       button(row, 'Выбрать', () => run('Выбираем пакет…', async () => {
         await post('select', { id, revision })
         finish()
       }, true), '', true).dataset.select = id
       if (id === 'demo') return
       const remove = button(row, 'Удалить', () => {
-        if (!window.confirm('Удалить «' + title + '» (' + id + ') с ТВ? Освободится ' + size(item.reclaim) +
+        if (!window.confirm('Удалить «' + title + '» (' + id + ') с ТВ? Медиа только этого пакета · ' + size(item.reclaim) +
           '. Для возврата понадобится исходный файл или ссылка.')) return
         run('Удаляем пакет…', async () => {
           await post('remove', { id, revision })

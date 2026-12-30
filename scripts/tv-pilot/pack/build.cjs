@@ -7,42 +7,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { pipeline } = require('node:stream/promises')
 const tvFormat = require('./encode.cjs')
-const { encode, decode, mimeFor, keys, check } = tvFormat()
-
-// Project one explicitly selected round from src/lib/roundMeta.ts LoadedPack.
-// Preserve loader order. Never spread pack data or service notes into the file.
-function project(pack, roundNumber, revision) {
-  const round = pack.rounds?.[roundNumber - 1]
-  check(pack.status !== 'bank' && Number.isInteger(roundNumber) && roundNumber >= 1 && round?.mechanic === 'standard',
-    'Выберите обычный раунд standard в игровом пакете.')
-  check(!round.off_scoreboard && (round.settings?.pointsPerQuestion ?? 1) === 1 &&
-    !round.settings?.autoAdvance && !round.settings?.useTts && pack.settings?.play_mode !== 'paper',
-  'Поддерживается раунд для телефонов с ручным переходом и одним баллом за ответ.')
-  check((round.answers_reveal ?? pack.settings?.answers_reveal ?? 'after_question') === 'after_question',
-    'Выбранный раунд не разрешает показ правильного ответа после вопроса.')
-  const questions = round.questions.filter(q => !q.hidden).map((q, i) => {
-    const { answer, media = {} } = q
-    const prefix = 'Вопрос ' + (i + 1) + '. '
-    check(!q.is_final_question && answer.mode === 'choice' && answer.choices.length === 4 &&
-      keys.includes(answer.correct_choice) && answer.correct_choice.length === 1,
-    prefix + 'Нужны четыре варианта с ключами А, Б, В, Г и один правильный ответ.')
-    const options = [...keys].map(key => {
-      const row = answer.choices.find(c => c.key === key)
-      check(row, prefix + 'Отсутствует вариант ' + key + '.')
-      return row.text
-    })
-    const files = media.question ?? []
-    check(Array.isArray(files) && files.length <= 1 && (!files.length || typeof files[0] === 'string') &&
-      !media.hidden && !media.reverse && !media.voice && !media.answer?.length,
-    prefix + 'Поддерживается один обычный медиафайл вопроса.')
-    return { text: q.question_text, options, correct: keys.indexOf(answer.correct_choice), media: files[0] }
-  })
-  // Distinct IDs prevent two rounds of one package from overwriting one another.
-  const id = pack.rounds.length === 1 ? pack.id : round.id
-  const title = pack.rounds.length === 1 ? pack.name :
-    ('Р' + roundNumber + ' · ' + pack.name).slice(0, 50).replace(/[\uD800-\uDBFF]$/, '').trim()
-  return { id, revision, title, seconds: round.timer_seconds ?? pack.settings?.timer_seconds ?? 30, questions }
-}
+const { encode, decode, mimeFor, keys, check, project } = tvFormat()
 
 function reader(directory) {
   const root = fs.realpathSync(directory)
@@ -163,6 +128,53 @@ async function checkForm(output) {
     assert.equal(own.questions[0].media.blob.size, image.size)
     await page.fill('.prompt', 'Другой вопрос')
     assert.equal(await page.isHidden('#save'), true)
+    // Import the existing web editor's backup without network or database access.
+    const backup = {
+      exported_at:'2026-01-01', pack:{name:'Мой квиз',theme:'theatre',settings:{play_mode:'phones',answers_reveal:'after_round'}},
+      rounds:[
+        {mechanic:'race',title:'Забег',questions:[]},
+        {mechanic:'standard',title:'Тест',settings:{pointsPerQuestion:1},timer_seconds:45,
+          questions:[{hidden:true,text:'Скрытый вопрос'}, {
+            text:'Найди фигуру', answer:{mode:'choice',correct_choice:'В',
+              choices:options.map((text,i)=>({key:keys[i],text})).reverse()},
+            media:{question:['pack-test/image.webp']}, note:'NEVER_EXPORT', hidden:false
+          }]}
+      ]
+    }
+    await page.click('#backup-panel summary')
+    await page.setInputFiles('#backup',{ name:'квиз_резерв.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(backup)) })
+    await page.locator('#round-list button').first().click()
+    assert.match(await page.locator('#backup-note').innerText(),/обычный раунд/)
+    assert.equal(await page.inputValue('.prompt'),'Другой вопрос')
+    const hidden = structuredClone(backup)
+    hidden.pack.settings.answers_reveal='never'
+    assert.throws(()=>tvFormat().fromBackup(hidden,2,'hidden'),/не разрешён/)
+    page.once('dialog', d=>d.dismiss())
+    await page.locator('#round-list button').last().click()
+    assert.equal(await page.inputValue('.prompt'),'Другой вопрос')
+    page.once('dialog', d=>d.accept())
+    await page.locator('#round-list button').last().click()
+    assert.equal(await page.locator('.question').count(),1)
+    assert.equal(await page.inputValue('.prompt'),'Найди фигуру')
+    assert.match(await page.locator('.media-info').innerText(),/image.webp/)
+    await page.click('#build')
+    assert.equal(await page.isHidden('#save'),true)
+    assert.match(await page.locator('#message').innerText(),/Прикрепи медиа/)
+    await page.setInputFiles('.file',{ name:'image.webp',mimeType:'image/webp',
+      buffer:Buffer.from(await image.arrayBuffer()) })
+    await page.click('#build')
+    const imported = page.waitForEvent('download')
+    await page.click('#save')
+    const file = fs.readFileSync(await (await imported).path())
+    assert.ok(!file.includes(Buffer.from('NEVER_EXPORT')))
+    const converted=await decode(new Blob([file]))
+    assert.equal(converted.seconds,45)
+    assert.equal(converted.questions[0].correct,2)
+    assert.deepEqual(converted.questions[0].options, options)
+    assert.equal(converted.questions[0].media.blob.size,image.size)
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true)
+    console.log('Web backup import: supported and unsupported rounds, hidden questions and missing media passed.')
     assert.deepEqual(errors, [])
     console.log('Offline HTML pack editor: load, edit, save and binary comparison passed.')
   } finally { await browser.close() }

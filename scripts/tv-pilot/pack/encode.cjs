@@ -132,6 +132,77 @@ function tvFormat() {
     return result
   }
 
-  return { encode, decode, mimeFor, keys, check }
+  // Project one explicitly selected round from src/lib/roundMeta.ts LoadedPack.
+  // Preserve loader order. Never spread pack data or service notes into the file.
+  function project(pack, roundNumber, revision) {
+    const round = pack.rounds?.[roundNumber - 1]
+    check(pack.status !== 'bank' && Number.isInteger(roundNumber) && roundNumber >= 1 && round?.mechanic === 'standard',
+      'Выберите обычный раунд standard в игровом пакете.')
+    check(!round.off_scoreboard && (round.settings?.pointsPerQuestion ?? 1) === 1 &&
+      !round.settings?.autoAdvance && !round.settings?.useTts && pack.settings?.play_mode !== 'paper',
+    'Поддерживается раунд для телефонов с ручным переходом и одним баллом за ответ.')
+    check((round.answers_reveal ?? pack.settings?.answers_reveal ?? 'after_round') === 'after_question',
+      'Выбранный раунд не разрешает показ правильного ответа после вопроса.')
+    const questions = round.questions.filter(q => !q.hidden).map((q, i) => {
+      const { answer } = q
+      const media = q.media ?? {}
+      const prefix = 'Вопрос ' + (i + 1) + '. '
+      check(!q.is_final_question && answer?.mode === 'choice' && Array.isArray(answer.choices) && answer.choices.length === 4 &&
+        typeof answer.correct_choice === 'string' && keys.includes(answer.correct_choice) && answer.correct_choice.length === 1,
+      prefix + 'Нужны четыре варианта с ключами А, Б, В, Г и один правильный ответ.')
+      const options = [...keys].map(key => {
+        const row = answer.choices.find(c => c.key === key)
+        check(row, prefix + 'Отсутствует вариант ' + key + '.')
+        return row.text
+      })
+      const files = media.question ?? []
+      check(Array.isArray(files) && files.length <= 1 && (!files.length || typeof files[0] === 'string') &&
+        !media.hidden && !media.reverse && !media.voice && !media.answer?.length,
+      prefix + 'Поддерживается один обычный медиафайл вопроса.')
+      return { text: q.question_text, options, correct: keys.indexOf(answer.correct_choice), media: files[0] }
+    })
+    // Distinct IDs prevent two rounds of one package from overwriting one another.
+    const id = pack.rounds.length === 1 ? pack.id : round.id
+    const title = pack.rounds.length === 1 ? pack.name :
+      ('Р' + roundNumber + ' · ' + pack.name).slice(0, 50).replace(/[\uD800-\uDBFF]$/, '').trim()
+    return { id, revision, title, seconds: round.timer_seconds ?? pack.settings?.timer_seconds ?? 30, questions }
+  }
+
+  // The web editor's *_резерв.json deliberately contains no database IDs.
+  // Import one visible standard round as a new independent TV packet.
+  function fromBackup(source, number, id) {
+    check(source?.pack && Array.isArray(source.rounds) && typeof source.pack.name === 'string',
+      'Выберите резервный JSON из редактора квиза.')
+    const selected = source.rounds[number-1]
+    check(selected?.mechanic === 'standard' && Array.isArray(selected.questions),
+      'Для ТВ пока подходит только обычный раунд с вариантами.')
+    const reveal = selected.answers_reveal ?? source.pack.settings?.answers_reveal ?? 'after_round'
+    check(['after_question','after_round'].includes(reveal),'В пакете не разрешён показ ответов на ТВ.')
+    // Old editor backups omit per-round reveal and per-question finale flags.
+    // The form explicitly confirms this adaptation before replacing any fields.
+    const round = {
+      ...selected, id, answers_reveal:'after_question',
+      questions: selected.questions.map(q=>({
+        question_text:q.text, answer:q.answer, media:q.media,
+        hidden:q.hidden, is_final_question:q.is_final_question,
+      })),
+    }
+    const rounds = source.rounds.map((_,i)=>i===number-1 ? round : null)
+    const input = project({id,name:source.pack.name,settings:source.pack.settings,rounds}, number, 1)
+    const result = header(id, 1, input.title, input.seconds)
+    check(input.questions.length>0 && input.questions.length<=30,'Для ТВ нужен раунд из 1–30 видимых вопросов.')
+    for (const [i,row] of input.questions.entries()) {
+      const q = question(row,i+1)
+      if (row.media !== undefined) {
+        const name = row.media.split(/[?#]/)[0].split('/').pop()
+        check(name, 'Проверьте медиа вопроса '+(i+1)+'.')
+        q.missing = name
+      }
+      result.questions.push(q)
+    }
+    return result
+  }
+
+  return { encode, decode, mimeFor, keys, check, project, fromBackup }
 }
 module.exports = tvFormat
