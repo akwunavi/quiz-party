@@ -1,0 +1,7 @@
+[Unit]
+Description=Quiz Party optional encrypted off-site copy
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+[Install]
+WantedBy=timers.target
