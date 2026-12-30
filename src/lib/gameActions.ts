@@ -7,6 +7,8 @@ import { supabase } from './supabase'
 import { uuid } from './uuid'
 import { navFrom, navMatches, StaleNavError, patchSessionFrom, type NavFrom } from './navGuard'
 import type { SessionPatch } from './transport/types'
+import { loadPack } from './packLoader'
+import { wagerProblem } from './wager'
 import { serverIso } from './serverClock'
 import { stakesBeforeNav, stakesPenaltyPossible } from './stakesPenaltyActions'
 
@@ -27,11 +29,9 @@ async function nav(patch: SessionPatch, from?: NavFrom): Promise<void> {
 
 export async function selectPackAndStart(packId: string, from: NavFrom) {
   // Проверка до смены игры. В старой базе нельзя открывать лобби с тайными ставками.
-  const {loadPack}=await import('./packLoader')
-  const pack=await loadPack(packId,true)
+  const pack = await loadPack(packId, true)
   const topics=pack.rounds.filter(r=>r.mechanic==='wager')
   if(topics.length){
-    const {wagerProblem}=await import('./wager')
     const reason=wagerProblem(topics[0],pack.settings?.play_mode==='paper')
     if(reason||topics.length>1)throw Error(reason||'Оставьте одну «Последнюю тему» в пакете')
     if(!isLocalMode()){
