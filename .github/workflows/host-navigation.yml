@@ -159,7 +159,7 @@ jobs:
       - name: host-journey.py
         if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'journey' }}
         run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-journey.py dist /report/flow'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: host-navigation-${{ matrix.suite }}
