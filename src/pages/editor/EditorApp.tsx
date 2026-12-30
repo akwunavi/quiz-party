@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useEditorUser, signIn, signOut, type EditorUser } from '../../lib/auth'
 import { Hint, useHint } from '../../components/Hint'
+import { OwnerHealth } from '../../components/OwnerHealth'
 import { canEditPack, isLiveNow, whyReadOnly } from '../../lib/packRights'
 import { bankOrder, bankName, canCreateRubric } from '../../lib/editorBank'
 import { loadPack, type LoadedPack } from '../../lib/packLoader'
@@ -430,6 +431,7 @@ function PackList({ listState, items, user, onOpen, onChanged, onEditors, onLogo
           </div>
           <Hint text={hint.text} />
         </section>
+        {user.role === 'owner' && <OwnerHealth key={user.id} ownerId={user.id} />}
         {listState === 'loading' && <div role="status">Загружаем пакеты…</div>}
         {listState === 'error' && <section className="ed-card ed-retry" role="alert">
           <strong>Не удалось загрузить пакеты</strong>
