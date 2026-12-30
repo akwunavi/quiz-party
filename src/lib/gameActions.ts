@@ -5,7 +5,7 @@ import { room } from './transport'
 import { isLocalMode } from './transport/mode'
 import { supabase } from './supabase'
 import { uuid } from './uuid'
-import { navFrom, StaleNavError, patchSessionFrom, type NavFrom } from './navGuard'
+import { navFrom, navMatches, StaleNavError, patchSessionFrom, type NavFrom } from './navGuard'
 import type { SessionPatch } from './transport/types'
 import { serverIso } from './serverClock'
 import { stakesBeforeNav, stakesPenaltyPossible } from './stakesPenaltyActions'
@@ -25,7 +25,7 @@ async function nav(patch: SessionPatch, from?: NavFrom): Promise<void> {
   return room.patchSession(getRoomId(), patch)
 }
 
-export async function selectPackAndStart(packId: string, from?: NavFrom) {
+export async function selectPackAndStart(packId: string, from: NavFrom) {
   // Проверка до смены игры. В старой базе нельзя открывать лобби с тайными ставками.
   const {loadPack}=await import('./packLoader')
   const pack=await loadPack(packId,true)
@@ -47,13 +47,12 @@ export async function selectPackAndStart(packId: string, from?: NavFrom) {
     // разбивка команд показывается ОДИН раз: на следующей игре она не нужна
     random_groups: [], jeopardy_opened: [],
   }
-  if (from) await patchSessionFrom(from, patch)
-  else await room.patchSession(getRoomId(), patch)
+  await patchSessionFrom(from, patch)
   await room.setPackStatus(packId, 'active')
   return game_id
 }
 
-export async function setPhase(phase: string, from?: NavFrom) {
+export async function setPhase(phase: string, from: NavFrom) {
   await nav({ phase }, from)
 }
 
@@ -263,24 +262,32 @@ export async function heartbeat(teamId: string) {
 }
 
 /** Полный сброс игры: активный пакет возвращается в ready, состояние — в лобби без пакета. */
-export async function resetGame(expectedGame?: string) {
+export async function resetGame(expectedGame?: string, from?: NavFrom) {
   const roomId = getRoomId()
   if (!isLocalMode()) {
     const current = await room.readSession(roomId)
     if (!roomId || !current?.game_id || (expectedGame && expectedGame !== current.game_id) || current.state_rev == null) throw new StaleNavError()
+    if (from && !navMatches(current, from)) throw new StaleNavError()
     const { data, error } = await supabase.rpc('new_room_game', {
       p_room: roomId, p_game: current.game_id, p_rev: current.state_rev,
     })
     if (error || data !== true) throw Error(error?.message || 'Сброс не подтверждён')
     return
   }
-  await room.patchSession(roomId, {
+  const reset: SessionPatch = {
     game_id: uuid(), pack_id: null, phase: 'lobby',
     round_number: 0, question_index: 0,
     timer_started_at: null, reveal: false, completed_rounds: [],
     // разбивка команд показывается ОДИН раз: на следующей игре она не нужна
     random_groups: [], jeopardy_opened: [], melody: {},
-  })
+  }
+  if (from) return patchSessionFrom(from, reset)
+  if (expectedGame) {
+    const state = await room.readSession(roomId)
+    if (!state || state.game_id !== expectedGame) throw new StaleNavError()
+    return patchSessionFrom(navFrom(state), reset)
+  }
+  await room.patchSession(roomId, reset)
 }
 
 /** Удалить команду вместе с её ответами (ведущий ошибся при вводе). */

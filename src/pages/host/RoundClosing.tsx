@@ -11,9 +11,10 @@ import { answerScreenImages } from '../../lib/answerImages'
 import { answeredCount } from '../../lib/answeredCount'
 import { createAudio, disposeAudio } from '../../lib/audioSource'
 import { watchStalls } from '../../lib/audioStall'
-import { gotoAnswers, gotoQuestion, startAnswerTime } from '../../lib/gameActions'
+import { backFromAnswerTime } from '../../lib/hostNavigation'
+import { gotoAnswers, startAnswerTime } from '../../lib/gameActions'
 import { lenClass, mediaScaleVar, mediaUrl } from '../../lib/media'
-import { navFrom, quietStale } from '../../lib/navGuard'
+import { screenFrom, quietStale } from '../../lib/navGuard'
 import { isPackPicture } from '../../lib/packMediaKind'
 import { startRecapClock } from '../../lib/recapClock'
 import { displayRoundNumber, roundSetting, type LoadedPack, type LoadedRound } from '../../lib/roundMeta'
@@ -36,10 +37,10 @@ export function RecapSlides({ pack, round, gameState }: Props) {
   const q = questions[i]
   const last = i + 1 >= questions.length
   // только из повтора: если ведущий уже увёл игру с пульта, слайды не тянут её назад
-  const { phase, game_id, round_number, question_index } = gameState
+  const { phase, game_id, pack_id, round_number, question_index, pause_ms } = gameState
   const toAnswers = useCallback(() => {
-    void startAnswerTime({ phase, game_id, round_number, question_index }).catch(quietStale)
-  }, [phase, game_id, round_number, question_index])
+    void startAnswerTime({ phase, game_id, pack_id, round_number, question_index, pause_ms }).catch(quietStale)
+  }, [phase, game_id, pack_id, round_number, question_index, pause_ms])
   const next = useCallback(() => {
     if (last) toAnswers()
     else setI(i + 1)
@@ -143,8 +144,8 @@ export function AnswerTime({ pack, round, gameState }: Props) {
 
   const atActions = (
     <HostActions>
-      <button className="ghost dark" onClick={() => void gotoQuestion(round.questions.length - 1, navFrom(gameState)).catch(quietStale)}>← Назад</button>
-      <button onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
+      <button className="ghost dark" onClick={() => void backFromAnswerTime(round, gameState).run().catch(quietStale)}>← Назад</button>
+      <button onClick={() => void gotoAnswers(0, false, screenFrom(gameState)).catch(quietStale)}>К ответам →</button>
     </HostActions>
   )
   // «Волшебный лес»: одуванчик-таймер (тот же timer_started_at и гонг) и листья команд с тем же счётчиком ответов

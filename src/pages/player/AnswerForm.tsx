@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { lettersFromAnswers } from '../../components/CrosswordView'
 import { PlayerCrossword } from '../../components/PlayerCrossword'
-import { useAnswers } from '../../hooks/useAnswers'
+import { useAnswerSheet } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
-import { enqueueAnswer, withStake, hasPending, bindSprintDeadline, subscribeQueue, volatileQueue } from '../../lib/answerQueue'
+import { enqueueAnswer, withStake, hasPending, pendingAnswer, bindSprintDeadline, subscribeQueue, volatileQueue } from '../../lib/answerQueue'
 import { pickWordAt } from '../../lib/crosswordFit'
 import { isComplete, spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
@@ -70,16 +70,29 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
 
   const storageKey = `qp-answers-${gameState.game_id}-${round.id}`
   const [state, setState] = useState<LocalState>(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) ?? '') } catch {
-      return { answers: {}, stakes: {}, edits: {} }
-    }
+    let initial: LocalState = { answers: {}, stakes: {}, edits: {} }
+    try {
+      const cached = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+      if (cached?.answers && cached.stakes && cached.edits && (!cached.teamId || cached.teamId === team.id)) {
+        initial = cached
+      }
+    } catch { /* черновик недоступен */ }
+    // Запись очереди могла пережить закрытие вкладки раньше, чем эффект
+    // сохранил черновик. Пустая строка здесь тоже значима — это стирание.
+    questions.forEach((q, i) => {
+      const pending = pendingAnswer(team.id, `q-${q.id}`)
+      if (!pending || pending.game_id !== gameState.game_id || pending.round_number !== gameState.round_number) return
+      initial.answers[i] = pending.answer_text
+      if (pending.stake != null) initial.stakes[i] = pending.stake
+    })
+    return initial
   })
   // Черновик без сохранённой очереди после перезагрузки выглядел бы как доставленный.
   const volatile = useSyncExternalStore(subscribeQueue, volatileQueue)
   useEffect(() => {
     if (volatile || volatileQueue()) return
-    try { localStorage.setItem(storageKey, JSON.stringify(state)) } catch { /* черновик остаётся в памяти вкладки */ }
-  }, [state, storageKey, volatile])
+    try { localStorage.setItem(storageKey, JSON.stringify({ ...state, teamId: team.id })) } catch { /* черновик остаётся в памяти вкладки */ }
+  }, [state, storageKey, volatile, team.id])
 
   // вопрос доступен, только если зачитан. В «120 секунд» — все сразу,
   // но после окончания таймера форма блокируется.
@@ -114,11 +127,14 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   const maxEdits = (round.settings as { maxEdits?: number }).maxEdits ?? 2
   const locked = (i: number) => maxEdits >= 0 && (state.edits[i] ?? 0) >= maxEdits
 
-  // Ставки команды ПО ДАННЫМ СЕРВЕРА (10.85): ответ можно внести с другого
-  // телефона той же команды, и локальное состояние этого телефона о ставке
-  // ничего не знает. В остальных раундах сверяем запись после первого ввода.
-  // только строки СВОЕЙ команды и не чаще раза в 4 с: опрос всех ответов раунда у каждого телефона нагружал сервер
-  const serverRows = useAnswers(isStakes || Object.keys(state.answers).length ? gameState.game_id : null, gameState.round_number, 4000, team.id)
+  // На новом телефоне локальных ответов нет. Один раз читаем ведомость
+  // своей команды даже без ввода. После пустого чтения обычный раунд
+  // больше не опрашиваем до первого ответа.
+  const [restoring, setRestoring] = useState(true)
+  const poll = restoring || isStakes || Object.keys(state.answers).length > 0
+  const { rows: serverRows, ready } = useAnswerSheet(
+    poll ? gameState.game_id : null, gameState.round_number, 4000, team.id,
+  )
   const serverStakes = useMemo(() => {
     const m: Record<number, number> = {}
     questions.forEach((q, i) => {
@@ -126,8 +142,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
       if (a?.stake != null) m[i] = Number(a.stake)
     })
     return m
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverRows, team.id, round.id])
+  }, [serverRows, team.id, questions])
   // Ставка вопроса: серверные данные побеждают устаревшее локальное (ставку могли
   // сменить с другого телефона команды); локальное — пока не подтверждено (очередь
   // или только что поставлена и опрос ещё не принёс её), lib/stakesPenalty.ts:resolveStake
@@ -146,6 +161,29 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   const serverText = (i: number): string | undefined => serverRow(i)?.answer_text
   // ответы, явно стёртые на этом телефоне: серверный текст (ещё не обновлённый опросом) не воскрешаем
   const clearedAns = useRef<Record<string, number>>({})
+  useEffect(() => {
+    if (!restoring || !ready) return
+    const saved = new Map(serverRows
+      .filter(row => row.team_id === team.id && row.game_id === gameState.game_id && row.round_number === gameState.round_number)
+      .map(row => [row.question_ref, row]))
+    const cleared = { ...clearedAns.current }
+    setState(current => {
+      const answers = { ...current.answers }
+      const stakes = { ...current.stakes }
+      questions.forEach((q, i) => {
+        const row = saved.get(`q-${q.id}`)
+        if (!row) return
+        // Не перезаписываем отправку или стирание, сделанные во время чтения.
+        if (row.answer_text && answers[i] === undefined && cleared[`${gameState.round_number}:${i}`] == null) {
+          answers[i] = row.answer_text
+        }
+        if (isStakes && row.stake != null && stakes[i] == null) stakes[i] = Number(row.stake)
+      })
+      return { ...current, answers, stakes }
+    })
+    setRestoring(false)
+  }, [restoring, ready, serverRows, questions, team.id, gameState.game_id, gameState.round_number, isStakes])
+
   const isCleared = (i: number) => {
     const r = serverRow(i)
     return clearedStillApplies(clearedAns.current[`${gameState.round_number}:${i}`],
@@ -190,6 +228,8 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     push(i, '')
   }
   const setStake = (i: number, v: number) => {
+    // Пока не знаем прежний ответ, ставка могла бы стереть его пустой строкой.
+    if (restoring) return
     stakeSetAt.current[`${gameState.round_number}:${i}`] = serverNow()
     setState(s => ({ ...s, stakes: { ...s.stakes, [i]: v } }))
     // Ставка уходит на сервер СРАЗУ, даже если ответа ещё нет. Раньше
@@ -323,7 +363,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                     <div className="pl-stakes">
                       {stakeValues.map(v => (
                         <button key={v} className={stakeOf(i) === v ? 'sel' : ''}
-                          disabled={usedStakes.includes(v)}
+                          disabled={restoring || usedStakes.includes(v)}
                           onClick={() => setStake(i, v)}>{v}</button>
                       ))}
                     </div>
@@ -331,7 +371,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
                     // свободные ставки бинарны: либо ×2, либо ничего.
                     // Ряд кнопок здесь только путал — оставили один переключатель.
                     <label className="pl-x2">
-                      <input type="checkbox" checked={(state.stakes[i] ?? 0) > 0}
+                      <input type="checkbox" disabled={restoring} checked={(stakeOf(i) ?? 0) > 0}
                         onChange={e => setStake(i, e.target.checked ? 2 : 0)} />
                       <span>Ставка ×2</span>
                       <i>верно — плюс 3, неверно — минус 2</i>

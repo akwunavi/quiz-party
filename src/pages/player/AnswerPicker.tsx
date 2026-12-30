@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChoiceOption } from '../../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../../lib/choiceOptions'
 import type { AnswerSpec } from '../../types/quiz'
@@ -8,7 +8,13 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
   spec: AnswerSpec; value: string; locked: boolean; onChange: (v: string) => void
 }) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  const previous = useRef(value)
+  useEffect(() => {
+    // Пока загружалась ведомость команды, игрок уже мог начать печатать.
+    const restoring = previous.current === '' && value !== ''
+    previous.current = value
+    setDraft(current => restoring && current.trim() && current.trim() !== value ? current : value)
+  }, [value])
 
   if (spec.mode === 'choice' && choicesHaveText(spec.choices)) {
     return (

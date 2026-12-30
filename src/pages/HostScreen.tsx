@@ -22,7 +22,8 @@ import { infoNavigation } from '../lib/infoNavigation'
 import { prefetchArena } from '../lib/bulldog/arena/prefetch'
 import { installAudioKeepAlive } from '../lib/audioKeepAlive'
 import { QuestionAutomation } from '../components/QuestionAutomation'
-import { navFrom, quietStale } from '../lib/navGuard'
+import { afterLastQuestion, backToTitle, introDone } from '../lib/hostNavigation'
+import { screenFrom, quietStale } from '../lib/navGuard'
 import { getRoomId } from '../lib/room'
 import { mediaUrl, primeMedia, releaseMedia } from '../lib/media'
 import { collectUsedPaths } from '../lib/usedPaths'
@@ -30,9 +31,9 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
 import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
 import {
-  selectPackAndStart, startGame, gotoRound, slideForRound, gotoQuestion, revealAnswer, resetGame, setPhase,
+  selectPackAndStart, startGame, slideForRound, gotoQuestion, revealAnswer, resetGame,
   gotoQuestionShown,
-  gotoAnswers, startAnswerTime,
+  gotoAnswers,
 } from '../lib/gameActions'
 import { ThemeLayer } from '../components/ThemeLayer'
 import { isNyTheme, isPlainQuestion } from '../ny/density'
@@ -219,10 +220,10 @@ function HostInner({ gameState, pack }: {
   const lobbyActions = (
     <HostActions>
       <button className="ghost dark" onClick={() => {
-        if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame(gameState.game_id).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.'))
+        if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame(gameState.game_id, screenFrom(gameState)).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.'))
       }}>⟲ Сменить пакет</button>
       <button onClick={() => void startGame({ intro: !!pack?.settings?.show_intro,
-        slide: slideForRound(pack?.settings?.info_slides, 0) ?? undefined }, navFrom(gameState)).catch(quietStale)}>
+        slide: slideForRound(pack?.settings?.info_slides, 0) ?? undefined }, screenFrom(gameState)).catch(quietStale)}>
         К первому раунду →</button>
     </HostActions>
   )
@@ -284,7 +285,7 @@ function HostInner({ gameState, pack }: {
                 const p = packs.find(x => x.id === selectedId)
                 if (p && p.status === 'draft' &&
                     !confirm('Пакет — черновик (валидатор не пройден). Играть как есть?')) return
-                void selectPackAndStart(selectedId).catch(e=>alert(e.message))
+                void selectPackAndStart(selectedId, screenFrom(gameState)).catch(e=>alert(e.message))
               }}>
               Начать игру
             </button>
@@ -336,7 +337,7 @@ function HostInner({ gameState, pack }: {
   // ── Интро (заставка перед первым раундом, если включена в пакете) ──
   if (gameState.phase === 'intro') {
     return <IntroScreen theatre={pack.theme==='theatre'} onDone={() => {
-      void gotoRound(0, slideForRound(pack?.settings?.info_slides, 0) ?? undefined)
+      void introDone(pack, gameState).catch(quietStale)
     }} />
   }
 
@@ -351,7 +352,7 @@ function HostInner({ gameState, pack }: {
     const introActions = (
       <HostActions>
         {round.mechanic === 'anagram' ? <AnagramFirstBtn round={round} gameState={gameState} /> :
-        <button onClick={() => void gotoQuestion(0, navFrom(gameState)).catch(quietStale)}>
+        <button onClick={() => void gotoQuestion(0, screenFrom(gameState)).catch(quietStale)}>
           {round.mechanic === 'jeopardy' ? 'Начать раунд →'
             : round.mechanic === 'race' ? 'К скачкам →'
             : round.mechanic === 'melody' ? 'К трекам →'
@@ -460,7 +461,7 @@ function HostInner({ gameState, pack }: {
   if (gameState.phase === 'question' && round.mechanic === 'sprint') {
     const sprintActions = (
       <HostActions>
-        <button className="ghost dark" onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
+        <button className="ghost dark" onClick={() => void gotoAnswers(0, false, screenFrom(gameState)).catch(quietStale)}>К ответам →</button>
       </HostActions>
     )
     // «Волшебный лес»: сцена во весь кадр оболочки, без обёртки .host-screen (её 100vh не совпадает с кадром 1920×1080)
@@ -572,11 +573,7 @@ function HostInner({ gameState, pack }: {
   if (gameState.phase === 'question' && q) {
     const timeLow = !!gameState.timer_started_at &&
       (serverNow() - new Date(gameState.timer_started_at).getTime()) / 1000 > round.timer_seconds - 10
-    // Показ ответов после каждого вопроса переопределяет настройку раунда
-    // общей настройкой пакета — та же формула, что и в QuestionScreen, нужна
-    // здесь для кнопки «Показать ответ» / «Время ответов →».
-    const revealMode = (pack.settings?.answers_reveal && round.answers_reveal === 'after_question'
-      ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
+    const revealMode = round.answers_reveal ?? 'after_round'
     const effectsSlot = round.mechanic !== 'jeopardy' && <>
           <QuestionAudio revealed={gameState.reveal} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
           <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal={revealMode === 'after_question'}
@@ -586,11 +583,11 @@ function HostInner({ gameState, pack }: {
           <HostActions>
             <BackBtn gameState={gameState} />
             {(revealMode === 'after_question' || round.mechanic === 'jeopardy') && !gameState.reveal &&
-              <button onClick={() => void revealAnswer()}>Показать ответ</button>}
+              <button onClick={() => void revealAnswer(screenFrom(gameState)).catch(quietStale)}>Показать ответ</button>}
             {gameState.question_index + 1 < round.questions.length
-              ? <button onClick={() => void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)}>Дальше →</button>
+              ? <button onClick={() => void gotoQuestion(gameState.question_index + 1, screenFrom(gameState)).catch(quietStale)}>Дальше →</button>
               : revealMode === 'after_round'
-                ? <button onClick={() => void startAnswerTime(navFrom(gameState)).catch(quietStale)}>Время ответов →</button>
+                ? <button onClick={() => void afterLastQuestion(round, gameState).run().catch(quietStale)}>Время ответов →</button>
                 : <AfterRoundNav pack={pack} gameState={gameState} />}
           </HostActions>
     )
@@ -655,7 +652,7 @@ function HostInner({ gameState, pack }: {
     {gameState.phase === 'question' && !q &&
       <p style={{ opacity: .7 }}>В этом раунде нет вопросов — добавь их в редакторе</p>}
     <HostActions>
-      <button onClick={() => void setPhase('round_intro')}>← К титулу раунда</button>
+      <button onClick={() => void backToTitle(gameState).catch(quietStale)}>← К титулу раунда</button>
     </HostActions>
   </div>
 }
@@ -681,14 +678,14 @@ function AnagramNav({ pack, round, gameState }: {
     index: gameState.question_index, count: round.questions.length, nowMs: serverNow(), wasRun, allAnswered })
   const back = () => {
     const b = anagramBack(gameState.question_index)
-    const from = navFrom(gameState)
-    void (b.kind === 'shown' ? gotoQuestionShown(b.index, from) : setPhase('round_intro', from)).catch(quietStale)
+    const from = screenFrom(gameState)
+    void (b.kind === 'shown' ? gotoQuestionShown(b.index, from) : backToTitle(gameState)).catch(quietStale)
   }
   const next = () => {
     const st = anagramAdvance({ reveal: gameState.reveal, timerStartedAt: gameState.timer_started_at,
       index: gameState.question_index, count: round.questions.length, nowMs: serverNow(), wasRun, allAnswered })
     if (st.kind === 'wait') return hint.show(st.text)
-    const from = navFrom(gameState)
+    const from = screenFrom(gameState)
     if (st.kind === 'reveal') return void revealAnswer(from).catch(quietStale)
     // уже сыгранный вопрос (вернулись «Назад») — показанным, не вживую
     if (st.kind === 'next') return void (st.shown ? gotoQuestionShown(st.index, from) : gotoQuestion(st.index, from)).catch(quietStale)
@@ -697,7 +694,7 @@ function AnagramNav({ pack, round, gameState }: {
     <HostActions>
       <Hint text={hint.text} />
       <button className="ghost" onClick={back}>{gameState.question_index > 0 ? '← Назад' : '← К титулу'}</button>
-      {!gameState.reveal && <button onClick={() => void revealAnswer(navFrom(gameState)).catch(quietStale)}>Показать ответ</button>}
+      {!gameState.reveal && <button onClick={() => void revealAnswer(screenFrom(gameState)).catch(quietStale)}>Показать ответ</button>}
       {step.kind === 'afterRound'
         ? <AfterRoundNav pack={pack} gameState={gameState} />
         : <button onClick={next}>Дальше →</button>}
@@ -714,13 +711,13 @@ function AnagramFirstBtn({ round, gameState }: {
 }) {
   const shownMap = useQuestionShown(gameState.game_id)
   const first = anagramFirst(anagramWasRun(shownMap, round.questions))
-  return <button onClick={() => void (first.shown ? gotoQuestionShown(0, navFrom(gameState)) : gotoQuestion(0, navFrom(gameState))).catch(quietStale)}>Первый вопрос →</button>
+  return <button onClick={() => void (first.shown ? gotoQuestionShown(0, screenFrom(gameState)) : gotoQuestion(0, screenFrom(gameState))).catch(quietStale)}>Первый вопрос →</button>
 }
 
 function BackBtn({ gameState }: { gameState: NonNullable<ReturnType<typeof useGameState>['gameState']> }) {
   return gameState.question_index > 0
-    ? <button className="ghost" onClick={() => void gotoQuestion(gameState.question_index - 1, navFrom(gameState)).catch(quietStale)}>← Назад</button>
-    : <button className="ghost" onClick={() => void setPhase('round_intro', navFrom(gameState)).catch(quietStale)}>← К титулу</button>
+    ? <button className="ghost" onClick={() => void gotoQuestion(gameState.question_index - 1, screenFrom(gameState)).catch(quietStale)}>← Назад</button>
+    : <button className="ghost" onClick={() => void backToTitle(gameState).catch(quietStale)}>← К титулу</button>
 }
 
 /** Боковая панель лобби в киберпанке.

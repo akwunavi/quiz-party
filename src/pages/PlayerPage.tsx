@@ -116,7 +116,7 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
     return <BlitzPlayer team={team} gameState={gameState} round={round} />
   if ((phase === 'question' || phase === 'answer_time') && round)
     // При прямой смене раунда сначала читаем его ответы. Внутри раунда форма остаётся смонтированной.
-    return <AnswerForm key={`${gameState.game_id}-${round.id}`} team={team} round={round} gameState={gameState}
+    return <AnswerForm key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, round.id])} team={team} round={round} gameState={gameState}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
 }

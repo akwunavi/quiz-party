@@ -17,7 +17,10 @@ export function useAnswers(gameId: string | null, roundNumber?: number, interval
 }
 
 export function useAnswerSheet(gameId: string | null, roundNumber: number | undefined, intervalMs: number, teamId?: string, race = false) {
-  const [sheet, setSheet] = useState<{rows: Answer[]; counts: number[]}>({ rows: [], counts: [] })
+  // Пустая ведомость и ещё не завершившееся первое чтение — разные состояния.
+  const [sheet, setSheet] = useState<{ rows: Answer[]; counts: number[]; ready: boolean }>({
+    rows: [], counts: [], ready: false,
+  })
   useEffect(() => {
     if (!gameId) return
     const loop = createPollLoop(
@@ -25,7 +28,7 @@ export function useAnswerSheet(gameId: string | null, roundNumber: number | unde
         if (teamId && roundNumber !== undefined) return room.playerSheet(gameId, roundNumber, teamId, race)
         return { rows: await room.listAnswers(gameId, roundNumber), counts: [] }
       },
-      setSheet,
+      data => setSheet({ ...data, ready: true }),
       { intervalMs, backoffStepsMs: BACKOFF_STEPS },
     )
     void loop.poll()

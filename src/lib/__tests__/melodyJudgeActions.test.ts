@@ -280,6 +280,73 @@ describe('overrideMelodyMiss: три ветки', () => {
   })
 })
 
+describe('Команды ведущих в «Угадай мелодию»', () => {
+  it('два пульта исправляют один трек в пользу разных команд, баллы получает ровно одна', async () => {
+    const { overrideMelodyMiss } = await import('../melodyActions')
+    const screen = answering({ stage: 'reveal', turn: 1, played: ['0-0'], wonPts: 0 })
+    fake.set(screen)
+    const result = await Promise.all([A, B].map(team =>
+      overrideMelodyMiss(screen, row(team, '0-0', { is_correct: false, stake: 0 }), [bidRow(A, 4), bidRow(B, 8)]),
+    ))
+    const winner = fake.get().melody!.wonTeam!
+    expect(result.sort()).toEqual(['done', 'taken'])
+    expect(events).toEqual(['cas', 'patchAnswer'])
+    expect(fake.patches).toEqual([{
+      id: row(winner).id, patch: { is_correct: true, stake: fake.get().melody!.wonPts },
+    }])
+  })
+
+  it('исчерпание попыток записи не засчитывает ответ', async () => {
+    const { overrideMelodyMiss } = await import('../melodyActions')
+    const screen = answering({ stage: 'reveal' })
+    fake.set(screen)
+    const cas = vi.spyOn(fake, 'casSession').mockResolvedValue({ ok: false, current: screen })
+    try {
+      await expect(overrideMelodyMiss(screen, row(A), [])).rejects.toThrow(/устарела/)
+      expect(events).toEqual([])
+    } finally { cas.mockRestore() }
+  })
+
+  it.each([{ game_id: 'g2' }, { round_number: 2 }, { phase: 'scoreboard' }, { pause_ms: 500 }])(
+    'та же плитка на другом экране %j не принимает старую команду', async change => {
+      const { gradeMelody, autoJudgeMelody, overrideMelodyMiss, melodyClick, passMelody } = await import('../melodyActions')
+      const screen = answering()
+      fake.set({ ...screen, state_rev: 1, ...change })
+      await expect(melodyClick(screen, cur => ({ ...cur, stage: 'done' }))).rejects.toThrow(/устарела/)
+      await expect(gradeMelody(screen, row(A), true, 4)).rejects.toThrow(/устарела/)
+      await expect(passMelody(screen, row(A))).rejects.toThrow(/устарела/)
+      await expect(overrideMelodyMiss(screen, row(A), [])).rejects.toThrow(/устарела/)
+      expect(await autoJudgeMelody(screen, row(A), OK, 4)).toBe('skipped')
+      expect(events).toEqual([])
+    },
+  )
+
+  it('отложенный промах, автопроверка и восстановление не затирают уже выставленную оценку', async () => {
+    const { passMelody, autoJudgeMelody, healMelodyWin } = await import('../melodyActions')
+    const updates = vi.spyOn(fake, 'patchAnswer')
+    try {
+      fake.set(answering())
+      await passMelody(fake.get(), row(A))
+      fake.set(answering())
+      await autoJudgeMelody(fake.get(), row(A), OK, 4)
+      await healMelodyWin(fake.get(), [row(A)])
+      expect(updates).toHaveBeenCalledTimes(3)
+      expect(updates).toHaveBeenNthCalledWith(1, row(A).id, { is_correct: false, stake: 0 }, { onlyUngraded: true })
+      for (const n of [2, 3]) {
+        expect(updates).toHaveBeenNthCalledWith(n, row(A).id, { is_correct: true, stake: 2 }, { onlyUngraded: true })
+      }
+    } finally { updates.mockRestore() }
+  })
+
+  it('номер хода прежний, но после перестройки очереди право ответа уже у другой команды', async () => {
+    const { gradeMelody, passMelody } = await import('../melodyActions')
+    fake.set({ ...answering({ order: [B, A] }), state_rev: 1 })
+    await expect(gradeMelody(answering(), row(A), true, 4)).rejects.toThrow(/устарела/)
+    await expect(passMelody(answering(), row(A))).rejects.toThrow(/устарела/)
+    expect(events).toEqual([])
+  })
+})
+
 describe('markMelodyAfterTheFact', () => {
   it('«верно» по треку мелодии пишет готовые очки, перезаписывая stake: 0; не-мелодия — только is_correct', async () => {
     const { markMelodyAfterTheFact } = await import('../melodyActions')
