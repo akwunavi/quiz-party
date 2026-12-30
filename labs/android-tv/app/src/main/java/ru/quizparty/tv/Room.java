@@ -52,6 +52,18 @@ final class Room {
     private JSONObject pack;
     private String source = "";
     private boolean modifying;
+    private boolean hidden;
+
+    synchronized void hideDisplay() throws Exception {
+        hidden = true;
+        if ("loading".equals(state.getString("phase")) && !state.optBoolean("pauseOnReady")) {
+            JSONObject draft = new JSONObject(state.toString());
+            draft.put("pauseOnReady", true).put("rev", state.getInt("rev") + 1);
+            disk.save(draft.toString());
+            state = draft;
+        } else displayLost();
+    }
+    synchronized void showDisplay() { hidden = false; }
     private final PackShelf shelf;
 
     private JSONArray questions() throws Exception { return pack.getJSONArray("questions"); }
@@ -253,6 +265,11 @@ final class Room {
         long now = clock.now();
         require(id.matches("[a-f0-9]{48}"), "Подключись по QR-коду");
         String action = body.getString("action");
+        // Backgrounded TV: keep accepting answers, never start a timer off screen.
+        if (hidden && !action.equals("state") && !action.equals("answer") && !action.equals("join")
+                && !action.equals("pair") && !action.equals("reconnect") && !action.equals("cancelPair")
+                && !action.equals("takeTeam") && !action.equals("cancelTransfer"))
+            throw new Refused("Верни игру на экран ТВ");
         if (action.equals("playing")) {
             require(screen.equals(id) && !state.optString("mediaKey").isEmpty()
                     && state.getString("mediaKey").equals(body.getString("key"))
@@ -351,6 +368,8 @@ final class Room {
                     require(s.getString("pair").isEmpty(), "Сначала вернись к вопросу");
                     s.put("phase", "question").put("boot", clock.boot()).put("failed", false)
                             .put("deadline", now + activeSeconds(s) * 1000L);
+                    if (s.optBoolean("pauseOnReady")) s.put("paused", activeSeconds(s) * 1000L);
+                    s.remove("pauseOnReady");
                 }
             } else {
                 if (s.optBoolean("failed")) return;
@@ -473,6 +492,7 @@ final class Room {
         s.put("phase", phase).put("index", index).put("deadline", 0L).put("paused", 0L)
                 .put("mediaKey", "").put("failed", false).put("recovering", false);
         s.remove("turn");
+        s.remove("pauseOnReady");
         s.remove("reason");
         s.remove("activeSeconds");
     }
@@ -554,7 +574,7 @@ final class Room {
         boolean pairing = !state.getString("pair").isEmpty();
         boolean privatePair = pairing && state.optBoolean("privatePair");
         if (host) {
-            out.put("pairing", pairing).put("seconds", seconds(state))
+            out.put("hidden", hidden).put("pairing", pairing).put("seconds", seconds(state))
                     .put("activeSeconds", state.optInt("activeSeconds", seconds(state)));
             if (includePreview) out.put("preview", preview());
             if (privatePair) phoneCode.add(out, origin + "/#host=" + state.getString("pair"));

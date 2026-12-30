@@ -284,7 +284,7 @@
           const checked = await post('prepare', { ticket })
           if (!panel.isConnected) return
           if (!checked.ready) throw new Error('Для загрузки не хватает ' + size(checked.required - checked.free))
-          plan = checked
+          plan = { ...plan, ...checked }
         }
         const n = plan.missing.length
         const progress = add(body, 'progress', '', 'progress')

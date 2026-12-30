@@ -50,6 +50,10 @@ public final class SizeProbe extends Instrumentation {
             report.putLong("webviewDisk", allocated(new File(target.getDataDir(), "app_webview"), metrics));
             report.putLong("webviewMetrics", metrics[0]);
             report.putLong("gameDisk", allocated(new File(target.getFilesDir(), "pilot.json"), new long[1]));
+            report.putLong("packsDisk", allocated(new File(target.getFilesDir(), "packs"), new long[1]));
+            android.os.StatFs fs = new android.os.StatFs(target.getFilesDir().getAbsolutePath());
+            report.putLong("blockSize", fs.getBlockSizeLong());
+            report.putLong("freeDisk", fs.getAvailableBytes());
             finish(Activity.RESULT_OK, report);
         } catch (Exception failure) {
             report.putString("failure", failure.getClass().getName());

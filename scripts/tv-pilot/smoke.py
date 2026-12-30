@@ -106,7 +106,7 @@ def footprint(label):
     row = f"| {label} | {app} | {data - cache} | {cache} | {app + data} |"
     print(row, flush=True)
     print("Allocated blocks in bytes (subsets, not additional)", dict(re.findall(
-        r"INSTRUMENTATION_RESULT: (webviewDisk|webviewMetrics|gameDisk)=(\d+)", result)), flush=True)
+        r"INSTRUMENTATION_RESULT: (webviewDisk|webviewMetrics|gameDisk|packsDisk|blockSize|freeDisk)=(\d+)", result)), flush=True)
     rows.append(row)
 
 
@@ -126,7 +126,24 @@ def fresh_trial(label):
     request(player, "join", code=joining, name="Команда ТВ")
     started = request(host, "start", rev=0)
     assert request(player, "answer", index=0, choice=1, previous=-1, turn=started["turn"])["choice"] == 1
-    request(host, "pause", rev=1)
+    if label == "Compact":
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        deadline = time.monotonic() + 8
+        while not request(host, "state")["hidden"]:
+            assert time.monotonic() < deadline, "TV did not enter background"
+            time.sleep(.15)
+        frozen = request(host, "state")
+        assert frozen["paused"] and frozen["ms"] > 0
+        adb("shell", "am", "start", "-W", "-n", COMPONENT)
+        for _ in range(25):
+            if not request(host, "state")["hidden"]:
+                break
+            time.sleep(.2)
+        visible = request(host, "state")
+        assert not visible["hidden"] and visible["paused"] and visible["ms"] == frozen["ms"]
+        print("HOME and return: manual resume required, time preserved", flush=True)
+    else:
+        request(host, "pause", rev=1)
     footprint(label + " · saved")
     resume(host, player)
     time.sleep(2)  # Server readiness precedes WebView input readiness.

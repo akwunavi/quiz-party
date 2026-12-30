@@ -29,7 +29,8 @@ function credentials() {
 
 function remember() {
   sessionStorage.setItem('quiz-tv', JSON.stringify(auth))
-  localStorage.setItem('quiz-tv', JSON.stringify(auth))
+  // A stale QR in another tab must not evict an already verified session.
+  if (!auth.pending) localStorage.setItem('quiz-tv', JSON.stringify(auth))
 }
 
 let auth, state, timer, pending = false, busy = false

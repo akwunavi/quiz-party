@@ -216,7 +216,7 @@ final class PackShelf {
                     require(n > 0, "Загрузка прервалась. Повтори загрузку");
                     require(System.nanoTime() - started < 300_000_000_000L, "Время загрузки истекло");
                     if (written + n >= nextCheck || written + n == length) {
-                        require(free() >= needed - written, LOW);
+                        require(free() >= needed - rounded(written), LOW);
                         nextCheck += 1 << 20;
                     }
                     out.write(buf, 0, n);
@@ -224,6 +224,7 @@ final class PackShelf {
                 }
                 out.getFD().sync();
             }
+            require(free() >= needed - rounded(length), LOW);
             require(valid(tmp, hash, length), "Файл повреждён. Повтори загрузку");
             replace(tmp, file(hash));
             missing.remove(hash);
@@ -285,6 +286,7 @@ final class PackShelf {
         JSONObject old = packs.get(id);
         if (pending == null && old != null && old.toString().equals(manifest.toString())) {
             verify(old);
+            finishChange();
             return;
         }
         require(pending != null && pending.toString().equals(manifest.toString()) && missing.isEmpty(),
@@ -308,7 +310,7 @@ final class PackShelf {
         }
         packs.put(id, pending);
         pending = null;
-        cleanupLaterOnFailure();
+        finishChange();
     }
 
     synchronized void remove(String id) throws Exception {
@@ -322,6 +324,16 @@ final class PackShelf {
         packs.remove(id);
         pending = null;
         missing.clear();
+        finishChange();
+    }
+
+    private void finishChange() throws Exception {
+        // Publish the directory entry even if there are no old blobs to collect.
+        // On failure keep both sets of media until durability can be established.
+        try { syncDirectory(); }
+        catch (IOException e) {
+            throw new Room.Refused("Не удалось подтвердить запись. Проверь список пакетов");
+        }
         cleanupLaterOnFailure();
     }
 

@@ -40,7 +40,9 @@ public final class MainActivity extends Activity {
     // Server lifecycle and address selection run serially off the UI thread.
     private final Map<Network, String> addresses = new LinkedHashMap<>();
     private Network bound;
-    private String address;
+    private String address, preferredAddress;
+    private boolean resumed, loaded;
+    private String displayUrl;
     private TvServer server;
 
     private final ConnectivityManager.NetworkCallback networks = new ConnectivityManager.NetworkCallback() {
@@ -87,6 +89,7 @@ public final class MainActivity extends Activity {
             if (retry && protectGame()) showScreen(server.screenUrl());
             return;
         }
+        if (server != null && !protectGame()) return;
         stopServer();
         if (addresses.isEmpty()) {
             runOnUiThread(() -> message("Подключите телевизор к Wi-Fi или роутеру по кабелю.\n"
@@ -95,13 +98,24 @@ public final class MainActivity extends Activity {
         }
         bound = connectivity.getActiveNetwork();
         if (!addresses.containsKey(bound)) bound = addresses.keySet().iterator().next();
+        if (preferredAddress != null) {
+            for (Map.Entry<Network, String> entry : addresses.entrySet())
+                if (preferredAddress.equals(entry.getValue())) bound = entry.getKey();
+        }
         address = addresses.get(bound);
         try {
             server = new TvServer(address, getApplicationContext());
+            server.displayLost();
             server.start(5000, true);
+            preferredAddress = null;
             showScreen(server.screenUrl());
         } catch (Room.ChangedNetwork e) {
             stopServer();
+            preferredAddress = Uri.parse(e.expected).getHost();
+            if (!address.equals(preferredAddress) && addresses.containsValue(preferredAddress)) {
+                connect(false);
+                return;
+            }
             runOnUiThread(() -> message("Адрес телевизора изменился. Ответы сохранены.\n"
                 + "Верните прежнюю сеть и адрес " + Uri.parse(e.expected).getHost()
                 + " для продолжения.\nОК — проверить ещё раз"));
@@ -143,6 +157,7 @@ public final class MainActivity extends Activity {
                 web.setBackgroundColor(0xff201735);
                 web.setSaveEnabled(false);
                 stage.addView(web);
+                displayUrl = url;
                 web.loadUrl(url);
                 WebView display = web;
                 stage.postDelayed(() -> {
@@ -163,6 +178,13 @@ public final class MainActivity extends Activity {
 
         private boolean local(Uri uri) {
             return "http".equals(uri.getScheme()) && authority.equals(uri.getEncodedAuthority());
+        }
+
+        @Override public void onPageFinished(WebView view, String url) {
+            if (view == web && local(Uri.parse(url))) {
+                loaded = true;
+                exposeDisplay();
+            }
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -193,7 +215,16 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void exposeDisplay() {
+        if (!resumed || !loaded || web == null) return;
+        String expected = displayUrl;
+        io.post(() -> {
+            if (server != null && server.screenUrl().equals(expected)) server.displayReady();
+        });
+    }
+
     private void clearStage() {
+        loaded = false;
         stage.removeAllViews();
         if (web != null) web.destroy();
         web = null;
@@ -242,18 +273,25 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         if (web != null) web.onResume();
+        exposeDisplay();
         io.post(() -> connect(false));
     }
 
     @Override protected void onPause() {
-        if (web != null) web.onPause();
+        resumed = false;
+        io.post(this::protectGame);
+        if (web != null) {
+            web.evaluateJavascript("document.querySelectorAll('audio,video').forEach(e=>e.pause())", null);
+            web.onPause();
+        }
         super.onPause();
     }
 
     @Override protected void onDestroy() {
         connectivity.unregisterNetworkCallback(networks);
-        io.post(this::stopServer);
+        io.post(() -> { protectGame(); stopServer(); });
         worker.quitSafely();
         clearStage();
         super.onDestroy();

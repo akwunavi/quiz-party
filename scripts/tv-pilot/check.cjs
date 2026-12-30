@@ -174,6 +174,16 @@ async function run() {
     }
     let players = await joinTeams()
     await host.waitForSelector('#count:text-is("5")')
+    await players[0].waitForSelector('body.player[data-phase="lobby"]')
+    const wrongTab = await players[0].context().newPage()
+    await wrongTab.goto(firstPair)
+    await wrongTab.getByText('Код уже использован').waitFor({timeout:5000})
+    await wrongTab.close()
+    const restored = await players[0].context().newPage()
+    await restored.goto(screen.origin)
+    await restored.waitForSelector('body.player[data-phase="lobby"]', {timeout:5000})
+    assert.equal(await restored.locator('#role').textContent(),teams[0][0])
+    await restored.close()
     // A single missing script must not strand the remote or double-load its other assets.
     const requests = []
     host.on('request', req => requests.push(new URL(req.url()).pathname))
@@ -508,6 +518,8 @@ async function run() {
       assert.ok(item)
       if (revision) assert.equal(item.revision, revision)
       await host.waitForSelector(pack)
+      assert.equal(await host.locator('#shelf h3 + section').first().locator(pack).count(), 1,
+        'Show the latest saved quiz first in the local list')
     }
     async function link() {
       await host.fill('#shelf-url', 'http://127.0.0.1:17332/manifest.json')

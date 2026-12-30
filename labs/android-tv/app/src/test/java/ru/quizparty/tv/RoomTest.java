@@ -121,6 +121,22 @@ public class RoomTest {
         assertThrows(Room.Refused.class, () -> answer(two, 1));
     }
 
+    @Test public void hiddenDisplayFreezesClockButNotSubmissions() throws Exception {
+        lobby();
+        time += 2300;
+        room.hideDisplay();
+        time += 75_000;
+        room.hideDisplay();
+        assertEquals(27_700, answer(one, 1).getLong("ms"));
+        assertTrue(action(host, "state").getBoolean("hidden"));
+        assertThrows(Room.Refused.class, () -> action(host, "resume", "rev", 2));
+        assertThrows(Room.Refused.class, () -> action(host, "repeat", "rev", 2));
+        room.showDisplay();
+        assertEquals(27_700, action(host, "resume", "rev", 2).getLong("ms"));
+        time += 27_700;
+        assertEquals("closed", action(one, "state").getString("phase"));
+    }
+
     @Test public void noSilentReset() {
         disk.json = "invalid";
         assertThrows(Exception.class, this::boot);

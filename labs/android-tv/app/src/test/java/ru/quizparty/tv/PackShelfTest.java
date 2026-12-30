@@ -169,6 +169,30 @@ public class PackShelfTest {
         assertEquals(0, dir.listFiles().length);
     }
 
+    @Test public void exactPeakWithFragmentedReads() throws Exception {
+        JSONObject q = pack("x", 1, a);
+        free = shelf.plan(q).getLong("required");
+        shelf.put(hash(a), a.length, new ByteArrayInputStream(a) {
+            @Override public int read(byte[] dst, int off, int len) {
+                if (pos == 1) free -= 4096;
+                return super.read(dst, off, 1);
+            }
+        });
+        shelf.commit(q);
+        shelf.verify(shelf.get("x"));
+    }
+
+    @Test public void spaceCanDisappearDuringLastWrite() throws Exception {
+        final int[] checks = {0};
+        shelf = new PackShelf(dir, () -> ++checks[0] >= 3 ? PackShelf.RESERVE : free);
+        JSONObject q = pack("x", 1, a);
+        shelf.plan(q);
+        checks[0] = 0;
+        assertThrows(Room.Refused.class, () -> shelf.put(hash(a), a.length, new ByteArrayInputStream(a)));
+        assertFalse(new File(dir, "upload.part").exists());
+        assertFalse(shelf.file(hash(a)).exists());
+    }
+
     @Test public void brokenIndexNeverTriggersCollection() throws Exception {
         installFirst();
         File index = new File(dir, "alpha.json");
