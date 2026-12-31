@@ -26,7 +26,10 @@ describe('quiet-экран вопроса', () => {
     expect(bad).toEqual([])
   })
   it('ветка проектора до раскрытия не рисует плашку и остаётся quiet', () => {
-    const h = read('pages', 'host', 'ShowAnswers.tsx')
+    const owner = read('pages', 'host', 'ShowAnswers.tsx')
+    expect(owner).toContain('<ReviewFrame')
+    expect(owner).not.toMatch(/Ответили <b>/)
+    const h = read('pages', 'host', 'ReviewFrame.tsx')
     expect(h).not.toMatch(/Ответили <b>/)
     expect(h).toMatch(/timerStartedAt=\{null\} quiet timerSlot=\{null\}/)
   })

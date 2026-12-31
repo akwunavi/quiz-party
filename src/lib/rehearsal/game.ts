@@ -96,10 +96,6 @@ export function inspectGame(pack: LoadedPack): Note[] {
         notes.push({ roundIdx, text: 'В бумажной игре этот раунд недоступен с пульта' })
       if (paper && round.mechanic === 'race')
         notes.push({ roundIdx, text: 'Для старта забега нужна ставка с телефона' })
-      const settings = round.settings as { break_after_minutes?: number }
-      const minutes = settings.break_after_minutes
-      if (minutes != null && (!Number.isFinite(minutes) || minutes < 0))
-        notes.push({ roundIdx, text: 'Проверьте длительность перерыва' })
       simulate(round, roundIdx, teams, paper, rows, notes)
     } catch { notes.push({ roundIdx, uncertain: true, text: 'Не удалось воспроизвести результаты раунда' }) }
   })

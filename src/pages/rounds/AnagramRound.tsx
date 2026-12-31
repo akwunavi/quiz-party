@@ -381,7 +381,7 @@ function AnagramBoardClassic({
   // на бумаге ответов в базе нет — результат зачитывает ведущий по бланкам
   const showResult = allLanded && !paperMode
 
-  const showTeams = !paperMode && !preview && teams.length > 0
+  const showTeams = !paperMode && teams.length > 0
   return (
     <>
     <div className={`host-screen grid-bg an-screen mode-${race ? 'race' : 'standard'}${
@@ -481,7 +481,7 @@ function AnagramBoardBook({
   const clue = q.question_text.trim()
   const rows = answers.filter(a => a.question_ref === `q-${q.id}`)
   const { winnerTeam, start, winnerMs, rightTeams } = anagramOutcome({ rows, teams, phrase, race, shown, qid: q.id, startedAt })
-  const showTeams = !paperMode && !preview && teams.length > 0
+  const showTeams = !paperMode && teams.length > 0
   // The theatre uses the same pooled scramble, server hints, finish time and verdicts.
   if (pack.theme === 'theatre') {
     const list = paperMode ? [] : anagramTeamRows(teams, rows, start.iso, phrase).map((r, i) => {

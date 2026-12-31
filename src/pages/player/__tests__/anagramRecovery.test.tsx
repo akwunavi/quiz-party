@@ -73,3 +73,41 @@ it('запоздавшая ведомость не затирает начату
   expect(el.querySelector('.qp-checks')).toBeNull()
   expect(io.submitAnswer).not.toHaveBeenCalled()
 })
+
+async function missedAnagram() {
+  const view = mount()
+  io.playerSheet.mockResolvedValue({ rows: [], counts: [] })
+  io.submitAnswer.mockResolvedValueOnce(false)
+  await view.render(board())
+  const tiles = view.el.querySelectorAll<HTMLButtonElement>('.pl-an-tile')
+  for (const n of [1, 0, 3, 2]) await act(async () => { tiles[n].click() })
+  await act(async () => { view.el.querySelector<HTMLButtonElement>('.pl-send')!.click() })
+  const retry = () => view.el.querySelector<HTMLButtonElement>('.pl-retry')
+  expect(retry()).not.toBeNull()
+  return { ...view, retry }
+}
+
+it('повтор после неудачной сверки разрешён без правок и не меняет счётчик', async () => {
+  const { el, retry } = await missedAnagram()
+  await act(async () => { retry()!.click() })
+  expect(io.submitAnswer.mock.calls.map(([r]) => r.answer_text)).toEqual(['МА-1МА', 'МА-1МА'])
+  expect(el.querySelector('.pl-sent')?.textContent).toContain('0/0')
+  expect(el.querySelector('.qp-checks')?.getAttribute('data-state')).toBe('saved')
+  expect(retry()).toBeNull()
+})
+
+it('повтор в Скрэмбле недоступен для новой доски', async () => {
+  const { el, retry } = await missedAnagram()
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-an-cell.filled')!.click() })
+  expect(retry()).toBeNull()
+  expect(io.submitAnswer).toHaveBeenCalledOnce()
+})
+
+it('при нажатии между тиками Скрэмбл повторно проверяет срок отправки', async () => {
+  const { retry } = await missedAnagram()
+  vi.setSystemTime(49000)
+  await act(async () => { retry()!.click() })
+  expect(io.submitAnswer).toHaveBeenCalledOnce()
+  await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+  expect(retry()).toBeNull()
+})

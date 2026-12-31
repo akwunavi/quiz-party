@@ -14,14 +14,15 @@ export function scenes(pack: LoadedPack) {
   pack.rounds.forEach((r, roundIdx) => {
     const m = r.mechanic
     const stages = previewStages(m, r.settings)
-    if (QUESTION_SCREEN_MECHANICS.has(m) && r.answers_reveal !== 'never')
+    if ((QUESTION_SCREEN_MECHANICS.has(m) || m === 'sprint') && r.answers_reveal !== 'never')
       stages.push({ key: 'review-answer', label: 'Разбор' })
     const board = ['race', 'jeopardy', 'melody', 'sprint'].includes(m)
-    const count = board ? 1 : r.questions.length
+    const count = board && m !== 'sprint' ? 1 : r.questions.length
     for (let i = 0; i < count; i++) {
       for (const { key, label } of stages) {
+        if (i && m === 'sprint' && key === 'question') continue
         if (i && (key === 'topics' || key === 'preview' || key === 'done')) continue
-        list.push({ roundIdx, questionIdx: board ? undefined : i, key, label })
+        list.push({ roundIdx, questionIdx: board && key !== 'review-answer' ? undefined : i, key, label })
       }
     }
   })

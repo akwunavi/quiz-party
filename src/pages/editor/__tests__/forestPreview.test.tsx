@@ -83,7 +83,8 @@ vi.mock('../../rounds/MazeRound', () => ({}))
 vi.mock('../../host/QuestionFrame', () => ({}))
 vi.mock('../../wager/Wager', () => ({}))
 vi.mock('../../wager/WagerPrompt', () => ({}))
-vi.mock('../../spy/SpyBoard', () => ({}))
+vi.mock('../../../lib/audioKeepAlive', () => ({ projectorContext: io.play }))
+vi.mock('../../../lib/spyActions', () => ({ changeSpy: io.write }))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -103,6 +104,7 @@ async function preview(mechanic: string, theme = 'enchanted_forest', paper = fal
     round, pack: { id: 'p', theme, rounds: gap ? [{ ...round, id: 'previous', position: 0 }, round] : [round], settings: { play_mode: paper ? 'paper' : 'phones' } },
     qIndex: 0, onClose: vi.fn(), probe,
   } as unknown as ComponentProps<typeof QuestionPreview>
+  if (mechanic === 'spy') props.round.settings = { discussionSec: 37, spyPoints: 1 }
   if (mechanic === 'blitz') {
     round.questions.push({ ...round.questions[0], id: 'q2', question_text: 'Второй вопрос' })
     props.qIndex = 1
@@ -190,4 +192,13 @@ it('замер второй подсказки запускает указанн
   const { el, scene } = await preview('four_pics', 'enchanted_forest', false, false, 'phase2')
   expect(scene.querySelector('[data-phase="2"][data-seconds="17"][data-running=false]')).not.toBeNull()
   expect(el.querySelector('.pv-stage, .pv-stages, .pv-close')).toBeNull()
+})
+
+it('«Шпион» показывает настроенное время обсуждения без звука и запуска раунда', async () => {
+  const { scene, render } = await preview('spy', 'theatre', false, false, 'talk')
+  expect(scene.querySelector('.spy-number')?.textContent).toBe('37 сек')
+  await render(null)
+  expect(io.live).not.toHaveBeenCalled()
+  expect(io.play).not.toHaveBeenCalled()
+  expect(io.write).not.toHaveBeenCalled()
 })

@@ -62,8 +62,11 @@ export function timingValues(round: LoadedRound, gs: GameState, index: number): 
   const scope = { game: gs.game_id, round: index }
   const over = round.mechanic === 'maze' ? mazeOf(gs.melody,scope)?.over
     : round.mechanic === 'melody_duel' ? duelOf(gs.melody,scope)?.over : null
-  const source: Record<string,unknown> = { ...round.settings, timer_seconds: round.timer_seconds,
-    ...(saved?.game === gs.game_id ? saved.rounds?.[round.id] : null), ...over }
+  return packTimingValues(round, { ...(saved?.game === gs.game_id ? saved.rounds?.[round.id] : null), ...over })
+}
+
+export function packTimingValues(round: LoadedRound, overrides: Record<string, unknown> = {}): Values {
+  const source: Record<string,unknown> = { ...round.settings, timer_seconds: round.timer_seconds, ...overrides }
   return Object.fromEntries(timingFields(round).map(([k,,d]) => [k,Number(source[k] ?? d)]))
 }
 

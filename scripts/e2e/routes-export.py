@@ -136,6 +136,8 @@ def check(pw, build, out):
             assert question['question_text'] in q and 'Синий' not in q and 'Синий' in a
             media = [zipfile.read(p) for p in zipfile.namelist() if p.startswith('ppt/media/')]
             assert all(data in media for _, data in images.values())
+        from pack_check import verify_pack
+        verify_pack(page, api, images, pack, question, rnd, out)
         page.go_back()
         expect(page).to_have_url(origin + '/quiz-party/#/admin?room=local&hide=1')
         expect(start).to_be_visible()

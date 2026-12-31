@@ -1,9 +1,11 @@
 import { Component, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
+import { displayRoundNumber } from '../../lib/roundMeta'
 import type { LoadedPack } from '../../lib/roundMeta'
 import type { Note, Progress } from '../../lib/rehearsal/game'
 import { scenes } from '../../lib/rehearsal/scenes'
+import { PreviewPortalRoot } from '../../components/previewPlayback'
 import { QuestionPreview } from './QuestionPreview'
 
 // Ошибка одной сцены не должна закрывать редактор или прерывать остальные проверки.
@@ -115,10 +117,12 @@ export async function inspectScreens(pack: LoadedPack, signal: AbortSignal, prog
           if (signal.aborted) return { done, notes }
           const { roundIdx, questionIdx, key, label } = scene
           const stage = label + ' · ' + width + '×' + height
-          progress({ phase: 'Экраны · раунд ' + (roundIdx + 1), done, total })
+          progress({ phase: 'Экраны · раунд ' + displayRoundNumber(pack, roundIdx), done, total })
           try {
             flushSync(() => root.render(<SceneBoundary key={done}>
-              <QuestionPreview pack={pack} round={pack.rounds[roundIdx]} qIndex={questionIdx ?? 0} probe={key} onClose={() => {}} />
+              <PreviewPortalRoot.Provider value={mount}>
+                <QuestionPreview pack={pack} round={pack.rounds[roundIdx]} qIndex={questionIdx ?? 0} probe={key} onClose={() => {}} />
+              </PreviewPortalRoot.Provider>
             </SceneBoundary>))
             const ready = await settle(mount, signal)
             if (signal.aborted) return { done, notes }

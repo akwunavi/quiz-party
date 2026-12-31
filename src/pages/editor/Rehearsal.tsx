@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadPack, type LoadedPack } from '../../lib/packLoader'
 import type { Note, Progress } from '../../lib/rehearsal/game'
+import { displayRoundNumber } from '../../lib/roundMeta'
 import { EdIcon } from './EdUi'
 import './rehearsal.css'
 
@@ -25,10 +26,13 @@ export function Rehearsal({ source, signature, disabled, report, save, onBusy, o
   const running = useRef<AbortController | null>(null)
   const [progress, setProgress] = useState<Progress>()
   const [error, setError] = useState('')
-  useEffect(() => () => {
-    running.current?.abort()
-    running.current = null
-    onBusy(false)
+  useEffect(() => {
+    setProgress(undefined)
+    return () => {
+      running.current?.abort()
+      running.current = null
+      onBusy(false)
+    }
   }, [onBusy, signature])
 
   function stop() {
@@ -106,7 +110,7 @@ export function Rehearsal({ source, signature, disabled, report, save, onBusy, o
             {items.map((note, i) => <li key={i}>
               <button type="button" className="ed-prob" onClick={() => open(note)}>
                 <EdIcon name="warn" size={16} />
-                <span className="ed-prob-t"><b>{note.roundIdx < 0 ? 'Пакет' : 'Раунд ' + (note.roundIdx + 1)}
+                <span className="ed-prob-t"><b>{note.roundIdx < 0 ? 'Пакет' : 'Раунд ' + displayRoundNumber(source, note.roundIdx)}
                 {note.questionIdx != null && ' · вопрос ' + (note.questionIdx + 1)}</b> {note.text}</span>
                 <EdIcon name="right" size={16} />
               </button>

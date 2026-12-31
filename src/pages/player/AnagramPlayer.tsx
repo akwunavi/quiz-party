@@ -10,7 +10,7 @@ import {
   readAnagramLocal, persistAnagramLocal, anagramPlayerVerdict, type AnagramBoardState,
   type AnagramLocal,
 } from '../../lib/anagram'
-import { enqueueAnswer, lastReceipt, pendingAnswer, receiptRevision, receivedSince } from '../../lib/answerQueue'
+import { enqueueAnswer, lastReceipt, pendingAnswer, receiptRevision, receiptState, receivedSince } from '../../lib/answerQueue'
 import { spendsEdit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
 import { playerNow } from '../../lib/playerClock'
@@ -182,18 +182,23 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     if (!playable) return notPlayable()
     upd(prev => ({ ...prev, cells: clearBoard({ cells: prev.cells }, hintSet).cells }))
   }
-  const send = () => {
+  const send = (retry = false) => {
     if (notStarted) return hint.show('Ждём старта')
     if (gameState.reveal || !(playerNow() < endMs)) return hint.show('Время вышло — ответ уже не принимается')
     if (!boardComplete(board, template)) return hint.show('Заполни все клетки')
-    if (text === st.sent || (maxEdits === 0 && restoring)) return
+    if (retry) {
+      // Повтор той же посылки не меняет ни доску, ни остаток правок.
+      if (restoring || text !== st.sent || myRow?.answer_text === text ||
+          receiptState(team.id, ref) !== 'unconfirmed') return
+    } else if (text === st.sent || (maxEdits === 0 && restoring)) return
     const spend = spendsEdit(spec, st.sent ?? '', text)
     if (spend && editsLeft <= 0) return hint.show('Правок больше нет')
     void enqueueAnswer({
       team_id: team.id, game_id: gameState.game_id, question_ref: `q-${q.id}`,
       round_number: gameState.round_number, answer_text: text, stake: null,
+      ...(retry && { expiresAt: endMs }),
     })
-    upd(prev => ({ ...prev, sent: text, edits: prev.edits + (spend ? 1 : 0) }))
+    if (!retry) upd(prev => ({ ...prev, sent: text, edits: prev.edits + (spend ? 1 : 0) }))
   }
 
   // самое длинное слово фразы, в клетках — по нему ужимаются клетки (9.84)
@@ -252,10 +257,11 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
               </div>
             ) : (
               <div className="pl-row-bottom">
-                <button type="button" className="pl-send" disabled={maxEdits === 0 && restoring} onClick={send}>
+                <button type="button" className="pl-send" disabled={maxEdits === 0 && restoring} onClick={() => send()}>
                   {st.sent ? 'Изменить ответ' : 'Отправить'}</button>
                 <button type="button" className="pl-erase" onClick={erase}>Стереть</button>
-                {st.sent && text === st.sent && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`} text={st.sent} confirmed={myRow?.answer_text === st.sent} />}
+                {st.sent && text === st.sent && <AnswerStatus teamId={team.id} questionRef={ref} text={st.sent}
+                  confirmed={myRow?.answer_text === st.sent} onRetry={playable && !restoring ? () => send(true) : undefined} />}
                 {maxEdits >= 0 && <span className="pl-sent">правок: {st.edits}/{maxEdits}</span>}
               </div>
             )}

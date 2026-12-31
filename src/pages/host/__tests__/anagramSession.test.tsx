@@ -105,11 +105,18 @@ it.each(themes)('%s использует один опрос для доски �
 
 it.each(themes)('%s в редакторе не запрашивает живую игру даже с непустым game_id', async (theme, selector) => {
   const { render, el } = mount()
-  await render(<AnagramBoard {...props(theme)} roundIdx={0} qIndex={0} qCount={2}
-    preview={{ teams: [], answers: [] }} actionsSlot={<span>Проверка</span>} />)
+  const propsForScene = props(theme)
+  const teams = [{ id: 'preview', name: 'Пробная команда', game_id: '', color: '#222', icon: null, last_seen_at: null }]
+  await render(<AnagramBoard {...propsForScene} roundIdx={0} qIndex={0} qCount={2}
+    preview={{ teams, answers: [] }} actionsSlot={<span>Проверка</span>} />)
+  expect(el.textContent).toContain(teams[0].name)
   expect(el.querySelector(selector)).toBeTruthy()
   if (theme === 'enchanted_forest') expect(io.timer).toHaveBeenLastCalledWith(expect.any(String), 30, false)
   expect(el.textContent).toContain('Проверка')
+  const paper = { ...propsForScene.pack, settings: { play_mode: 'paper' as const } }
+  await render(<AnagramBoard {...propsForScene} pack={paper} roundIdx={0} qIndex={0} qCount={2}
+    preview={{ teams, answers: [] }} />)
+  expect(el.textContent).not.toContain(teams[0].name)
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   expect(io.teams).not.toHaveBeenCalled()
   expect(io.answers).not.toHaveBeenCalled()
