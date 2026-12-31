@@ -37,6 +37,7 @@ function TvPanel({ pack, ownerId }: Props) {
   const [current, setCurrent] = useState<number | null>(null)
   const [revision, setRevision] = useState(() => String(suggestedRevision(ownerId, pack.id, 0)))
   const [asClassic, setClassic] = useState(false)
+  const [slim, setSlim] = useState(false)
   const [edition, setEdition] = useState<TvEdition | null>(null)
   const needsClassic = requiresClassic(pack)
   const number = Number(revision)
@@ -77,6 +78,7 @@ function TvPanel({ pack, ownerId }: Props) {
   useEffect(() => {
     setEdition(null)
     setClassic(false)
+    setSlim(false)
     void run('Проверяю каталог…', refresh)
     return () => {
       task.current?.abort()
@@ -88,7 +90,7 @@ function TvPanel({ pack, ownerId }: Props) {
     if (!canBuild) return
     void run('Подготовка…', async signal => {
       setEdition(null)
-      const result = await prepareTvEdition(pack, number, asClassic, signal, n => setBusy('Проверяю файл ' + n + '…'))
+      const result = await prepareTvEdition(pack, number, asClassic, signal, n => setBusy('Проверяю файл ' + n + '…'), slim)
       if (!signal.aborted) setEdition(result)
     })
   }
@@ -161,6 +163,11 @@ function TvPanel({ pack, ownerId }: Props) {
             onChange={e => { setClassic(e.target.checked); setEdition(null) }} />
           Использовать «Классику» только для ТВ. Текущее оформление пока недоступно.
         </label>}
+        <label className="ed-tool-note">
+          <input type="checkbox" checked={slim} disabled={!!busy}
+            onChange={e => { setSlim(e.target.checked); setEdition(null) }} />
+          Сжать фото для ТВ до Full HD. Оригиналы останутся в пакете.
+        </label>
         <label className="ed-fld">Новая редакция
           <input type="number" inputMode="numeric" min="1" max="1000000" step="1" value={revision} disabled={!!busy}
             onChange={e => { setRevision(e.target.value); setEdition(null) }} />
@@ -171,6 +178,7 @@ function TvPanel({ pack, ownerId }: Props) {
           <div className="ed-tool-note">
             {edition.manifest.title} · №{edition.manifest.revision} · {edition.manifest.game.rounds.length} раундов
             {' · '}{edition.manifest.files.length} файлов · {size(edition.file.size)}
+            {slim && (edition.saved ? ' · сэкономлено ' + size(edition.saved) : ' · фото оставлены без изменений')}
           </div>
           {edition.warnings.map((w, index) => <div key={index} className="ed-tool-note err">{w}</div>)}
           <button type="button" className="ed-btn" disabled={!!busy}

@@ -134,7 +134,27 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
   const query=sql=>db.prepare(sql)
   const pending=new Map(), plans=new Map(), limits=new Map()
   const file=(owner,hash)=>path.join(directory,owner,'objects',hash)
-  const exists=(owner,f)=>fs.statSync(file(owner,f.hash),{throwIfNoEntry:false})?.size===f.bytes
+  const checked=new Map()
+  function signature(dest,info){
+    const s=fs.statSync(dest,{bigint:true,throwIfNoEntry:false})
+    return s?.isFile() && s.size===BigInt(info.bytes) ? [s.ino,s.ctimeNs,s.mtimeNs,s.size].join('/') : ''
+  }
+  function unchanged(owner,info) {
+    const dest=file(owner,info.hash)
+    const stamp=signature(dest,info)
+    return !!stamp && checked.get(dest)===stamp
+  }
+  async function intact(owner,info){
+    const dest=file(owner,info.hash)
+    const stamp=signature(dest,info)
+    if(!stamp)return false
+    if(checked.get(dest)===stamp)return true
+    const h=createHash('sha256')
+    for await(const data of fs.createReadStream(dest))h.update(data)
+    if(h.digest('hex')!==info.hash || stamp!==signature(dest,info))return false
+    checked.set(dest,stamp)
+    return true
+  }
   const latest=(owner,id)=>query('SELECT max(revision) AS n FROM quiz WHERE owner=? AND id=?').get(owner,id).n || 0
   function commit(owner,m){
     const bytes=validate(m)
@@ -143,7 +163,7 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
     if(old)check(old.manifest===raw,409,'Редакция уже занята. Обнови каталог.')
     else {
       check(m.revision>latest(owner,m.id),409,'Уже опубликована более новая редакция')
-      check(m.files.every(f=>exists(owner,f)),409,'Сначала передай все файлы')
+      check(m.files.every(f=>unchanged(owner,f)),409,'Сначала передай все файлы')
       query('INSERT INTO quiz VALUES(?,?,?,?,?,?)').run(owner,m.id,m.revision,m.title,bytes,raw)
     }
     return {id:m.id,revision:m.revision}
@@ -215,7 +235,7 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
       const m=JSON.parse(revRow.manifest)
       if(key==='manifest.json')return m
       const info=m.files.find(f=>f.hash===key)
-      check(info && exists(owner,info),404,'Файл недоступен')
+      check(info && await intact(owner,info),404,'Файл недоступен')
       const range=req.headers.range, match=/^bytes=(\d+)-(\d*)$/.exec(range||'')
       const start=Number(match?.[1]||0), end=Number(match?.[2]||info.bytes-1)
       check((!range||match) && start<=end && end<info.bytes,416)
@@ -261,14 +281,19 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
       check(typeof id==='string'&&idPattern.test(id)&&Number.isSafeInteger(revision))
       const old=query('SELECT manifest FROM quiz WHERE owner=? AND id=? AND revision=?').get(owner,id,revision)
       check(old && current===latest(owner,id) && revision<current,409,'Нет предыдущей редакции')
-      return commit(owner,{...JSON.parse(old.manifest),revision:latest(owner,id)+1})
+      const restored=JSON.parse(old.manifest)
+      for(const f of restored.files)check(await intact(owner,f),409,'Повреждён файл прежней редакции')
+      check(latest(owner,id)===current,409,'Каталог изменился')
+      return commit(owner,{...restored,revision:current+1})
     }
     if(action==='POST /plan'){
       const {manifest,current}=await body(req,miB+64)
       const bytes=validate(manifest)
       check(current===latest(owner,manifest.id) && manifest.revision>current,409,'Обнови номер редакции')
       check(plans.size<64,429)
-      const ticket=token(), need=manifest.files.filter(f=>!exists(owner,f))
+      const ticket=token(), need=[]
+      for(const f of manifest.files)if(!await intact(owner,f))need.push(f)
+      check(current===latest(owner,manifest.id),409,'Каталог изменился')
       plans.set(ticket,{owner,manifest,current,expires:now()+2*3600000})
       return {ticket,missing:need.map(f=>f.hash),download:need.reduce((n,f)=>n+f.bytes,0),bytes}
     }
@@ -299,6 +324,7 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
         }}),fs.createWriteStream(temp,{flags:'wx',mode:0o600,flush:true}))
         check(bytes===info.bytes && h.digest('hex')===key,422,'Файл изменился. Повтори публикацию.')
         fs.renameSync(temp,dest)
+        checked.set(dest,signature(dest,info))
         const fd=fs.openSync(path.dirname(dest),'r')
         try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
       }finally{fs.rmSync(temp,{force:true})}
@@ -314,7 +340,7 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
       res.end(data)
     }
     handle(req,res).then(value=>{if(value!==undefined)json(200,value)})
-      .catch(e=>json(e.httpStatus||500,{error:e.httpStatus?e.message:'Каталог временно недоступен'}))
+      .catch(e=>json(e.httpStatus||(e.code==='ENOSPC'?507:500),{error:e.httpStatus?e.message:'Каталог временно недоступен'}))
   })
   server.on('close',()=>db.close())
   return server

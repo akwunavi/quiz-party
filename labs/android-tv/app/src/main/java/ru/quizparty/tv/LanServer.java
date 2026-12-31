@@ -57,7 +57,7 @@ class LanServer extends NanoHTTPD {
         result.addHeader("X-Content-Type-Options", "nosniff");
         result.addHeader("Referrer-Policy", "no-referrer");
         result.addHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'" +
-                ("/game".equals(request.getUri()) ? "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:" : ""));
+                ("/game".equals(request.getUri()) ? "; connect-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:" : ""));
         result.closeConnection(true);
         return result;
     }

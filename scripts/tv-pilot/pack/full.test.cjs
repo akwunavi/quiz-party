@@ -44,6 +44,30 @@ module.exports = async function checkFull(out, temp, fixture) {
   assert.deepEqual(fs.readFileSync(dest),bytes)
   fs.writeFileSync(path.join(out, 'full-sample.qptv'),bytes)
 
+  // A static local test card, no media downloads. Verify the actual browser
+  // and command-line paths preserve layout, audio streams and extension.
+  const testPhoto=path.join(temp,'large.jpg')
+  const testClip=path.join(temp,'large.mp4')
+  const ff=(...args)=>execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=2048x1152:rate=10',...args])
+  ff('-vf','noise=alls=6:all_seed=37','-frames:v','1','-q:v','1',testPhoto)
+  ff('-f','lavfi','-i','anullsrc','-t','3','-c:v','libx264','-preset','ultrafast','-crf','0','-c:a','aac',testClip)
+  const slimInput=structuredClone(input)
+  const q=slimInput.rounds[0].questions[0]
+  q.media.question=['large.jpg']
+  q.media.answer=['large.mp4']
+  q.service.layout.question.imgs=[tv.imgKey('large.jpg')]
+  const compact=await tv.compile(slimInput,{...options,optimize:require('./compact.cjs').optimize})
+  const small=compact.manifest.game.rounds[0].questions[0]
+  assert.ok(small.media.question[0].endsWith('.webp'))
+  assert.equal(small.service.layout.question.imgs[0],tv.imgKey(small.media.question[0]))
+  const clip=compact.blobs.get(small.media.answer[0].split('.')[0])
+  assert.ok(clip.size < fs.statSync(testClip).size)
+  const outClip=path.join(temp,'small.mp4')
+  fs.writeFileSync(outClip,Buffer.from(await clip.arrayBuffer()))
+  const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',outClip]))
+  assert.ok(streams.some(s=>s.codec_name==='h264' && s.width===1280 && s.height===720))
+  assert.ok(streams.some(s=>s.codec_name==='aac'))
+  console.log('TV compact media test: reduced photo and video by',compact.saved,'bytes')
   const backup = { pack:{name:'Квиз'}, rounds:[{mechanic:'standard',title:'Тема',questions:[
     {text:'Город',answer:{mode:'free_text',correct:'Рим'},note:'Пояснение'}]}]}
   const restored = await tv.compile(backup,{id:'my-quiz',revision:4})
@@ -118,6 +142,15 @@ module.exports = async function checkFull(out, temp, fixture) {
     page.on('request',r=>{if (/^https?:/.test(r.url())) errors.push('Unexpected request in offline converter')})
     page.setDefaultTimeout(15000)
     await page.goto(require('node:url').pathToFileURL(path.join(out,'full.html')).href)
+    const {compactPhoto}=require('./slim.mjs')
+    await page.addScriptTag({content:'window.shrink = '+compactPhoto.toString()})
+    const converted=await page.evaluate(async data=>{
+      const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+      const webp=await window.shrink(new Blob([bytes]),'image/jpeg')
+      const img=await createImageBitmap(webp)
+      return [img.width,img.height,webp.type,await window.shrink(webp,'image/webp')===undefined]
+    },fs.readFileSync(testPhoto).toString('base64'))
+    assert.deepEqual(converted,[1920,1080,'image/webp',true])
     await page.setInputFiles('#json',json)
     await page.waitForFunction(()=>!document.getElementById('build').disabled)
     await page.selectOption('#theme','classic')

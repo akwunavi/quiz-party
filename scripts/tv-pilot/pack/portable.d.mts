@@ -13,11 +13,13 @@ export interface TvEdition {
   file: Blob
   blobs: Map<string, Blob>
   warnings: string[]
+  saved: number
 }
 
 export function createPortable(assets: Record<string, string[]>): {
   compile(source: unknown, options: {
     revision: number
+    optimize?: (blob: Blob, mime: string) => Promise<Blob | undefined>
     media?: (name: string) => Promise<Blob>
     decor?: (name: string) => Promise<Blob>
     progress?: (name: string) => void

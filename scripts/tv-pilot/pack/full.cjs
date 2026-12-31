@@ -39,7 +39,11 @@ function html() {
 
 async function main([json, media, out, ...args]) {
   const options = {hash}
-  const usage = 'node full.cjs pack.json media-directory out.qptv [--id slug] [--revision 2] [--theme classic] [--decor public]'
+  if (args.at(-1) === '--compact') {
+    args.pop()
+    options.optimize = require('./compact.cjs').optimize
+  }
+  const usage = 'node full.cjs pack.json media-directory out.qptv [--id slug] [--revision 2] [--theme classic] [--decor public] [--compact]'
   if (!out || !out.endsWith('.qptv') || args.length % 2) throw new Error(usage)
   for (let i = 0; i < args.length; i += 2) {
     const key = args[i].slice(2)
@@ -49,7 +53,7 @@ async function main([json, media, out, ...args]) {
   }
   if (fs.statSync(json).size > 16 * 1048576) throw new Error('Слишком большой исходный JSON.')
   const source = JSON.parse(fs.readFileSync(json, 'utf8'))
-  const {file, manifest, warnings} = await format.compile(source, { ...options, media: folder(media) })
+  const {file, manifest, warnings, saved} = await format.compile(source, { ...options, media: folder(media) })
   // Publish only after the full stream succeeds. Existing user files win.
   const part = out + '.' + require('node:crypto').randomUUID() + '.part'
   try {
@@ -57,6 +61,7 @@ async function main([json, media, out, ...args]) {
     fs.linkSync(part, out)
   } finally { fs.rmSync(part, { force: true }) }
   for (const warning of warnings) console.warn(warning)
+  if (options.optimize) console.log('Сэкономлено при перекодировании, байт', saved)
   console.log('Готово. Раундов', manifest.game.rounds.length, 'файлов', manifest.files.length, 'байт', file.size)
 }
 

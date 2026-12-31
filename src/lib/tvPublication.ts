@@ -55,7 +55,7 @@ export async function assertCurrentPack(pack: LoadedPack, signal: AbortSignal) {
 }
 
 export async function prepareTvEdition(pack: LoadedPack, revision: number, asClassic: boolean,
-                                       signal: AbortSignal, progress: (count: number) => void) {
+                                       signal: AbortSignal, progress: (count: number) => void, slim = false) {
   if (requiresClassic(pack) && !asClassic) throw new Error('Подтвердите смену оформления для ТВ.')
   await assertCurrentPack(pack, signal)
   const [{ createPortable }, { default: assets }] = await Promise.all([
@@ -80,9 +80,10 @@ export async function prepareTvEdition(pack: LoadedPack, revision: number, asCla
     if (size > 128 * 1048576) throw new Error('Файл «' + name + '» превышает 128 МиБ.')
     return response.blob()
   }
+  const optimize = slim ? (await import('../../scripts/tv-pilot/pack/slim.mjs')).compactPhoto : undefined
   let count = 0
   const result = await createPortable(assets).compile(asClassic ? { ...pack, theme: 'classic' } : pack, {
-    revision, media: name => read(media, name), decor: name => read(art.href, name),
+    revision, optimize, media: name => read(media, name), decor: name => read(art.href, name),
     progress: () => { ensureActive(signal); progress(++count) },
   })
   const problems = validatePack(pack)

@@ -265,11 +265,11 @@
         view('Завершённых игр · '+result.count+' · '+size(result.bytes))
         for(const record of result.items){
           const card=add(body,'section','')
-          add(card,'small',record.sent?'✓ Отправлено':'На телевизоре')
+          add(card,'small',record.foreign?'Из другой библиотеки':record.sent?'✓ Отправлено':'На телевизоре')
           add(card,'h3',record.title)
           add(card,'p',new Date(record.ended).toLocaleString('ru-RU'))
-          if(!record.sent)button(card,'Отправить итоги',()=>{
-            if(!window.confirm('Передать владельцу подключённой библиотеки итоги «'+record.title+'»? В них есть названия команд, баллы и оценки.'))return
+          if(!record.sent && !record.foreign)button(card,'Отправить итоги',()=>{
+            if(!window.confirm('Передать владельцу библиотеки …'+result.library.slice(-8)+' итоги «'+record.title+'»? В них есть названия команд, баллы и оценки.'))return
             run('Передаём итоги…',async()=>{
               await post('sendReceipt',{id:record.id,library:result.library})
               await showList('Итоги отправлены. Копия осталась на ТВ.')

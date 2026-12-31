@@ -35,6 +35,10 @@ public class BrowserTest {
             Results.archive(disk.history(), "{\"id\":\"1766111000000-0123456789abcdef01234567\",\"ended\":1766111000000,"
                     + "\"schema\":2,\"count\":1,\"counted\":[true],\"pack\":\"pilot\",\"title\":\"ТВ\",\"revision\":1,"
                     + "\"teams\":[{\"name\":\"Игроки\",\"points\":[1.5],\"score\":1.5}]}");
+            Results.archive(disk.history(), "{\"id\":\"1766110000000-0123456789abcdef01234567\",\"ended\":1766110000000,"
+                    + "\"schema\":2,\"count\":1,\"counted\":[true],\"pack\":\"from-other\",\"title\":\"ТВ\",\"revision\":1,"
+                    + "\"_origin\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+                    + "\"teams\":[{\"name\":\"Игроки\",\"points\":[1],\"score\":1}]}");
         }
         LanServer app = new LanServer("127.0.0.1", 17331, name -> {
             File file = new File(assets, name);

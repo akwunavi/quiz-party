@@ -172,7 +172,7 @@ final class PackLibrary {
                 } else {
                     if (!demo) shelf.verify(pack);
                     shelf.pause();
-                    room.select(pack, "");
+                    room.select(pack, "", catalog==null?"":catalog.origin(pack,""));
                 }
                 ticket = null;
                 return ok;
@@ -195,12 +195,13 @@ final class PackLibrary {
                     check(installing, "Сначала подготовь пакет");
                     check(!room.local(candidate.getString("id")), "Сначала выбери другой пакет");
                     probeFiles(candidate);
+                    if(catalog!=null)catalog.remember(candidate,url);
                     shelf.commit(candidate);
                     break;
                 case "online":
                     check(!url.isEmpty(), "Нужна ссылка на пакет");
                     shelf.pause();
-                    room.select(candidate, url);
+                    room.select(candidate, url, catalog==null?"":catalog.origin(candidate,url));
                     break;
                 case "cancel":
                     if (body.optBoolean("preserve", false)) shelf.pause();

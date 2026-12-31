@@ -72,6 +72,45 @@ final class CatalogClient {
         }finally{conn.disconnect();}
     }
 
+    private void sync() throws IOException {
+        try(java.nio.channels.FileChannel d=java.nio.channels.FileChannel.open(history.toPath(),
+                java.nio.file.StandardOpenOption.READ)){ d.force(true); }
+    }
+
+    private File marker(JSONObject pack) throws Exception {
+        String id=pack.getString("id");
+        check(id.matches("[a-z0-9][a-z0-9_-]{0,47}"),"Проверь пакет");
+        return new File(history,".origin-"+id+"-"+pack.getInt("revision"));
+    }
+
+    // Written before activation so an interrupted update cannot leave a
+    // playable private edition without a destination for its receipts.
+    void remember(JSONObject pack,String url) throws Exception {
+        if(!privateUrl(url))return;
+        check(history!=null,"Проверь хранилище ТВ");
+        Files.createDirectories(history.toPath());
+        File tmp=new File(history,".origin-new");
+        try{
+            try(FileOutputStream file=new FileOutputStream(tmp)){
+                file.write(library.getBytes(StandardCharsets.US_ASCII));
+                file.getFD().sync();
+            }
+            Files.move(tmp.toPath(),marker(pack).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            sync();
+        }finally{tmp.delete();}
+    }
+
+    String origin(JSONObject pack,String url) throws Exception {
+        if(!url.isEmpty())return privateUrl(url)?library:"";
+        if(history==null || pack==null)return "";
+        File entry=marker(pack);
+        if(!entry.exists())return "";
+        check(entry.length()==64,"Проверь источник квиза");
+        String scope=new String(Files.readAllBytes(entry.toPath()),StandardCharsets.US_ASCII);
+        check(scope.matches(HEX),"Проверь источник квиза");
+        return scope;
+    }
+
     private void save(String key,String scope) throws Exception {
         check(credentials!=null,"На ТВ недоступно хранилище");
         Files.createDirectories(history.toPath());
@@ -83,6 +122,7 @@ final class CatalogClient {
             }
             Files.move(tmp.toPath(),credentials.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{tmp.delete();}
+        sync();
         library=scope;
         secret=key;
         pending="";
@@ -117,6 +157,7 @@ final class CatalogClient {
         String key=secret;
         check(credentials==null || !credentials.exists() || credentials.delete(),"Не удалось отвязать ТВ");
         secret=""; library=""; pending="";
+        if(history!=null && history.isDirectory())sync();
         boolean revoked=false;
         if(!key.isEmpty())try {revoked=json("/disconnect",new JSONObject(),key).getBoolean("ok");}
         catch(Exception offline){ /* Local sign out must also work offline. */ }
@@ -150,13 +191,14 @@ final class CatalogClient {
 
     JSONObject receipts(int offset) throws Exception {
         check(history!=null,"История недоступна");
-        JSONObject page=Results.page(history,offset,"");
+        JSONObject page=Results.page(history,offset,"",true);
         JSONArray games=page.getJSONArray("games"), data=new JSONArray();
         for(int i=0;i<games.length();i++){
             JSONObject row=games.getJSONObject(i);
             if(row.optBoolean("damaged"))continue;
             String id=row.getString("id");
-            data.put(new JSONObject().put("title",row.getString("title")).put("id",id)
+            String scope=row.optString("_origin","");
+            data.put(new JSONObject().put("foreign",!scope.isEmpty()&&!scope.equals(library)).put("title",row.getString("title")).put("id",id)
                     .put("ended",row.getLong("ended")).put("sent",linked()&&confirmation(id).isFile()));
         }
         return new JSONObject().put("items",data).put("count",page.getInt("count"))
@@ -167,6 +209,9 @@ final class CatalogClient {
         check(history!=null&&linked()&&library.equals(request.getString("library")),"Сначала подключи ТВ");
         String id=request.getString("id");
         JSONObject game=Results.receipt(history,id);
+        String scope=game.optString("_origin","");
+        check(scope.isEmpty()||scope.equals(library),"Подключи библиотеку, из которой получен квиз");
+        game.remove("_origin");
         JSONObject result=json("/results",new JSONObject().put("library",library).put("game",game),secret);
         check(id.equals(result.optString("id"))&&result.optBoolean("ok"),"Сохранение не подтверждено");
         confirmation(id).createNewFile();

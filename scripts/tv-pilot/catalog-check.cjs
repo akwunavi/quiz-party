@@ -19,15 +19,15 @@ pack.files.push({hash,mime:'image/png',bytes:bytes.length})
 async function run(){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tv-catalog-'))
  let time=Date.now(),server,base
- async function start(){
+ async function start(forTv=false){
    server=createCatalog({directory:dir,verify:async key=>['owner','other'].includes(key)?key:null,now:()=>time})
-   await new Promise((ok,fail)=>server.once('error',fail).listen(process.env.SCREEN_URL?17332:0,'127.0.0.1',ok))
+   await new Promise((ok,fail)=>server.once('error',fail).listen(forTv&&process.env.SCREEN_URL?17332:0,'127.0.0.1',ok))
    base='http://127.0.0.1:'+server.address().port+'/tv/v1'
  }
  const stop=async()=>{if(server?.listening)await new Promise(ok=>{server.close(ok);server.closeAllConnections()})}
  const request=async (route,key,data,status=200,headers={})=>{
    const response=await fetch(base+route,{method:Buffer.isBuffer(data)?'PUT':data?'POST':'GET',
-     headers:{...headers,...(key?{Authorization:'Bearer '+key}:{})},body:Buffer.isBuffer(data)?data:data?JSON.stringify(data):undefined})
+     headers:{Connection:'close',...headers,...(key?{Authorization:'Bearer '+key}:{})},body:Buffer.isBuffer(data)?data:data?JSON.stringify(data):undefined})
    assert.equal(response.status,status,route+' responded '+response.status+' expected '+status)
    if(status===206)return Buffer.from(await response.arrayBuffer())
    return response.json()
@@ -73,13 +73,18 @@ async function run(){
    assert.equal(rolled.items[0].title,pack.title)
    assert.equal((await request('/versions?id=pilot','owner')).items.length,3)
    assert.equal((await request('/catalog','other')).items.length,0)
+   // A same-length bit flip must be repaired even with a warm digest cache.
+   fs.writeFileSync(path.join(dir,library,'objects',hash),Buffer.alloc(bytes.length))
+   const repair=await request('/plan','owner',{current:3,manifest:{...pack,revision:4}})
+   assert.deepEqual(repair.missing,[hash])
+   await request('/files/'+hash,'owner',bytes,200,{'X-Plan':repair.ticket})
    const game={id:'1766000000000-0123456789abcdef01234567',ended:1766000000000,schema:2,count:2,
      counted:[true,false],pack:'pilot',title:'ТВ',revision:1,teams:[{name:'Игроки',points:[1.5,2],score:1.5}]}
    await request('/results',secret,{library:'other',game},409)
    await request('/results',secret,{library,game:{...game,counted:[true,true]}},422)
    assert.equal((await request('/results',secret,{library,game})).duplicate,false)
    await stop()
-   await start()
+   await start(true)
    assert.equal((await request('/results',secret,{library,game:{...game,extra:'private'}})).duplicate,true)
    await request('/results',secret,{library,game:{...game,title:'Изменено'}},409)
    assert.deepEqual((await request('/results','owner')).items,[game])
@@ -134,6 +139,16 @@ async function phone(request,stop){
    for(let i=0;i<2;i++)await library('sendReceipt',{library:history.library,id:receipt.id})
    assert.equal((await library('receipts')).items[0].sent,true)
    assert.equal((await request('/results','owner')).items.length,2)
+   await library('disconnect')
+   const fresh=await library('link')
+   assert.equal((await library('link')).code,fresh.code)
+   await request('/activate','other',{code:fresh.code})
+   const other=await library('catalog')
+   assert.equal(other.items.length,0)
+   const foreign=(await library('receipts')).items.find(r=>r.foreign)
+   assert.ok(foreign)
+   await assert.rejects(library('sendReceipt',{library:other.library,id:foreign.id}),/из которой получен квиз/)
+   assert.equal((await request('/results','other')).items.length,0)
    await stop()
    await library('verify',{id:'pilot',revision:3})
    await library('disconnect')

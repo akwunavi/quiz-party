@@ -36,7 +36,11 @@ async function main(){
      pages.push(page)
      await page.route('**/*',r=>new URL(r.request().url()).origin===screen.origin?r.continue():r.abort())
      page.on('pageerror',e=>errors.push(String(e.stack||e.message).slice(0,320)))
-     page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load resource'))console.log('TV engine',m.text().slice(0,160))})
+     page.on('console',m=>{
+       if(m.type()!=='error' || m.text().includes('Failed to load resource'))return
+       if(/content security policy/i.test(m.text()))errors.push(m.text().slice(0,160))
+       console.log('TV engine',m.text().slice(0,160))
+     })
      if(id!==tv)await page.addInitScript(id=>sessionStorage.setItem('quiz-tv',JSON.stringify({id})),id)
      await page.goto(id===tv?screen.href:screen.origin)
      page.setDefaultTimeout(16000)

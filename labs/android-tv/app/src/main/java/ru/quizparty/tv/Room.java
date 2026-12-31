@@ -155,11 +155,16 @@ final class Room {
     }
 
     synchronized void select(JSONObject next, String url) throws Exception {
+        select(next,url,"");
+    }
+
+    synchronized void select(JSONObject next,String url,String origin) throws Exception {
         require(modifying, "Сначала открой библиотеку");
         if (next == null) next = demo();
         JSONObject draft = new JSONObject(state.toString());
         draft.remove("seconds");
         draft.remove("activeSeconds");
+        draft.put("libraryOrigin",origin);
         draft.put("selected", next.getString("id")).put("edition", next.getInt("revision"))
                 .put("source", url).put("remote", url.isEmpty() ? null : next).put("rev", state.getInt("rev") + 1);
         commit(draft.toString());
@@ -540,6 +545,9 @@ final class Room {
                     JSONObject result=data.getJSONObject("result");
                     result.put("id",result.getLong("ended")+"-"+live.getString("id").replace("-","").substring(0,24))
                           .put("schema",2).put("title",pack.getString("title")).put("pack",selected()).put("revision",pack.getInt("revision"));
+                    result.remove("_origin");
+                    String scope=s.optString("libraryOrigin","");
+                    if(!scope.isEmpty())result.put("_origin",scope);
                     Results.archive(disk.history(),result.toString());
                 }
             }

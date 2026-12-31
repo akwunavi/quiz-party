@@ -394,6 +394,8 @@ export function fullFormat({ check, mimeFor }, assets) {
     const manifest = prepare(source, opts)
     const { game } = manifest
     const blobs = new Map(), hashes = new Map(), paths = new Map(), warnings = []
+    const converted = new Map()
+    let saved = 0
     // Same selection as arenaUrls. A quiz can use different arenas across
     // rounds. Keep the whole cast, but only the sets used by this edition.
     const arenas = new Set(game.rounds.filter(r => r.mechanic === 'race').map(r =>
@@ -420,15 +422,25 @@ export function fullFormat({ check, mimeFor }, assets) {
     if (source.pack && !source.pack.id)
       warnings.push('Старая выгрузка. Проверьте озвучку правил, последние вопросы и ручную компоновку в игре.')
     let total = 0
-    async function add(name, read, kind) {
+    async function add(name, read, kind, playable = false) {
       check(typeof read === 'function', 'Выберите папку с медиафайлами.')
-      const mime = mimeFor(name)
+      let mime = mimeFor(name)
       check(!kind || mime.startsWith(kind + '/'), 'Проверьте тип файла ' + name)
       opts.progress?.(name)
-      const blob = await read(name)
+      let blob = await read(name)
       const limit = mime.startsWith('image/') ? 6 : 128
       check(blob instanceof Blob && blob.size && blob.size <= limit * MiB,
         'Нужен непустой файл до ' + limit + ' МиБ. Проверьте ' + name)
+      if (playable && opts.optimize && ['image/jpeg', 'video/mp4', 'video/webm'].includes(mime)) {
+        const small = await opts.optimize(blob, mime)
+        const target = mime === 'image/jpeg' ? 'image/webp' : 'video/mp4'
+        if (small instanceof Blob && small.type === target && small.size > 0 && small.size < blob.size * 0.92) {
+          converted.set(name, target === 'image/webp' ? 'webp' : 'mp4')
+          saved += blob.size - small.size
+          mime = target
+          blob = small
+        }
+      }
       check(globalThis.crypto?.subtle, 'Браузер не разрешил проверку файла.')
       const hash = opts.hash ? await opts.hash(blob) :
         Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
@@ -445,10 +457,10 @@ export function fullFormat({ check, mimeFor }, assets) {
     }
     async function media(key, kind) {
       const name = relative(key)
-      if (!paths.has(name)) paths.set(name, await add(name, opts.media, kind))
+      if (!paths.has(name)) paths.set(name, await add(name, opts.media, kind, true))
       const hash = paths.get(name)
       check(!kind || hashes.get(hash).startsWith(kind + '/'), 'Проверьте тип файла ' + name)
-      return hash + '.' + name.split('.').pop().toLowerCase()
+      return hash + '.' + (converted.get(name) || name.split('.').pop().toLowerCase())
     }
     async function music(obj, keys) {
       for (const k of keys) if (obj[k]) obj[k] = await media(obj[k], 'audio')
@@ -502,7 +514,7 @@ export function fullFormat({ check, mimeFor }, assets) {
     const prefix = new Uint8Array(4)
     new DataView(prefix.buffer).setUint32(0, header.length, true)
     const file = new Blob([prefix, header, ...blobs.values()], {type: 'application/octet-stream'})
-    return { file, manifest, warnings, blobs }
+    return { file, manifest, warnings, blobs, saved }
   }
   return { compile, prepare, browserFolder, relative, imgKey, mechanics }
 }

@@ -117,6 +117,10 @@ final class Results {
     }
 
     static synchronized JSONObject page(File folder, int offset, String current) throws Exception {
+        return page(folder,offset,current,false);
+    }
+
+    static synchronized JSONObject page(File folder,int offset,String current,boolean includeOrigin) throws Exception {
         String active = activeId(current);
         String[] names = folder.exists() ? folder.list((dir,name) ->
                 !name.equals(active) && name.matches(NAME)) : new String[0];
@@ -136,6 +140,7 @@ final class Results {
             try {
                 JSONObject result = new JSONObject(new String(read(new File(folder, name)), StandardCharsets.UTF_8));
                 require(name.equals(result.optString("id")));
+                if(!includeOrigin)result.remove("_origin");
                 games.put(checked(result));
             } catch (Exception bad) {
                 games.put(new JSONObject().put("id", name).put("damaged", true));
