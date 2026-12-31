@@ -11,9 +11,8 @@ vi.mock('../../lib/packPreload', () => ({
   checkPackOfflineStatus: vi.fn(), downloadPackForOffline: vi.fn(), requestPersistentStorage: vi.fn(),
 }))
 vi.mock('../../lib/sw', () => ({ warmServiceWorker: vi.fn() }))
-vi.mock('../../lib/bulldog/arena/prefetch', () => ({ arenaUrls: () => ['/arena.webp'] }))
 
-const first = { id: 'one', theme: 'classic', rounds: [], settings: { show_intro: true } } as unknown as LoadedPack
+const first = { id: 'one', theme: 'classic', rounds: [{ mechanic: 'race', settings: {} }], settings: { show_intro: true } } as unknown as LoadedPack
 const next = { ...first, id: 'two', theme: 'theatre' } as LoadedPack
 const done: PreloadProgress = { total: 4, done: 4, failed: [], running: false, bytes: 42 }
 
@@ -61,8 +60,11 @@ it('после смены пакета ни прогресс, ни готовн�
   expect(read().progress).toBeNull()
   expect(read().status).toEqual({ have: 1, total: 3 })
   await act(async () => { await read().start() })
-  expect(warmServiceWorker).toHaveBeenNthCalledWith(1, ['/arena.webp'], true)
-  expect(warmServiceWorker).toHaveBeenNthCalledWith(2, ['/arena.webp'], false)
+  const arena = import.meta.env.BASE_URL + 'arena/'
+  expect(warmServiceWorker).toHaveBeenNthCalledWith(1, [arena + 'night-stadium.webp', arena + 'butterfly.webp'], true)
+  expect(warmServiceWorker).toHaveBeenNthCalledWith(2, [
+    arena + 'theatre/city.jpg', arena + 'theatre/spectators.png', arena + 'theatre/track.jpg', arena + 'butterfly.webp',
+  ], false)
   expect(read().status).toEqual({ have: 4, total: 4 })
 })
 

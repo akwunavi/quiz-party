@@ -3,7 +3,7 @@ import { deck, podiumScale, steps, theatrePodium, theatreSelect } from '../theat
 import { lanes, scales, laneHeight, trackTop } from '../theatreLayout'
 import { buildTheatre } from '../theatre'
 import { raceFor, stateAt } from '../../engine'
-import { buildCameraTrack, worldX, DOG_ENVELOPE } from '../camera'
+import { buildCameraTrack, worldX, DOG_ENVELOPE, LANE_RULES } from '../camera'
 import { theatreFrame, theatreX } from '../theatreMotion'
 
 function show(seed: number, duration: number) {
@@ -85,8 +85,13 @@ function canvas() {
 it('все специальные позы помещаются на пяти неподвижных дорожках', () => {
   lanes.forEach((y, i) => {
     const top = trackTop + i * laneHeight
-    expect(y - DOG_ENVELOPE.up[i] * scales[i]).toBeGreaterThan(top)
-    expect(y + DOG_ENVELOPE.down[i] * scales[i]).toBeLessThan(top + laneHeight)
+    if (i) {
+      const prev = lanes[i - 1] + DOG_ENVELOPE.down[i - 1] * scales[i - 1]
+      expect(y - DOG_ENVELOPE.up[i] * scales[i] - prev).toBeGreaterThanOrEqual(LANE_RULES.minGap)
+    }
+    // Полоса в track.jpg занимает [край − 1, край + 3), оставляем по пикселю с обеих сторон.
+    expect(y - DOG_ENVELOPE.up[i] * scales[i]).toBeGreaterThanOrEqual(top + 4)
+    expect(y + (DOG_ENVELOPE.down[i] + 1) * scales[i]).toBeLessThanOrEqual(top + laneHeight - 2)
   })
   const { context, labels, lights, depth } = canvas()
   const set = buildTheatre(null, null, null)

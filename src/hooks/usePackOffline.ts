@@ -54,7 +54,7 @@ export function usePackOffline(pack: LoadedPack | null) {
     }
     try {
       const graphics = needsProjectorGraphics(pack.theme, pack.settings?.show_intro, pack.settings?.show_final_cinematic)
-      void warmServiceWorker(arenaUrls(import.meta.env.BASE_URL, pack.rounds), graphics)
+      void warmServiceWorker(arenaUrls(import.meta.env.BASE_URL, pack.rounds, pack.theme), graphics)
       const result = await downloadPackForOffline(pack, p => {
         downloads.current.set(pack.id, p)
         if (current.current.id === pack.id) setProgress(p)

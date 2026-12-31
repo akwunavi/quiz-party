@@ -348,6 +348,70 @@ def run(browser, origin, pin, api, width, height, out):
     return failures
 
 
+def projector_race(browser, origin, pin, api, out):
+    """Настоящие атласы, игровые часы и расчёт мест. Отдельная локальная игра без внешних запросов."""
+    api('pack/p', dict(id='p', name='Набережная', theme='theatre',
+                       rounds=[scene('race', 'Скачки бульдогов', courseSec=20)], settings=dict(play_mode='phones')))
+    teams = [api('teams', dict(name=n, game_id='test')) for n in ('Север', 'Запад', 'Юг', 'Восток', 'Маяк')]
+    api('session', dict(game_id='test', pack_id='p', phase='question', round_number=0,
+                        question_index=0, timer_started_at=None, reveal=False,
+                        melody=dict(race=dict(game='test', round=0, stage='betting'))), 'PATCH')
+    api('answers', [dict(team_id=t['id'], game_id='test', question_ref='q-race-0',
+                         round_number=0, answer_text=str(i + 1)) for i, t in enumerate(teams)])
+    page = browser.new_page(viewport=dict(width=1280, height=720), service_workers='block')
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
+    page.add_init_script(f'localStorage.setItem("qp-local-pin","{pin}")')
+    # Фиксируем команды рисования, не подменяя часы, декодирование и кадры.
+    page.add_init_script("""
+        const ctx = CanvasRenderingContext2D.prototype, draw = ctx.drawImage, text = ctx.fillText;
+        const seen = window.raceArt = { podium: false, road: false, portraits: new Set(), winners: new Set() };
+        ctx.fillText = function(label, ...args) {
+            if (label === 'ПЬЕДЕСТАЛ') seen.podium = true;
+            return text.call(this, label, ...args);
+        };
+        ctx.drawImage = function(src, ...args) {
+            if (src instanceof HTMLImageElement && src.src.endsWith('/arena/theatre/track.jpg')) seen.road = true;
+            if (this.canvas.matches?.('.bulldog-canvas') && args[2] === 227 && args[3] === 283) {
+                if (seen.podium && args[6] === 227 * 1.5) seen.winners.add(Math.round(args[4] / 200));
+                else if (!seen.road && args[6] > 227) seen.portraits.add(Math.round(args[4] / 200));
+            }
+            return draw.call(this, src, ...args);
+        };
+    """)
+    page.set_default_timeout(30000)
+    try:
+        page.goto(origin + '/quiz-party/#/', wait_until='commit')
+        canvas = page.locator('.race-theatre .bulldog-canvas')
+        canvas.wait_for()
+        start = page.locator('.race-theatre .race-betbar button')
+        expect(start).to_be_enabled(timeout=20000)
+        page.wait_for_function('window.raceArt.portraits.size === 5')
+        for w, h in ((1280, 720), (1920, 1080)):
+            page.set_viewport_size(dict(width=w, height=h))
+            page.wait_for_timeout(240)
+            box, bar = canvas.bounding_box(), start.bounding_box()
+            assert box['y'] + box['height'] <= bar['y'] + 1 and bar['y'] + bar['height'] <= h, (box, bar)
+            page.screenshot(path=out / f'{w}-race-choice.jpg', quality=89)
+        start.click()
+        page.wait_for_function('window.raceArt.road', timeout=45000)
+        page.wait_for_timeout(12500)
+        page.screenshot(path=out / '1920-race-running.jpg', quality=89)
+        page.wait_for_function('window.raceArt.winners.size === 3', timeout=95000)
+        page.screenshot(path=out / '1920-race-podium.jpg', quality=89)
+        page.set_viewport_size(dict(width=1280, height=720))
+        page.wait_for_timeout(500)
+        page.screenshot(path=out / '1280-race-podium.jpg', quality=89)
+        points = sorted(int(r['stake']) for r in api('answers') if r['question_ref'] == 'q-race-0')
+        assert points == [1, 2, 3, 4, 5], points
+        assert api('session')['melody']['race']['stage'] == 'done'
+        assert not errors, errors
+        print('OK — Театр, выбор пяти собак, набережная, три портрета призёров, баллы', points, flush=True)
+    finally:
+        page.close()
+
+
 if __name__ == '__main__':
     target = Path(sys.argv[2])
     target.mkdir(parents=True, exist_ok=True)
@@ -357,6 +421,8 @@ if __name__ == '__main__':
         for w, h in ((390, 844), (320, 640), (1280, 800)):
             with local_game(sys.argv[1]) as game:
                 errors.extend(run(browser, *game, w, h, target))
+        with local_game(sys.argv[1]) as game:
+            projector_race(browser, *game, target)
         browser.close()
     if errors:
         raise SystemExit(f'FAIL: {len(errors)} errors. See audit reports.\n' + '\n'.join(errors))

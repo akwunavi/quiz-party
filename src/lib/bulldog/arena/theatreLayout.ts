@@ -8,7 +8,7 @@ export const metals = ['#e4aa37', '#bccfea', '#e39660']
 export const trackTop = 380, laneHeight = 138
 export const lanes = silk.map((_, i) => trackTop + (i + 1) * laneHeight - 9)
 // Учитываем высоту всех специальных поз, в том числе прыжок за бабочкой.
-export const scales = [1.15, 1.16, 1.16, 1.17, 1.17]
+export const scales = [1.13, 1.14, 1.14, 1.14, 1.14]
 
 export function label(c: C, value: string, x: number, y: number, size: number, width: number, color = cream) {
   text(c, fit(c, value, width, size, font, 'bold'), x, y, size, color, { font, weight: 'bold', align: 'center' })
