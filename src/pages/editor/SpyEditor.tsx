@@ -132,7 +132,7 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
       baseline.current = next
     })
   return (
-    <details open={i === 0 || !q.question_text}>
+    <details data-question-id={q.id} tabIndex={-1} open={i === 0 || !q.question_text}>
       <summary>
         {i + 1}. {name || 'Новый исполнитель'} · {dirty ? 'Не сохранено' : issue ? 'Черновик' : 'Готово'}
       </summary>

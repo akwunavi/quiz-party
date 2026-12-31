@@ -25,6 +25,8 @@ interface LocalState {
   answers: Record<number, string>
   stakes: Record<number, number>
   edits: Record<number, number>
+  // «Стереть» и частичные шаги порядка/пар не возвращают бесплатный первый ввод.
+  completed: Record<number, string>
   // Только действия текущей вкладки и восстановленная очередь. Кеш на диске
   // не должен перекрывать более свежую ведомость после переноса команды.
   sentAt: Record<number, number>
@@ -79,7 +81,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   const questionIds = JSON.stringify(questions.map(q => q.id))
   const roundNumber = gameState.round_number
   const [state, setState] = useState<LocalState>(() => {
-    const initial: LocalState = { answers: {}, stakes: {}, edits: {}, sentAt: {} }
+    const initial: LocalState = { answers: {}, stakes: {}, edits: {}, completed: {}, sentAt: {} }
     try {
       const cached = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
       if (cached?.teamId === team.id && cached.answers && cached.stakes && cached.edits &&
@@ -87,6 +89,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
           (cached.questionIds == null || cached.questionIds === questionIds)) {
         initial.answers = { ...cached.answers }
         initial.edits = { ...cached.edits }
+        initial.completed = { ...cached.completed }
         // До первого успешного GET ставки заблокированы. Восстанавливаем их
         // только из очереди или ведомости, даже если на диске есть старое значение.
       }
@@ -94,9 +97,12 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     // Запись очереди могла пережить закрытие вкладки раньше, чем эффект
     // сохранил черновик. Пустая строка здесь тоже значима — это стирание.
     questions.forEach((q, i) => {
+      const cached = initial.answers[i]
+      if (typeof cached === 'string' && isComplete(q.answer, cached)) initial.completed[i] = cached
       const pending = pendingAnswer(team.id, `q-${q.id}`)
       if (!pending || pending.game_id !== gameState.game_id || pending.round_number !== gameState.round_number) return
       initial.answers[i] = pending.answer_text
+      if (isComplete(q.answer, pending.answer_text)) initial.completed[i] = pending.answer_text
       initial.sentAt[i] = serverNow()
       if (pending.stake != null) initial.stakes[i] = pending.stake
     })
@@ -106,9 +112,9 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   const volatile = useSyncExternalStore(subscribeQueue, volatileQueue)
   useEffect(() => {
     if (volatile || volatileQueue()) return
-    const { answers, stakes, edits } = state
+    const { answers, stakes, edits, completed } = state
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ answers, stakes, edits, teamId: team.id, roundNumber, questionIds }))
+      localStorage.setItem(storageKey, JSON.stringify({ answers, stakes, edits, completed, teamId: team.id, roundNumber, questionIds }))
     } catch { /* черновик остаётся в памяти вкладки */ }
   }, [state, storageKey, volatile, team.id, roundNumber, questionIds])
 
@@ -143,7 +149,6 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     isSprint ? !sprintOver
     : gameState.phase === 'answer_time' ? true : i <= gameState.question_index
   const maxEdits = (round.settings as { maxEdits?: number }).maxEdits ?? 2
-  const locked = (i: number) => maxEdits >= 0 && (state.edits[i] ?? 0) >= maxEdits
 
   // На новом телефоне локальных ответов нет. Один раз читаем ведомость
   // своей команды даже без ввода. После пустого чтения обычный раунд
@@ -151,6 +156,11 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   // Только явное «Стереть» сбрасывает ещё не отправленный черновик.
   const [clears, setClears] = useState<Record<number, number>>({})
   const [restoring, setRestoring] = useState(true)
+  // При нуле нужно дождаться своей ведомости. После смены телефона первый
+  // ответ уже мог быть принят. Одна лишь ставка (включая 0) ответом не является.
+  const locked = (i: number) => maxEdits === 0
+    ? restoring || !!state.completed[i]
+    : maxEdits > 0 && (state.edits[i] ?? 0) >= maxEdits
   const poll = restoring || isStakes || Object.keys(state.answers).length > 0
   const game = gameState.game_id
   const { rows, ready, readRevision } = useAnswerSheet(poll ? game : null, roundNumber, 4000, team.id, false, receiptRevision)
@@ -171,6 +181,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     setState(current => {
       const answers = { ...current.answers }
       const stakes = { ...current.stakes }
+      const completed = { ...current.completed }
       const sentAt = { ...current.sentAt }
       let changed = false
       questions.forEach((q, i) => {
@@ -194,6 +205,15 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
         }
         if (sent != null) { delete sentAt[i]; changed = true }
         const text = row?.answer_text || undefined
+        // Сервер хранит и пустую строку после стирания. Она не сбрасывает
+        // лимит. Отсутствие самой строки отменяет устаревшую локальную копию.
+        if (!row && completed[i]) {
+          delete completed[i]
+          changed = true
+        } else if (text && isComplete(q.answer, text) && completed[i] !== text) {
+          completed[i] = text
+          changed = true
+        }
         if (answers[i] !== text) {
           if (text == null) delete answers[i]
           else answers[i] = text
@@ -206,7 +226,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
           changed = true
         }
       })
-      return changed ? { ...current, answers, stakes, sentAt } : current
+      return changed ? { ...current, answers, stakes, completed, sentAt } : current
     })
     setRestoring(false)
   }, [ready, saved, questions, team.id, game, roundNumber, isStakes, readRevision])
@@ -226,15 +246,16 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
     }, st))
   }
   const setAnswer = (i: number, text: string) => {
-    if (closed()) return
+    if (closed() || (text && locked(i))) return
     const at = serverNow()
     const spec = questions[i].answer
     setState(s => {
       // логика вынесена в lib/edits.ts и покрыта тестами
-      const spend = spendsEdit(spec, s.answers[i] ?? '', text)
+      const spend = spendsEdit(spec, s.completed[i] ?? '', text)
       return {
         ...s,
         answers: { ...s.answers, [i]: text },
+        completed: isComplete(spec, text) ? { ...s.completed, [i]: text } : s.completed,
         sentAt: { ...s.sentAt, [i]: at },
         edits: spend ? { ...s.edits, [i]: (s.edits[i] ?? 0) + 1 } : s.edits,
       }
@@ -335,6 +356,12 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
             ? q.answer.choices.find(c => c.key === state.answers[i])?.key : undefined
           const receipt = <AnswerReceipt teamId={team.id} questionRef={`q-${q.id}`}
             choice={!!choiceKey}
+            onRetry={isOpen && isUnlocked && !restoring && isLocked && state.answers[i] ? () => {
+              if (closed()) return
+              const at = serverNow()
+              setState(s => ({ ...s, sentAt: { ...s.sentAt, [i]: at } }))
+              push(i, state.answers[i])
+            } : undefined}
             stake={isStakes ? stakeOf(i) : undefined} savedStake={serverRow(i)?.stake}
             text={state.answers[i]} saved={serverText(i)} />
           const placement = grid?.words.find(w => q.answer.mode === 'crossword_word' &&

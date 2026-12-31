@@ -14,7 +14,7 @@ import { AddRound } from './AddRound'
 import { PackSettings } from './PackSettings'
 import { usePackOptions } from './usePackOptions'
 
-const checkSignature = (pack: LoadedPack) => JSON.stringify([pack.name, pack.theme, pack.settings, pack.rounds])
+import { Rehearsal, checkSignature, type Report } from './Rehearsal'
 
 // ── Экран пакета ──
 export function PackScreen({ packId, user, onBack }: {
@@ -23,6 +23,9 @@ export function PackScreen({ packId, user, onBack }: {
   const [pack, setPack] = useState<LoadedPack | null>(null)
   // Индекс может измениться при перезагрузке после правок другого редактора.
   const [openRoundId, setOpenRoundId] = useState<string | null>(null)
+  const [targetId, setTargetId] = useState<string>()
+  const [rehearsing, setRehearsing] = useState(false)
+  const [report, setReport] = useState<Report | null>(null)
   const [problems, setProblems] = useState<Problem[] | null>(null)
   const [adding, setAdding] = useState(false)
   const [view, setView] = useState<'pack' | 'settings'>('pack')
@@ -64,8 +67,9 @@ export function PackScreen({ packId, user, onBack }: {
     return () => { latest.current++; checking.current = false }
   }, [reload])
   useEffect(() => {
+    if (report && report.signature !== packSig) setReport(null)
     if (checkedSig !== null && checkedSig !== packSig) { setProblems(null); setCheckPhase('idle'); setCheckedSig(null) }
-  }, [packSig, checkedSig])
+  }, [packSig, checkedSig, report])
   useEffect(() => {
     let off = false
     listPackPlays(packId).then(p => { if (!off) setPlaysN(p.length) }).catch(() => {})
@@ -94,17 +98,30 @@ export function PackScreen({ packId, user, onBack }: {
   const isBank = pack.status === 'bank'
 
   const openRound = (index: number) => {
-    if (!checking.current) setOpenRoundId(pack.rounds[index]?.id ?? null)
+    if (!checking.current && !rehearsing) {
+      setTargetId(undefined)
+      setOpenRoundId(pack.rounds[index]?.id ?? null)
+    }
+  }
+  const jump = ({ roundIdx, questionIdx }: Problem) => {
+    if (checking.current || rehearsing) return
+    if (roundIdx < 0) { setView('settings'); return }
+    const round = pack.rounds[roundIdx]
+    if (!round) return
+    // Валидатор и прогон нумеруют только видимые вопросы. При открытии ищем по id.
+    const target = questionIdx == null ? undefined : round.questions.filter(q => !q.hidden)[questionIdx]
+    setTargetId(target?.id)
+    setOpenRoundId(round.id)
   }
   const openRoundIdx = pack.rounds.findIndex(r => r.id === openRoundId)
   if (openRoundIdx >= 0) {
-    return <RoundScreen key={pack.rounds[openRoundIdx].id} pack={pack} roundIdx={openRoundIdx} user={user} loadError={loadError}
+    return <RoundScreen key={pack.rounds[openRoundIdx].id} pack={pack} roundIdx={openRoundIdx} initialQuestionId={targetId} user={user} loadError={loadError}
       detachedRound={detachedRound} onDraft={onDraft}
       onBack={() => { onDraft(null); setOpenRoundId(null); reload() }} onChanged={reload} />
   }
 
   const runCheck = async () => {
-    if (checking.current || locked || options.savingOption) return
+    if (checking.current || rehearsing || locked || options.savingOption) return
     checking.current = true
     let validated = false
     setCheckedSig(null)
@@ -160,9 +177,9 @@ export function PackScreen({ packId, user, onBack }: {
         </div>
       </header>
       <EdToolbar label="Пакет" items={[
-        { key: 'add', icon: 'plus', label: isBank ? 'Добавить рубрику' : 'Добавить раунд', short: isBank ? 'Рубрика' : 'Раунд', disabled: checkPhase === 'running', hidden: locked, onClick: () => setAdding(true) },
+        { key: 'add', icon: 'plus', label: isBank ? 'Добавить рубрику' : 'Добавить раунд', short: isBank ? 'Рубрика' : 'Раунд', disabled: rehearsing || checkPhase === 'running', hidden: locked, onClick: () => setAdding(true) },
         { key: 'pack', icon: 'pack', label: isBank ? 'Рубрики' : 'Пакет', disabled: checkPhase === 'running', active: view === 'pack', onClick: () => setView('pack') },
-        { key: 'settings', icon: 'sliders', label: 'Настройки', active: view === 'settings', onClick: () => setView('settings') },
+        { key: 'settings', icon: 'sliders', label: 'Настройки', disabled: rehearsing, active: view === 'settings', onClick: () => setView('settings') },
       ]} />
       <div className="ed-main">
       {loadError && <div className="ed-card ed-retry" role="alert">Не удалось обновить пакет. На экране прежние данные.
@@ -196,6 +213,10 @@ export function PackScreen({ packId, user, onBack }: {
           </div>
         </section>}
 
+        {!isBank && <Rehearsal source={pack} signature={packSig} report={loadError ? null : report}
+          save={setReport} onBusy={setRehearsing} open={jump} reload={reload}
+          disabled={loadError || adding || checkPhase === 'running' || options.savingOption} />}
+
         {problems && (
           <section id="ed-problems" className={`ed-card ed-problems${problems.length ? '' : ' ok'}`}>
             <div className="ed-ch"><h4>{problems.length === 0 ? 'Проблем нет' : `Проблемы · ${problems.length}`}</h4>
@@ -203,8 +224,8 @@ export function PackScreen({ packId, user, onBack }: {
             {problems.length === 0 ? <div className="ed-prob-ok"><EdIcon name="check" />Проверка пройдена — проблем нет{pack.status === 'ready' ? ' (пакет готов)' : ''}.</div> : (
               <ul className="ed-prob-list">
                 {problems.map((p, i) => (
-                  <li key={i}><button type="button" className="ed-prob" disabled={p.roundIdx < 0}
-                    onClick={() => p.roundIdx >= 0 && openRound(p.roundIdx)}>
+                  <li key={i}><button type="button" className="ed-prob" disabled={rehearsing}
+                    onClick={() => jump(p)}>
                     <EdIcon name="warn" size={16} />
                     <span className="ed-prob-t">{p.roundIdx >= 0 && <b>Раунд {p.roundIdx + 1}{p.questionIdx !== undefined && <>, вопрос {p.questionIdx + 1}</>}: </b>}{p.text}</span>
                     {p.roundIdx >= 0 && <EdIcon name="right" size={16} />}
@@ -218,7 +239,7 @@ export function PackScreen({ packId, user, onBack }: {
         <section className="ed-card"><div className="ed-ch"><h4>{isBank ? 'Рубрики' : 'Раунды'} · {pack.rounds.length}</h4>
           {!isBank && total > 0 && <span className="ed-cnt" title="Сумма по раундам, без перерывов и финала">≈ {fmtMin(total)}</span>}
           <span className="ed-sp" />{!isBank && <span className="ed-hintline ed-hide-m">нажми на раунд, чтобы открыть · перетащи, чтобы поменять порядок (на телефоне — удержи) · порядок: сверху вниз по колонкам</span>}</div>
-        <RoundTiles pack={pack} problems={problems} locked={locked} mechShort={MECH_SHORT} onOpen={openRound} onChanged={reloadP} />
+        <RoundTiles pack={pack} problems={problems} locked={locked || rehearsing} mechShort={MECH_SHORT} onOpen={openRound} onChanged={reloadP} />
         </section>
       </>)}
       </div>

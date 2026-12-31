@@ -2,7 +2,7 @@ import { reviewRound } from '../lib/wager'
 import { FinalePanel } from './admin/FinalePanel'
 import { AdmOverlay } from './admin/AdmOverlay'
 import { ResultsPanel } from './admin/ResultsPanel'
-import { useActivePack } from '../hooks/useActivePack'
+import { usePackLoad } from '../hooks/useActivePack'
 import { RemoteTiming } from './RemoteTiming'
 import { RemoteClock, RemoteSeconds } from './RemoteClock'
 import { RemoteAudio } from './RemoteAudio'
@@ -44,7 +44,7 @@ import './admin/remote.css'
 export function AdminPage() {
   const ownerId = useContext(HostOwner)
   const { gameState, loading: gsLoading, roomId } = useGameState()
-  const pack = useActivePack(gameState, 'host')
+  const { pack, error: packError, retryNow } = usePackLoad(gameState, 'host')
   const [dock,setDock]=useState<HTMLDivElement|null>(null)
   const [blue,setBlue]=useState(()=>localStorage.getItem('qp-remote-color')==='blue')
   const [panel,setPanel]=useState('')
@@ -136,6 +136,12 @@ export function AdminPage() {
       {gameState.pack_id && <VoiceStatusLine gameState={gameState} />}
 
       {!gameState.pack_id && <PackPicker current={gameState} />}
+      {gameState.pack_id && !pack && (
+        <div className="adm-pad" role="status">
+          {packError ?? 'Загрузка…'}
+          {packError && <button className="adm-btn" onClick={retryNow}>Повторить</button>}
+        </div>
+      )}
 
       {gameState.pack_id && phase === 'lobby' && pack && (
         <div className="adm-pad">

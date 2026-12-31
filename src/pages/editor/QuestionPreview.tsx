@@ -40,10 +40,11 @@ import { previewTeams, previewAnswers, previewGameState, previewStages, previewS
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { serverNow } from '../../lib/serverClock'
 import { useLayoutEdit } from './useLayoutEdit'
-import { AnswerScreen } from '../../components/screens/AnswerScreen'
-import { autocheck } from '../../lib/autocheck'
+import { ReviewFrame, revealDoneMs } from '../host/ReviewFrame'
 
-export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex, onClose, canEdit = false, whyReadOnly, onSaved }: {
+export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex, onClose, canEdit = false, whyReadOnly, onSaved, probe }: {
+  /** Изолированный замер одной сцены без панели редактора и активных кнопок. */
+  probe?: string
   /** права на правку пакета (lib/packRights) — для кнопки «Компоновка» */
   canEdit?: boolean; whyReadOnly?: string | null; onSaved?: () => void
   pack: LoadedPack; round: LoadedRound
@@ -55,47 +56,55 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
 }) {
   const { round, qIndex } = useMemo(() => previewSelection(sourceRound, sourceIndex), [sourceRound, sourceIndex])
   const stages = previewStages(round.mechanic, round.settings)
-  const [stageState, setStageKey] = useState(stages[0]?.key)
+  const [stageState, setStageKey] = useState(probe ?? stages[0]?.key)
   const q0 = round.questions[qIndex]
   const isDuel = round.mechanic === 'melody_duel'
   const isMaze = round.mechanic === 'maze'
   // у дуэли и лабиринта свой экран — ручной компоновки нет (кнопка «Компоновка» не нужна); трек — индекс среди не скрытых (как в игре)
-  const lay = useLayoutEdit({ pack, round, q: isDuel || isMaze ? undefined : q0, canEdit, whyReadOnly, onSaved })
+  const lay = useLayoutEdit({ pack, round, q: isDuel || isMaze ? undefined : q0, canEdit: !probe && canEdit, whyReadOnly, onSaved })
   const duelTrack = isDuel || isMaze ? Math.max(0, round.questions.filter(x => !x.hidden).findIndex(x => x.id === q0?.id)) : qIndex
   // «3 попытки» в режиме «Компоновка»: вкладка «Вопрос» — фаза 3, но с preview.showAllPics (RevealBoard рисует все картинки сразу, и авто-замер видит каждую), «Ответ» — разбор; вкладки фаз на это время не действуют
-  const stageKey = lay.open && round.mechanic === 'four_pics' ? (lay.screen === 'answer' ? 'review' : 'phase3') : stageState
+  const stageKey = probe ?? (lay.open && round.mechanic === 'four_pics' ? (lay.screen === 'answer' ? 'review' : 'phase3') : stageState)
+  const answerPhase = probe ? probe === 'review-answer' : lay.open && lay.screen === 'answer' && round.mechanic !== 'four_pics'
   // «3 попытки» получает раунд с подставленным черновиком компоновки (RevealBoard читает q из round.questions)
   const roundView = round.mechanic === 'four_pics' && lay.qView ? { ...round, questions: round.questions.map((x, i) => (i === qIndex ? lay.qView! : x)) } : round
   const teams = previewTeams()
   const roundIdx = Math.max(0, pack.rounds.findIndex(r => r.id === round.id))
   const gameState = previewGameState(pack, round, roundIdx, duelTrack, stageKey)
-  const answers = previewAnswers(round, qIndex, stageKey, teams, gameState.round_number)
+  const answers = previewAnswers(round, qIndex, answerPhase ? 'review-answer' : stageKey, teams, gameState.round_number)
   const preview = { teams, answers, showAllPics: lay.open && lay.screen === 'question' }
   const q = lay.qView
   // На одиночной сцене Леса крестик уходит из угла с номером вопроса.
   // У досок с переключателями фаз место по центру уже занято.
-  const answerPhase = lay.open && lay.screen === 'answer' && round.mechanic !== 'four_pics'
   const forestQuestion = isForestTheme(pack.theme) && (QUESTION_SCREEN_MECHANICS.has(round.mechanic) || round.mechanic === 'sprint')
 
   return <PreviewPlayback.Provider value={true}>
     <div className={forestQuestion ? 'pv-backdrop pv-forest-question' : 'pv-backdrop'}>
-      <button className="pv-close ico" data-tip="Закрыть" disabled={lay.saving} onClick={onClose}>✕</button>
-      {lay.button && <div className="pv-stages pv-lay">{lay.button}</div>}
-      {lay.overlay}
-      {stages.length > 1 && (
-        <div className="pv-stages">
-          {stages.map(st => (
-            <button key={st.key} type="button"
-              className={`pv-stage${st.key === stageKey ? ' active' : ''}`}
-              onClick={() => setStageKey(st.key)}>{st.label}</button>
-          ))}
-        </div>
-      )}
+      {!probe && <>
+        <button className="pv-close ico" data-tip="Закрыть" disabled={lay.saving} onClick={onClose}>✕</button>
+        {lay.button && <div className="pv-stages pv-lay">{lay.button}</div>}
+        {lay.overlay}
+        {stages.length > 1 && (
+          <div className="pv-stages">
+            {stages.map(st => (
+              <button key={st.key} type="button"
+                className={`pv-stage${st.key === stageKey ? ' active' : ''}`}
+                onClick={() => setStageKey(st.key)}>{st.label}</button>
+            ))}
+          </div>
+        )}
+      </>}
       {/* То же полотно и та же плотность декора, что в HostScreen. */}
       <ThemeLayer noChrome theme={pack.theme} isProjector phase={answerPhase ? 'show_answers' : 'question'}
         plain={!answerPhase && isNyTheme(pack.theme) && isPlainQuestion(q, round.mechanic)}
         paper={pack.settings?.play_mode === 'paper'}>
         {(() => {
+          if (answerPhase && q && (QUESTION_SCREEN_MECHANICS.has(round.mechanic) || round.mechanic === 'sprint')) {
+            return <ReviewFrame pack={pack} round={round} q={q} step={qIndex} roundIdx={roundIdx}
+              answers={answers} rows={answers} teams={teams} allTeams={teams}
+              revealed checked revealMs={revealDoneMs(q)} revealLive={false} final
+              actions={<PreviewActions pack={pack} round={round} gameState={gameState} />} />
+          }
           switch (round.mechanic) {
             case 'sprint': {
               const ownStage = forestQuestion || pack.theme === 'theatre'
@@ -117,7 +126,7 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
             case 'race':
               return <RaceBoard pack={pack} round={round} gameState={gameState} preview={preview} />
             case 'blitz':
-              return <BlitzPreview round={round} teams={teams} theme={pack.theme} />
+              return <BlitzPreview round={round} qIndex={qIndex} teams={teams} theme={pack.theme} />
             case 'melody_duel': {
               // ТОТ ЖЕ экран, что на проекторе (preview — без звука и записи). Треки раунда — только не скрытые, как в игре
               const live = round.questions.filter(x => !x.hidden)
@@ -166,13 +175,6 @@ export function QuestionPreview({ pack, round: sourceRound, qIndex: sourceIndex,
                   <p style={{ opacity: .7 }}>В этом раунде нет вопросов — добавь их в редакторе</p>
                 </div>
               )
-              // вкладка «Ответ» редактора компоновки: тот же AnswerScreen, что на проекторе (показан ответ, проверка выполнена)
-              if (lay.open && lay.screen === 'answer') return (
-                <AnswerScreen pack={pack} round={round} q={q} step={qIndex} total={round.questions.length} roundIdx={roundIdx} paper={pack.settings?.play_mode === 'paper'} final
-                  rows={teams.map((t, i) => ({ id: `pv-ans-${i}`, team_id: t.id, game_id: '', question_ref: `q-${q.id}`, round_number: gameState.round_number, answer_text: ['ответ команды', 'почти', 'не знаем'][i % 3], stake: null, is_correct: null, updated_at: '', created_at: '' }))}
-                  teamOf={id => teams.find(t => t.id === id)} checked revealLive={false} shownOf={a => autocheck(q.answer, a.answer_text)}
-                  actions={<PreviewActions pack={pack} round={round} gameState={gameState} />} />
-              )
               return (
                 <QuestionFrame pack={pack} round={round} q={q} gameState={gameState}
                   timerSlot={<Timer startedAt={null} seconds={round.timer_seconds} theme={pack.theme} chime={false} />} />
@@ -207,22 +209,22 @@ function PreviewActions({ pack, round, gameState }: {
   )
 }
 
-/** Блиц: синтетическая очередь из фиктивных команд, ход первой на первом
- *  НЕ скрытом вопросе раунда (`showQuestion` — та же чистая функция, что
- *  использует боевой проектор, HANDOFF.md — «новая механика — пять
- *  подключений», предпросмотр теперь входит в их число). */
-function BlitzPreview({ round, teams, theme }: { round: LoadedRound; teams: ReturnType<typeof previewTeams>; theme: LoadedPack['theme'] }) {
+/** Из списка открывается выбранный вопрос, в том числе скрытый.
+ * Для всего раунда RoundScreen передаёт индекс первого видимого. */
+function BlitzPreview({ round, qIndex, teams, theme }: {
+  round: LoadedRound; qIndex: number; teams: ReturnType<typeof previewTeams>; theme: LoadedPack['theme']
+}) {
   const order = teams.map(t => t.id)
   const teamSeconds = (round.settings as { teamSeconds?: number }).teamSeconds ?? 60
   let state = initBlitz(order, teamSeconds)
-  const firstQ = round.questions.find(x => !x.hidden)
-  if (firstQ) state = showQuestion(state, firstQ.id, serverNow())
+  const selected = round.questions[qIndex] ?? round.questions.find(x => !x.hidden)
+  if (selected) state = showQuestion(state, selected.id, serverNow())
   const Scene = theme === 'theatre' ? TheatreBlitz : isForestTheme(theme) ? ForestBlitz : null
   if (Scene) return <Scene state={state} teams={teams} bank={round.questions} teamSeconds={teamSeconds}
     penalty={(round.settings as { timeoutPenalty?: number }).timeoutPenalty ?? 10}
-    question={() => firstQ ? { text: firstQ.question_text, answer: '' } : undefined} />
+    question={() => selected ? { text: selected.question_text, answer: '' } : undefined} />
   return (
     <BlitzBoard book={theme === 'ny_book'} teams={teams} state={state} bank={round.questions}
-      questionText={firstQ?.question_text} />
+      questionText={selected?.question_text} />
   )
 }

@@ -17,9 +17,9 @@ const team = { id: 't', name: 'Орлы' } as Team
 const row = { team_id: 't', game_id: 'g', round_number: 1, question_ref: 'q-one', answer_text: 'Рим' }
 const choice = { mode: 'choice', choices: [{ key: 'А', text: '' }, { key: 'Б', text: '' }] }
 
-function form(mechanic: string, answer: object = { mode: 'free_text' }) {
+function form(mechanic: string, answer: object = { mode: 'free_text' }, maxEdits?: number) {
   const round = {
-    id: 'r', mechanic, settings: { stakesValues: [0, 5] }, questions: [{ id: 'one', answer }],
+    id: 'r', mechanic, settings: { stakesValues: [0, 5], maxEdits }, questions: [{ id: 'one', answer }],
   } as unknown as LoadedRound
   return <AnswerForm team={team} gameState={game} round={round} roundLabel="1" />
 }
@@ -297,4 +297,101 @@ it('запоздавшее чтение первой правки после д�
   expect(el.querySelector('input')!.value).toBe('Париж')
   await act(async () => { el.querySelector<HTMLButtonElement>('.pl-stakes button')!.click() })
   expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'Париж', stake: 0 }))
+})
+
+it.each(['test_stop', 'crossword', 'sprint'])('без правок в %s разрешён первый ответ, после стирания второй не появляется', async mechanic => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValue({ rows: [], counts: [] })
+  await render(form(mechanic, mechanic === 'crossword' ? { mode: 'crossword_word', word: 'РИМ' } : undefined, 0))
+  const input = () => el.querySelector('input')!
+  const click = (selector: string) => act(async () => { el.querySelector<HTMLButtonElement>(selector)!.click() })
+  expect(input().disabled).toBe(false)
+  await typeText(el, 'Рим')
+  await click('.pl-send')
+  expect(input().disabled).toBe(true)
+  expect(el.querySelectorAll('.qp-checks[data-state="saved"] path')).toHaveLength(2)
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'Рим' }))
+  await click('.pl-erase')
+  expect(input().value).toBe('')
+  expect(input().disabled).toBe(true)
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: '' }))
+  io.playerSheet.mockResolvedValue({ rows: [{ ...row, answer_text: '' }], counts: [] })
+  await render(null)
+  await render(form(mechanic, mechanic === 'crossword' ? { mode: 'crossword_word', word: 'РИМ' } : undefined, 0))
+  expect(input().disabled).toBe(true)
+  expect(io.submitAnswer).toHaveBeenCalledTimes(2)
+})
+
+it('без правок ставка 0 не блокирует первый выбор, ставку можно изменить отдельно', async () => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValue({ rows: [{ ...row, answer_text: '', stake: 0 }], counts: [] })
+  await render(form('stakes_unique', choice, 0))
+  const opts = el.querySelectorAll<HTMLButtonElement>('.pl-choices button')
+  await act(async () => { opts[0].click() })
+  expect(io.submitAnswer).toHaveBeenCalledWith(expect.objectContaining({ answer_text: 'А', stake: 0 }))
+  expect(opts[1].disabled).toBe(true)
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-stakes button:last-child')!.click() })
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'А', stake: 5 }))
+  expect(el.querySelector('.qp-checks')?.getAttribute('data-state')).toBe('saved')
+})
+
+it('без правок новый телефон ждёт свою ведомость и сохраняет ранее сданный выбор', async () => {
+  const { render, el } = mount()
+  let finish = () => {}
+  io.playerSheet.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ rows: [{ ...row, answer_text: 'Б' }], counts: [] })
+  }))
+  await render(form('test_stop', choice, 0))
+  const first = () => el.querySelector<HTMLButtonElement>('.pl-choices button')!
+  expect(first().disabled).toBe(true)
+  await act(async () => { finish() })
+  expect(el.querySelector('.pl-choices .sel')?.textContent).toBe('Б')
+  expect(first().disabled).toBe(true)
+  expect(io.submitAnswer).not.toHaveBeenCalled()
+})
+
+it('порядок собирается до конца, повтор той же цепочки бесплатен, другая цепочка стоит одну правку', async () => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValue({ rows: [], counts: [] })
+  await render(form('test_stop', { ...choice, mode: 'order' }, 1))
+  const tap = (n: number) => act(async () => { el.querySelectorAll<HTMLButtonElement>('.pl-choices button')[n].click() })
+  const clear = () => act(async () => { el.querySelector<HTMLButtonElement>('.pl-erase')!.click() })
+  await tap(0)
+  await tap(1)
+  await clear()
+  await tap(0)
+  await tap(1)
+  expect(el.querySelector('.pl-sent')?.textContent).toContain('0/1')
+  await clear()
+  await tap(1)
+  expect(el.querySelector('.pl-sent')?.textContent).toContain('0/1')
+  await tap(0)
+  expect(el.querySelector('.pl-sent')?.textContent).toContain('1/1')
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: 'БА' }))
+  await clear()
+  expect(el.querySelectorAll('.pl-choices button:disabled')).toHaveLength(2)
+})
+
+it('сопоставление без правок допускает частичный набор и блокируется только на последней паре', async () => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValue({ rows: [], counts: [] })
+  await render(form('test_stop', { mode: 'match', left: ['1', '2'], right: ['А', 'Б'] }, 0))
+  const tap = (n: number) => act(async () => { el.querySelectorAll<HTMLButtonElement>('.pl-match button')[n].click() })
+  for (const n of [0, 3, 1, 2]) await tap(n)
+  expect(io.submitAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answer_text: '1Б,2А' }))
+  expect(el.querySelectorAll('.pl-match button:disabled')).toHaveLength(4)
+})
+
+it('без правок повторяем только неподтверждённое значение, не получаем лишнюю попытку', async () => {
+  const { render, el } = mount()
+  io.playerSheet.mockResolvedValue({ rows: [], counts: [] })
+  io.submitAnswer.mockResolvedValueOnce(false)
+  await render(form('test_stop', choice, 0))
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-choices button')!.click() })
+  expect(el.querySelector('.qp-checks')?.getAttribute('data-state')).toBe('error')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-retry')!.click() })
+  expect(io.submitAnswer.mock.calls.map(([r]) => r.answer_text)).toEqual(['А', 'А'])
+  expect(el.querySelector('.pl-retry')).toBeNull()
+  expect(el.querySelector('.qp-checks')?.getAttribute('data-state')).toBe('saved')
+  expect(el.querySelectorAll('.pl-choices button:disabled')).toHaveLength(2)
 })

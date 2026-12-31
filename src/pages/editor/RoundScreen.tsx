@@ -48,17 +48,33 @@ export function answerSnippet(q: { answer: { mode: string } }): string {
   }
 }
 
-export function RoundScreen({ pack, roundIdx, user, loadError = false, detachedRound, onDraft, onBack, onChanged }: {
+export function RoundScreen({ pack, roundIdx, initialQuestionId, user, loadError = false, detachedRound, onDraft, onBack, onChanged }: {
+  initialQuestionId?: string
   loadError?: boolean; detachedRound?: boolean; onDraft?: (roundId: string | null) => void
   pack: LoadedPack; roundIdx: number; user: EditorUser
   onBack: () => void; onChanged: () => void
 }) {
   const saved = pack.rounds[roundIdx]
+  const initialIndex = initialQuestionId ? saved.questions.findIndex(q => q.id === initialQuestionId && !q.hidden) : -1
+  const inlineTrack = ['melody_duel', 'maze', 'spy'].includes(saved.mechanic)
+  const direct = initialIndex >= 0 && !inlineTrack && !['jeopardy', 'melody', 'race'].includes(saved.mechanic)
+  const initialEdit = !loadError && canEditPack(user, pack)
+  // Треки редактируются в самом списке. Раскрываем нужную строку при входе.
+  useEffect(() => {
+    if (!initialQuestionId || !inlineTrack) return
+    const row = Array.from(document.querySelectorAll<HTMLElement>('.ed-round-page [data-question-id]'))
+      .find(x => x.dataset.questionId === initialQuestionId)
+    if (!row) return
+    if (row instanceof HTMLDetailsElement) row.open = true
+    row.focus({ preventScroll: true })
+    row.scrollIntoView?.({ block: 'center' })
+  }, [initialQuestionId, inlineTrack])
   const [raceDraft, setRaceDraft] = useState<RaceSettings | null>(null)
   const round = saved.mechanic === 'race' && raceDraft ? { ...saved, settings: raceDraft } : saved
   // После обновления пакета другой редактор мог изменить порядок вопросов.
   // Буфер формы всегда принадлежит исходному id, даже если его больше нет.
-  const [opened, setOpened] = useState<{ row: LoadedRound['questions'][number]; index: number } | null>(null)
+  const [opened, setOpened] = useState<{ row: LoadedRound['questions'][number]; index: number } | null>(() =>
+    direct && initialEdit ? { row: saved.questions[initialIndex], index: initialIndex } : null)
   const [createdId, setCreatedId] = useState<string | null>(null)
   const intent = useRef(0)
   const [protectedDraft, setProtectedDraft] = useState(false)
@@ -69,7 +85,8 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, detachedR
   const openQIdx = opened ? round.questions.findIndex(q => q.id === opened.row.id) : -1
   // У досок без вопросов индекс относится к самой доске. В остальных
   // случаях перестановка не должна подменять вопрос под компоновкой.
-  const [preview, setPreview] = useState<{ id?: string; index: number } | null>(null)
+  const [preview, setPreview] = useState<{ id?: string; index: number } | null>(() =>
+    direct && !initialEdit ? { id: initialQuestionId, index: initialIndex } : null)
   const previewIdx = preview?.id ? round.questions.findIndex(q => q.id === preview.id) : preview?.index ?? null
   const setPreviewIdx = (index: number | null) => {
     intent.current++

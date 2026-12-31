@@ -1,3 +1,4 @@
+import { useCallback, useRef } from 'react'
 import { SecretAnswer } from '../../components/SecretAnswer'
 import type { useGameState } from '../../hooks/useGameState'
 import { useJeopardyState } from '../../hooks/useJeopardyState'
@@ -29,6 +30,11 @@ export function JeopardyControls({ round, gameState: polled, teams, answers, onB
   onFinish: (screen: GameState) => void
 }) {
   const { gameState, apply } = useJeopardyState(polled)
+  // После разбора доска монтируется заново. Остаёмся у выбранной темы.
+  const boardLeft = useRef(0)
+  const restoreBoard = useCallback((grid: HTMLDivElement | null) => {
+    if (grid) grid.scrollLeft = boardLeft.current
+  }, [])
   const themes = (round.settings as { themes?: JeopardyTheme[] }).themes ?? []
   const clipSeconds = (round.settings as { clipSeconds?: number }).clipSeconds ?? 30
   // хуки — все до ранних return (React #310, см. CLAUDE.md)
@@ -96,9 +102,9 @@ export function JeopardyControls({ round, gameState: polled, teams, answers, onB
   return (
     <div className="adm-blitz">
       <div className="adm-dim">ОСТАЛОСЬ ПЛИТОК: {left}</div>
-      <div className="adm-jp-grid" style={{
-        gridTemplateColumns: `repeat(${Math.max(themes.length, 1)}, minmax(0, 1fr))`,
-      }}>
+      <div className="adm-jp-grid" ref={restoreBoard}
+        onScroll={e => { boardLeft.current = e.currentTarget.scrollLeft }}
+        style={{ gridTemplateColumns: `repeat(${Math.max(themes.length, 1)}, minmax(46px, 1fr))` }}>
         {themes.map((t, ti) => (
           <div key={`h${ti}`} className="adm-jp-theme" style={{ gridColumn: ti + 1, gridRow: 1 }}>
             {t.name || `Тема ${ti + 1}`}
@@ -109,6 +115,7 @@ export function JeopardyControls({ round, gameState: polled, teams, answers, onB
           const idx = themes.slice(0, ti).reduce((s, x) => s + x.tiles.length, 0) + i
           return (
             <button key={`${ti}-${i}`} className={`adm-jp-tile${done ? ' done' : ''}`}
+              aria-label={`${t.name || 'Тема ' + (ti + 1)} · ${tile.value}`}
               disabled={done} style={{ gridColumn: ti + 1, gridRow: i + 2 }}
               onClick={() => void runAction('открыть плитку', () => apply(gs => openJeopardyTile(gs, idx, `${ti}-${i}`))).catch(quietStale)}>
               {done ? '·' : tile.value}

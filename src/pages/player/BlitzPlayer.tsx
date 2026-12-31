@@ -4,7 +4,7 @@ import type { useGameState } from '../../hooks/useGameState'
 import { useNow } from '../../hooks/useNow'
 import { enqueueAnswer } from '../../lib/answerQueue'
 import { useBlitz } from '../../lib/blitzApi'
-import { currentTeam, MAX_ATTEMPTS, SKIP_MARK, NEXT_DELAY_MS } from '../../lib/blitzState'
+import { blitzAnswerVisible, currentTeam, MAX_ATTEMPTS, SKIP_MARK, NEXT_DELAY_MS } from '../../lib/blitzState'
 import type { LoadedPack } from '../../lib/packLoader'
 import type { Team } from '../../types/quiz'
 
@@ -74,16 +74,19 @@ export function BlitzPlayer({ team, gameState, round }: {
 
   const attemptsLeft = Math.max(0, MAX_ATTEMPTS - cur.attempts)
   const verdict = cur.verdict
-  const done = verdict === 'ok'
+  // После показа ключа залу исправление и пропуск уже невозможны,
+  // в том числе в коротком окне после последней ошибки.
+  const done = blitzAnswerVisible(cur)
   // Ответ дошёл до ведущего, когда он попал в состояние раунда.
   const delivered = sentText != null && cur.lastAnswer === sentText
   const editLeft = cur.pausedAt != null
     ? Math.max(0, Math.ceil((cur.pausedAt + NEXT_DELAY_MS - now) / 1000))
     : 0
 
+  const text = value.trim()
+  const canSend = !done && !!text && text !== sentText && text !== cur.lastAnswer
   const send = () => {
-    const text = value.trim()
-    if (!text || text === sentText) return
+    if (!canSend) return
     setSentText(text)
     void enqueueAnswer({
       team_id: team.id, game_id: gameState.game_id,
@@ -99,14 +102,15 @@ export function BlitzPlayer({ team, gameState, round }: {
       <div className="pl-bz-q">{q.question_text}</div>
 
       {done ? (
-        <div className="pl-bz-verdict ok">Верно ✓</div>
+        verdict === 'ok' ? <div className="pl-bz-verdict ok">Верно ✓</div>
+          : <div className="pl-bz-state bad">Неверно · попыток осталось: 0</div>
       ) : (
         <>
           <input value={value} placeholder="Ответ"
             onChange={e => setValue(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') send() }} />
           <button className="pl-bz-send" onClick={send}
-            disabled={!value.trim() || value.trim() === sentText}>
+            disabled={!canSend}>
             {sentText ? 'Отправить исправление' : 'Отправить'}
           </button>
 
@@ -115,7 +119,7 @@ export function BlitzPlayer({ team, gameState, round }: {
           {sentText == null && (
             <div className="pl-bz-state">Попыток осталось: {attemptsLeft}</div>
           )}
-          {sentText != null && <AnswerStatus teamId={team.id} questionRef={'q-' + q.id} text={sentText} confirmed={delivered} />}
+          {sentText != null && text === sentText && <AnswerStatus teamId={team.id} questionRef={'q-' + q.id} text={sentText} confirmed={delivered} />}
           {delivered && verdict === 'no' && (
             <div className="pl-bz-state bad">
               «{sentText}» — неверно · осталось попыток: {Math.max(0, attemptsLeft - 1)}

@@ -119,7 +119,9 @@ export function BlitzScreen({ pack, round, gameState }: {
   const q = cur ? round.questions.find(x => x.id === cur.questionId) : undefined
   const active = state ? currentTeam(state) : undefined
   useEffect(() => {
-    if (!state || !cur || !q || !active) return
+    // За время опроса может прийти ещё одна запись с телефона. После
+    // показа ключа решение может изменить лишь ведущий, в том числе при скипе.
+    if (!state || !cur || !q || !active || blitzAnswerVisible(cur)) return
     const mine = answers.find(a =>
       a.team_id === active && a.question_ref === `q-${q.id}`)
     if (!mine?.answer_text) return
@@ -133,7 +135,7 @@ export function BlitzScreen({ pack, round, gameState }: {
     const ok = autocheck(q.answer, mine.answer_text) === true
     void push(pauseForCheck(state, serverNow(), ok ? 'ok' : 'no', mine.answer_text))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answers, cur?.questionId, cur?.lastAnswer])
+  }, [answers, cur?.questionId, cur?.lastAnswer, cur?.verdict, cur?.attempts])
 
   // ── 4. Вердикт применяется сам через 5 секунд (на исчерпанной 3-й
   //      попытке — быстрее, см. FINAL_WRONG_DELAY_MS) ──

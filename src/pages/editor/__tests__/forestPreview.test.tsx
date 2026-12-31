@@ -15,17 +15,26 @@ vi.mock('../../../lib/audioSource', () => ({ playSynced: io.play, createAudio: i
 vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
 vi.mock('../../../lib/jeopardyActions', () => ({}))
 vi.mock('../../../lib/gameActions', () => ({}))
-vi.mock('../../../lib/hostNavigation', () => ({}))
-vi.mock('../../../lib/afterRound', () => ({}))
+vi.mock('../../../lib/hostNavigation', () => ({ backFromReview: () => null }))
+vi.mock('../../../lib/afterRound', () => ({ afterRoundPlan: () => ({ button: 'К итогам' }) }))
 vi.mock('../../../lib/revealActions', () => ({ saveReveal: io.write, clearReveal: io.write }))
 vi.mock('../../../hooks/useTeams', () => ({ useTeams: (id: string | null) => { if (id) io.live(); return [] } }))
 vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: (id: string | null) => { if (id) io.live(); return [] } }))
 vi.mock('../../../hooks/useScrambleReveal', () => ({ useScrambleReveal: String }))
 vi.mock('../../../components/AfterRoundNav', () => ({ AfterRoundNav: () => <button>Переход</button> }))
 vi.mock('../../../components/ManualLayout', () => ({}))
+vi.mock('../../../components/screens/QuestionScreen', () => ({ displayAnswer: () => 'Ответ' }))
+vi.mock('../../rounds/ForestAnswers', () => ({ ForestAnswers: () => <div data-review="forest" /> }))
+vi.mock('../../rounds/ForestCrossword', () => ({
+  crosswordGridOf: () => ({}), ForestCrosswordAnswers: () => <div data-review="forest-crossword" />,
+}))
+vi.mock('../../../theatre/puzzles', () => ({
+  TheatrePuzzleAnswers: () => <div data-review="theatre-puzzle" />,
+}))
 vi.mock('../../../components/screens/AnswerScreen', () => ({
+  TheatreAnswerStage: ({ video }: { video?: ReactNode }) => <div data-review="theatre">{video}</div>,
   AnswerScreen: ({ rows, roundIdx }: { rows: Answer[]; roundIdx: number }) =>
-    <div data-round={roundIdx} data-rows={rows.filter(a => a.round_number === roundIdx).length} />,
+    <div data-review="standard" data-round={roundIdx} data-rows={rows.filter(a => a.round_number === roundIdx).length} />,
 }))
 vi.mock('../../../components/Timer', () => ({}))
 vi.mock('../../../components/ThemeLayer', () => ({
@@ -42,17 +51,20 @@ vi.mock('../../../forest/stage2/Jeopardy', () => ({
   JP_NOTE: '',
 }))
 vi.mock('../../../forest/rounds/ForestRounds', () => ({
-  ForestBlitz: () => <div data-blitz="forest" />,
+  ForestBlitz: ({ question }: { question: () => { text: string } }) => <div data-blitz="forest">{question().text}</div>,
   ForestReveal: ({ phase, phaseSec, startedAt, answers }: {
     phase: string | number; phaseSec: number; startedAt: string | null; answers: unknown[]
   }) => <div data-phase={phase} data-seconds={phaseSec} data-running={!!startedAt} data-rows={answers.length} />,
 }))
-vi.mock('../../../theatre/speed/Speed', () => ({ TheatreBlitz: () => <div data-blitz="theatre" /> }))
+vi.mock('../../../theatre/speed/Speed', () => ({
+  TheatreBlitz: ({ question }: { question: () => { text: string } }) => <div data-blitz="theatre">{question().text}</div>,
+}))
 vi.mock('../../../theatre/Stage', () => ({}))
 vi.mock('../../../theatre/Question', () => ({}))
 vi.mock('../../../theatre/boards/Board', () => ({}))
 vi.mock('../../rounds/BlitzRound', () => ({
-  BlitzBoard: ({ book }: { book: boolean }) => <div data-blitz={book ? 'book' : 'classic'} />,
+  BlitzBoard: ({ book, questionText }: { book: boolean; questionText: string }) =>
+    <div data-blitz={book ? 'book' : 'classic'}>{questionText}</div>,
 }))
 vi.mock('../useLayoutEdit', () => ({
   useLayoutEdit: ({ q, round }: { q?: Question; round: { mechanic: string } }) =>
@@ -80,7 +92,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
 })
 
-async function preview(mechanic: string, theme = 'enchanted_forest', paper = false, gap = false) {
+async function preview(mechanic: string, theme = 'enchanted_forest', paper = false, gap = false, probe?: string) {
   const view = mount()
   const round = {
     id: 'r', position: gap ? 5 : 0, title_lines: ['Вопросы'], mechanic,
@@ -89,8 +101,17 @@ async function preview(mechanic: string, theme = 'enchanted_forest', paper = fal
   }
   const props = {
     round, pack: { id: 'p', theme, rounds: gap ? [{ ...round, id: 'previous', position: 0 }, round] : [round], settings: { play_mode: paper ? 'paper' : 'phones' } },
-    qIndex: 0, onClose: vi.fn(),
+    qIndex: 0, onClose: vi.fn(), probe,
   } as unknown as ComponentProps<typeof QuestionPreview>
+  if (mechanic === 'blitz') {
+    round.questions.push({ ...round.questions[0], id: 'q2', question_text: 'Второй вопрос' })
+    props.qIndex = 1
+  }
+  if (probe === 'review-answer') {
+    const q = props.round.questions[0]
+    if (mechanic !== 'crossword') q.answer = { mode: 'free_text', correct: 'Лес', display: 'Лес' }
+    q.media = { hidden: true, question: ['example.mp4'], answer: ['answer.mp3'] }
+  }
   await view.render(<QuestionPreview {...props} />)
   const scene = view.el.querySelector<HTMLElement>('[data-projector=true]')!
   expect(scene.dataset.silent).toBe('true')
@@ -139,6 +160,34 @@ it.each([
   io.saving = true
   const { el, scene, close } = await preview('blitz', theme)
   expect(scene.querySelector('[data-blitz]')?.getAttribute('data-blitz')).toBe(expected)
+  expect(scene.querySelector('[data-blitz]')?.textContent).toBe('Второй вопрос')
   act(() => el.querySelector<HTMLButtonElement>('.pv-close')!.click())
   expect(close).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['classic', 'standard', 'standard'],
+  ['ny_book', 'standard', 'standard'],
+  ['theatre', 'standard', 'theatre'],
+  ['theatre', 'crossword', 'theatre-puzzle'],
+  ['enchanted_forest', 'standard', 'forest'],
+  ['enchanted_forest', 'crossword', 'forest-crossword'],
+])('замер разбора %s %s использует сцену игры без опроса и воспроизведения', async (theme, mechanic, expected) => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  const { el, scene, render } = await preview(mechanic, theme, false, false, 'review-answer')
+  expect(scene.querySelector('[data-review]')?.getAttribute('data-review')).toBe(expected)
+  expect(el.querySelector('.pv-stage, .pv-stages, .pv-close')).toBeNull()
+  if (expected === 'theatre') expect(scene.querySelector('video')?.muted).toBe(true)
+  await act(async () => { await vi.advanceTimersByTimeAsync(12000) })
+  await render(null)
+  expect(play).not.toHaveBeenCalled()
+  expect(io.play).not.toHaveBeenCalled()
+  expect(io.live).not.toHaveBeenCalled()
+  expect(io.write).not.toHaveBeenCalled()
+})
+
+it('замер второй подсказки запускает указанную стадию без панели и без старта часов', async () => {
+  const { el, scene } = await preview('four_pics', 'enchanted_forest', false, false, 'phase2')
+  expect(scene.querySelector('[data-phase="2"][data-seconds="17"][data-running=false]')).not.toBeNull()
+  expect(el.querySelector('.pv-stage, .pv-stages, .pv-close')).toBeNull()
 })

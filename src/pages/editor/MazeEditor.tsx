@@ -178,7 +178,7 @@ export function MazeEditor({ pack, round, locked, onChanged, setOpen, onPreview 
                 const vkey = q.id
                 const accept = a?.accept ?? []
                 return (
-                  <div key={q.id} className="ed-trwrap" data-testid={`ed-maze-row-${i}`}>
+                  <div key={q.id} data-question-id={q.id} tabIndex={-1} className="ed-trwrap" data-testid={`ed-maze-row-${i}`}>
                     <div className={`ed-trow ed-trow-m ed-trow-maze${dropAt === i ? ' drop' : ''}`}
                       onDragOver={e => { if (dragRef.current !== null && canMove) { e.preventDefault(); setDropAt(i) } }}
                       onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f !== null) void move(f, i) }}>

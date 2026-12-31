@@ -1,6 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { countsByDog, raceRef, scoreRows } from '../bulldog/bets'
 import { topFor } from '../melodyAuction'
+import { melodyBidSec } from '../melody'
+import { serverNow } from '../serverClock'
 import { previewAnswers, previewGameState, previewStages, previewTeams } from '../previewState'
 import { anagramHintsOpen, anagramWinner, anagramElapsedMs } from '../anagram'
 import type { LoadedPack, LoadedRound } from '../packLoader'
@@ -85,6 +87,53 @@ describe('previewGameState: four_pics', () => {
     const gs = previewGameState(pack, round, 0, 0, 'phase2')
     expect(gs.melody?.rv?.qid).toBe('q1')
     expect(gs.melody?.rv?.phase).toBe(2)
+  })
+})
+
+describe('Длительность стадий в редакторе', () => {
+  it.each([20, 60, 120])('забег и пьедестал используют одну дистанцию %i', courseSec => {
+    const round = fakeRound('race', { settings: { courseSec } })
+    const pack = fakePack([round])
+    const running = previewGameState(pack, round, 0, 0, 'running').melody?.race
+    const done = previewGameState(pack, round, 0, 0, 'done').melody?.race
+    expect(running).toMatchObject({ stage: 'running', D: courseSec })
+    expect(done).toMatchObject({ stage: 'done', D: courseSec, seed: running?.seed })
+  })
+  it('три попытки получают свои секунды на каждой подсказке и не запускают часы', () => {
+    const round = fakeRound('four_pics', { settings: { p1Sec: 28, p2Sec: 17, p3Sec: 8 } })
+    const pack = fakePack([round])
+    const phases = previewStages(round.mechanic).map(({ key }) =>
+      previewGameState(pack, round, 0, 0, key).melody?.rv)
+    expect(phases.map(r => r?.phaseSec)).toEqual([28, 17, 8, undefined])
+    expect(phases.every(r => !r?.startedAt)).toBe(true)
+  })
+  it('мелодия использует первый доступный трек, его ставку, настройки времени и множитель', () => {
+    const round = fakeRound('melody', { settings: {
+      themes: [{ name: 'Пусто', tracks: [] }, { name: 'Музыка', tracks: [{ audio: 'q.mp3', correct: 'Ответ' }] }],
+      starCount: 1, starMult: 3, bidSec: 14, answerSec: 23, autoJudge: true,
+    } })
+    const pack = fakePack([round])
+    const at = (stage: string) => previewGameState(pack, round, 0, 0, stage).melody!
+    const rows = (stage: string) => previewAnswers(round, 0, stage, previewTeams(), 0)
+    const bids = at('bids')
+    expect(bids.key).toBe('1-0')
+    expect(bids.order).toHaveLength(4)
+    expect(rows('bids').every(a => a.question_ref === 'q-mel-1-0-bid')).toBe(true)
+    const bid = melodyBidSec(rows('bids'), bids)
+    expect(bid).toBeGreaterThan(0)
+    expect(at('snippet').snippetSec).toBe(bid)
+    for (const [stage, seconds] of [['bidding', 14], ['snippet', bid], ['answering', 23], ['answering-check', 23]] as const) {
+      const before = serverNow(), m = at(stage)
+      const end = Date.parse(m.deadline!)
+      expect(end).toBeGreaterThanOrEqual(before + seconds * 1000)
+      expect(end).toBeLessThanOrEqual(serverNow() + seconds * 1000)
+      if (stage !== 'bidding') expect(melodyBidSec([], m)).toBe(bid)
+    }
+    expect(at('answering-check').judge?.key).toBe('1-0')
+    expect(rows('answering-check')[0].question_ref).toBe('q-mel-1-0')
+    expect(at('reveal')).toMatchObject({ played: ['1-0'], wonPts: 6, wonTeam: bids.order?.[0] })
+    expect(at('reveal').deadline).toBeUndefined()
+    expect(at('reveal-miss').wonPts).toBe(0)
   })
 })
 
