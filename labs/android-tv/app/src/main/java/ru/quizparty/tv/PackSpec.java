@@ -54,7 +54,9 @@ final class PackSpec {
             check(depth >= 0 && depth <= 32 && c != '\'' && c != '/', "Неверные данные квиза");
         }
         check(!quoted && depth == 0, "Неверные данные квиза");
-        return new JSONObject(json);
+        check(json.trim().startsWith("{"), "Нужен объект пакета");
+        try { return new JSONObject(json); }
+        catch (org.json.JSONException invalid) { throw new Room.Refused("Неверные данные квиза"); }
     }
 
     static void validate(JSONObject m) throws Exception {

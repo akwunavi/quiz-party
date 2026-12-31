@@ -135,9 +135,21 @@ def fresh_trial(label):
     joining_address, joining = scan("join")
     assert joining_address == address
     request(player, "join", code=joining, name="Команда ТВ")
-    started = request(host, "start", rev=0)
+    opening = request(host, "timing", rev=0, seconds=90)["rev"] if label == "Compact" else 0
+    started = request(host, "start", rev=opening)
     assert request(player, "answer", index=0, choice=1, previous=-1, turn=started["turn"])["choice"] == 1
     if label == "Compact":
+        # No prior pause or HOME. Android may discard the process between
+        # the answer acknowledgement and the next clock checkpoint.
+        adb("shell", "am", "force-stop", APP)
+        resume(host, player)
+        restored = wait_display(host)
+        assert restored["paused"] and 0 < restored["ms"] <= started["ms"]
+        assert restored["turn"] == started["turn"] and restored["received"] == 1
+        assert restored["teamStatus"][0]["choice"] == 1
+        resumed = request(host, "resume", rev=restored["rev"])
+        assert not resumed["paused"] and 0 < resumed["ms"] <= restored["ms"]
+        print("Forced stop after live answer retained the turn, answer and clock", flush=True)
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
         deadline = time.monotonic() + 8
         while not request(host, "state")["hidden"]:

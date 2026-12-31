@@ -54,9 +54,28 @@ final class Room {
     private String source = "";
     private boolean modifying;
     private boolean hidden;
+    private int liveEpoch;
+    synchronized int liveEpoch() { return liveEpoch; }
+    synchronized boolean hidden() { return hidden; }
+
+    private void suspendLive() throws Exception {
+        if (!state.has("live")) return;
+        // The WebView can be suspended before its JS receives visibilitychange.
+        // Freeze at the system callback and fence all work from the previous epoch.
+        liveEpoch++;
+        JSONObject live=state.getJSONObject("live");
+        if(!live.has("data"))return;
+        JSONObject data=new JSONObject(live.getString("data")), game=data.getJSONObject("session");
+        if (!game.isNull("paused_at")||"finale".equals(game.optString("phase"))||"lobby".equals(game.optString("phase")))return;
+        String now=java.time.Instant.now().toString();
+        game.put("paused_at",now).put("updated_at",now).put("state_rev",game.getLong("state_rev")+1);
+        data.put("rev",data.getLong("rev")+1);
+        persistLive(live.getString("id"),data.toString());
+    }
 
     synchronized void background() throws Exception {
         hidden = true;
+        if(state.has("live")){suspendLive();return;}
         long now = clock.now();
         if ("question".equals(phase(state, now)) && state.getLong("paused") == 0) {
             // The same live WebView will resume the same media element.
@@ -69,6 +88,7 @@ final class Room {
 
     synchronized void hideDisplay() throws Exception {
         hidden = true;
+        if(state.has("live")){suspendLive();return;}
         if ("loading".equals(state.getString("phase")) && !state.optBoolean("pauseOnReady")) {
             JSONObject draft = new JSONObject(state.toString());
             draft.put("pauseOnReady", true).put("rev", state.getInt("rev") + 1);
@@ -426,6 +446,18 @@ final class Room {
         }
         if (action.equals("leaveLive")) {
             require(host && liveMatch(b.optString("game")) && integer(b,"rev")==s.getInt("rev"),"Игра сменилась");
+            JSONObject live=s.getJSONObject("live");
+            if(live.has("data")){
+                JSONObject data=new JSONObject(live.getString("data"));
+                if(b.has("expected"))require(data.getJSONObject("session").getLong("state_rev")==b.getLong("expected"),
+                        "Ход игры изменился");
+                if(data.has("result") && disk.history()!=null){
+                    JSONObject result=data.getJSONObject("result");
+                    result.put("id",result.getLong("ended")+"-"+live.getString("id").replace("-","").substring(0,24))
+                          .put("schema",2).put("title",pack.getString("title")).put("pack",selected()).put("revision",pack.getInt("revision"));
+                    Results.archive(disk.history(),result.toString());
+                }
+            }
             s.remove("live");
             s.remove("move");
             s.put("join",token()).put("teams",new JSONArray()).put("rev",s.getInt("rev")+1);

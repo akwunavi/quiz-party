@@ -23,6 +23,7 @@ final class LiveBridge {
     private final BlockingQueue<Job> queue=new ArrayBlockingQueue<>(48);
     private Job pending;
     private String lease="";
+    private int epoch;
     LiveBridge(Room room) { this.room=room; }
 
     JSONObject submit(String user, JSONObject request) throws Exception {
@@ -46,14 +47,21 @@ final class LiveBridge {
         String key=message.optString("lease");
         synchronized(this) {
             if(message.optBoolean("open")){
-                JSONObject init=room.bootstrap(game);
+                JSONObject init;
+                synchronized(room) {
+                    init=room.bootstrap(game);
+                    epoch=room.liveEpoch();
+                }
                 fail();
                 lease=Room.token();
                 return init.put("lease",lease);
             }
             check(!lease.isEmpty()&&lease.equals(key),"Экран сменился");
             try {
+              synchronized(room) {
+                check(epoch==room.liveEpoch(),"Экран приостановлен");
                 if(pending!=null){
+                    check(System.nanoTime()<pending.until,"Срок запроса истёк");
                     check(pending.id.equals(message.optString("done"))&&pending.game.equals(game),"Ход уже сменился");
                     room.authorizeLive(pending.user,game);
                 } else check(!message.has("done"),"Экран сменился");
@@ -62,6 +70,7 @@ final class LiveBridge {
                     pending.result.complete(message.getJSONObject("result"));
                     pending=null;
                 }
+              }
             } catch(Exception failure){
                 fail(); lease=""; throw failure;
             }
@@ -77,6 +86,8 @@ final class LiveBridge {
                 try {
                     check(game.equals(next.game)&&System.nanoTime()<next.until,"Срок запроса истёк");
                     String actor=room.authorizeLive(next.user,game);
+                    if(room.hidden() && !"GET".equals(next.request.optString("method")) &&
+                            (actor.equals("host")||actor.equals("screen"))) throw new Room.Refused("Верни игру на экран ТВ");
                     pending=next;
                     return next.request.put("actor",actor).put("id",next.id);
                 } catch(Exception expired){next.result.completeExceptionally(expired);}

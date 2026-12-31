@@ -40,7 +40,7 @@ public class BrowserTest {
             pb.directory(new File(root)).inheritIO();
             pb.environment().put("SCREEN_URL", app.screenUrl());
             Process run = pb.start();
-            if (!run.waitFor(190, TimeUnit.SECONDS)) {
+            if (!run.waitFor(420, TimeUnit.SECONDS)) {
                 run.destroyForcibly();
                 fail("Timed out waiting for the TV rehearsal");
             }

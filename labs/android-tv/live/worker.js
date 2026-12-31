@@ -1,7 +1,10 @@
 /* global self, location, fetch, URL */
 // Runs in the TV WebView only. One serialized request in flight. A client gets
 // a success only after the Android store has committed the new snapshot.
+import { canSubmit } from './guard.js'
+import { computeRoundScores, computeTotals } from 'web/lib/totals.ts'
 import { defaultState, createApiHandler, pausePatch } from 'tv:server'
+if (!self.structuredClone) self.structuredClone = value=>value===undefined?undefined:JSON.parse(JSON.stringify(value))
 if (!Object.hasOwn) Object.hasOwn = (o,k) => Object.prototype.hasOwnProperty.call(o,k)
 let auth, lease, game, st, dirty, api
 async function exchange(body) {
@@ -25,7 +28,7 @@ function restore(init) {
     st.rev=1
     dirty=true
   } else if (st.session.paused_at===null && !['lobby','finale','round_intro','scoreboard'].includes(st.session.phase)) {
-    const at=Math.min(Date.now(),Math.max(live.savedAt,live.recoveredAt||live.savedAt))
+    const at=Math.min(Date.now(),Math.max(live.savedAt,live.recoveredAt||Date.now()))
     Object.assign(st.session,pausePatch(st.session,at),{state_rev:st.session.state_rev+1})
     st.rev++
     dirty=true
@@ -36,6 +39,14 @@ function snapshot() {
   if(!dirty) return undefined
   const data={...st}
   delete data.packs
+  if(st.session.phase==='finale'){
+    const pack=st.packs[st.session.pack_id]
+    const per=computeRoundScores(pack,st.teams,st.answers), totals=computeTotals(pack,st.teams,st.answers)
+    data.result={ended:st.result?.ended||Date.now(),count:pack.rounds.length,
+      teams:st.teams.map(t=>({name:t.name,score:totals.get(t.id),points:per.get(t.id)})),
+      counted:pack.rounds.map(r=>!r.off_scoreboard)}
+    st.result=data.result
+  }else delete data.result
   dirty=false
   return JSON.stringify(data)
 }
@@ -53,10 +64,7 @@ async function dispatch(task) {
     if(!st.teams.some(t=>t.id===actor))return refuse()
     if(method!=='GET') {
       if(route==='/api/answers'&&method==='POST') {
-        if(!Array.isArray(body)||body.length>100||body.some(a=>a.team_id!==actor||a.game_id!==game||
-           a.round_number!==s.round_number||!['question','answer_time'].includes(s.phase)||
-           typeof a.question_ref!=='string'||a.question_ref.length>300||
-           Object.keys(a).some(k=>!['game_id','team_id','round_number','question_ref','answer_text','stake','created_at','updated_at','is_correct'].includes(k))))return refuse(409)
+        if(!canSubmit(st, actor, body))return refuse(410)
       } else if(route==='/api/topic'&&method==='POST') {
         if(!['mine','answer','bid','status','check'].includes(body?.op)||body.team&&body.team!==actor)return refuse()
         if(body.team)body.ticket=actor

@@ -15,6 +15,7 @@ const display = sessionStorage.getItem('tv-display')
 const auth = display || JSON.parse(sessionStorage.getItem('quiz-tv') || localStorage.getItem('quiz-tv') || '{}').id
 const id = location.hash.replace(/^#\/?/,'')
 const headers = {'Content-Type':'application/json','X-Quiz':auth}
+if(!window.structuredClone) window.structuredClone = value=>value===undefined?undefined:JSON.parse(JSON.stringify(value))
 if(!Object.hasOwn) Object.hasOwn = (o,k) => Object.prototype.hasOwnProperty.call(o,k)
 const call = async (data:Record<string, unknown>) => {
   const res=await original('/api',{method:'POST',headers,body:JSON.stringify(data)})
@@ -69,6 +70,14 @@ async function start(){
     if(Object.hasOwn(art,asset))return new Response(JSON.stringify(art[asset]),{headers:{'Content-Type':'application/json'}})
     if(!path.startsWith('/api/')||path.startsWith('/api/media/'))return original(input,config)
     const req={game:id,path:path+url.search,method:config.method||'GET',body:config.body?JSON.parse(config.body):null}
+    if(init.role==='host' && path==='/api/session' && req.method==='PATCH' && req.body?.phase==='lobby' &&
+        req.body.pack_id===null && req.body.game_id && req.body.game_id!==id){
+      const host=await call({action:'state'})
+      const expected=url.searchParams.get('ifStateRev')
+      await call({action:'leaveLive',rev:host.rev,game:id,expected:expected==null?undefined:Number(expected)})
+      home()
+      return new Response('{"ok":true}',{status:200})
+    }
     const res=await original('/live',{method:'POST',headers,body:JSON.stringify(req),signal:config.signal})
     if(!res.ok)throw Error((await res.json()).error)
     const r=await res.json()

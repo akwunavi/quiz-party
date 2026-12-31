@@ -203,6 +203,7 @@ async function main() {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'qp-tv-'))
   try {
     const source = fixture(temp), read = reader(temp)
+    await require('./full.test.cjs')(out, temp, source)
     const sample = await encode(project(source, 1, 1), read)
     source.rounds[0].questions[0].question_text = 'Какая фигура показана на экране?'
     const updated = await encode(project(source, 1, 2), read)

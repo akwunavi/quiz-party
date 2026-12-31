@@ -36,12 +36,29 @@ final class Results {
 
     private static JSONObject checked(JSONObject game) throws Exception {
         String id = game.getString("id");
-        require(id.matches(NAME) && game.optInt("schema") == 1
+        require(id.matches(NAME) && (game.optInt("schema") == 1 || game.optInt("schema") == 2)
                 && game.getString("pack").matches("[a-z0-9][a-z0-9_-]{0,47}")
                 && game.getLong("ended") == Long.parseLong(id.substring(0, 13))
                 && game.getInt("revision") > 0 && game.getString("title").length() <= 50);
         int n = game.getInt("count");
         JSONArray teams = game.getJSONArray("teams");
+        if(game.getInt("schema")==2){
+            JSONArray counted=game.getJSONArray("counted");
+            require(n>0 && n<=100 && counted.length()==n && teams.length()>0 && teams.length()<=5);
+            for(int i=0;i<teams.length();i++){
+                JSONObject team=teams.getJSONObject(i);
+                JSONArray points=team.getJSONArray("points");
+                require(team.getString("name").length()<=20 && points.length()==n);
+                double total=0;
+                for(int j=0;j<n;j++){
+                    double value=points.getDouble(j);
+                    require(Double.isFinite(value));
+                    if(counted.getBoolean(j))total+=value;
+                }
+                require(Math.abs(total-team.getDouble("score"))<0.000001);
+            }
+            return game;
+        }
         require(n > 0 && n <= 30 && teams.length() > 0 && teams.length() <= 5);
         for (int i = 0; i < teams.length(); i++) {
             JSONObject t = teams.getJSONObject(i);

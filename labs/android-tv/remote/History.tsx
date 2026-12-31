@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 type Team = {name:string; answers:number[]; grades:number[]; points:number[]; score:number}
-type Game = {id:string; ended:number; title:string; revision:number; count:number; teams:Team[]; damaged?:boolean}
+type Game = {schema?:number;counted?:boolean[];id:string; ended:number; title:string; revision:number; count:number; teams:Team[]; damaged?:boolean}
 type Page = {count:number; bytes:number; offset:number; games:Game[]; active:string}
 export type ReadHistory = (offset:number,signal:AbortSignal)=>Promise<Page>
 
@@ -11,6 +11,13 @@ function csv(game:Game) {
     // Keep team names literal in spreadsheets, including leading formulas.
     if (/^[\s\uFEFF]*[=+@-]/.test(str)) str="'"+str
     return '"'+str.replace(/"/g,'""')+'"'
+  }
+  if (game.schema===2) {
+    const rows:(string|number)[][]=[['Команда','Раунд','В зачёт','Баллы','Итого']]
+    for(const team of game.teams)team.points.forEach((value,i)=>{
+      rows.push([team.name,i+1,game.counted?.[i]?'Да':'Нет',value,team.score])
+    })
+    return '\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n'
   }
   const lines:(string|number)[][]=[['Команда','Вопрос','Ответ','Ручная оценка','Баллы','Итого']]
   for(const team of game.teams) team.answers.forEach((value,i)=>{

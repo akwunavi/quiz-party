@@ -33,7 +33,7 @@ async function build(out) {
   fs.mkdirSync(dst, {recursive:true})
   const publicDir=path.join(web,'public'), data={}
   for(const name of fs.readdirSync(publicDir,{recursive:true})){
-    if(/^(bulldog|ny-book)\/.*\.json$/.test(name)) data[name]=JSON.parse(read(path.join(publicDir,name)))
+    if(/^bulldog\/[^/]+\/(select|race)\/.*\.json$/.test(name)) data[name]=JSON.parse(read(path.join(publicDir,name)))
   }
   const plugins = [{name:'tv-offline',setup(b) {
     b.onResolve({filter:/^tv:art$/},()=>({path:'art',namespace:'art'}))
@@ -55,6 +55,22 @@ async function build(out) {
         return {path:url,external:true}
       }
       if(args.path.startsWith('web/')) return {path:path.join(web, 'src',args.path.slice(4))}
+    })
+    // The existing no-WebGL fallback keeps animated 3D intros out of the
+    // compact build. No change to questions, race engine, scoring or timers.
+    b.onLoad({filter:/[/\\]projectorGraphics\.ts$/},a=>{
+      const source=read(a.path)
+      if(!source.includes("import('./cinematicThree').catch"))throw Error('Check graphics fallback')
+      return {contents:source.replace("import('./cinematicThree').catch","Promise.resolve(null).catch"),loader:'ts'}
+    })
+    b.onLoad({filter:/[/\\]00-fonts\.css$/},a=>{
+      const fonts=new Map()
+      for(const block of read(a.path).match(/@font-face\s*\{[^}]*\}/g)||[]){
+        const file=block.match(/url\('\/fonts\/((?:russo-one|inter-|orbitron-).*?-(?:cyrillic|latin)\.woff2)'\)/)?.[1]
+        if(file && !fonts.has(file))fonts.set(file,block.replace(/font-weight:\s*\d+;/,file.startsWith('inter-')?
+          'font-weight:400 600;':file.startsWith('orbitron-')?'font-weight:500 900;':'font-weight:400;'))
+      }
+      return {contents:[...fonts.values()].join('\n'),loader:'css'}
     })
     b.onLoad({filter:/styles[/\\]global\.css$/},a=>({contents:read(a.path).split('\n').filter(l=>!l.includes('-editor')).join('\n'),loader:'css'}))
     // Only device-specific actions are injected. Keep all other controls in AdminPage.
