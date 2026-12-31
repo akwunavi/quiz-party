@@ -36,7 +36,7 @@ function remember() {
 let auth, state, timer, pending = false, busy = false
 let lastRender = ''
 let receivedAt = 0
-let noticeTimer
+let noticeTimer, networkHint
 function notice(text, permanent = false) {
   clearTimeout(noticeTimer)
   $('notice').textContent = text
@@ -133,6 +133,12 @@ async function request(body) {
       return
     }
     if (auth.pending) {
+      // A captain can return on the same origin with the same public team
+      // but a different device key. Never send drafts from that old session.
+      if (auth.pending === 'team') {
+        localStorage.removeItem('qp-answer-queue')
+        sessionStorage.removeItem('qp-answer-queue')
+      }
       delete auth.pending
       remember()
     }
@@ -145,6 +151,13 @@ async function request(body) {
     if ($('notice').dataset.offline) {
       delete $('notice').dataset.offline
       notice('')
+    }
+    if (data.role === 'host') {
+      if (data.storageProblem) notice('Не удалось сохранить игру. Проверь место на ТВ.', true)
+      else if (data.awaitingPhones && (!state ||
+          JSON.stringify(data.awaitingPhones) !== JSON.stringify(state.awaitingPhones))) {
+        notice('Выдай каждой команде свой QR. Ждут подключения · ' + data.awaitingPhones.join(', '), true)
+      } else if (state && (state.storageProblem || (state.awaitingPhones && !data.awaitingPhones))) notice('')
     }
     if (uncertainAnswer && data.role === 'player') {
       if (uncertainAnswer.index !== data.index || (data.turn && uncertainAnswer.turn !== data.turn) || data.phase === 'final') {
@@ -226,7 +239,7 @@ function lobby(s) {
   if (s.role === 'screen') {
     return '<div class="connect"><div><p class="eyebrow">' + title(s) + ' · Вопросов ' + s.total + '</p><h1>' +
       (s.pairing ? 'Пульт ведущего' : 'Вход в игру') + '</h1><p>' +
-      (s.pairing ? 'Ведущий, отсканируй код камерой телефона.' :
+      (s.pairing ? 'Ведущий, отсканируй код камерой телефона. Только своя сеть · HTTP без шифрования.' :
         'Один телефон на команду. Подключитесь к той же сети, что и телевизор.') +
       '</p>' + (s.pairing ? '' : list(s)) + '</div><canvas id="qr" aria-label="QR-код"></canvas></div>'
   }
@@ -451,6 +464,12 @@ function render(s) {
     else if (s.phase === 'final') root.innerHTML = result(s)
     else root.innerHTML = question(s)
     if ($('qr')) paintQr(s)
+    clearTimeout(networkHint)
+    if (s.role === 'screen' && s.pairing && !s.paired) {
+      networkHint = setTimeout(() => {
+        $('foot').textContent = 'QR не открывается? Подключи телефон к тому же Wi-Fi без изоляции устройств.'
+      }, 15000)
+    }
     if (s.role === 'screen' && s.media && !s.pairing && !s.failed)
       document.body.classList.add(s.recovering || s.phase === 'loading' ? 'preload' : 'has-media')
     if (s.role === 'screen') fitStage()

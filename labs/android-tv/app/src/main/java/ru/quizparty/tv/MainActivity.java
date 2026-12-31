@@ -44,6 +44,8 @@ public final class MainActivity extends Activity {
     private boolean resumed, loaded;
     private String displayUrl;
     private TvServer server;
+    private Room.ChangedNetwork pendingNetwork; // UI thread only
+    private AlertDialog networkDialog;
 
     private final Runnable checkpoint = new Runnable() {
         @Override public void run() {
@@ -97,7 +99,9 @@ public final class MainActivity extends Activity {
         connectivity.registerNetworkCallback(request, networks, io);
     }
 
-    private void connect(boolean retry) {
+    private void connect(boolean retry) { connect(retry,null); }
+
+    private void connect(boolean retry, Room.ChangedNetwork approval) {
         // Keep the current LAN when a second interface comes online.
         if (server != null && address.equals(addresses.get(bound))) {
             if (retry && protectGame()) showScreen(server.screenUrl());
@@ -118,7 +122,7 @@ public final class MainActivity extends Activity {
         }
         address = addresses.get(bound);
         try {
-            server = new TvServer(address, getApplicationContext());
+            server = new TvServer(address, getApplicationContext(), approval);
             server.displayLost();
             server.start(5000, true);
             io.postDelayed(checkpoint, GameFile.TICK_MS);
@@ -131,9 +135,13 @@ public final class MainActivity extends Activity {
                 connect(false);
                 return;
             }
-            runOnUiThread(() -> message("Адрес телевизора изменился. Ответы сохранены.\n"
-                + "Верните прежнюю сеть и адрес " + Uri.parse(e.expected).getHost()
-                + " для продолжения.\nОК — проверить ещё раз"));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                message("Адрес телевизора изменился. Ответы сохранены.\n"
+                        + "Можно вернуть прежний адрес " + Uri.parse(e.expected).getHost()
+                        + " или подключить телефоны заново.\nОК — выбрать");
+                pendingNetwork = e;
+            });
         } catch (GameFile.Damaged damaged) {
             stopServer();
             runOnUiThread(() -> message("Не удалось прочитать сохранённую игру. Данные не удалены.\n"
@@ -145,6 +153,28 @@ public final class MainActivity extends Activity {
             stopServer();
             runOnUiThread(() -> message("Не удалось запустить игру. Проверьте сеть и свободное место на ТВ.\nОК — повторить"));
         }
+    }
+
+    private void confirmNetwork() {
+        Room.ChangedNetwork move = pendingNetwork;
+        if (move == null || !resumed || networkDialog != null || isFinishing() || isDestroyed()) return;
+        networkDialog = new AlertDialog.Builder(this)
+                .setTitle("Продолжить в новой сети?")
+                .setMessage("Адрес ТВ изменится на " + Uri.parse(move.next).getHost()
+                        + ". Используйте только свою сеть. Прежние телефоны отключатся. "
+                        + "Сначала ведущий сканирует QR на ТВ. Затем он показывает каждому капитану отдельный код. "
+                        + "Сохранятся принятые ответы и баллы.")
+                .setNegativeButton("Проверить прежнюю сеть", (d, which) -> io.post(() -> connect(true)))
+                .setPositiveButton("Подключить заново", (d, which) -> {
+                    if (move != pendingNetwork || !resumed) return;
+                    message("Подключаем игру…");
+                    io.post(() -> connect(true, move));
+                }).create();
+        networkDialog.setOnDismissListener(d -> {
+            if (d == networkDialog) networkDialog = null;
+        });
+        networkDialog.show();
+        networkDialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }
 
     private boolean protectGame() { return protectGame(false); }
@@ -262,6 +292,11 @@ public final class MainActivity extends Activity {
     }
 
     private void clearStage() {
+        pendingNetwork = null;
+        if (networkDialog != null) {
+            networkDialog.dismiss();
+            networkDialog = null;
+        }
         loaded = false;
         stage.removeAllViews();
         if (web != null) web.destroy();
@@ -291,7 +326,8 @@ public final class MainActivity extends Activity {
         if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
                 || key == KeyEvent.KEYCODE_NUMPAD_ENTER) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                if (web == null) io.post(() -> connect(true));
+                if (pendingNetwork != null) confirmNetwork();
+                else if (web == null) io.post(() -> connect(true));
                 else web.evaluateJavascript("window.tvOk && window.tvOk()", null);
             }
             return true;

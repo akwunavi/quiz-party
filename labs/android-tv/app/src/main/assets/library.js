@@ -172,6 +172,7 @@
       if (id !== 'demo') {
         add(card, 'p', id + ' · редакция ' + revision)
         if (item.complete === false) add(card, 'p', 'Не все файлы на месте. Загрузите пакет повторно.')
+        else add(card,'small','Готов офлайн')
       }
       if (chosen && id === 'demo') return
       const row = add(card, 'div', '')
@@ -199,6 +200,88 @@
       remove.dataset.remove = id
     }
 
+    function backToShelf(){
+      button(body,'К пакетам',back,'back',true)
+    }
+
+    function connect() {
+      run('Запрашиваем код…',async()=>{
+        const {code}=await post('link')
+        view('')
+        const card=add(body,'section','')
+        add(card,'h3','Подключение библиотеки')
+        add(card,'p','В редакторе открой «Настройки» → «Выгрузка» → «Пакет для ТВ». Введи код в течение 5 минут.')
+        add(card,'strong',code,'code')
+        add(card,'p','Доступ получит этот телевизор. На чужом ТВ после игры отключи библиотеку и удали скачанные пакеты.')
+        button(card,'Проверить подключение',catalog,'confirm')
+        backToShelf()
+      })
+    }
+
+    function catalog(){
+      run('Открываем библиотеку…',async()=>{
+        let data
+        try {data=await post('catalog')}
+        catch(err) {
+          view(err.message)
+          if(!list.linked)button(body,'Проверить подключение',catalog,'confirm')
+          backToShelf()
+          return
+        }
+        list.linked=true
+        view('')
+        add(body,'h3','Мои квизы')
+        add(body,'p','Свободно на ТВ '+size(list.free)+' · резерв '+size(list.reserve))
+        if(!data.items.length)add(body,'p','Опубликуй квиз из редактора. Он появится здесь.')
+        for(const item of data.items){
+          const card=add(body,'section','')
+          const old=list.items.find(i=>i.id===item.id)
+          const ready=old && old.complete && old.revision===item.revision
+          const next=old && old.revision<item.revision
+          add(card,'small',next?'Есть обновление':ready?'✓ Готов офлайн':old?'Проверь файлы на ТВ':'В облаке')
+          add(card,'h3',item.title)
+          add(card,'p','Редакция '+item.revision+' · '+size(item.bytes))
+          if(item.minVersion>6){
+            add(card,'p','Сначала обнови приложение на ТВ.')
+            continue
+          }
+          if(ready && !selected(item.id)){
+            button(card,'Выбрать на ТВ',()=>run('Открываем…',async()=>{
+              await post('select',{id:item.id,revision:item.revision})
+              finish()
+            },true),'',true)
+          }
+          button(card,next?'Посмотреть обновление':'Открыть',()=>prepare({published:{
+            library:data.library,id:item.id,revision:item.revision
+          }}),'',!!ready).dataset.published=item.id
+        }
+        backToShelf()
+      })
+    }
+
+    function history(offset=0){
+      run('Сверяем итоги…',async()=>{
+        const result=await post('receipts',{offset})
+        view('Завершённых игр · '+result.count+' · '+size(result.bytes))
+        for(const record of result.items){
+          const card=add(body,'section','')
+          add(card,'small',record.sent?'✓ Отправлено':'На телевизоре')
+          add(card,'h3',record.title)
+          add(card,'p',new Date(record.ended).toLocaleString('ru-RU'))
+          if(!record.sent)button(card,'Отправить итоги',()=>{
+            if(!window.confirm('Передать владельцу подключённой библиотеки итоги «'+record.title+'»? В них есть названия команд, баллы и оценки.'))return
+            run('Передаём итоги…',async()=>{
+              await post('sendReceipt',{id:record.id,library:result.library})
+              await showList('Итоги отправлены. Копия осталась на ТВ.')
+            },true)
+          },'',true).dataset.send=record.id
+        }
+        if(offset>0)button(body,'Новее',()=>history(Math.max(0,offset-10)),'',true)
+        if(result.count>offset+10)button(body,'Раньше',()=>history(offset+10),'',true)
+        backToShelf()
+      })
+    }
+
     async function showList(message = '', recent) {
       list = await post('list')
       if (!panel.isConnected) return
@@ -224,6 +307,18 @@
         add(card, 'small', '✓ Выбран · онлайн')
         add(card, 'h3', list.title)
       }
+      const cloud=add(body,'section','')
+      if(list.linked){
+        button(cloud,'Мои квизы',catalog,'catalog')
+        button(cloud,'Передать результаты',()=>history(),'history',true)
+        button(cloud,'Отключить библиотеку',()=>{
+          if(!window.confirm('Отключить библиотеку? Установленные квизы и история останутся на этом ТВ.'))return
+          run('Отключаем…',async()=>{
+            const result=await post('disconnect')
+            await showList(result.revoked?'Библиотека отключена':'На ТВ доступ отключён. Отзови его также в редакторе.')
+          },true)
+        },'disconnect',true)
+      }else button(cloud,'Подключить библиотеку',connect,'link')
       const form = add(body, 'form', '')
       const url = add(form, 'input', '', 'url')
       url.type = 'url'
@@ -267,7 +362,7 @@
       run('Проверяем пакет…', async () => {
         const { manifest, parts } = source.file ? await unpack(source.file) : {}
         if (!panel.isConnected) return
-        const plan = await post('plan', manifest ? { manifest } : { url: source.url })
+        const plan = await post('plan', manifest ? { manifest } : source.published ? {published:source.published} : { url: source.url })
         ticket = plan.ticket
         if (!panel.isConnected) return cancel()
         view('')

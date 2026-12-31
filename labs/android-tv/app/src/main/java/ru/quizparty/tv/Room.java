@@ -16,6 +16,8 @@ import java.util.List;
 final class Room {
     interface Store {
         String read() throws Exception;
+        // Set only by a physical confirmation in the Android activity.
+        default ChangedNetwork networkApproval() { return null; }
         default java.io.File history() { return null; }
         void save(String json) throws Exception;
     }
@@ -24,8 +26,19 @@ final class Room {
         default String boot() { return "fixture"; }
     }
     static final class ChangedNetwork extends Exception {
-        final String expected;
-        ChangedNetwork(String origin) { expected = origin; }
+        final String expected, next;
+        private final String joining;
+        private final int revision;
+        ChangedNetwork(JSONObject state, String origin) throws Exception {
+            expected = state.getString("origin");
+            next = origin;
+            joining = state.getString("join");
+            revision = state.getInt("rev");
+        }
+        boolean approves(JSONObject state, String origin) throws Exception {
+            return next.equals(origin) && expected.equals(state.getString("origin"))
+                    && joining.equals(state.getString("join")) && revision == state.getInt("rev");
+        }
     }
     static final class Refused extends Exception {
         Refused(String reason) { super(reason); }
@@ -57,6 +70,7 @@ final class Room {
     private int liveEpoch;
     synchronized int liveEpoch() { return liveEpoch; }
     synchronized boolean hidden() { return hidden; }
+    synchronized boolean liveBlocked() { return hidden || !state.optString("pair").isEmpty(); }
 
     private void suspendLive() throws Exception {
         if (!state.has("live")) return;
@@ -65,7 +79,7 @@ final class Room {
         liveEpoch++;
         JSONObject draft=new JSONObject(state.toString());
         if(freezeDraft(draft.getJSONObject("live"))){
-            disk.save(draft.toString());
+            commit(draft.toString());
             state=draft;
         }
     }
@@ -93,7 +107,7 @@ final class Room {
             // The same live WebView will resume the same media element.
             JSONObject draft = new JSONObject(state.toString());
             draft.put("paused", remaining(state, now)).put("rev", state.getInt("rev") + 1);
-            disk.save(draft.toString());
+            commit(draft.toString());
             state = draft;
         } else if ("loading".equals(state.getString("phase"))) hideDisplay();
     }
@@ -104,7 +118,7 @@ final class Room {
         if ("loading".equals(state.getString("phase")) && !state.optBoolean("pauseOnReady")) {
             JSONObject draft = new JSONObject(state.toString());
             draft.put("pauseOnReady", true).put("rev", state.getInt("rev") + 1);
-            disk.save(draft.toString());
+            commit(draft.toString());
             state = draft;
         } else displayLost();
     }
@@ -148,7 +162,7 @@ final class Room {
         draft.remove("activeSeconds");
         draft.put("selected", next.getString("id")).put("edition", next.getInt("revision"))
                 .put("source", url).put("remote", url.isEmpty() ? null : next).put("rev", state.getInt("rev") + 1);
-        disk.save(draft.toString());
+        commit(draft.toString());
         state = draft;
         source = url;
         pack = next;
@@ -181,7 +195,7 @@ final class Room {
         require(liveMatch(game)&&data.length()<=4*1024*1024,"Не удалось сохранить игру");
         JSONObject draft=new JSONObject(state.toString()), live=draft.getJSONObject("live");
         updateLive(live,data,new JSONObject(data).getJSONObject("session"));
-        disk.save(draft.toString());
+        commit(draft.toString());
         state=draft;
     }
 
@@ -220,6 +234,18 @@ final class Room {
     }
 
     private final Store disk;
+    private boolean storageProblem;
+    synchronized boolean storageProblem() { return storageProblem; }
+
+    private void commit(String next) throws Exception {
+        try {
+            disk.save(next);
+            storageProblem = false;
+        } catch (Exception failed) {
+            storageProblem = true;
+            throw failed;
+        }
+    }
     private final Clock clock;
     private final String origin;
     final String screen = token();
@@ -251,7 +277,7 @@ final class Room {
         String old = disk.read();
         if (old == null) {
             state = fresh();
-            disk.save(state.toString());
+            commit(state.toString());
         } else {
             state = new JSONObject(old);
             source = state.optString("source", "");
@@ -287,22 +313,57 @@ final class Room {
             state.getJSONArray("revealed");
             if ("final".equals(state.getString("phase")) && !state.has("result")) {
                 state.put("result", result(state).toString());
-                disk.save(state.toString());
+                commit(state.toString());
             }
-            // Browser identities are scoped to one LAN origin. Never move a live
-            // roster to an address at which none of its members can sign in.
-            if (state.has("origin") && !origin.equals(state.getString("origin"))
-                    && state.getJSONArray("teams").length() > 0 && !state.getString("phase").equals("final"))
-                throw new ChangedNetwork(state.getString("origin"));
+            if (state.has("origin") && !origin.equals(state.getString("origin"))) {
+                ChangedNetwork approval = disk.networkApproval();
+                if (state.getJSONArray("teams").length() > 0 &&
+                        (approval == null || !approval.approves(state,origin)))
+                    throw new ChangedNetwork(state,origin);
+                relocate();
+            }
             if ("question".equals(state.getString("phase")) && state.getLong("paused") == 0
                     && !clock.boot().equals(state.optString("boot"))) {
                 state.put("phase", "closed").put("deadline", 0L).put("rev", state.getInt("rev") + 1);
-                disk.save(state.toString());
+                commit(state.toString());
             } else if ("question".equals(phase(state, clock.now())) &&
                     questions().getJSONObject(state.getInt("index")).has("media")) {
                 displayLost();
             }
         }
+    }
+
+    // Browser credentials belong to one origin. Commit the new origin, frozen
+    // turn and invalidation of every old capability as a single transaction.
+    // Stable public team UUIDs, answer sheets, hidden bids and results survive.
+    private void relocate() throws Exception {
+        JSONObject next = new JSONObject(state.toString());
+        String current = phase(next, clock.now());
+        if (next.has("live")) freezeDraft(next.getJSONObject("live"));
+        else if ("question".equals(current) && next.getLong("paused") == 0) {
+            if (clock.boot().equals(next.optString("boot"))) {
+                long left = remaining(next,clock.now());
+                if (left > 0) next.put("paused",left);
+                else next.put("phase","closed").put("deadline",0L);
+            } else next.put("phase","closed").put("deadline",0L);
+        } else if ("loading".equals(current)) next.put("pauseOnReady",true);
+        if (!next.optString("turn").isEmpty()) next.put("turn",token());
+        if (!next.optString("mediaKey").isEmpty()) {
+            next.put("mediaKey",token());
+            if ("question".equals(current)) next.put("recovering",true);
+        }
+        next.remove("move");
+        next.remove("privatePair");
+        next.put("origin",origin).put("host","").put("pair",token()).put("join",token())
+                .put("rev",next.getInt("rev")+1);
+        JSONArray teams = next.getJSONArray("teams");
+        for (int i=0;i<teams.length();i++) {
+            JSONObject t = teams.getJSONObject(i);
+            t.put("id",token()).put("awaitingPhone",true);
+            t.remove("receipt");
+        }
+        commit(next.toString());
+        state=next;
     }
 
     // Renderer death can leave the LAN server alive. Freeze immediately,
@@ -315,7 +376,7 @@ final class Room {
         JSONObject draft = new JSONObject(state.toString());
         draft.put("paused", remaining(state, now)).put("rev", state.getInt("rev") + 1);
         if (media) draft.put("recovering", true).put("mediaKey", token()).put("failed", false);
-        disk.save(draft.toString());
+        commit(draft.toString());
         state = draft;
     }
 
@@ -404,7 +465,7 @@ final class Room {
             // scans the QR. Media readiness is not a new question, either.
             if (existing != null && (action.equals("pause") || action.equals("ready") || action.equals("problem")))
                 draft.getJSONObject("move").put("rev", draft.getInt("rev"));
-            disk.save(draft.toString());
+            commit(draft.toString());
             state = draft;
         }
         boolean cached = action.equals("state") &&
@@ -423,7 +484,7 @@ final class Room {
             require(!id.equals(screen) && team == null && s.getString("pair").length() > 0
                     && s.getString("pair").equals(b.getString("code")), "Код уже использован");
             s.remove("move");
-            s.put("host", id).put("pair", "").remove("privatePair");
+            s.put("origin",origin).put("host", id).put("pair", "").remove("privatePair");
             return;
         }
         if (action.equals("reconnect") || action.equals("cancelPair")) {
@@ -463,13 +524,13 @@ final class Room {
                     offer.getString("code").equals(code), "Попроси у ведущего новый QR-код");
             JSONObject target = member(teams, offer.getString("from"));
             require(target != null, "Команда не найдена");
-            target.put("id", id).put("receipt", code);
+            target.put("id", id).put("receipt", code).remove("awaitingPhone");
             s.remove("move");
             s.put("rev", s.getInt("rev") + 1);
             return;
         }
         if (action.equals("leaveLive")) {
-            require(host && liveMatch(b.optString("game")) && integer(b,"rev")==s.getInt("rev"),"Игра сменилась");
+            require(host && !liveBlocked() && liveMatch(b.optString("game")) && integer(b,"rev")==s.getInt("rev"),"Игра сменилась");
             JSONObject live=s.getJSONObject("live");
             if(live.has("data")){
                 JSONObject data=new JSONObject(live.getString("data"));
@@ -803,6 +864,15 @@ final class Room {
                 .put("volume", state.optInt("volume", 100));
         boolean pairing = !state.getString("pair").isEmpty();
         boolean privatePair = pairing && state.optBoolean("privatePair");
+        if (host && storageProblem) out.put("storageProblem",true);
+        if (host && !end) {
+            JSONArray waiting = new JSONArray();
+            for (int i = 0; i < teams.length(); i++) {
+                JSONObject t = teams.getJSONObject(i);
+                if (t.optBoolean("awaitingPhone")) waiting.put(t.getString("name"));
+            }
+            if (waiting.length() != 0) out.put("awaitingPhones",waiting);
+        }
         if(state.has("live")){
             String game=state.getJSONObject("live").getString("id");
             out.put("live",game);

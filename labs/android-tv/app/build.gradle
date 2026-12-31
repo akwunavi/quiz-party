@@ -39,8 +39,8 @@ android {
     applicationVariants.all { variant ->
         if (variant.buildType.name == 'compact') {
             variant.outputs.all {
-                versionCodeOverride = stable ? releaseCode.toInteger() : 5
-                versionNameOverride = stable ? "1.${releaseCode}" : '0.5'
+                versionCodeOverride = stable ? releaseCode.toInteger() : 6
+                versionNameOverride = stable ? "1.${releaseCode}" : '0.6'
             }
         }
     }

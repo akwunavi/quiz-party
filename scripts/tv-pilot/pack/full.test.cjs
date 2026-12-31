@@ -18,7 +18,7 @@ module.exports = async function checkFull(out, temp, fixture) {
   round.questions[0].service.layout = { question: layout }
   round.questions[0].media.voice = 'noise.wav'
   const source = JSON.stringify(input)
-  const {file,manifest:m} = await tv.compile(input, options)
+  const {file,blobs,manifest:m} = await tv.compile(input, options)
   assert.equal(JSON.stringify(input),source)
   assert.equal(m.format, 2)
   assert.equal(m.game.id,m.id)
@@ -32,6 +32,7 @@ module.exports = async function checkFull(out, temp, fixture) {
   let pos = 4 + bytes.readUInt32LE(0)
   assert.deepEqual(JSON.parse(bytes.subarray(4,pos)),m)
   for (const f of m.files) {
+    assert.deepEqual(Buffer.from(await blobs.get(f.hash).arrayBuffer()), bytes.subarray(pos,pos + f.bytes))
     assert.equal(createHash('sha256').update(bytes.subarray(pos,pos + f.bytes)).digest('hex'), f.hash)
     pos += f.bytes
   }
@@ -85,7 +86,21 @@ module.exports = async function checkFull(out, temp, fixture) {
   await assert.rejects(tv.compile(all,options),/бульдогами/)
   const complete = (await tv.compile(all,{...options, theme:'theatre',decor:async key=>new Blob([key])})).manifest
   assert.equal(complete.game.rounds.length,18)
-  assert.equal(Object.keys(complete.decor).length,72)
+  assert.equal(Object.keys(complete.decor).length,67)
+  assert.ok(complete.decor['arena/theatre/track.jpg'])
+  assert.ok(!complete.decor['arena/night-stadium.webp'])
+  assert.ok(!complete.decor['arena/village_2.webp'])
+  const race = arenaId => ({mechanic:'race',title:'Забег',questions:[],settings:{arenaId}})
+  async function sets(theme, ...ids) {
+    return (await tv.compile({...all,rounds:ids.map(race)},
+      {...options,theme,decor:async key=>new Blob([key])})).manifest.decor
+  }
+  const winter = await sets('theatre','winter')
+  assert.ok(winter['arena/village_mid.webp'] && winter['arena/butterfly.webp'])
+  assert.ok(!winter['arena/theatre/city.jpg'] && !winter['arena/night-stadium.webp'])
+  const mixed = await sets('classic','winter','night')
+  assert.ok(mixed['arena/village_mid.webp'] && mixed['arena/night-stadium.webp'])
+  assert.ok(!mixed['arena/theatre/track.jpg'])
   assert.ok(complete.decor['bulldog/pups/race/run.webp'])
   assert.ok(!JSON.stringify(complete.game).includes('noise.wav'))
   assert.ok(!JSON.stringify(complete.game).includes('shape.webp'))

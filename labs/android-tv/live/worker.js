@@ -9,7 +9,7 @@ import { computeRoundScores, computeTotals } from 'web/lib/totals.ts'
 import { defaultState, createApiHandler, pausePatch } from 'tv:server'
 let auth, lease, game, st, dirty, api
 async function exchange(body) {
-  const r = await fetch('/engine',{method:'POST',headers:{'Content-Type':'application/json','X-Quiz':auth},
+  const r = await fetch('/engine',{method:'POST',signal:self.AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','X-Quiz':auth},
     body:JSON.stringify({...body,lease,game})})
   if (!r.ok) throw Error('TV '+r.status)
   return r.json()
@@ -68,6 +68,12 @@ async function dispatch(task) {
     if(method!=='GET') {
       if(route==='/api/answers'&&method==='POST') {
         if(!canSubmit(st, actor, body))return refuse(410)
+        // A lost ACK can cause a retry with a new updated_at. Report the
+        // previous durable receipt without changing priority or writing flash.
+        if(body.every(row=>st.answers.some(a=>a.game_id===game && a.team_id===actor &&
+            a.round_number===row.round_number && a.question_ref===row.question_ref &&
+            a.answer_text===row.answer_text && (!Object.hasOwn(row,'stake') || (a.stake??null)===(row.stake??null)))))
+          return {status:200,body:{ok:true,count:body.length}}
       } else if(route==='/api/topic'&&method==='POST') {
         if(!['mine','answer','bid','status','check'].includes(body?.op)||body.team&&body.team!==actor)return refuse()
         if(body.team)body.ticket=actor

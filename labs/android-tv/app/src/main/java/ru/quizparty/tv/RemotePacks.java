@@ -17,11 +17,13 @@ import static ru.quizparty.tv.PackSpec.check;
 final class RemotePacks {
     static final class RangeUnavailable extends Exception { }
     private final String fixture;
+    CatalogClient catalog;
+    void attach(java.io.File history){catalog=new CatalogClient(fixture,history);}
     RemotePacks() { this(null); }
     RemotePacks(String fixture) { this.fixture = fixture; }
 
     void validate(String url) throws Exception {
-        check(url.length() <= 384 && (url.equals(fixture) || url.matches(
+        check(url.length() <= 384 && (url.equals(fixture) || catalog!=null&&catalog.privateUrl(url) || url.matches(
                 "https://(ivan-quiz-party\\.ru/|akwunavi\\.github\\.io/quiz-party/)tv-packs/([a-zA-Z0-9_-]+/){1,6}manifest\\.json")),
                 "Нужна ссылка на manifest.json из tv-packs");
     }
@@ -32,6 +34,7 @@ final class RemotePacks {
         try {
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
+            if(catalog!=null)catalog.authorize(conn,url);
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Accept-Encoding", "identity");

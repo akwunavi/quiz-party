@@ -103,6 +103,13 @@ final class Results {
         }
     }
 
+    static synchronized JSONObject receipt(File folder,String id) throws Exception {
+        require(id.matches(NAME));
+        JSONObject row=checked(new JSONObject(new String(read(new File(folder,id)),StandardCharsets.UTF_8)));
+        require(id.equals(row.getString("id")));
+        return row;
+    }
+
     private static String activeId(String current) {
         if (current.isEmpty()) return "";
         try { return checked(new JSONObject(current)).getString("id"); }

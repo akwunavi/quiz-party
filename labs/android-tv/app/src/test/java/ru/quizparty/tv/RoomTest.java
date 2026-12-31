@@ -2,12 +2,19 @@ package ru.quizparty.tv;
 
 import org.json.JSONObject;
 import org.junit.Test;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 
 public class RoomTest {
     private static class Memory implements Room.Store {
         String json;
         boolean fail;
+        Room.ChangedNetwork approval;
+        public Room.ChangedNetwork networkApproval() { return approval; }
         java.io.File history;
         public java.io.File history() { return history; }
         public String read() { return json; }
@@ -58,9 +65,12 @@ public class RoomTest {
         assertThrows(Room.Refused.class, () -> action(one, "reconnect"));
         disk.fail = true;
         assertThrows(java.io.IOException.class, () -> answer(one, 1));
+        assertTrue(action(host, "state").getBoolean("storageProblem"));
+        assertFalse(action(one, "state").has("storageProblem"));
         disk.fail = false;
         assertEquals(-1, action(one, "state").getInt("choice"));
         assertEquals(1, answer(one, 1).getInt("choice"));
+        assertFalse(action(host, "state").has("storageProblem"));
         answer(one, 1);
         assertThrows(Room.Refused.class, () -> answer(one, 0));
         boot();
@@ -121,6 +131,126 @@ public class RoomTest {
         assertEquals("closed", action(host, "state").getString("phase"));
         assertEquals(1, action(one, "state").getInt("choice"));
         assertThrows(Room.Refused.class, () -> answer(two, 1));
+    }
+
+    @Test public void routerReplacementRequiresLocalConfirmationAndIndividualCodes() throws Exception {
+        lobby();
+        String next = "http://192.168.10.3:7331";
+        String oldTurn = answer(one,1).getString("turn");
+        disk.approval = assertThrows(Room.ChangedNetwork.class, () -> new Room(next,disk,()->time));
+        String oldCode = offer();
+        // Another command changed the roster revision since the dialog opened.
+        disk.approval = assertThrows(Room.ChangedNetwork.class, () -> new Room(next,disk,()->time));
+        assertThrows(Room.ChangedNetwork.class, () -> new Room("http://192.168.10.4:7331",disk,()->time));
+        String before = disk.json;
+        time += 7000;
+        disk.fail = true;
+        assertThrows(java.io.IOException.class, () -> new Room(next,disk,()->time));
+        assertEquals(before,disk.json);
+        disk.fail = false;
+        room = new Room(next,disk,()->time);
+        disk.approval = null;
+        for(String previous:new String[]{host,one,two}) {
+            assertThrows(Room.Refused.class,()->action(previous,"state"));
+            assertFalse(disk.json.contains(previous));
+        }
+        assertFalse(disk.json.contains(join));
+        assertThrows(Room.Refused.class,()->action(Room.token(),"takeTeam","code",oldCode));
+        String link = action(room.screen,"state").getString("link");
+        assertTrue(link.startsWith(next+"/#host="));
+        String presenter=Room.token(), first=Room.token(), second=Room.token();
+        JSONObject setup = action(presenter,"pair","code",link.split("=")[1]);
+        assertEquals(2,setup.getJSONArray("awaitingPhones").length());
+        assertTrue(setup.getBoolean("paused"));
+        assertEquals(23000,setup.getLong("ms"));
+        String a = action(presenter,"transfer","rev",setup.getInt("rev"),"name","Первая")
+                .getString("link").split("=")[1];
+        assertFalse(action(room.screen,"state").toString().contains(a));
+        JSONObject restored = action(first,"takeTeam","code",a);
+        assertEquals(1,restored.getInt("choice"));
+        assertNotEquals(oldTurn,restored.getString("turn"));
+        assertFalse(restored.has("awaitingPhones"));
+        assertThrows(Room.Refused.class,()->action(first,"answer","index",0,"turn",oldTurn,
+                "previous",1,"choice",0));
+        assertThrows(Room.Refused.class,()->action(second,"takeTeam","code",a));
+        JSONObject current = action(presenter,"state");
+        assertEquals("Вторая",current.getJSONArray("awaitingPhones").getString(0));
+        String b = action(presenter,"transfer","rev",current.getInt("rev"),"name","Вторая")
+                .getString("link").split("=")[1];
+        assertNotEquals(a,b);
+        assertEquals(-1,action(second,"takeTeam","code",b).getInt("choice"));
+        time += 90000;
+        current = action(presenter,"state");
+        assertFalse(current.has("awaitingPhones"));
+        assertEquals(23000,action(presenter,"resume","rev",current.getInt("rev")).getLong("ms"));
+    }
+
+    @Test public void publicTeamAndLiveGameSurviveNetworkChange() throws Exception {
+        lobby();
+        JSONObject state = new JSONObject(disk.json).put("phase","lobby");
+        for (int i=0;i<2;i++) state.getJSONArray("teams").getJSONObject(i)
+                .put("public","public-"+i).put("color","#4487CC");
+        long stamp=System.currentTimeMillis()-90_000;
+        JSONObject session=new JSONObject().put("phase","question").put("paused_at",JSONObject.NULL).put("state_rev",4);
+        JSONObject data=new JSONObject().put("session",session).put("rev",8)
+                .put("answers",new org.json.JSONArray().put(new JSONObject().put("team_id","public-0").put("stake",3)));
+        disk.json=state.put("live",new JSONObject().put("id","game").put("seq",3)
+                .put("savedAt",stamp-4000).put("recoveredAt",stamp).put("data",data.toString())).toString();
+        String next="http://10.23.1.4:7331";
+        disk.approval=assertThrows(Room.ChangedNetwork.class,()->new Room(next,disk,()->time));
+        room=new Room(next,disk,()->time);
+        assertThrows(Room.Refused.class,()->room.authorizeLive(one,"game"));
+        assertThrows(Room.Refused.class,()->room.authorizeLive(host,"game"));
+        String presenter=Room.token(), captain=Room.token();
+        String code=action(room.screen,"state").getString("link").split("=")[1];
+        JSONObject setup=action(presenter,"pair","code",code);
+        assertEquals("game",setup.getString("live"));
+        assertEquals(2,setup.getJSONArray("awaitingPhones").length());
+        String offer=action(presenter,"transfer","rev",setup.getInt("rev"),"name","Первая","game","game")
+                .getString("link").split("=")[1];
+        assertEquals("public-0",action(captain,"takeTeam","code",offer).getJSONObject("team").getString("id"));
+        assertEquals("public-0",room.authorizeLive(captain,"game"));
+        JSONObject saved=new JSONObject(new JSONObject(disk.json).getJSONObject("live").getString("data"));
+        assertEquals(stamp,java.time.Instant.parse(saved.getJSONObject("session").getString("paused_at")).toEpochMilli());
+        assertEquals(5,saved.getJSONObject("session").getInt("state_rev"));
+        assertEquals(data.getJSONArray("answers").toString(),saved.getJSONArray("answers").toString());
+    }
+
+    @Test public void inFlightActionCannotCommitAfterPresenterTransfer() throws Exception {
+        boot();
+        action(host,"pair","code",action(room.screen,"state").getString("link").split("=")[1]);
+        action(one,"join","name","Первая","code",action(room.screen,"state").getString("link").split("=")[1]);
+        // Select a small in-memory web game. No network request is made.
+        room.begin(host,0,false);
+        room.select(new JSONObject().put("format",2).put("id","test").put("revision",1)
+                .put("title","Игра").put("seconds",30).put("game",new JSONObject())
+                .put("questions",new org.json.JSONArray().put(new JSONObject())),"https://example.invalid");
+        room.release();
+        String game=action(host,"start","rev",1).getString("live");
+        LiveBridge bridge=new LiveBridge(room);
+        JSONObject open=bridge.tick(room.screen,new JSONObject().put("game",game).put("open",true));
+        JSONObject poll=new JSONObject().put("game",game).put("lease",open.getString("lease"));
+        ExecutorService pool=Executors.newSingleThreadExecutor();
+        try {
+            Future<JSONObject> sent=pool.submit(()->bridge.submit(host,
+                    new JSONObject().put("game",game).put("method","PATCH").put("path","/api/session")));
+            JSONObject task=bridge.tick(room.screen,poll);
+            for (int i=0;i<3 && task.optBoolean("idle");i++) task=bridge.tick(room.screen,poll);
+            assertEquals("host",task.getString("actor"));
+            String code=action(room.screen,"reconnect").getString("link").split("=")[1];
+            assertThrows(Room.Refused.class,()->action(host,"leaveLive","rev",2,"game",game));
+            String newHost=Room.token();
+            action(newHost,"pair","code",code);
+            String after=disk.json;
+            JSONObject forged=new JSONObject().put("session",new JSONObject().put("phase","finale"));
+            poll.put("done",task.getString("id")).put("result",new JSONObject().put("status",200))
+                    .put("data",forged.toString());
+            assertThrows(Room.Refused.class,()->bridge.tick(room.screen,poll));
+            assertThrows(ExecutionException.class,()->sent.get(2,TimeUnit.SECONDS));
+            assertEquals(after,disk.json);
+            assertEquals("host",room.authorizeLive(newHost,game));
+            assertThrows(Room.Refused.class,()->room.authorizeLive(host,game));
+        } finally { pool.shutdownNow(); }
     }
 
     private String offer() throws Exception {

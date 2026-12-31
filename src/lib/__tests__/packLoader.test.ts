@@ -15,6 +15,11 @@ function makeBuilder<T>(result: T) {
     select: () => builder,
     eq: () => builder,
     order: () => builder,
+    range: (first: number, last: number) => {
+      const all = [...questionsRow, { ...questionsRow[0], id: 'hidden', hidden: true }]
+      // PostgREST вправе отдать меньше строк, чем запросил редактор.
+      return Promise.resolve({ data: all.slice(first, Math.min(first + 1, last + 1)), count: all.length, error: null })
+    },
     in: () => builder,
     single: () => builder,
     then: (resolve: (v: T) => void, reject: (e: unknown) => void) =>
@@ -99,6 +104,14 @@ describe('packLoader: порядок источников', () => {
     const { loadPack } = await import('../packLoader')
     const loaded = await loadPack('p1')
     expect((loaded as unknown as { legacy: boolean }).legacy).toBe(true)
+  })
+
+  it('при выгрузке дочитывает все страницы обычного пакета, не меняет кеш игры', async () => {
+    const { loadPack } = await import('../packLoader')
+    const { readPack } = await import('../packCache')
+    const pack = await loadPack('p1', true, true)
+    expect(pack.rounds[0].questions.map(q => q.id)).toEqual(['q1', 'hidden'])
+    expect(await readPack('p1')).toBeNull()
   })
 
   it('редактор не открывает устаревшую игровую копию без скрытых вопросов', async () => {

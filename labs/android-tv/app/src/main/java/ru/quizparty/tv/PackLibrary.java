@@ -108,16 +108,36 @@ final class PackLibrary {
         room.begin(host, rev, op.equals("list") || op.equals("select"));
         try {
             JSONObject ok = new JSONObject().put("ok", true);
-            if (op.equals("list")) return room.catalog().put("temporary", shelf.temporary());
+            CatalogClient catalog=remote==null?null:remote.catalog;
+            if (op.equals("list")) return room.catalog().put("temporary", shelf.temporary())
+                    .put("linked",catalog!=null&&catalog.linked());
+            if(catalog!=null)switch(op) {
+                case "link": return catalog.link();
+                case "catalog": return catalog.catalog();
+                case "disconnect":
+                    check(!room.catalog().getBoolean("online"),"Выбери пакет на ТВ перед отключением");
+                    ticket=null;
+                    return catalog.disconnect();
+                case "receipts": return catalog.receipts(body.optInt("offset"));
+                case "sendReceipt": return catalog.send(body);
+                default: break;
+            }
             if (op.equals("clearTransfer")) {
                 shelf.clear(body.getString("token"));
                 ticket = null;
                 return ok;
             }
             if (op.equals("plan")) {
-                String link = body.optString("url", "");
+                boolean published=body.has("published");
+                String link = published ? catalog.manifest(body.getJSONObject("published")) : body.optString("url", "");
+                check(published || catalog==null || !catalog.privateUrl(link),"Открой квиз из каталога");
                 JSONObject pack = link.isEmpty() ? body.getJSONObject("manifest") : remote.manifest(link);
                 PackSpec.validate(pack);
+                if(published) {
+                    JSONObject ref=body.getJSONObject("published");
+                    check(pack.getString("id").equals(ref.getString("id"))&&pack.getInt("revision")==ref.getInt("revision"),
+                            "Редакция изменилась. Обнови каталог");
+                }
                 ticket = null;
                 installing = link.isEmpty();
                 if (!installing) shelf.pause();

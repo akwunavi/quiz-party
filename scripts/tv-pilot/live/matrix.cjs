@@ -1,5 +1,5 @@
-// Smoke-test the 18 question screens with the APK's actual LAN bridge. Deliberately
-// seed a playable stage from the host for each round rather than simulate all turns.
+// First check all seven browser screens at representative live stages. Then
+// play a fresh game through the LAN bridge and verify its scores and archive.
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -14,6 +14,10 @@ function round(mechanic, i) {
     case 'test_stop':
       q.answer = {mode:'choice',correct_choice:'А',display:'Рим',choices:
         ['Рим','Париж','Берлин','Москва'].map((text,j)=>({text,key:'АБВГ'[j]}))}
+      if(mechanic==='test_stop') r.questions=[q,{...q,text:'Второй вопрос'},{...q,text:'Третий вопрос'}]
+      break
+    case 'thematic_x2':
+      r.questions=[q,{...q,text:'Финальный вопрос',is_final_question:true}]
       break
     case 'rebus':
       q.service = {word1:'Рыба',word2:'Лес'}
@@ -49,6 +53,7 @@ function round(mechanic, i) {
       break
     case 'melody_duel':
     case 'maze':
+      r.settings=mechanic==='maze' ? {chooseMode:'phones',perCorrect:1,placePoints:[0,0,0,0]} : {bidMode:'phones'}
       q.media.question = ['noise.wav']
       r.questions = Array.from({length:10},(_,n)=>({...q,text:'Звук '+(n+1)}))
       break
@@ -153,6 +158,7 @@ module.exports = async function matrix({screen,host,devices,call,open}){
   const rounds = await install(screen,host,call,(await call(host,'state')).rev)
   const display = await open(tv,1280), remote = await open(host,375)
   const teams = await Promise.all(devices.map((d,i)=>open(d,[320,360,375,390,430][i])))
+  const browser = display.context().browser()
   const pages = [display,remote,...teams]
   const errors = []
   for(const p of pages){
@@ -257,4 +263,5 @@ module.exports = async function matrix({screen,host,devices,call,open}){
   }finally{
     await Promise.all(pages.map(p=>p.close().catch(()=>{})))
   }
+  await require('./scored.cjs')({screen,host,devices,call,browser})
 }

@@ -169,3 +169,5 @@ body.host { margin: 0; padding: 0; background: #101317 }
 body.host > header, body.host > footer { display: none }
 body.host #stage { max-width: none; text-align: left; width: 100% }
 body.host #notice { z-index: 11000; pointer-events: none }
+
+#shelf-code { display:block; font: bold 26px/1.6 monospace; letter-spacing:.12em; color:#ffe5a0; text-align:center; user-select:all }

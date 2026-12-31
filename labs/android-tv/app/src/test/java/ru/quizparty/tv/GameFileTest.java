@@ -79,6 +79,54 @@ public class GameFileTest {
         start();
     }
 
+    @Test public void newRouterAfterPowerCutPreservesLastTimerAndPhoneRecovery() throws Exception {
+        game();
+        answer(1);
+        time += 12_345;
+        disk.checkpoint();
+        epoch = "second";
+        time = 12;
+        String next = "http://192.168.1.4:7331";
+        Room.ChangedNetwork move = assertThrows(Room.ChangedNetwork.class, () -> new Room(next,store(),clock));
+        disk = new GameFile(dir.getRoot(),clock,move);
+        room = new Room(next,disk,clock);
+        disk.ready();
+        String presenter = Room.token();
+        call(presenter,"pair","code",link());
+        // A second restart between host and captain pairing must not revert
+        // the change, silently claim any team or consume the frozen clock.
+        epoch = "third";
+        disk = store();
+        room = new Room(next,disk,clock);
+        disk.ready();
+        JSONObject current = call(presenter,"state");
+        assertEquals(17_655L,current.getLong("ms"));
+        assertEquals("Сосны",current.getJSONArray("awaitingPhones").getString(0));
+        assertThrows(Room.Refused.class, () -> call(host,"state"));
+        assertThrows(Room.Refused.class, () -> call(captain,"state"));
+        String code = call(presenter,"transfer","rev",current.getInt("rev"),"name","Сосны")
+                .getString("link").split("=")[1];
+        JSONObject restored = call(Room.token(),"takeTeam","code",code);
+        assertEquals(1,restored.getInt("choice"));
+        assertTrue(restored.getBoolean("paused"));
+        assertFalse(call(presenter,"state").has("awaitingPhones"));
+    }
+
+    @Test public void forceStoppedAppDoesNotSpendGameTimeWhileItIsOffline() throws Exception {
+        game();
+        answer(2);
+        time += 6_000;
+        disk.checkpoint();
+        time += 80_000;
+        start();
+        assertTrue(call(host,"state").getBoolean("paused"));
+        assertEquals(24_000,call(host,"state").getLong("ms"));
+        assertEquals(2,call(captain,"state").getInt("choice"));
+        time += 80_000;
+        start();
+        assertEquals(24_000,call(host,"state").getLong("ms"));
+    }
+
     @Test public void activeTimerAndAnswerSurvivePowerLoss() throws Exception {
         game();
         answer(1);

@@ -17,7 +17,7 @@ const auth = display || JSON.parse(sessionStorage.getItem('quiz-tv') || localSto
 const id = location.hash.replace(/^#\/?/,'')
 const headers = {'Content-Type':'application/json','X-Quiz':auth}
 const call = async (data:Record<string, unknown>) => {
-  const res=await original('/api',{method:'POST',headers,body:JSON.stringify(data)})
+  const res=await original('/api',{method:'POST',headers,body:JSON.stringify(data),signal:window.AbortSignal.timeout(6000)})
   const value=await res.json()
   if(!res.ok){
     if(res.status===409 && data.action==='state' && !display)home()
@@ -68,7 +68,7 @@ window.tvRendered=true
 async function start(){
   const init=await call({action:'state'})
   if(!init.live||init.live!==id)return home()
-  if(init.role==='screen')connect()
+  if(init.role==='screen'){pairing(init);connect()}
   if(init.role==='player'){
     if(JSON.parse(localStorage.getItem('qp-team')||'null')?.id!==init.team.id){
       localStorage.removeItem('qp-answer-queue')
@@ -93,7 +93,7 @@ async function start(){
       home()
       return new Response('{"ok":true}',{status:200})
     }
-    const res=await original('/live',{method:'POST',headers,body:JSON.stringify(req),signal:config.signal})
+    const res=await original('/live',{method:'POST',headers,body:JSON.stringify(req),signal:config.signal??window.AbortSignal.timeout(9000)})
     if(!res.ok)throw Error((await res.json()).error)
     const r=await res.json()
     return new Response(r.status===204? null : JSON.stringify(r.body),{status:r.status,headers:r.headers})
@@ -109,14 +109,23 @@ async function start(){
     try { host=await call({action:'state'}) }
     catch(e){status.textContent=e.message;return}
     if(host.role!=='host'||host.live!==id)return home()
-    picker.replaceChildren(new Option('Выбери команду',''),...host.names.map((n:string)=>new Option(n,n)))
-    let busy=false
+    let busy=false, roster=''
     const render=value=>{
       if(value.rev<host.rev || busy || value.live!==id)return
       host=value
+      const waiting:string[]=host.awaitingPhones || []
+      const key=JSON.stringify([host.names,waiting])
+      if(key!==roster){
+        const previous=picker.value
+        picker.replaceChildren(new Option('Выбери команду',''),...host.names.map((n:string)=>
+          new Option(waiting.includes(n)?n+' · ждёт QR':n,n)))
+        picker.value=waiting.includes(previous)?previous:waiting[0]||''
+        roster=key
+      }
       code.hidden=!host.qr
       if(host.qr)draw(code,host.qr)
-      who.textContent=host.privatePair?'Покажи код новому ведущему':host.moving?host.moving+' · '+host.expires+' с':''
+      who.textContent=host.privatePair?'Покажи код новому ведущему':host.moving?host.moving+' · '+host.expires+' с':
+        waiting.length?'Ждут подключения · '+waiting.length+'. Покажи каждой команде свой QR.':''
       picker.hidden=!!host.qr
       move.hidden=!!host.privatePair
       move.textContent=host.moving?'Скрыть код':'Сменить телефон'
@@ -161,8 +170,9 @@ async function start(){
   startServerClock()
   createRoot(screen).render(<HashRouter>{init.role==='screen'?<HostScreen/>:init.role==='host'?<AdminPage/>:<PlayerPage/>}</HashRouter>)
   status.textContent=''
+  if(init.role==='host'&&init.awaitingPhones?.length)void window.tvLibraryMenu()
   let pending=false
-  setInterval(async()=>{
+  async function refreshState(){
     if(pending)return
     pending=true
     try {
@@ -170,9 +180,13 @@ async function start(){
       if(current.live!==id)return home()
       refresh?.(current)
       if(display)pairing(current)
-      if(!display)status.textContent=''
+      if(!display)status.textContent=current.storageProblem?'Не удалось сохранить игру. Проверь место на ТВ.':''
     } catch { status.textContent='Проверяем подключение к ТВ…' }
     finally {pending=false}
-  },2000)
+  }
+  setInterval(refreshState,2000)
+  window.addEventListener('online',refreshState)
+  window.addEventListener('pageshow',refreshState)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshState()})
 }
 start().catch(e=>{console.warn('TV: startup',e.name);status.textContent=e.message;setTimeout(home,2500)})

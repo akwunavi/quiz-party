@@ -14,6 +14,7 @@ import {
 import { MediaSlot } from './QuestionForm'
 import { RoundTiles } from './RoundTiles'
 import { QuestionReport } from './QuestionReport'
+import { TvPublication } from './TvPublication'
 import { ratingsByQuestion } from '../../lib/ratings'
 import { packMediaSize, findOrphans, deleteOrphans, mediaLinks, findMissing, type Orphan } from '../../lib/mediaUpload'
 import { supabase, signupClient } from '../../lib/supabase'
@@ -783,6 +784,8 @@ function PackScreen({ packId, user, onBack }: {
           <fieldset className="ed-setgrid" disabled={savingOption || loadError}>
             <Group title="Выгрузка">
               <PackExport key={pack.id} pack={pack}><PptxExportButton pack={pack} /></PackExport>
+              {user.role === 'owner' && !isBank &&
+                <TvPublication key={user.id + ':' + pack.id} pack={pack} ownerId={user.id} />}
             </Group>
 
             <Group title="Хранилище">

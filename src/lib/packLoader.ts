@@ -53,8 +53,8 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
       const { data: rpcData, error: rpcErr } = await supabase.rpc('player_pack_questions', { p_pack_id: packId })
       if (!rpcErr && Array.isArray(rpcData)) questions = rpcData
     }
-    if (includeHidden && pack.status === 'bank') {
-      // В банке суммарное количество вопросов по рубрикам может превысить лимит PostgREST.
+    if (includeHidden) {
+      // В редакторе и выгрузке скрытые вопросы тоже попадают в лимит PostgREST.
       questions = await statBatches<Question>(roundIds, ids =>
         statPages<Question>((a, b) => supabase.from('pack_questions')
           .select('*', { count: 'exact' }).in('round_id', ids)

@@ -32,6 +32,7 @@ class LanServer extends NanoHTTPD {
         origin = "http://" + authority;
         room = new Room(origin, disk, clock, shelf);
         live = new LiveBridge(room);
+        if(remote!=null)remote.attach(disk.history());
         library = shelf == null ? null : new PackLibrary(room, shelf, remote, probe);
     }
 

@@ -34,13 +34,18 @@ final class GameFile implements Room.Store {
     private static GameFile current;
     private final File dir, primary, mirror, timer, legacy;
     private final Room.Clock clock;
-    private boolean opened, ticking;
+    private final Room.ChangedNetwork approval;
+    private boolean opened, ticking, wrote;
     private long generation, deadline;
     private String pending;
 
     static final class Damaged extends IOException { }
 
-    GameFile(File dir, Room.Clock clock) {
+    public Room.ChangedNetwork networkApproval() { return approval; }
+
+    GameFile(File dir, Room.Clock clock) { this(dir,clock,null); }
+    GameFile(File dir, Room.Clock clock, Room.ChangedNetwork approval) {
+        this.approval=approval;
         this.dir = dir;
         this.clock = clock;
         primary = new File(dir, "pilot.json");
@@ -135,8 +140,15 @@ final class GameFile implements Room.Store {
             if (pending != null) save(pending);
             else {
                 // Power may have failed while staging an unacknowledged change.
-                new File(dir, "pilot.first").delete();
+                File probe = new File(dir, "pilot.first");
+                probe.delete();
                 new File(dir, "pilot.second").delete();
+                // A clean read alone says nothing about write access. Verify
+                // the staging path before letting the first phone connect.
+                if (!wrote) {
+                    try { stage(probe,new byte[1]); }
+                    finally { probe.delete(); }
+                }
             }
         }
     }
@@ -188,6 +200,7 @@ final class GameFile implements Room.Store {
                 two.delete();
             }
             generation = version;
+            wrote = true;
             deadline = until;
             ticking = active;
             pending = null;
@@ -243,9 +256,9 @@ final class GameFile implements Room.Store {
             return true;
         }
         if (!"question".equals(state.getString("phase")) || state.getLong("paused") > 0) return false;
-        boolean sameBoot = clock.boot().equals(state.optString("boot"));
-        if (sameBoot && clock.now() < state.getLong("deadline")) return false;
-        ByteBuffer slot = sameBoot ? null : lastTick();
+        // A killed process on a running TV loses its renderer just like
+        // a power cut. Wall time while the app was down is not play time.
+        ByteBuffer slot = lastTick();
         // Missing or damaged clock, and the final uncertain second, fail closed.
         // Old snapshots still retain every confirmed answer.
         long left = slot == null ? 0 : state.getLong("deadline") - slot.getLong(8);

@@ -11,11 +11,15 @@ final class TvServer extends LanServer {
     private final GameFile game;
 
     TvServer(String ip, Context context) throws Exception {
-        this(ip, context, clock(context));
+        this(ip, context, null);
     }
 
-    private TvServer(String ip, Context context, Room.Clock clock) throws Exception {
-        this(ip, context, clock, new GameFile(context.getFilesDir(), clock));
+    TvServer(String ip, Context context, Room.ChangedNetwork approval) throws Exception {
+        this(ip, context, clock(context), approval);
+    }
+
+    private TvServer(String ip, Context context, Room.Clock clock, Room.ChangedNetwork approval) throws Exception {
+        this(ip, context, clock, new GameFile(context.getFilesDir(), clock, approval));
     }
 
     private TvServer(String ip, Context context, Room.Clock clock, GameFile file) throws Exception {

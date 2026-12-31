@@ -60,8 +60,8 @@ export function History({read}:{read:ReadHistory}) {
   if(!page) return <p role="status">Загружаем итоги…</p>
   if(!page.count) return <p>Здесь появятся итоги завершённых игр.</p>
   return <>
-    <small>Только на ТВ · игр {page.count} · {Math.ceil(page.bytes/1024)} КБ данных</small>
-    <small>При удалении приложения история пропадёт. Сохрани нужные итоги на телефон.</small>
+    <small>История на ТВ · игр {page.count} · {Math.ceil(page.bytes/1024)} КБ данных</small>
+    <small>При удалении приложения местная история пропадёт. Сохрани файл или передай итоги через «Пакеты».</small>
     {page.games.map(game=>game.damaged
       ? <p key={game.id}>Не удалось прочитать запись</p>
       : <section className="adm-box" key={game.id} data-result={game.id}>

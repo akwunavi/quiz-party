@@ -73,6 +73,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check private catalog, pairing, versions and receipts
+        run: node scripts/tv-pilot/catalog-check.cjs
       - name: Install dependencies only for the pinned game
         run: npm ci --ignore-scripts --no-audit --no-fund --prefix .tv-web
       - name: Install Chromium for seven isolated browser contexts
@@ -197,6 +199,7 @@ jobs:
             echo "Unexpected signer on the stable variant"
             exit 1
           fi
+          bash ../../scripts/tv-pilot/test-sign.sh "$unsigned" "$tools"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

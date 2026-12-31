@@ -263,12 +263,12 @@ def upgrade_game(host, player, saved):
         result = adb("shell", "pm", "install", "-r", "-t", download)
         assert b"Success" in result, result[-350:]
         sample()
-        version(5)
+        version(6)
     finally:
         adb("shell", "rm", "-f", download)
     sample()
     rejected("QuizParty-TV-previous.apk", b"INSTALL_FAILED_VERSION_DOWNGRADE")
-    version(5)
+    version(6)
     restored()
     current = footprint("Compact · after in-place upgrade")
     assert current["packsDisk"] == previous["packsDisk"] > 0
