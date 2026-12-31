@@ -136,6 +136,12 @@ async function request(body) {
       delete auth.pending
       remember()
     }
+    if (data.live) {
+      poll = false
+      queued = null
+      location.replace('/game#' + data.live)
+      return
+    }
     if ($('notice').dataset.offline) {
       delete $('notice').dataset.offline
       notice('')

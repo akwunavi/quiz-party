@@ -1,3 +1,4 @@
+/* global self, location, fetch, URL */
 // Runs in the TV WebView only. One serialized request in flight. A client gets
 // a success only after the Android store has committed the new snapshot.
 import { defaultState, createApiHandler, pausePatch } from 'tv:server'
@@ -33,7 +34,8 @@ function restore(init) {
 }
 function snapshot() {
   if(!dirty) return undefined
-  const {packs,...data}=st
+  const data={...st}
+  delete data.packs
   dirty=false
   return JSON.stringify(data)
 }

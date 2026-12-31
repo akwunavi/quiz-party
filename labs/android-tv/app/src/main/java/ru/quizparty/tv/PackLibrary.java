@@ -19,6 +19,20 @@ final class PackLibrary {
     private int revision;
     private JSONObject candidate;
     private boolean installing;
+    private volatile Transfer active;
+
+    // The host can stop a remote request without waiting for the entire file.
+    // The actual cleanup still runs under the room and library guards.
+    private static final class Transfer {
+        final String host, ticket;
+        final int revision;
+        volatile boolean stopped;
+        Transfer(String host, String ticket, int revision) {
+            this.host = host;
+            this.ticket = ticket;
+            this.revision = revision;
+        }
+    }
 
     PackLibrary(Room room, PackShelf shelf, RemotePacks remote, Probe probe) {
         this.room = room;
@@ -51,19 +65,62 @@ final class PackLibrary {
         return files.length();
     }
 
-    synchronized JSONObject call(String host, JSONObject body) throws Exception {
+    JSONObject call(String host, JSONObject body) throws Exception {
+        Transfer t = active;
+        if (t != null && "cancel".equals(body.optString("action")) && t.host.equals(host)
+                && t.ticket.equals(body.optString("ticket")) && t.revision == body.optInt("rev", -1))
+            t.stopped = true;
+        return locked(host, body);
+    }
+
+    private void fetch(JSONObject file) throws Exception {
+        String hash = file.getString("hash");
+        long size = file.getLong("bytes");
+        long start = shelf.offset(hash);
+        Transfer t = new Transfer(owner, ticket, revision);
+        active = t;
+        try {
+            InputStream response;
+            try {
+                response = remote.download(url, file, start);
+            } catch (RemotePacks.RangeUnavailable unsupported) {
+                // Some hosts ignore Range. Drop only the unverified prefix and
+                // restart this one object, never the whole package.
+                shelf.restartFile(hash);
+                start = 0;
+                check(!t.stopped, "Загрузка отменена");
+                response = remote.download(url, file, 0);
+            }
+            try (InputStream in = new java.io.FilterInputStream(response) {
+                @Override public int read(byte[] b, int off, int len) throws java.io.IOException {
+                    if (t.stopped) throw new java.io.InterruptedIOException();
+                    return super.read(b, off, len);
+                }
+            }) {
+                shelf.put(hash, size - start, in);
+            }
+        } finally { active = null; }
+    }
+
+    private synchronized JSONObject locked(String host, JSONObject body) throws Exception {
         String op = body.getString("action");
         int rev = body.getInt("rev");
         room.begin(host, rev, op.equals("list") || op.equals("select"));
         try {
             JSONObject ok = new JSONObject().put("ok", true);
-            if (op.equals("list")) return room.catalog();
+            if (op.equals("list")) return room.catalog().put("temporary", shelf.temporary());
+            if (op.equals("clearTransfer")) {
+                shelf.clear(body.getString("token"));
+                ticket = null;
+                return ok;
+            }
             if (op.equals("plan")) {
                 String link = body.optString("url", "");
                 JSONObject pack = link.isEmpty() ? body.getJSONObject("manifest") : remote.manifest(link);
                 PackSpec.validate(pack);
                 ticket = null;
                 installing = link.isEmpty();
+                if (!installing) shelf.pause();
                 JSONObject plan = installing ? shelf.plan(pack) : shelf.estimate(pack);
                 candidate = pack;
                 url = link;
@@ -89,7 +146,7 @@ final class PackLibrary {
                     shelf.remove(id);
                 } else {
                     if (!demo) shelf.verify(pack);
-                    shelf.cancel();
+                    shelf.pause();
                     room.select(pack, "");
                 }
                 ticket = null;
@@ -107,10 +164,7 @@ final class PackLibrary {
                     check(installing && !url.isEmpty(), "Нужна ссылка на пакет");
                     String hash = body.getString("hash");
                     JSONObject file = PackSpec.find(candidate, hash);
-                    long bytes = file.getLong("bytes");
-                    try (InputStream in = remote.download(url, file)) {
-                        shelf.put(hash, bytes, in);
-                    }
+                    fetch(file);
                     return ok;
                 case "commit":
                     check(installing, "Сначала подготовь пакет");
@@ -120,11 +174,12 @@ final class PackLibrary {
                     break;
                 case "online":
                     check(!url.isEmpty(), "Нужна ссылка на пакет");
-                    shelf.cancel();
+                    shelf.pause();
                     room.select(candidate, url);
                     break;
                 case "cancel":
-                    shelf.cancel();
+                    if (body.optBoolean("preserve", false)) shelf.pause();
+                    else shelf.cancel();
                     break;
                 default: throw new Room.Refused("Неизвестная команда");
             }

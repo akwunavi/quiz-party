@@ -79,13 +79,14 @@ final class Room {
     synchronized void showDisplay() { hidden = false; }
     private final PackShelf shelf;
 
+    private boolean full() { return pack.optInt("format")==2; }
     private JSONArray questions() throws Exception { return pack.getJSONArray("questions"); }
 
     synchronized void begin(String id, int rev, boolean allowScreen) throws Exception {
         require(id != null && !id.isEmpty() && (state.getString("host").equals(id)
                 || (allowScreen && screen.equals(id))), "Нужен пульт ведущего");
         require(screen.equals(id) || state.getString("pair").isEmpty(), "Сначала вернись к игре");
-        require(!modifying && "lobby".equals(state.getString("phase")) && rev == state.getInt("rev"),
+        require(!state.has("live") && !modifying && "lobby".equals(state.getString("phase")) && rev == state.getInt("rev"),
                 "Библиотека доступна только в лобби. Обнови список");
         modifying = true;
     }
@@ -121,6 +122,43 @@ final class Room {
         pack = next;
     }
 
+    synchronized boolean liveMatch(String game) {
+        return state.has("live") && !game.isEmpty() && game.equals(state.optJSONObject("live").optString("id"));
+    }
+    synchronized String authorizeLive(String user, String game) throws Exception {
+        require(liveMatch(game),"Игра сменилась");
+        if(screen.equals(user))return "screen";
+        require(user!=null && !user.isEmpty(),"Войди по QR-коду");
+        if(user.equals(state.getString("host")))return "host";
+        JSONObject team=member(state.getJSONArray("teams"),user);
+        require(team!=null,"Проверь подключение команды");
+        return team.getString("public");
+    }
+    private static JSONObject liveTeam(JSONObject team,String game) throws Exception {
+        return new JSONObject().put("id",team.getString("public")).put("name",team.getString("name"))
+                .put("game_id",game).put("color",team.getString("color")).put("icon",JSONObject.NULL);
+    }
+    synchronized JSONObject bootstrap(String game) throws Exception {
+        require(liveMatch(game),"Игра сменилась");
+        JSONArray teams=state.getJSONArray("teams"), list=new JSONArray();
+        for(int i=0;i<teams.length();i++)list.put(liveTeam(teams.getJSONObject(i),game));
+        return new JSONObject().put("live",state.getJSONObject("live")).put("teams",list)
+                .put("pack",pack.getJSONObject("game"));
+    }
+    synchronized void persistLive(String game,String data) throws Exception {
+        require(liveMatch(game)&&data.length()<=4*1024*1024,"Не удалось сохранить игру");
+        JSONObject draft=new JSONObject(state.toString()), live=draft.getJSONObject("live");
+        live.put("seq",live.getInt("seq")+1).put("data",data).put("savedAt",System.currentTimeMillis());
+        live.remove("recoveredAt");
+        disk.save(draft.toString());
+        state=draft;
+    }
+    synchronized JSONObject liveMedia(String path,boolean decoration) throws Exception {
+        require(state.has("live"),"Игра завершена");
+        String hash=decoration?pack.getJSONObject("decor").optString(path):path.split("[.]",2)[0];
+        require(hash.matches("[a-f0-9]{64}"),"Файл недоступен");
+        return new JSONObject(PackSpec.find(pack,hash).toString()).put("source",source);
+    }
     // The random resource URL appears only in the TV projection, and expires
     // with this turn. No endpoint enumerates future media or answer keys.
     synchronized JSONObject media(String key) throws Exception {
@@ -386,6 +424,14 @@ final class Room {
             s.put("rev", s.getInt("rev") + 1);
             return;
         }
+        if (action.equals("leaveLive")) {
+            require(host && liveMatch(b.optString("game")) && integer(b,"rev")==s.getInt("rev"),"Игра сменилась");
+            s.remove("live");
+            s.remove("move");
+            s.put("join",token()).put("teams",new JSONArray()).put("rev",s.getInt("rev")+1);
+            return;
+        }
+        require(!s.has("live"),"Игра уже началась");
         if (action.equals("join")) {
             require(!host && !screen.equals(id) && s.getString("join").equals(b.getString("code")),
                     "Открой QR-код этой игры");
@@ -447,6 +493,19 @@ final class Room {
         require(integer(b, "rev") == rev, "Игра уже перешла дальше");
         require(s.getString("pair").isEmpty(), "Сначала вернись к игре на ТВ");
         boolean atQuestion = p.equals("question") || p.equals("closed") || p.equals("reveal");
+        if(full() && (action.equals("intro") || action.equals("start"))) {
+            require(teams.length()>0 && p.equals("lobby"),"Ждём команды");
+            checkLocal();
+            String[] colors={"#D03A5C","#4487CC","#2F9472","#995CBA","#DE892B"};
+            for(int i=0;i<teams.length();i++) teams.getJSONObject(i).put("public",java.util.UUID.randomUUID().toString()).put("color",colors[i]);
+            s.remove("move");
+            s.put("live",new JSONObject().put("id",java.util.UUID.randomUUID().toString())
+                    .put("seq",0).put("savedAt",System.currentTimeMillis()));
+            s.put("origin",origin).put("rev",rev+1);
+            return;
+        }
+        require(!full() || action.equals("transfer") || action.equals("cancelTransfer") ||
+                action.equals("volume") || action.equals("timing"),"Начни игру в лобби");
         switch (action) {
             case "transfer": {
                 require(!p.equals("final"), "Игра завершена");
@@ -620,6 +679,7 @@ final class Room {
     }
 
     private int score(JSONObject team) throws Exception {
+        if(full())return 0;
         int total = 0;
         for (int i = 0; i < questions().length(); i++) if (credited(team, i)) total++;
         return total;
@@ -678,10 +738,20 @@ final class Room {
                 .put("volume", state.optInt("volume", 100));
         boolean pairing = !state.getString("pair").isEmpty();
         boolean privatePair = pairing && state.optBoolean("privatePair");
+        if(state.has("live")){
+            String game=state.getJSONObject("live").getString("id");
+            out.put("live",game);
+            if(mine!=null)out.put("team",liveTeam(mine,game));
+            if(tv && pairing){
+                out.put("pairing",true);
+                screenCode.add(out, origin + "/#host=" + state.getString("pair"));
+            }
+            return out;
+        }
         if (host) {
             out.put("hidden", hidden).put("pairing", pairing).put("seconds", seconds(state))
                     .put("activeSeconds", state.optInt("activeSeconds", seconds(state)));
-            if (includePreview) out.put("preview", preview());
+            if (includePreview) out.put("preview", full() ? new JSONArray() : preview());
             if (privatePair) phoneCode.add(out, origin + "/#host=" + state.getString("pair"));
             JSONObject offer = invitation(state, now);
             if (offer != null) {

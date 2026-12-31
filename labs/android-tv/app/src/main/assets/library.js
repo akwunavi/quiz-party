@@ -13,10 +13,11 @@
     try {
       const length = new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0, true)
       let offset = length + 4
-      if (!length || length > 65536 || offset > file.size) throw new Error()
+      if (!length || length > 1048576 || offset > file.size) throw new Error()
       const bytes = await file.slice(4, offset).arrayBuffer()
       const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-      if (manifest.format !== 1 || !Array.isArray(manifest.files)) throw new Error()
+      if (![1, 2].includes(manifest.format) || (manifest.format === 1 && length > 65536) ||
+          !Array.isArray(manifest.files) || manifest.files.length > 1000) throw new Error()
       const parts = new Map()
       for (const entry of manifest.files) {
         const { hash, bytes } = entry
@@ -80,7 +81,9 @@
     function dismiss() {
       if (close.disabled) return
       if (transfer) transfer.abort()
-      if (ticket) cancel().catch(() => {})
+      // Closing after a network error leaves a resumable download on TV.
+      // «Отменить» explicitly discards it.
+      if (ticket) cancel(!transfer).catch(() => {})
       finish()
     }
 
@@ -107,10 +110,10 @@
       })
     }
 
-    function cancel() {
+    function cancel(preserve = false) {
       const old = ticket
       ticket = null
-      return post('cancel', { ticket: old })
+      return post('cancel', { ticket: old, preserve })
     }
 
     function view(message) {
@@ -166,7 +169,10 @@
       if (chosen) add(card, 'small', '✓ Выбран')
       add(card, 'h3', title)
       add(card, 'p', 'Вопросов · ' + item.count + ' · ' + (id === 'demo' ? 'Встроенный' : size(item.bytes)))
-      if (id !== 'demo') add(card, 'p', id + ' · редакция ' + revision)
+      if (id !== 'demo') {
+        add(card, 'p', id + ' · редакция ' + revision)
+        if (item.complete === false) add(card, 'p', 'Не все файлы на месте. Загрузите пакет повторно.')
+      }
       if (chosen && id === 'demo') return
       const row = add(card, 'div', '')
       row.className = 'actions'
@@ -199,6 +205,20 @@
       view(message)
       add(body, 'p', 'Свободно на ТВ ' + size(list.free) + ' · резерв ' + size(list.reserve))
       if (list.damaged) add(body, 'p', 'Часть пакетов повреждена. Очистка общих файлов приостановлена.')
+      if (list.temporary) {
+        const tmp = list.temporary
+        const card = add(body, 'section', '')
+        add(card, 'p', 'Не завершена загрузка «' + tmp.title + '» · ' + size(tmp.bytes))
+        add(card, 'small', 'Чтобы продолжить, выбери тот же файл или ссылку.')
+        button(card, 'Очистить загрузку', () => {
+          if (!window.confirm('Очистить незавершённую загрузку «' + tmp.title +
+              '»? Установленные пакеты и результаты сохранятся.')) return
+          run('Очищаем загрузку…', async () => {
+            await post('clearTransfer', { token: tmp.token })
+            await showList('Загрузка очищена')
+          }, true)
+        }, 'clear-transfer', true)
+      }
       if (list.online) {
         const card = add(body, 'section', '')
         add(card, 'small', '✓ Выбран · онлайн')
@@ -270,6 +290,8 @@
           add(local, 'p', plan.id === 'demo' ? 'Встроенный пакет нельзя заменить.' :
             'Для обновления сначала выбери другой пакет.')
         } else {
+          if (existing) add(local, 'p', 'Редакция ' + existing.revision + (existing.revision === plan.revision ? ' уже на ТВ' : ' → ' + plan.revision))
+          if (plan.reused || plan.resume) add(local, 'p', 'Уже на ТВ ' + size((plan.reused || 0) + (plan.resume || 0)))
           add(local, 'p', (parts ? 'Передать на ТВ ' : 'Скачать на ТВ ') + size(plan.download) +
             ' · свободно ' + size(plan.free))
           add(local, 'p', 'На время установки нужно ' + size(plan.required - plan.reserve) + ' сверх резерва.')
@@ -277,6 +299,9 @@
           if (!plan.ready) add(local, 'p', 'Освободи ещё ' + size(Math.max(0, plan.required - plan.free)) +
             '. Резерв ТВ ' + size(plan.reserve) + '.')
           button(local, parts ? 'Сохранить на ТВ' : 'Скачать заранее', () => {
+            const tmp = list.temporary
+            if (tmp && (tmp.id !== plan.id || tmp.revision !== plan.revision) &&
+                !window.confirm('Новая загрузка заменит незавершённую «' + tmp.title + '». Продолжить?')) return
             if (existing && !window.confirm('Заменить пакет «' + existing.title + '» на ТВ?')) return
             install(source, parts, plan)
           }, 'download', !parts).disabled = !plan.ready
@@ -291,6 +316,11 @@
           const checked = await post('prepare', { ticket })
           if (!panel.isConnected) return
           if (!checked.ready) throw new Error('Для загрузки не хватает ' + size(checked.required - checked.free))
+          if (checked.download > plan.download &&
+              !window.confirm('После сверки нужно скачать ' + size(checked.download) + '. Продолжить?')) {
+            await cancel(true)
+            return showList()
+          }
           plan = { ...plan, ...checked }
         }
         const n = plan.missing.length
@@ -307,8 +337,11 @@
         let uploaded = 0
         for (let i = 0; i < n; i++) {
           const hash = plan.missing[i]
-          const blob = parts && parts.get(hash)
-          if (parts && !blob) throw new Error('В пакете не хватает файла')
+          const file = parts && parts.get(hash)
+          const offset = (plan.offsets && plan.offsets[hash]) || 0
+          if (parts && (!file || !Number.isSafeInteger(offset) || offset < 0 || offset >= file.size))
+            throw new Error('В пакете не хватает файла')
+          const blob = file && file.slice(offset)
           status.textContent = 'Файл ' + (i + 1) + ' из ' + n
           await post('fetch', { ticket, hash }, blob, loaded => { progress.value = uploaded + loaded })
           transfer = null

@@ -31,7 +31,13 @@ function server() {
 async function build(out) {
   const dst = path.resolve(out)
   fs.mkdirSync(dst, {recursive:true})
+  const publicDir=path.join(web,'public'), data={}
+  for(const name of fs.readdirSync(publicDir,{recursive:true})){
+    if(/^(bulldog|ny-book)\/.*\.json$/.test(name)) data[name]=JSON.parse(read(path.join(publicDir,name)))
+  }
   const plugins = [{name:'tv-offline',setup(b) {
+    b.onResolve({filter:/^tv:art$/},()=>({path:'art',namespace:'art'}))
+    b.onLoad({filter:/.*/,namespace:'art'},()=>({contents:JSON.stringify(data),loader:'json'}))
     b.onResolve({filter:/^tv:server$/},()=>({path:'server',namespace:'game'}))
     b.onLoad({filter:/.*/,namespace:'game'},()=>({contents:server(),resolveDir:path.join(web,'local-server')}))
     b.onResolve({filter:/^node:crypto$/},()=>({path:'uuid',namespace:'uuid'}))
@@ -39,7 +45,15 @@ async function build(out) {
     b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:'offline',namespace:'offline'}))
     b.onLoad({filter:/.*/,namespace:'offline'},()=>({contents:"export function createClient(){throw Error('На ТВ доступна локальная игра')}"}))
     b.onResolve({filter:/.*/}, args => {
-      if(args.kind==='url-token') return {path:args.path,external:true}
+      if(args.kind==='url-token'){
+        const url=args.path
+        if(/^\/fonts\/(?:russo-one|inter-|orbitron-).*-(cyrillic|latin)\.woff2$/.test(url)) {
+          const font=fs.readFileSync(path.join(publicDir,url))
+          return {path:'data:font/woff2;base64,'+font.toString('base64'),external:true}
+        }
+        if(/^\/(theatre|ny-book|arena|bulldog)\//.test(url))return {path:'/quiz-party'+url,external:true}
+        return {path:url,external:true}
+      }
       if(args.path.startsWith('web/')) return {path:path.join(web, 'src',args.path.slice(4))}
     })
     b.onLoad({filter:/styles[/\\]global\.css$/},a=>({contents:read(a.path).split('\n').filter(l=>!l.includes('-editor')).join('\n'),loader:'css'}))

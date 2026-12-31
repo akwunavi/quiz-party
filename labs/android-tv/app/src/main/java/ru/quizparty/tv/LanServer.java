@@ -18,6 +18,7 @@ class LanServer extends NanoHTTPD {
     private final Room room;
     private final Assets assets;
     private final PackLibrary library;
+    private final LiveBridge live;
 
     LanServer(String ip, int port, Assets assets, Room.Store disk, Room.Clock clock) throws Exception {
         this(ip, port, assets, disk, clock, null, null, null);
@@ -30,6 +31,7 @@ class LanServer extends NanoHTTPD {
         authority = ip + ":" + port;
         origin = "http://" + authority;
         room = new Room(origin, disk, clock, shelf);
+        live = new LiveBridge(room);
         library = shelf == null ? null : new PackLibrary(room, shelf, remote, probe);
     }
 
@@ -53,7 +55,8 @@ class LanServer extends NanoHTTPD {
         result.addHeader("Cache-Control", "no-store");
         result.addHeader("X-Content-Type-Options", "nosniff");
         result.addHeader("Referrer-Policy", "no-referrer");
-        result.addHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+        result.addHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'" +
+                ("/game".equals(request.getUri()) ? "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:" : ""));
         result.closeConnection(true);
         return result;
     }
@@ -67,10 +70,23 @@ class LanServer extends NanoHTTPD {
         }
         if (library != null && path.startsWith("/media/") &&
                 (req.getMethod() == Method.GET || req.getMethod() == Method.HEAD)) {
-            return media(path.substring(7), headers.get("range"), req.getMethod() == Method.HEAD);
+            return media(room.media(path.substring(7)), headers.get("range"), req.getMethod() == Method.HEAD);
+        }
+        if (library != null && (req.getMethod()==Method.GET || req.getMethod()==Method.HEAD)
+                && (path.startsWith("/api/media/") || path.startsWith("/quiz-party/"))) {
+            boolean art = path.startsWith("/quiz-party/");
+            String key = path.substring(art?12:11);
+            if ("theatre/house.webp".equals(key))return asset("house.webp","image/webp");
+            if (key.matches("theatre/lora-(latin|cyrillic)-[67]00-normal.woff2"))
+                return asset(key.substring(8).replace("-600-","-700-"),"font/woff2");
+            try { return media(room.liveMedia(key,art),headers.get("range"),req.getMethod()==Method.HEAD); }
+            catch(Room.Refused missing){return error(Response.Status.NOT_FOUND,"Нет такого файла");}
         }
         if (req.getMethod() == Method.GET) {
             switch (path) {
+                case "/game": return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", LIVE_HTML);
+                case "/live.js": case "/engine.js": return asset(path.substring(1),"application/javascript; charset=utf-8");
+                case "/live.css": return asset("live.css","text/css; charset=utf-8");
                 case "/": return asset("index.html", "text/html; charset=utf-8");
                 case "/remote.css": return asset("remote.css", "text/css; charset=utf-8");
                 case "/remote.js": return asset("remote.js", "application/javascript; charset=utf-8");
@@ -99,9 +115,11 @@ class LanServer extends NanoHTTPD {
             return newFixedLengthResponse(Response.Status.OK, "application/json", "{\"ok\":true}");
         }
         boolean catalog = path.equals("/library") && library != null;
-        if ((!catalog && !path.equals("/api")) || !"application/json".equalsIgnoreCase(headers.get("content-type")))
+        boolean command = path.equals("/live"), engine = path.equals("/engine");
+        if(engine && !room.screen.equals(user))return error(Response.Status.FORBIDDEN,"Нужен экран ТВ");
+        if ((!catalog && !path.equals("/api") && !command && !engine) || !"application/json".equalsIgnoreCase(headers.get("content-type")))
             return error(Response.Status.BAD_REQUEST, "Неверный запрос");
-        if (size <= 0 || size > (catalog ? PackSpec.LIMIT + 512 : 2048)) return error(Response.Status.BAD_REQUEST, "Неверный размер");
+        if (size <= 0 || size > (engine ? 6*1024*1024 : command ? 512*1024 : catalog ? PackSpec.LIMIT + 512 : 2048)) return error(Response.Status.BAD_REQUEST, "Неверный размер");
         byte[] raw = new byte[size];
         int offset = 0;
         while (offset < size) {
@@ -110,12 +128,20 @@ class LanServer extends NanoHTTPD {
             offset += read;
         }
         JSONObject body = PackSpec.parse(raw);
-        JSONObject view = catalog ? library.call(user, body) : room.call(user, body);
+        JSONObject view = command ? live.submit(user,body) : engine ? live.tick(user,body) :
+                catalog ? library.call(user, body) : room.call(user, body);
         return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", view.toString());
     }
 
-    private Response media(String key, String range, boolean head) throws Exception {
-        JSONObject file = room.media(key);
+    private static final String LIVE_HTML = "<!doctype html><html lang='ru'><head><meta charset='utf-8'>"
+        + "<meta name='qp-local' content='1'><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
+        + "<title>Quiz Party TV</title><link rel='stylesheet' href='/live.css'><script defer src='/live.js'></script></head>"
+        + "<body><div id='root'></div><div id='status' role='status'>Подключаемся…</div>"
+        + "<section id='tv-pair' hidden><strong>Вход ведущего</strong><canvas></canvas></section>"
+        + "<section id='tv-menu' hidden><button id='keep'>Назад</button><button id='save'>Сохранить результаты</button>"
+        + "<button id='leave'>Завершить игру</button></section></body></html>";
+
+    private Response media(JSONObject file, String range, boolean head) throws Exception {
         long total = file.getLong("bytes");
         long start = 0, end = total - 1;
         if (range != null) {

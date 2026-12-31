@@ -92,7 +92,11 @@ public class PackShelfTest {
         assertThrows(Room.Refused.class, () -> put(a));
         assertThrows(Room.Refused.class, () -> shelf.put(hash(b), b.length, new ByteArrayInputStream(a)));
         assertThrows(Room.Refused.class, () -> shelf.put(hash(b), b.length, new ByteArrayInputStream(new byte[4])));
-        assertFalse(new File(dir, "upload.part").exists());
+        // A second full upload cannot accidentally append to the saved prefix.
+        assertEquals(3L, shelf.offset(hash(b)));
+        assertThrows(Room.Refused.class, () -> shelf.put(hash(b), 1, new ByteArrayInputStream(new byte[1])));
+        assertFalse(new File(dir, hash(b) + ".part").exists());
+        assertEquals(0L, shelf.offset(hash(b)));
         assertThrows(Room.Refused.class, () -> shelf.commit(update));
         put(b);
         assertEquals(0, shelf.plan(update).getJSONArray("missing").length());
@@ -104,8 +108,12 @@ public class PackShelfTest {
         reopen();
         assertThrows(Room.Refused.class, () -> stale.commit(update));
         assertEquals(1, shelf.get("alpha").getInt("revision"));
-        assertFalse(shelf.file(hash(b)).exists());
+        assertTrue(shelf.file(hash(b)).exists());
         shelf.verify(shelf.get("alpha"));
+        assertEquals(0, shelf.plan(update).getLong("download"));
+        shelf.cancel();
+        assertFalse(shelf.file(hash(b)).exists());
+        assertNull(shelf.temporary());
     }
 
     @Test public void noDowngradeNoTamperingAndNoOrphans() throws Exception {
@@ -209,5 +217,71 @@ public class PackShelfTest {
         shelf.verify(shelf.get("beta"));
         assertArrayEquals(a, Files.readAllBytes(shelf.file(hash(a)).toPath()));
         assertArrayEquals(new byte[]{'{'}, Files.readAllBytes(index.toPath()));
+    }
+    @Test public void resumeAfterPowerLossChargesOnlyTailAndProtectsInstalledGame() throws Exception {
+        installFirst();
+        byte[] large = new byte[192 * 1024 + 19];
+        new java.util.Random(99).nextBytes(large);
+        int prefix = 64 * 1024 + 5;
+        String hash = hash(large);
+        JSONObject next = pack("alpha", 2, a, large);
+        long peak = shelf.plan(next).getLong("required");
+        assertThrows(Room.Refused.class, () -> shelf.put(hash, large.length,
+                new ByteArrayInputStream(large, 0, prefix)));
+        reopen();
+        shelf.verify(shelf.get("alpha"));
+        assertEquals(1, shelf.get("alpha").getInt("revision"));
+        JSONObject preview = shelf.estimate(next);
+        assertEquals(prefix, preview.getLong("resume"));
+        assertEquals(large.length - prefix, preview.getLong("download"));
+        String stale = shelf.temporary().getString("token");
+        JSONObject again = shelf.plan(next);
+        assertEquals(a.length, again.getLong("reused"));
+        assertEquals(prefix, again.getJSONObject("offsets").getLong(hash));
+        assertEquals(preview.getLong("required"), again.getLong("required"));
+        assertTrue(again.getLong("required") <= peak - 64 * 1024);
+        assertThrows(Room.Refused.class, () -> shelf.clear(stale));
+        free = again.getLong("required") - 1;
+        assertThrows(Room.Refused.class, () -> shelf.offset(hash));
+        free++;
+        shelf.put(hash, large.length - prefix, new ByteArrayInputStream(large, prefix, large.length - prefix));
+        assertThrows(Room.Refused.class, () -> shelf.offset(hash));
+        shelf.commit(next);
+        reopen();
+        assertEquals(2, shelf.get("alpha").getInt("revision"));
+        shelf.verify(shelf.get("alpha"));
+        assertNull(shelf.temporary());
+        assertEquals(3, dir.listFiles().length);
+    }
+
+    @Test public void recoveryChecksCompletePrefixAndClearsOnlyUnpublishedBytes() throws Exception {
+        installFirst();
+        JSONObject beta = pack("beta", 3, a, b);
+        shelf.plan(beta);
+        put(b);
+        // Power cut after the last byte reached disk but before the asset rename.
+        Files.move(shelf.file(hash(b)).toPath(), new File(dir, hash(b) + ".part").toPath());
+        reopen();
+        assertNull(shelf.get("beta"));
+        assertEquals(0L, shelf.plan(beta).getLong("download"));
+        shelf.pause();
+        shelf.clear(shelf.temporary().getString("token"));
+        assertFalse(shelf.file(hash(b)).exists());
+        shelf.verify(shelf.get("alpha"));
+        assertEquals(2, dir.listFiles().length);
+    }
+
+    @Test public void invalidResumeMetadataCannotReplaceOrDeleteInstalledFiles() throws Exception {
+        installFirst();
+        JSONObject next = pack("alpha", 2, b);
+        shelf.plan(next);
+        put(b);
+        Files.write(new File(dir, "download.pending").toPath(), new byte[]{'{'});
+        assertThrows(Room.Refused.class, () -> shelf.commit(next));
+        reopen();
+        assertNull(shelf.temporary());
+        assertEquals(1, shelf.get("alpha").getInt("revision"));
+        shelf.verify(shelf.get("alpha"));
+        assertFalse(shelf.file(hash(b)).exists());
     }
 }

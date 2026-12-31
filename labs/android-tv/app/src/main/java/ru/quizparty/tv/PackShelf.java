@@ -34,7 +34,12 @@ final class PackShelf {
     private final LongSupplier available;
     private final Map<String, JSONObject> packs = new TreeMap<>();
     private final Map<String, Long> missing = new HashMap<>();
-    private JSONObject pending;
+    private final Map<String, Long> starts = new HashMap<>();
+    // Only one interrupted installation survives a restart. Its manifest becomes
+    // the installed index by rename, so there is no second persistent copy.
+    private JSONObject pending, staged;
+    private long manifestBytes;
+    private String transferId = Room.token();
     private boolean retired;
     private final Set<String> damaged = new HashSet<>();
 
@@ -63,6 +68,18 @@ final class PackShelf {
                     damaged.add(entry.getName());
                 }
             }
+            File interrupted = stage();
+            if (interrupted.isFile() && interrupted.length() <= PackSpec.LIMIT) {
+                try {
+                    JSONObject saved = PackSpec.parse(Files.readAllBytes(interrupted.toPath()));
+                    PackSpec.validate(saved);
+                    version(saved);
+                    staged = saved;
+                } catch (Exception invalid) {
+                    // An incomplete plan can never publish itself at boot.
+                    // Keep the installed version and retry with a fresh manifest.
+                }
+            }
             // Never collect blobs before every manifest has been read successfully.
             cleanupLaterOnFailure();
             owners.put(dir, new WeakReference<>(this));
@@ -80,6 +97,10 @@ final class PackShelf {
     }
 
     private void live() throws Room.Refused { require(!retired, "Пульт переподключён. Повтори действие"); }
+
+    private File stage() { return new File(dir, "download.pending"); }
+
+    private File partial(String hash) throws Exception { return new File(file(hash).getPath() + ".part"); }
 
     private File index(String id) { return new File(dir, id + ".json"); }
 
@@ -121,15 +142,20 @@ final class PackShelf {
         live();
         JSONArray rows = new JSONArray();
         Map<String, Integer> refs = references();
+        if (staged != null)
+            for (String hash : assets(staged).keySet()) refs.merge(hash, 1, Integer::sum);
         for (JSONObject pack : packs.values()) {
             long bytes = 0, reclaim = 0;
+            boolean complete = true;
             for (Map.Entry<String, Long> f : assets(pack).entrySet()) {
                 bytes += f.getValue();
+                File local = file(f.getKey());
+                complete &= local.isFile() && local.canRead() && local.length() == f.getValue();
                 if (!damaged() && refs.get(f.getKey()) == 1) reclaim += file(f.getKey()).length();
             }
             rows.put(new JSONObject().put("id", pack.getString("id")).put("title", pack.getString("title"))
                     .put("revision", pack.getInt("revision")).put("count", pack.getJSONArray("questions").length())
-                    .put("bytes", bytes).put("reclaim", reclaim));
+                    .put("bytes", bytes).put("reclaim", reclaim).put("complete", complete));
         }
         return rows;
     }
@@ -138,14 +164,33 @@ final class PackShelf {
 
     private static long rounded(long size) { return ((size + BLOCK - 1) / BLOCK) * BLOCK; }
 
-    private long required() { return required(pending, missing); }
+    synchronized JSONObject temporary() throws Exception {
+        live();
+        if (staged == null) return null;
+        long bytes = stage().length();
+        Map<String, Integer> refs = references();
+        for (String hash : assets(staged).keySet()) {
+            bytes += partial(hash).length();
+            if (!damaged() && !refs.containsKey(hash)) bytes += file(hash).length();
+        }
+        return new JSONObject().put("title", staged.getString("title")).put("bytes", bytes)
+                .put("id", staged.getString("id")).put("revision", staged.getInt("revision"))
+                .put("token", transferId);
+    }
 
-    private static long required(JSONObject pending, Map<String, Long> missing) {
-        // Old revision is already charged to free space. A .part becomes
-        // the final asset by rename; count the bytes only once.
-        long total = RESERVE + BLOCK + rounded(pending.toString().getBytes(StandardCharsets.UTF_8).length);
-        for (long size : missing.values()) total += rounded(size);
+    private static long allocated(long bytes) { return bytes / BLOCK * BLOCK; }
+
+    private long required() {
+        // Charge only complete blocks of the existing prefix as already paid.
+        // Partial file, verified asset and installed index use rename, never copy.
+        long total = RESERVE + BLOCK + (staged == pending ? 0 : rounded(manifestBytes));
+        for (Map.Entry<String, Long> entry : missing.entrySet())
+            total += rounded(entry.getValue()) - allocated(starts.get(entry.getKey()));
         return total;
+    }
+
+    private static boolean same(JSONObject a, JSONObject b) {
+        return a != null && b != null && (a == b || a.toString().equals(b.toString()));
     }
 
     private void version(JSONObject proposed) throws Exception {
@@ -163,60 +208,132 @@ final class PackShelf {
         catch (Room.Refused unavailable) {
             return new JSONObject().put("blocked", unavailable.getMessage());
         }
-        Map<String, Long> absent = new HashMap<>();
-        long bytes = 0;
+        long bytes = 0, reused = 0, resume = 0;
+        long required = RESERVE + BLOCK + (same(staged, manifest) ? 0 :
+                rounded(manifest.toString().getBytes(StandardCharsets.UTF_8).length));
         for (Map.Entry<String, Long> f : assets(manifest).entrySet()) {
             File local = file(f.getKey());
             if (!local.isFile() || local.length() != f.getValue()) {
-                absent.put(f.getKey(), f.getValue());
-                bytes += f.getValue();
-            }
+                long start = prefix(f.getKey(), f.getValue());
+                bytes += f.getValue() - start;
+                resume += start;
+                required += rounded(f.getValue()) - allocated(start);
+            } else reused += f.getValue();
         }
-        long free = free(), required = required(manifest, absent);
+        long free = free();
         return new JSONObject().put("download", bytes).put("required", required)
+                .put("reused", reused).put("resume", resume)
                 .put("free", free).put("reserve", RESERVE).put("ready", free >= required);
+    }
+
+    private long prefix(String hash, long size) throws Exception {
+        File tmp = partial(hash);
+        return tmp.isFile() && tmp.length() < size ? tmp.length() : 0;
     }
 
     synchronized JSONObject plan(JSONObject manifest) throws Exception {
         live();
         PackSpec.validate(manifest);
         version(manifest);
-        pending = copy(manifest);
+        pending = same(staged, manifest) ? staged : copy(manifest);
+        manifestBytes = pending.toString().getBytes(StandardCharsets.UTF_8).length;
+        transferId = Room.token();
         missing.clear();
-        collect();
+        starts.clear();
         JSONArray hashes = new JSONArray();
-        long download = 0;
+        JSONObject offsets = new JSONObject();
+        long download = 0, reused = 0, resume = 0;
         for (Map.Entry<String, Long> asset : assets(pending).entrySet()) {
-            if (matches(asset.getKey(), asset.getValue())) continue;
-            hashes.put(asset.getKey());
-            missing.put(asset.getKey(), asset.getValue());
-            download += asset.getValue();
+            String hash = asset.getKey();
+            long size = asset.getValue();
+            File tmp = partial(hash);
+            boolean valid = matches(hash, size);
+            // Power loss between the last write and rename of the verified file.
+            if (!valid && valid(tmp, hash, size)) {
+                replace(tmp, file(hash));
+                valid = true;
+            }
+            if (valid) {
+                reused += size;
+                tmp.delete();
+                continue;
+            }
+            long start = prefix(hash, size);
+            if (start == 0) tmp.delete();
+            else offsets.put(hash, start);
+            hashes.put(hash);
+            starts.put(hash, start);
+            missing.put(hash, size);
+            download += size - start;
+            resume += start;
         }
         long free = free(), required = required();
         return new JSONObject().put("missing", hashes).put("download", download)
+                .put("reused", reused).put("resume", resume).put("offsets", offsets)
                 .put("free", free).put("reserve", RESERVE).put("required", required).put("ready", free >= required);
     }
 
     private static final String LOW = "На ТВ мало места. Освободи место и повтори загрузку";
 
-    synchronized void put(String hash, long length, InputStream input) throws Exception {
+    // Must run before opening any remote URL, including a duplicate HTTP request.
+    synchronized long offset(String hash) throws Exception {
         live();
-        require(pending != null && Long.valueOf(length).equals(missing.get(hash)), "Файл не запрошен или размер изменился");
+        require(pending != null && missing.containsKey(hash), "Файл не запрошен или уже загружен");
+        long start = starts.get(hash);
+        require(start == partial(hash).length(), "Загрузка прервалась. Повтори загрузку");
+        require(free() >= required(), LOW);
+        return start;
+    }
+
+    synchronized void restartFile(String hash) throws Exception {
+        live();
+        require(pending != null && missing.containsKey(hash), "Повтори выбор пакета");
+        Files.deleteIfExists(partial(hash).toPath());
+        starts.put(hash, 0L);
+        offset(hash); // The next request will need room for the entire file.
+    }
+
+    private void persistPlan() throws Exception {
+        if (pending == staged) return;
+        require(free() >= required(), LOW);
+        File tmp = new File(dir, "manifest.part");
+        try {
+            byte[] data = pending.toString().getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(data);
+                out.getFD().sync();
+            }
+            require(Arrays.equals(data, Files.readAllBytes(tmp.toPath())), "Не удалось проверить квиз");
+            replace(tmp, stage());
+            staged = pending;
+            syncDirectory();
+            cleanupLaterOnFailure();
+        } catch (IOException e) {
+            throw new Room.Refused("Не удалось сохранить квиз. Проверь место на ТВ");
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    synchronized void put(String hash, long length, InputStream input) throws Exception {
+        long start = offset(hash), total = missing.get(hash);
+        require(length == total - start, "Изменился размер файла. Повтори загрузку");
+        persistPlan();
         long needed = required();
         require(free() >= needed, LOW);
-        File tmp = new File(dir, "upload.part");
+        File tmp = partial(hash);
         try {
             // HTTP input also has a socket read timeout. Never read past Content-Length.
             long started = System.nanoTime();
             byte[] buf = new byte[64 << 10];
-            try (FileOutputStream out = new FileOutputStream(tmp)) {
-                long written = 0, nextCheck = 1 << 20;
-                while (written < length) {
-                    int n = input.read(buf, 0, (int) Math.min(length - written, buf.length));
+            try (FileOutputStream out = new FileOutputStream(tmp, start > 0)) {
+                long written = start, nextCheck = start + (1 << 20);
+                while (written < total) {
+                    int n = input.read(buf, 0, (int) Math.min(total - written, buf.length));
                     require(n > 0, "Загрузка прервалась. Повтори загрузку");
                     require(System.nanoTime() - started < 300_000_000_000L, "Время загрузки истекло");
-                    if (written + n >= nextCheck || written + n == length) {
-                        require(free() >= needed - rounded(written), LOW);
+                    if (written + n >= nextCheck || written + n == total) {
+                        require(free() >= needed - allocated(written) + allocated(start), LOW);
                         nextCheck += 1 << 20;
                     }
                     out.write(buf, 0, n);
@@ -224,14 +341,18 @@ final class PackShelf {
                 }
                 out.getFD().sync();
             }
-            require(free() >= needed - rounded(length), LOW);
-            require(valid(tmp, hash, length), "Файл повреждён. Повтори загрузку");
+            require(free() >= needed - rounded(total) + allocated(start), LOW);
+            if (!valid(tmp, hash, total)) {
+                tmp.delete();
+                throw new Room.Refused("Файл повреждён. Повтори загрузку");
+            }
             replace(tmp, file(hash));
             missing.remove(hash);
+            starts.remove(hash);
         } catch (IOException e) {
-            throw new Room.Refused(free() < needed ? LOW : "Не удалось записать файл. Повтори загрузку");
+            throw new Room.Refused(free() < RESERVE + BLOCK ? LOW : "Не удалось записать файл. Повтори загрузку");
         } finally {
-            tmp.delete();
+            if (missing.containsKey(hash)) starts.put(hash, tmp.length());
         }
     }
 
@@ -292,22 +413,18 @@ final class PackShelf {
         require(pending != null && pending.toString().equals(manifest.toString()) && missing.isEmpty(),
                 "Подготовка не завершена. Повтори загрузку");
         verify(pending);
+        persistPlan();
         require(free() >= required(), LOW);
-        File tmp = new File(dir, "manifest.part");
         try {
-            byte[] bytes = pending.toString().getBytes(StandardCharsets.UTF_8);
-            try (FileOutputStream out = new FileOutputStream(tmp)) {
-                out.write(bytes);
-                out.getFD().sync();
-            }
-            require(Arrays.equals(bytes, Files.readAllBytes(tmp.toPath())), "Не удалось проверить квиз");
+            require(stage().length() == manifestBytes
+                    && Arrays.equals(pending.toString().getBytes(StandardCharsets.UTF_8), Files.readAllBytes(stage().toPath())),
+                    "Не удалось проверить квиз. Очисти незавершённую загрузку и повтори");
             syncDirectory(); // Make the newly staged asset names durable first.
-            replace(tmp, index(id));
+            replace(stage(), index(id));
         } catch (IOException e) {
             throw new Room.Refused("Не удалось сохранить квиз. Проверь место на ТВ");
-        } finally {
-            tmp.delete();
         }
+        staged = null;
         packs.put(id, pending);
         pending = null;
         finishChange();
@@ -322,8 +439,7 @@ final class PackShelf {
             throw new Room.Refused("Не удалось удалить квиз с ТВ");
         }
         packs.remove(id);
-        pending = null;
-        missing.clear();
+        pause();
         finishChange();
     }
 
@@ -337,11 +453,26 @@ final class PackShelf {
         cleanupLaterOnFailure();
     }
 
-    synchronized void cancel() throws Exception {
+    synchronized void pause() throws Exception {
         live();
         pending = null;
         missing.clear();
-        collect();
+        starts.clear();
+    }
+
+    synchronized void clear(String token) throws Exception {
+        live();
+        require(staged != null && transferId.equals(token), "Обнови список пакетов");
+        Files.deleteIfExists(stage().toPath());
+        staged = null;
+        pause();
+        finishChange();
+    }
+
+    synchronized void cancel() throws Exception {
+        live();
+        if (staged != null && pending == staged) clear(transferId);
+        else pause();
     }
 
     private void cleanupLaterOnFailure() throws Exception {
@@ -352,12 +483,18 @@ final class PackShelf {
 
     private void collect() throws Exception {
         Set<String> keep = new HashSet<>(references().keySet());
-        if (pending != null) keep.addAll(assets(pending).keySet());
+        Map<String, Long> progress = staged == null ? new HashMap<>() : assets(staged);
+        keep.addAll(progress.keySet());
         boolean synced = false;
         for (File f : entries()) {
             String name = f.getName();
-            if (name.equals("manifest.part") || name.equals("upload.part")
-                    || !damaged() && name.matches("[a-f0-9]{64}") && !keep.contains(name)) {
+            boolean discard = name.equals("manifest.part") || name.equals("upload.part")
+                    || (staged == null && f.equals(stage()));
+            if (name.matches("[a-f0-9]{64}\\.part")) {
+                Long expected = progress.get(name.substring(0, 64));
+                discard = expected == null || f.length() == 0 || f.length() > expected;
+            }
+            if (discard || (!damaged() && name.matches("[a-f0-9]{64}") && !keep.contains(name))) {
                 if (!synced) {
                     syncDirectory();
                     synced = true;

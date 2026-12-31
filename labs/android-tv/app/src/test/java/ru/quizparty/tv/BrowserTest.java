@@ -10,6 +10,12 @@ import static org.junit.Assert.*;
 /** The same Java listener, assets, tokens and state as the APK. No Android emulator here. */
 public class BrowserTest {
     @Test public void offlinePhones() throws Exception {
+        run("scripts/tv-pilot/check.cjs");
+    }
+    @Test public void sharedGame() throws Exception {
+        run("scripts/tv-pilot/live/rehearse.cjs");
+    }
+    private void run(String script) throws Exception {
         String root = System.getenv("QUIZ_TV_TEST_ROOT");
         Assume.assumeTrue(root != null);
         String packed = System.getenv("QUIZ_TV_PACKED");
@@ -30,7 +36,7 @@ public class BrowserTest {
                 new RemotePacks("http://127.0.0.1:17332/manifest.json"), (file, type) -> file.isFile());
         app.start(5000, true);
         try {
-            ProcessBuilder pb = new ProcessBuilder("node", "scripts/tv-pilot/check.cjs");
+            ProcessBuilder pb = new ProcessBuilder("node", script);
             pb.directory(new File(root)).inheritIO();
             pb.environment().put("SCREEN_URL", app.screenUrl());
             Process run = pb.start();

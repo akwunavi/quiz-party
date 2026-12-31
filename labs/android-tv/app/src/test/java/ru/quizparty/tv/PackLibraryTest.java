@@ -147,4 +147,61 @@ public class PackLibraryTest {
         assertFalse(state.has("correct"));
         assertEquals(9000L, state.getLong("ms"));
     }
+    @Test public void remoteResumesFromDiskOnlyAfterSpaceAndTicketChecks() throws Exception {
+        byte[] content = "abcdef".getBytes(StandardCharsets.UTF_8);
+        StringBuilder digest = new StringBuilder();
+        for (byte b : java.security.MessageDigest.getInstance("SHA-256").digest(content))
+            digest.append(String.format("%02x", b & 255));
+        String hash = digest.toString();
+        JSONObject pack = quiz();
+        pack.getJSONArray("questions").getJSONObject(0).put("media", hash);
+        pack.getJSONArray("files").put(new JSONObject().put("hash", hash).put("mime", "image/png")
+                .put("bytes", content.length));
+        long[] free = {2L << 30};
+        java.io.File dir = temp.newFolder();
+        PackShelf first = new PackShelf(dir, () -> free[0]);
+        first.plan(pack);
+        assertThrows(Room.Refused.class, () -> first.put(hash, content.length,
+                new java.io.ByteArrayInputStream(content, 0, 3)));
+        PackShelf shelf = new PackShelf(dir, () -> free[0]);
+        Room.Store disk = new Room.Store() {
+            String state;
+            public String read() { return state; }
+            public void save(String value) { state = value; }
+        };
+        Room room = new Room("http://tv", disk, () -> 1000, shelf);
+        String host = Room.token();
+        room.call(host, command("pair", 0).put("code", new JSONObject(disk.read()).getString("pair")));
+        java.util.List<String> ranges = new java.util.concurrent.CopyOnWriteArrayList<>();
+        fi.iki.elonen.NanoHTTPD origin = new fi.iki.elonen.NanoHTTPD("127.0.0.1", 0) {
+            @Override public Response serve(IHTTPSession request) {
+                if (request.getUri().equals("/manifest.json"))
+                    return newFixedLengthResponse(Response.Status.OK, "application/json", pack.toString());
+                ranges.add(request.getHeaders().get("range"));
+                Response reply = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, "image/png",
+                        new java.io.ByteArrayInputStream(content, 3, 3), 3);
+                reply.addHeader("Content-Range", "bytes 3-5/6");
+                return reply;
+            }
+        };
+        origin.start(5000, true);
+        try {
+            String url = "http://127.0.0.1:" + origin.getListeningPort() + "/manifest.json";
+            PackLibrary lib = new PackLibrary(room, shelf, new RemotePacks(url), (f, t) -> true);
+            JSONObject plan = lib.call(host, command("plan", 0).put("url", url));
+            assertEquals(3L, plan.getLong("download"));
+            String ticket = plan.getString("ticket");
+            JSONObject prepare = lib.call(host, command("prepare", 0).put("ticket", ticket));
+            JSONObject fetch = command("fetch", 0).put("ticket", ticket).put("hash", hash);
+            free[0] = prepare.getLong("required") - 1;
+            assertThrows(Room.Refused.class, () -> lib.call(host, fetch));
+            assertTrue(ranges.isEmpty());
+            free[0]++;
+            lib.call(host, fetch);
+            assertThrows(Room.Refused.class, () -> lib.call(host, fetch));
+            assertEquals(java.util.Collections.singletonList("bytes=3-5"), ranges);
+            lib.call(host, command("commit", 0).put("ticket", ticket));
+            assertArrayEquals(content, java.nio.file.Files.readAllBytes(shelf.file(hash).toPath()));
+        } finally { origin.stop(); }
+    }
 }

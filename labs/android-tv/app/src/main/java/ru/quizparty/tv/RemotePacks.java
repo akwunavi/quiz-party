@@ -15,6 +15,7 @@ import static ru.quizparty.tv.PackSpec.check;
  * The fixture endpoint exists only in the JVM test process. No redirects, user
  * credentials, arbitrary paths from the manifest, or URL parameters. */
 final class RemotePacks {
+    static final class RangeUnavailable extends Exception { }
     private final String fixture;
     RemotePacks() { this(null); }
     RemotePacks(String fixture) { this.fixture = fixture; }
@@ -38,6 +39,8 @@ final class RemotePacks {
             String slice = offset + "-" + (offset + count - 1);
             if (partial) conn.setRequestProperty("Range", "bytes=" + slice);
             int status = conn.getResponseCode();
+            if (partial && (status == 200 || status == 416))
+                throw new RangeUnavailable();
             check(status == (partial ? 206 : 200) && (!partial ||
                     ("bytes " + slice + "/" + total).equals(conn.getHeaderField("Content-Range"))),
                     "Источник не отдал файл. Проверь ссылку и сеть");
@@ -76,9 +79,14 @@ final class RemotePacks {
     // A single reconnect inside one install. The partial file stays on the
     // TV. Both the exact range and final content hash must still match.
     InputStream download(String url, JSONObject file) throws Exception {
+        return download(url, file, 0);
+    }
+
+    InputStream download(String url, JSONObject file, long startAt) throws Exception {
         long size = file.getLong("bytes");
-        return new FilterInputStream(open(url, file, 0, size)) {
-            long offset;
+        check(startAt >= 0 && startAt < size, "Неверная позиция загрузки");
+        return new FilterInputStream(open(url, file, startAt, size - startAt)) {
+            long offset = startAt;
             boolean retried;
             @Override public int read(byte[] b, int start, int count) throws IOException {
                 if (count == 0) return 0;

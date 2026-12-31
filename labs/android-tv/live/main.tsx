@@ -8,14 +8,15 @@ import { PlayerPage } from 'web/pages/PlayerPage.tsx'
 import { startServerClock } from 'web/lib/serverClock.ts'
 import 'web/styles/global.css'
 import './live.css'
+import art from 'tv:art'
 
 const original = window.fetch.bind(window)
 const display = sessionStorage.getItem('tv-display')
 const auth = display || JSON.parse(sessionStorage.getItem('quiz-tv') || localStorage.getItem('quiz-tv') || '{}').id
-const id = location.hash.slice(1)
+const id = location.hash.replace(/^#\/?/,'')
 const headers = {'Content-Type':'application/json','X-Quiz':auth}
 if(!Object.hasOwn) Object.hasOwn = (o,k) => Object.prototype.hasOwnProperty.call(o,k)
-const call = async (data:any) => {
+const call = async (data:Record<string, unknown>) => {
   const res=await original('/api',{method:'POST',headers,body:JSON.stringify(data)})
   const value=await res.json()
   if(!res.ok) throw Error(value.error)
@@ -26,7 +27,7 @@ const status = document.getElementById('status')!
 let worker: Worker | undefined
 const screen = document.getElementById('root')!
 const gate = document.getElementById('tv-pair')!
-function pairing(view:any){
+function pairing(view:{pairing?: boolean; qr?: string[]}){
   gate.hidden=!view.pairing
   if(gate.hidden||!view.qr)return
   const grid = view.qr, canvas = gate.querySelector('canvas')!, ctx=canvas.getContext('2d')!
@@ -64,6 +65,8 @@ async function start(){
     const url=new URL(typeof input==='string'? input : input.url||input,location.href)
     const path=url.pathname
     if(url.origin!==location.origin)throw Error('Для этой игры нужны файлы на ТВ')
+    const asset=path.replace(/^\/(quiz-party\/)?/,'')
+    if(Object.hasOwn(art,asset))return new Response(JSON.stringify(art[asset]),{headers:{'Content-Type':'application/json'}})
     if(!path.startsWith('/api/')||path.startsWith('/api/media/'))return original(input,config)
     const req={game:id,path:path+url.search,method:config.method||'GET',body:config.body?JSON.parse(config.body):null}
     const res=await original('/live',{method:'POST',headers,body:JSON.stringify(req),signal:config.signal})
