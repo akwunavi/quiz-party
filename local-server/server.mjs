@@ -644,7 +644,9 @@ function createApiHandler(store, pin) {
           const found = st.answers.find(a => a.id === id)
           if (!found) { sendError(res, 404, 'ответ не найден'); return }
           // Проверяем после чтения тела и без await до записи, иначе можно затереть оценку ведущего.
-          if (url.searchParams.get('onlyUngraded') === '1' && found.is_correct != null) {
+          const expected = url.searchParams.get('expectedAcceptedAt')
+          if ((url.searchParams.get('onlyUngraded') === '1' && found.is_correct != null) ||
+              (expected !== null && found.accepted_at !== expected)) {
             sendJson(res, 200, found)
             return
           }

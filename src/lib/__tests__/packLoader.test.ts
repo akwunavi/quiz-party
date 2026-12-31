@@ -17,6 +17,10 @@ function makeBuilder<T>(result: T) {
     order: () => builder,
     in: () => builder,
     single: () => builder,
+    range: (first: number, last: number) => {
+      const rows = (result as { data: typeof questionsRow }).data
+      return Promise.resolve({ data: rows.slice(first, last + 1), count: rows.length, error: null })
+    },
     then: (resolve: (v: T) => void, reject: (e: unknown) => void) =>
       Promise.resolve(result).then(resolve, reject),
   }
@@ -67,6 +71,20 @@ describe('packLoader: порядок источников', () => {
     expect(loaded.id).toBe('p1')
     expect(await readPack('p1')).toMatchObject({ id: 'p1' })
     expect(localStorage.getItem('qp-pack-p1')).toBeNull()
+  })
+
+  it('редактор видит последнюю страницу большого пакета вместе со скрытыми вопросами', async () => {
+    const { loadPack } = await import('../packLoader')
+    const { readPack } = await import('../packCache')
+    try {
+      for (let i = 1; i <= 1000; i++) questionsRow.push({
+        ...questionsRow[0], position: i, id: 'bulk-' + i, hidden: i % 2 === 0,
+      })
+      const loaded = await loadPack('p1', true, true)
+      expect(loaded.rounds[0].questions).toHaveLength(1001)
+      expect(loaded.rounds[0].questions[1000]).toMatchObject({ id: 'bulk-1000', hidden: true })
+      expect(await readPack('p1')).toBeFalsy()
+    } finally { questionsRow.splice(1) }
   })
 
   it('второй вызов без force берёт из памяти — сеть не дёргается снова', async () => {

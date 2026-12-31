@@ -106,8 +106,8 @@ export interface RoomTransport {
   /** Один ответ игрока. false означает, что подтверждающей строки нет. */
   submitAnswer(row: AnswerUpsert): Promise<boolean>
   upsertAnswers(rows: AnswerUpsert[]): Promise<void>
-  /** Только автопроверка разбора использует условную запись. Ручная оценка всегда имеет приоритет. */
-  patchAnswer(id: string, patch: AnswerPatch, options?: { onlyUngraded: boolean }): Promise<void>
+  /** Автопроверка не затирает оценку ведущего. expectedAcceptedAt привязывает её к версии текста. */
+  patchAnswer(id: string, patch: AnswerPatch, options?: { onlyUngraded: boolean; expectedAcceptedAt?: string }): Promise<void>
   /** Число оставшихся строк после удаления с учётом RLS. */
   deleteAnswers(by: DeleteAnswersBy): Promise<number>
 

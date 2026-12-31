@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { AfterRoundActions, AfterRoundNav } from '../../components/AfterRoundNav'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { displayAnswer } from '../../components/screens/QuestionScreen'
@@ -41,6 +41,9 @@ export function BlitzScreen({ pack, round, gameState }: {
   // «АВТОПРОВЕРКА» ниже) — на редком опросе секунды команды сгорали
   // впустую на ожидание, хотя реально ждать было нечего.
   const answers = useAnswers(gameState.game_id, gameState.round_number, 400)
+  // Опрос обновляет ведомость, но не перезапускает таймер проверки.
+  const latestAnswers = useRef(answers)
+  useLayoutEffect(() => { latestAnswers.current = answers }, [answers])
   const bank = useMemo(
     () => round.questions.map(q => ({ id: q.id, hidden: q.hidden })),
     [round.questions])
@@ -155,18 +158,25 @@ export function BlitzScreen({ pack, round, gameState }: {
     const t = setTimeout(() => {
       const now = serverNow()
       const resumed = resumeAfterCheck(state, now)
-      // Оценку проставляем и самому ответу: иначе он остаётся
-      // «неоценённым» и портит сводку по раунду.
-      const row = answers.find(a =>
-        a.team_id === active && a.question_ref === `q-${cur.questionId}`)
-      if (row) {
-        void room.patchAnswer(row.id, { is_correct: cur.verdict === 'ok' }).catch(() => {})
+      // У всех попыток один id. Промежуточное «неверно» заблокировало бы
+      // следующую попытку. Оцениваем только показанный финальный ответ.
+      if (blitzAnswerVisible(cur) && cur.lastAnswer) {
+        const row = latestAnswers.current.find(a =>
+          a.game_id === gameState.game_id && a.round_number === gameState.round_number &&
+          a.team_id === active && a.question_ref === `q-${cur.questionId}` &&
+          a.answer_text === cur.lastAnswer)
+        if (row?.accepted_at && row.is_correct == null) {
+          // За время запроса может смениться текст или прийти оценка ведущего.
+          void room.patchAnswer(row.id, { is_correct: cur.verdict === 'ok' },
+            { onlyUngraded: true, expectedAcceptedAt: row.accepted_at }).catch(() => {})
+        }
       }
       void push(cur.verdict === 'ok' ? answerCorrect(resumed, now) : answerWrong(resumed, now))
     }, wait)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cur?.verdict, cur?.lastAnswer])
+  }, [gameState.game_id, gameState.round_number, active, cur?.questionId, cur?.attempts,
+    cur?.pausedAt, cur?.verdict, cur?.lastAnswer])
 
   // «Волшебный лес»: деревца-часы. Ход раунда (кубик, автопроверка, запись итогов) — эффекты выше, без изменений;
   // сцена получает то же состояние блица, что BlitzBoard, и сама ничего не пишет.

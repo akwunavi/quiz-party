@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { WindText } from '../../../components/QuestionText'
 import { AdaptiveMedia } from './AdaptiveMedia'
 import { roleRange } from './fit'
-import { FOLD_GAP, bookUnit } from './safeArea'
+import { FOLD_GAP } from './safeArea'
+import { useBookUnit } from '../useBookUnit'
 import { chooseSingle, hashSeed, type SingleName } from './singleLayout'
 
 const CLS: Record<SingleName, string> = { 'text|image': 'bk-c-ti', 'image|text': 'bk-c-it', 'top-center': 'bk-c-top' }
@@ -30,14 +31,15 @@ export function BookSingle({ text, src, seed }: { text: string; src: string; see
     const ro = new ResizeObserver(measure); ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const u = bookUnit({ w: window.innerWidth, h: window.innerHeight })
+  const readUnit = useBookUnit()
+  const u = readUnit()
   const len = text.trim().length
   const ch = ratio && size.w > 0 && size.h > 0
     ? chooseSingle({ ratio, textLen: len, width: size.w, height: size.h, midGap: FOLD_GAP * u, gap: 28 * u, unit: u, seed: hashSeed(seed), prev: prev.current })
     : null
   if (ch) prev.current = ch.name
   const role = ch?.name === 'top-center' ? 'above' : 'split'
-  const range = () => roleRange(role, bookUnit({ w: window.innerWidth, h: window.innerHeight }), len)
+  const range = () => roleRange(role, readUnit(), len)
   return (
     <div ref={box} className={`q-split ${ch ? CLS[ch.name] : 'bk-c-ti'}`} data-bk-comp={ch?.name} data-bk-score={ch ? ch.score.toFixed(1) : undefined}
       style={{ opacity: ch ? 1 : 0 }}>

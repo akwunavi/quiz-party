@@ -28,7 +28,7 @@ import { estFont, estLines } from '../../ny/book/adaptive/singleLayout'
 import { TEXT_ROLES, targetSize } from '../../ny/book/adaptive/fit'
 import { useBookDiagnostics } from '../../ny/book/adaptive/diagnosticsDom'
 import { roleRange, type TextRole } from '../../ny/book/adaptive/fit'
-import { bookUnit } from '../../ny/book/adaptive/safeArea'
+import { useBookUnit } from '../../ny/book/useBookUnit'
 import { mediaUrl } from '../../lib/media'
 import { ChoicePlate } from '../ChoicePlate'
 import { choicesLenClass } from '../../lib/questionLayout'
@@ -132,6 +132,7 @@ function ClassicQuestionScreen({
   const revealMode = round.answers_reveal ?? 'after_round'
   // «Книга» (ADAPTIVE.md, этап C): адаптивные раскладки для трёх случаев — текст без картинок, текст + одна картинка, четыре картинки.
   // Остальные раскладки (варианты, 2–3 картинки, сопоставление) не трогаем. Хуки — до любых return (React #310).
+  const readUnit = useBookUnit()
   const isBook = pack.theme === 'ny_book'
   const rootRef = useRef<HTMLDivElement>(null)
   useBookDiagnostics(rootRef, isBook)
@@ -145,7 +146,7 @@ function ClassicQuestionScreen({
   const bkGrid = !manual && isBook && !split && hasMediaCls && imgs.length >= 2 && imgs.length <= 4
   const bkCls = bkPlain ? ' bk-ad bk-ad-plain' : bkSplit ? ' bk-ad bk-ad-split' : bkGrid ? ' bk-ad bk-ad-grid' : ''
   const bkRole: TextRole | null = bkPlain ? 'plain' : bkSplit ? 'split' : bkGrid ? 'above' : null
-  const bkRange = bkRole ? () => roleRange(bkRole, bookUnit({ w: window.innerWidth, h: window.innerHeight }), q.question_text.trim().length) : undefined
+  const bkRange = bkRole ? () => roleRange(bkRole, readUnit(), q.question_text.trim().length) : undefined
 
   // «Книга», сетка картинок: полоса заголовка подстраивается под длину вопроса (оценка строк в единицах мокапа), а не фиксирована
   const bkLen = q.question_text.trim().length

@@ -192,7 +192,10 @@ export const localTransport: RoomTransport = {
   },
 
   async patchAnswer(id, patch: AnswerPatch, options) {
-    const condition = options?.onlyUngraded ? '?onlyUngraded=1' : ''
+    const filters = new URLSearchParams()
+    if (options?.onlyUngraded) filters.set('onlyUngraded', '1')
+    if (options?.expectedAcceptedAt != null) filters.set('expectedAcceptedAt', options.expectedAcceptedAt)
+    const condition = filters.toString() ? `?${filters}` : ''
     await requestJson(`/api/answers/${encodeURIComponent(id)}${condition}`, { method: 'PATCH', body: JSON.stringify(patch) })
   },
 

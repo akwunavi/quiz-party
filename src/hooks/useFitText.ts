@@ -55,8 +55,8 @@ export type UseFitTextOpts = {
  *  содержимому (псевдоэлементы и абсолютно спозиционированный декор сюда
  *  не входят). Нет Range (не браузер) — прежний scrollWidth. */
 function textWidth(el: HTMLElement): number {
-  if (typeof document === 'undefined' || !document.createRange) return el.scrollWidth
-  const r = document.createRange()
+  if (!el.ownerDocument?.createRange) return el.scrollWidth
+  const r = el.ownerDocument.createRange()
   r.selectNodeContents(el)
   const w = r.getBoundingClientRect().width
   return w > 0 ? w : el.scrollWidth
@@ -87,11 +87,12 @@ export function useFitText<T extends HTMLElement>(
     const box = el?.parentElement
     if (!el || !box) return
 
+    const view = el.ownerDocument.defaultView ?? window
     let raf = 0
     // ── режим диапазона (только «Книга»): подбор по реальному DOM, без transform ──
     if (rangeRef.current) {
       const fitsNow = () => {
-        const cs = getComputedStyle(box)
+        const cs = view.getComputedStyle(box)
         const availH = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
         const availW = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
         return el.offsetHeight <= availH + 1 && textWidth(el) / layoutScale(el) <= availW + 1
@@ -112,11 +113,11 @@ export function useFitText<T extends HTMLElement>(
       let alive = true
       run()                                                             // до первой отрисовки
       const again = () => { if (alive) { lastKey = ''; run() } }
-      void document.fonts?.ready?.then(again)                           // шрифты догрузились — метрики другие
-      document.fonts?.addEventListener?.('loadingdone', again)
+      void el.ownerDocument.fonts?.ready?.then(again)                           // шрифты догрузились — метрики другие
+      el.ownerDocument.fonts?.addEventListener?.('loadingdone', again)
       const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(run) })
       ro.observe(box)
-      return () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); document.fonts?.removeEventListener?.('loadingdone', again) }
+      return () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); el.ownerDocument.fonts?.removeEventListener?.('loadingdone', again) }
     }
     const fit = () => {
       // Сброс: берём кегль, который назначил CSS для этого экрана, и от него
@@ -126,9 +127,9 @@ export function useFitText<T extends HTMLElement>(
       if (shrinkBefore?.current) shrinkBefore.current.style.fontSize = ''
       const kids = items ? Array.from(el.querySelectorAll<HTMLElement>(items)) : null
       kids?.forEach(k => { k.style.fontSize = '' })
-      const base = parseFloat(getComputedStyle(el).fontSize)
+      const base = parseFloat(view.getComputedStyle(el).fontSize)
       if (!base) return
-      const kidBases = kids ? kids.map(k => parseFloat(getComputedStyle(k).fontSize)) : []
+      const kidBases = kids ? kids.map(k => parseFloat(view.getComputedStyle(k).fontSize)) : []
       /** масштаб k от исходного кегля: у самого элемента или у его `items` */
       const setScale = (k: number) => {
         if (kids) kids.forEach((c, i) => { c.style.fontSize = `${kidBases[i] * k}px` })
@@ -148,7 +149,7 @@ export function useFitText<T extends HTMLElement>(
       // цикла) — когда ужимается shrinkBefore, рамка (flex-сосед) реально
       // становится выше, и это надо увидеть на следующей же проверке.
       const fits = () => {
-        const cs = getComputedStyle(box)
+        const cs = view.getComputedStyle(box)
         const availH = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
         const availW = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
         // Мерим САМ ТЕКСТ, а не scroll-размеры: scrollWidth/scrollHeight
@@ -190,7 +191,7 @@ export function useFitText<T extends HTMLElement>(
       // увеличивает доступную высоту соседа, `fits()`/`fitSelf()` эту новую
       // высоту подхватывают на следующем вызове без доп. кода.
       const head = shrinkBefore.current
-      const headBase = parseFloat(getComputedStyle(head).fontSize)
+      const headBase = parseFloat(view.getComputedStyle(head).fontSize)
       for (let scale = 1 - HEADER_STEP; scale >= HEADER_MIN_SCALE; scale -= HEADER_STEP) {
         head.style.fontSize = `${headBase * scale}px`
         if (fitSelf()) return

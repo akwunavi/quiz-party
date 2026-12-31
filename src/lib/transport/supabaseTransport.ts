@@ -201,6 +201,7 @@ export const supabaseTransport: RoomTransport = {
     await withNetResilience(async signal => {
       const update = supabase.from('answers').update(patch as never).eq('id', id)
       if (options?.onlyUngraded) update.is('is_correct', null)
+      if (options?.expectedAcceptedAt != null) update.eq('accepted_at', options.expectedAcceptedAt)
       const { error } = await update.abortSignal(signal)
       if (error) throw error
     })

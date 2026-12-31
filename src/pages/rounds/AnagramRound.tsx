@@ -17,7 +17,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { TheatreScramble } from '../../theatre/puzzles'
 import { AudioGate } from '../../components/AudioGate'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
-import { bookUnit } from '../../ny/book/adaptive/safeArea'
+import { useBookUnit } from '../../ny/book/useBookUnit'
 import { BookNoteStatic } from '../../ny/book/BookNote'
 import { PictureGrid } from '../../components/PictureGrid'
 import { useFitText } from '../../hooks/useFitText'
@@ -436,9 +436,10 @@ function AnagramBoardClassic({
 /** Имя команды в нижней панели итога «Книги»: чернилами, без плитки/рамки; кегль подгоняет useFitText (длинное имя — переносится по словам, максимум в две строки,
  *  потом уменьшается). Коробка `.bk-res-nbox` держит размер и предел высоты, сам текст — `.bk-res-name`. */
 function BookResultName({ name }: { name: string }) {
-  const { text, onFit } = useNameHyphen(name, () => NAME_FLOOR_U * bookUnit({ w: window.innerWidth, h: window.innerHeight }))   // 10.87: длинное слово — мягкие переносы после ужима
+  const readUnit = useBookUnit()
+  const { text, onFit } = useNameHyphen(name, () => NAME_FLOOR_U * readUnit())   // 10.87: длинное слово — мягкие переносы после ужима
   const fit = useFitText<HTMLSpanElement>([text], { onFit, range: () => {
-    const u = bookUnit({ w: window.innerWidth, h: window.innerHeight })
+    const u = readUnit()
     return { min: 20 * u, max: 52 * u }
   } })
   return <span className="bk-res-nbox"><span ref={fit} className="bk-res-name">{text}</span></span>

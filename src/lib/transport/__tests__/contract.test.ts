@@ -180,6 +180,24 @@ describe('supabaseTransport: контракт', () => {
     expect(fake.db.answers[0].is_correct).toBe(false)
   })
 
+  it('таймер блица не ставит оценку новой версии ответа с тем же id', async () => {
+    const row = { team_id: 't', game_id: 'g1', question_ref: 'q-1', round_number: 1, updated_at: 't1', is_correct: null }
+    await supabaseTransport.upsertAnswers([{ ...row, answer_text: 'Рим' }])
+    const { id, accepted_at: first } = (await supabaseTransport.listAnswers('g1', 1))[0]
+    await supabaseTransport.upsertAnswers([{ ...row, answer_text: 'Париж' }])
+    const { accepted_at: second } = (await supabaseTransport.listAnswers('g1', 1))[0]
+    expect(second).not.toBe(first)
+    const grade = (expectedAcceptedAt: string) => supabaseTransport.patchAnswer(id, { is_correct: true },
+      { onlyUngraded: true, expectedAcceptedAt })
+    await grade(first!)
+    expect(fake.db.answers[0].is_correct).toBeNull()
+    await grade(second!)
+    expect(fake.db.answers[0].is_correct).toBe(true)
+    await supabaseTransport.patchAnswer(id, { is_correct: false })
+    await grade(second!)
+    expect(fake.db.answers[0].is_correct).toBe(false)
+  })
+
   it('сценарий: команда → 3 ответа → патч вердикта → патч сессии → чтение', async () => {
     const team = await supabaseTransport.upsertTeam({
       name: 'Синие', color: '#123', game_id: 'g1', last_seen_at: null,

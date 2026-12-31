@@ -366,13 +366,16 @@ def projector_race(browser, origin, pin, api, out):
     # Фиксируем команды рисования, не подменяя часы, декодирование и кадры.
     page.add_init_script("""
         const ctx = CanvasRenderingContext2D.prototype, draw = ctx.drawImage, text = ctx.fillText;
-        const seen = window.raceArt = { podium: false, road: false, portraits: new Set(), winners: new Set() };
+        const seen = window.raceArt = { podium: false, road: false, frames: [], portraits: new Set(), winners: new Set() };
         ctx.fillText = function(label, ...args) {
             if (label === 'ПЬЕДЕСТАЛ') seen.podium = true;
             return text.call(this, label, ...args);
         };
         ctx.drawImage = function(src, ...args) {
-            if (src instanceof HTMLImageElement && src.src.endsWith('/arena/theatre/track.jpg')) seen.road = true;
+            if (src instanceof HTMLImageElement && src.src.endsWith('/arena/theatre/track.jpg')) {
+                seen.road = true;
+                seen.frames.push(performance.now());
+            }
             if (this.canvas.matches?.('.bulldog-canvas') && args[2] === 227 && args[3] === 283) {
                 if (seen.podium && args[6] === 227 * 1.5) seen.winners.add(Math.round(args[4] / 200));
                 else if (!seen.road && args[6] > 227) seen.portraits.add(Math.round(args[4] / 200));
@@ -388,15 +391,37 @@ def projector_race(browser, origin, pin, api, out):
         start = page.locator('.race-theatre .race-betbar button')
         expect(start).to_be_enabled(timeout=20000)
         page.wait_for_function('window.raceArt.portraits.size === 5')
-        for w, h in ((1280, 720), (1920, 1080)):
+        for w, h in ((1024, 768), (1366, 768), (1920, 800), (1280, 720), (1920, 1080)):
             page.set_viewport_size(dict(width=w, height=h))
             page.wait_for_timeout(240)
             box, bar = canvas.bounding_box(), start.bounding_box()
+            assert box['x'] >= -1 and box['x'] + box['width'] <= w + 1 and box['height'] > h * .65, box
+            assert canvas.evaluate("el => getComputedStyle(el).objectFit") == 'contain'
             assert box['y'] + box['height'] <= bar['y'] + 1 and bar['y'] + bar['height'] <= h, (box, bar)
             page.screenshot(path=out / f'{w}-race-choice.jpg', quality=89)
         start.click()
         page.wait_for_function('window.raceArt.road', timeout=45000)
-        page.wait_for_timeout(12500)
+        page.wait_for_timeout(2500)
+        # Отдельно измеряем реальные вызовы отрисовки дорожки. Время сцены
+        # и расчёт финиша остаются игровыми, их не подменяем.
+        session = page.context.new_cdp_session(page)
+        try:
+            for rate in (1, 4):
+                session.send('Emulation.setCPUThrottlingRate', {'rate': rate})
+                sample = page.evaluate("""async () => {
+                    const start = performance.now(), frames = window.raceArt.frames;
+                    await new Promise(resolve => setTimeout(resolve, 3200));
+                    const section = frames.filter(t => t >= start);
+                    const delays = section.slice(1).map((t, i) => t - section[i]).sort((a,b) => a - b);
+                    return {frames: section.length, fps: +(section.length * 1000 / (performance.now()-start)).toFixed(1),
+                        gap95: Math.round(delays[Math.floor(delays.length * .95)] || 0)};
+                }""")
+                print('Race frames, CPU x', rate, sample, flush=True)
+                assert sample['frames'] > 1, sample
+        finally:
+            session.send('Emulation.setCPUThrottlingRate', {'rate': 1})
+            session.detach()
+        page.wait_for_timeout(3200)
         page.screenshot(path=out / '1920-race-running.jpg', quality=89)
         page.wait_for_function('window.raceArt.winners.size === 3', timeout=95000)
         page.screenshot(path=out / '1920-race-podium.jpg', quality=89)

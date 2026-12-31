@@ -51,9 +51,12 @@ export function probeFile({ path, kind }: Entry, signal: AbortSignal): Promise<R
     // Без play(), без сохранения целых видео в памяти. Проверяем декодирование
     // картинки или начало дорожки, а не только успешный HEAD.
     const element = kind === 'image' ? new Image() : document.createElement(kind)
+    const diagnostic = new AbortController()
     const timeout = setTimeout(() => finish({ uncertain: true, text: 'нет ответа за 12 секунд' }), 12000)
     const cancel = () => finish({ uncertain: true, text: 'проверка остановлена' })
     function finish(result: Result) {
+      if (diagnostic.signal.aborted) return
+      diagnostic.abort()
       clearTimeout(timeout)
       signal.removeEventListener('abort', cancel)
       element.onerror = element.onload = null
@@ -67,11 +70,15 @@ export function probeFile({ path, kind }: Entry, signal: AbortSignal): Promise<R
     if (signal.aborted) return cancel()
     signal.addEventListener('abort', cancel, { once: true })
     element.onerror = () => {
-      if (!navigator.onLine || (element instanceof HTMLMediaElement && element.error?.code === 2)) {
-        finish({ uncertain: true, text: 'не удалось загрузить, проверьте соединение' })
-      } else {
-        finish({ text: 'не открывается на этом устройстве, проверьте ссылку и формат' })
-      }
+      // navigator.onLine не видит локальную сеть зала. Только после ошибки
+      // декодера уточняем, доступен ли сам файл, не скачивая его повторно.
+      void fetch(url, { method: 'HEAD', credentials: 'omit', signal: diagnostic.signal, referrerPolicy: 'no-referrer' })
+        .then(response => {
+          if (response.ok) finish({ text: 'файл доступен, но не открывается на этом устройстве' })
+          else if (response.status === 404 || response.status === 410)
+            finish({ text: 'файл не найден, проверьте ссылку' })
+          else finish({ uncertain: true, text: 'не удалось загрузить, код ' + response.status })
+        }).catch(() => finish({ uncertain: true, text: 'не удалось загрузить, проверьте соединение и доступ' }))
     }
     if (element instanceof HTMLImageElement) {
       element.onload = () => finish(element.naturalWidth && element.naturalHeight ? null : { text: 'изображение пустое' })

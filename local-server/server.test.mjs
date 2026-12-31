@@ -138,6 +138,28 @@ describe('локальный сервер: игровые данные (armed)',
     expect(Date.parse(a3)).toBeGreaterThan(Date.parse(a1))
   })
 
+  it('условная оценка не затрагивает новую попытку и ручную правку ведущего', async () => {
+    const submit = text => api('answers', {
+      method: 'POST',
+      body: JSON.stringify([{ team_id: 't1', game_id: 'g1', question_ref: 'q-1', round_number: 1, answer_text: text, updated_at: 'x' }]),
+    })
+    await submit('Рим')
+    const [first] = (await api('answers')).body
+    await new Promise(r => setTimeout(r, 5))
+    await submit('Париж')
+    const [second] = (await api('answers')).body
+    expect(second.id).toBe(first.id)
+    expect(second.accepted_at).not.toBe(first.accepted_at)
+    const grade = row => api(`answers/${row.id}?onlyUngraded=1&expectedAcceptedAt=${encodeURIComponent(row.accepted_at)}`, {
+      method: 'PATCH', body: JSON.stringify({ is_correct: true }),
+    })
+    expect((await grade(first)).body.is_correct).toBeNull()
+    expect((await grade(second)).body.is_correct).toBe(true)
+    await api(`answers/${second.id}`, { method: 'PATCH', body: JSON.stringify({ is_correct: false }) })
+    expect((await grade(second)).body.is_correct).toBe(false)
+    expect((await api('answers')).body[0]).toMatchObject({ answer_text: 'Париж', is_correct: false })
+  })
+
   it('accepted_at: PATCH is_correct не трогает и не принимает его из тела', async () => {
     await api('answers', {
       method: 'POST',

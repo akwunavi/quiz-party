@@ -8,10 +8,11 @@ import { bookRect, bookUnit, contentArea, decorZones } from './safeArea'
 const rectOf = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }
 
 export function collectDiag(root: ParentNode): DiagInput {
-  const viewport = { w: window.innerWidth, h: window.innerHeight }, u = bookUnit(viewport)
+  const view = root.ownerDocument?.defaultView ?? window
+  const viewport = { w: view.innerWidth, h: view.innerHeight }, u = bookUnit(viewport)
   const texts = [...root.querySelectorAll<HTMLElement>('[data-bk-text]')].map((el, i) => {
     const role = (el.dataset.bkText as TextRole) in TEXT_ROLES ? (el.dataset.bkText as TextRole) : 'plain'
-    return { id: `text:${role}#${i}`, fontPx: parseFloat(getComputedStyle(el).fontSize), minPx: TEXT_ROLES[role].min * u,
+    return { id: `text:${role}#${i}`, fontPx: parseFloat(view.getComputedStyle(el).fontSize), minPx: TEXT_ROLES[role].min * u,
       rect: rectOf(el), overflow: el.dataset.bkFit === 'overflow' }
   })
   const media = [...root.querySelectorAll<HTMLImageElement>('img[data-bk-photo]')].map((im, i) => ({
@@ -19,7 +20,7 @@ export function collectDiag(root: ParentNode): DiagInput {
   const containers = [...root.querySelectorAll<HTMLElement>('[data-bk-container]')].map((el, i) => ({
     id: `${el.dataset.bkContainer}#${i}`, scrollW: el.scrollWidth, clientW: el.clientWidth, scrollH: el.scrollHeight, clientH: el.clientHeight }))
   const q = root.querySelector('.host-topbar .qnum'), slot = root.querySelector('[data-bk-slot="timer"]'), art = slot?.querySelector('.bk-tm, .p-ros')
-  const captions = [...root.querySelectorAll<HTMLElement>('.bk-cap')].map((el, i) => ({ id: `caption#${i}`, fontPx: parseFloat(getComputedStyle(el.querySelector('.bk-cap-text') ?? el).fontSize), minPx: 18 * u,
+  const captions = [...root.querySelectorAll<HTMLElement>('.bk-cap')].map((el, i) => ({ id: `caption#${i}`, fontPx: parseFloat(view.getComputedStyle(el.querySelector('.bk-cap-text') ?? el).fontSize), minPx: 18 * u,
     overflow: el.scrollHeight > el.clientHeight + 1 }))
   const mediaBoxes = [...root.querySelectorAll<HTMLElement>('.bk-media')].map((el, i) => ({ id: `media#${i}`, rect: rectOf(el) }))
   const crit = [...root.querySelectorAll('.choices-grid')].map((el, i) => ({ id: `choices#${i}`, rect: rectOf(el) }))
@@ -36,7 +37,8 @@ export function useBookDiagnostics(ref: RefObject<HTMLElement | null>, enabled: 
     const root = ref.current
     if (!enabled || !root) return
     const loud = /[?&]bkdiag=1/.test(location.href) || import.meta.env.DEV
-    let t = 0, last = ''
+    const view = root.ownerDocument.defaultView ?? window
+    let t = 0, last = '', alive = true
     const run = () => {
       const issues = diagnoseLayout(collectDiag(root))
       const errs = issues.filter(i => i.severity === 'error')
@@ -47,12 +49,23 @@ export function useBookDiagnostics(ref: RefObject<HTMLElement | null>, enabled: 
       if (loud && issues.length && sig !== last) console.warn('[book-diag]', issues)
       last = sig
     }
-    const soon = () => { clearTimeout(t); t = window.setTimeout(run, 350) }
-    window.__bkDiagnose = () => diagnoseLayout(collectDiag(root))
+    const soon = () => {
+      if (!alive) return
+      view.clearTimeout(t)
+      t = view.setTimeout(run, 350)
+    }
+    const diagnose = () => diagnoseLayout(collectDiag(root))
+    view.__bkDiagnose = diagnose
     const ro = new ResizeObserver(soon); ro.observe(root)
     root.addEventListener('load', soon, true)
-    void document.fonts?.ready?.then(soon)
+    void root.ownerDocument.fonts?.ready?.then(soon)
     soon()
-    return () => { clearTimeout(t); ro.disconnect(); root.removeEventListener('load', soon, true); if (window.__bkDiagnose) delete window.__bkDiagnose }
+    return () => {
+      alive = false
+      view.clearTimeout(t)
+      ro.disconnect()
+      root.removeEventListener('load', soon, true)
+      if (view.__bkDiagnose === diagnose) delete view.__bkDiagnose
+    }
   }, [ref, enabled])
 }

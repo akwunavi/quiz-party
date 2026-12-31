@@ -4,7 +4,7 @@
 // Кегль подгоняется под ДОСТУПНУЮ высоту блока (useFitText, диапазон): длинное пояснение не режется и не вылезает. Блок, у которого высоту задаёт рамка
 // ручной раскладки (`.lay-anote`), занимает рамку целиком; в потоке — ровно по содержимому.
 import { useFitText } from '../../hooks/useFitText'
-import { bookUnit } from './adaptive/safeArea'
+import { useBookUnit } from './useBookUnit'
 
 function Head() {
   return (
@@ -16,8 +16,9 @@ function Head() {
 }
 
 export function BookNote({ text, className = '' }: { text: string; className?: string }) {
+  const readUnit = useBookUnit()
   const fit = useFitText<HTMLParagraphElement>([text], { range: () => {
-    const u = bookUnit({ w: window.innerWidth, h: window.innerHeight })
+    const u = readUnit()
     return { min: 14 * u, max: 27 * u }
   } })
   return (

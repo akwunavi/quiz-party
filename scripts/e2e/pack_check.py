@@ -40,7 +40,7 @@ def verify_pack(page, api, images, pack, question, rnd, out):
     page.evaluate("""() => {
         window.qpLeaks = []
         window.qpWatch = new MutationObserver(() => {
-            if (document.querySelector('.pv-backdrop, .scroll-modal, .maze-overlay'))
+            if (document.querySelector('.pv-backdrop, .mel-overlay, .jp-overlay, .mz-overlay, .maze-overlay'))
                 window.qpLeaks.push('portal')
         })
         qpWatch.observe(document.body, {subtree:true, childList:true})
@@ -58,9 +58,12 @@ def verify_pack(page, api, images, pack, question, rnd, out):
         start.click()
         expect(result).to_be_visible(timeout=30000)
         expect(result).to_contain_text('вопросов 1 · файлов 2 · экранов 4')
+        print('Pack check: first report', result.inner_text(), flush=True)
         assert not result.get_by_text('Не удалось проверить', exact=False).count(), result.inner_text()
         assert 'Озвучка вопроса' not in result.inner_text(), result.inner_text()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), page.evaluate("""() =>
+            Array.from(document.querySelectorAll('.ed-page *')).filter(n=>n.getBoundingClientRect().right > innerWidth+1)
+              .map(n=>n.className).slice(0,20)""")
         page.screenshot(path=out / 'rehearsal-320.png', full_page=True)
         result.get_by_role('button').filter(has_text='Файл вопроса 1').first.click()
         expect(page.locator('.qm-window textarea').first).to_have_value(question['question_text'])
@@ -81,6 +84,7 @@ def verify_pack(page, api, images, pack, question, rnd, out):
         print('Pack check: stale snapshot and cancel OK', flush=True)
 
         from pack_matrix import make_rounds
+        failures = []
         for theme in ['theatre', 'ny_book', 'enchanted_forest', 'classic']:
             source.update(theme=theme, rounds=make_rounds(rnd, question, theme))
             reopen()
@@ -89,8 +93,13 @@ def verify_pack(page, api, images, pack, question, rnd, out):
             summary = result.inner_text()
             problems = [s for s in summary.splitlines() if 'не удалось' in s.lower() or 'экран не открылся' in s]
             print('Pack check:', theme, summary.splitlines()[0], 'issues', summary[:900], flush=True)
-            assert not problems, problems[:10]
+            failures.extend((theme, line) for line in problems)
+            if 'не открывается' in summary or 'файл не найден' in summary:
+                failures.append((theme, 'fixture media failed'))
+            print('Scene diagnostics:', theme, [line for line in summary.splitlines()
+                  if '×' in line or 'не удалось' in line.lower()][:50], flush=True)
             page.screenshot(path=out / ('preflight-' + theme + '.png'), full_page=True)
+        assert not failures, failures[:12]
         assert not writes, writes
         assert not page.evaluate('window.qpLeaks'), 'portal outside preview'
         final = api('session')

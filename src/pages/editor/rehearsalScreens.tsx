@@ -101,6 +101,8 @@ export async function inspectScreens(pack: LoadedPack, signal: AbortSignal, prog
   document.body.append(frame)
   try {
     const doc = frame.contentDocument!
+    // Стили ленивой сцены «Леса» Vite добавляет в родительский документ.
+    if (pack.theme === 'enchanted_forest') await import('../../forest/shell')
     if (!await prepare(doc, signal)) {
       notes.push({ roundIdx: -1, uncertain: true, text: 'Не загрузились стили проектора' })
       return { done, notes }
