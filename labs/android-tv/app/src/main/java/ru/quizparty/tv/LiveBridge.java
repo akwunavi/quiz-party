@@ -39,8 +39,21 @@ final class LiveBridge {
 
     JSONObject submit(String user, JSONObject request) throws Exception {
         String game=request.getString("game");
+        // Same contract as the web server's GET /api/server-now. The
+        // Android wall clock is also the source of the renderer's Date.now().
+        // Reading it must not wait behind WebView startup or a slow frame.
+        if ("GET".equals(request.optString("method")) && "/api/server-now".equals(request.optString("path"))) {
+            synchronized(room) {
+                room.authorizeLive(user,game);
+                return new JSONObject().put("status",200)
+                        .put("body",new JSONObject().put("now",System.currentTimeMillis()));
+            }
+        }
         Job j=new Job(user,game,request,room);
-        check(queue.offer(j),"Дождись ответа ТВ");
+        synchronized (this) {
+            check(queue.offer(j),"Дождись ответа ТВ");
+            notifyAll();
+        }
         try { return j.result.get(5,TimeUnit.SECONDS); }
         catch(ExecutionException | TimeoutException lost){
             if (room.storageProblem()) throw new Room.Refused("Не удалось сохранить игру. Проверь место на ТВ");
@@ -67,6 +80,7 @@ final class LiveBridge {
                 }
                 fail();
                 lease=Room.token();
+                notifyAll();
                 return init.put("lease",lease);
             }
             check(!lease.isEmpty()&&lease.equals(key),"Экран сменился");
@@ -89,14 +103,20 @@ final class LiveBridge {
                 fail(); lease=""; throw failure;
             }
         }
-        for(;;){
-            Job next=queue.poll(600,TimeUnit.MILLISECONDS);
-            synchronized(this) {
-                if(!lease.equals(key)||pending!=null){
-                    if(next!=null)next.result.completeExceptionally(new IllegalStateException());
-                    return new JSONObject().put("stop",true);
+        // A retiring renderer may still be waiting for its previous poll.
+        // Recheck the lease BEFORE removing a job so it cannot steal and
+        // discard the first request that belongs to the new renderer.
+        synchronized(this) {
+            long until=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(600);
+            for(;;){
+                if(!lease.equals(key)||pending!=null)return new JSONObject().put("stop",true);
+                Job next=queue.poll();
+                if(next==null){
+                    long left=until-System.nanoTime();
+                    if(left<=0)return new JSONObject().put(room.liveMatch(game)?"idle":"stop",true);
+                    TimeUnit.NANOSECONDS.timedWait(this,left);
+                    continue;
                 }
-                if(next==null)return new JSONObject().put(room.liveMatch(game)?"idle":"stop",true);
                 try {
                     check(game.equals(next.game)&&System.nanoTime()<next.until,"Срок запроса истёк");
                     synchronized (room) {

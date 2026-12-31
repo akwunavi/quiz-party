@@ -216,6 +216,49 @@ public class RoomTest {
         assertEquals(data.getJSONArray("answers").toString(),saved.getJSONArray("answers").toString());
     }
 
+    @Test public void clockDoesNotNeedRendererAndOldPollCannotSwallowNextCommand() throws Exception {
+        boot();
+        action(host,"pair","code",action(room.screen,"state").getString("link").split("=")[1]);
+        action(one,"join","name","Первая","code",action(room.screen,"state").getString("link").split("=")[1]);
+        room.begin(host,0,false);
+        room.select(new JSONObject().put("format",2).put("id","test").put("revision",1)
+                .put("title","Игра").put("seconds",30).put("game",new JSONObject())
+                .put("questions",new org.json.JSONArray().put(new JSONObject())),"https://example.invalid");
+        room.release();
+        String game=action(host,"start","rev",1).getString("live");
+        LiveBridge bridge=new LiveBridge(room);
+        JSONObject clock=new JSONObject().put("game",game).put("method","GET").put("path","/api/server-now");
+        assertThrows(Room.Refused.class,()->bridge.submit(Room.token(),clock));
+        assertThrows(Room.Refused.class,()->bridge.submit(host,new JSONObject(clock.toString()).put("game","stale")));
+        long before=System.currentTimeMillis();
+        long now=bridge.submit(one,clock).getJSONObject("body").getLong("now");
+        assertTrue(now>=before && now<=System.currentTimeMillis());
+        JSONObject init=new JSONObject().put("game",game).put("open",true);
+        String old=bridge.tick(room.screen,init).getString("lease");
+        JSONObject previous=new JSONObject().put("game",game).put("lease",old);
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.atomic.AtomicReference<Thread> waiter=new java.util.concurrent.atomic.AtomicReference<>();
+            Future<JSONObject> retired=pool.submit(()->{
+                waiter.set(Thread.currentThread());
+                return bridge.tick(room.screen,previous);
+            });
+            long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
+            while ((waiter.get()==null || waiter.get().getState()!=Thread.State.TIMED_WAITING)
+                    && System.nanoTime()<end && !retired.isDone()) Thread.sleep(2);
+            String key=bridge.tick(room.screen,init).getString("lease");
+            Future<JSONObject> sent=pool.submit(()->bridge.submit(host,
+                    new JSONObject().put("game",game).put("method","PATCH").put("path","/api/session")));
+            JSONObject poll=new JSONObject().put("game",game).put("lease",key);
+            JSONObject task=bridge.tick(room.screen,poll);
+            assertTrue(retired.get(2,TimeUnit.SECONDS).optBoolean("stop"));
+            assertEquals("PATCH",task.getString("method"));
+            bridge.tick(room.screen,poll.put("done",task.getString("id"))
+                    .put("result",new JSONObject().put("status",200)));
+            assertEquals(200,sent.get(2,TimeUnit.SECONDS).getInt("status"));
+        } finally {pool.shutdownNow();}
+    }
+
     @Test public void inFlightActionCannotCommitAfterPresenterTransfer() throws Exception {
         boot();
         action(host,"pair","code",action(room.screen,"state").getString("link").split("=")[1]);
