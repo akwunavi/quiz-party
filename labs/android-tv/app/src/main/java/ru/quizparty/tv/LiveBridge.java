@@ -57,6 +57,8 @@ final class LiveBridge {
         try { return j.result.get(5,TimeUnit.SECONDS); }
         catch(ExecutionException | TimeoutException lost){
             if (room.storageProblem()) throw new Room.Refused("Не удалось сохранить игру. Проверь место на ТВ");
+            if(lost.getCause() instanceof Room.Refused)throw (Room.Refused)lost.getCause();
+            if(lost instanceof TimeoutException)throw new Room.Refused("ТВ не ответил вовремя. Проверь экран игры");
             throw new Room.Refused("Обнови подключение к ТВ");
         }
         finally { queue.remove(j); }

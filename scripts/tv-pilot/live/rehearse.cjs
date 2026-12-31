@@ -50,6 +50,14 @@ async function main(){
    const teams=await Promise.all(devices.map((d,i)=>open(d,[320,360,375,390,430][i])))
    await remote.getByRole('button',{name:'Начать игру',exact:true}).first().click()
    await display.getByText('Города',{exact:true}).first().waitFor()
+   // More simultaneous reads than the WebView's per-origin HTTP/1 limit.
+   // They must drain while the TV worker continues consuming /engine.
+   const burst=await display.evaluate(async()=>Promise.all(Array.from({length:24},async()=>{
+     const r=await fetch('/api/session')
+     return r.ok && !!(await r.json()).game_id
+   })))
+   assert.deepEqual(burst,Array(24).fill(true))
+   console.log('TV engine and 24 simultaneous session reads completed')
    const advance=name=>remote.locator('.remote-slot').getByText(name,{exact:true}).first().click()
    await advance('Дальше')
    await display.getByText(choice.question_text,{exact:false}).first().waitFor()

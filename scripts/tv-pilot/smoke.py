@@ -94,7 +94,10 @@ def send(identity, action, *, path="/api", upload=None, plan=None, command=None,
     status = response.split(b"\r\n", 1)[0].decode(errors="replace")
     if path == "/live" and status.startswith("HTTP/1.1 409"):
         reason = json.loads(response.split(b"\r\n\r\n", 1)[1]).get("error")
-        known = ("Обнови подключение к ТВ", "Игра сменилась", "Войди по QR-коду", "Проверь подключение команды")
+        known = ("Обнови подключение к ТВ", "Игра сменилась", "Войди по QR-коду", "Проверь подключение команды",
+                 "ТВ не ответил вовремя. Проверь экран игры", "Экран приостановлен", "Срок запроса истёк",
+                 "Пульт или команда уже сменились", "Верни игру на экран ТВ и подключи ведущего",
+                 "Не удалось сохранить игру. Проверь место на ТВ")
         raise AssertionError(f"TV live conflict: {reason if reason in known else 'unknown'}")
     assert status.startswith("HTTP/1.1 200"), f"LAN request failed: {action} ({status})"
     return json.loads(response.split(b"\r\n\r\n", 1)[1])

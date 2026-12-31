@@ -43,7 +43,7 @@ function draw(canvas:HTMLCanvasElement,grid:string[]){
     ctx.fillRect(x,y,1,1)
   }
 }
-function connect(){
+function connect(ready?: () => void){
   worker?.terminate()
   worker = new Worker('/engine.js')
   let pending=false
@@ -52,9 +52,16 @@ function connect(){
     pending=true
     console.warn('TV: worker reconnect',reason)
     status.textContent='Восстанавливаем игру…'
-    setTimeout(connect,2000)
+    setTimeout(()=>connect(ready),2000)
   }
-  worker.onmessage = ({data})=>{ if(data?.lost)retry(data.reason);else status.textContent='' }
+  worker.onmessage = ({data})=>{
+    if(data?.lost)retry(data.reason)
+    else if(data==='ready'){
+      status.textContent=''
+      ready?.()
+      ready=undefined
+    }
+  }
   worker.onerror = event=>retry('script '+event.lineno+':'+event.colno)
   worker.postMessage({auth,game:id})
 }
@@ -68,7 +75,14 @@ window.tvRendered=true
 async function start(){
   const init=await call({action:'state'})
   if(!init.live||init.live!==id)return home()
-  if(init.role==='screen'){pairing(init);connect()}
+  if(init.role==='screen'){
+    pairing(init)
+    // Let the worker open its connection before the first React effects.
+    await new Promise<void>(resolve=>{
+      const timeout=setTimeout(resolve,8000)
+      connect(()=>{ clearTimeout(timeout); resolve() })
+    })
+  }
   if(init.role==='player'){
     if(JSON.parse(localStorage.getItem('qp-team')||'null')?.id!==init.team.id){
       localStorage.removeItem('qp-answer-queue')
@@ -76,6 +90,30 @@ async function start(){
     }
     localStorage.setItem('qp-team',JSON.stringify(init.team))
     localStorage.setItem('qp-ticket-'+id+'-'+init.team.id,init.team.id)
+  }
+  // TV WebView shares its HTTP/1 connection pool with the worker.
+  // Every /live response needs a second connection for /engine. Keep
+  // capacity for it even during the first React mount and recovery.
+  const waiting: Array<() => void> = []
+  let active=0
+  async function throughEngine(req: object, signal: AbortSignal) {
+    if (init.role==='screen') {
+      if(active>=2)await new Promise<void>(resolve=>waiting.push(resolve))
+      else active++
+    }
+    try {
+      if(signal.aborted)throw new DOMException('Aborted','AbortError')
+      const res=await original('/live',{method:'POST',headers,body:JSON.stringify(req),signal})
+      if(!res.ok)throw Error((await res.json()).error)
+      const r=await res.json()
+      return new Response(r.status===204? null : JSON.stringify(r.body),{status:r.status,headers:r.headers})
+    } finally {
+      if(init.role==='screen'){
+        const resume=waiting.shift()
+        if(resume)resume()
+        else active--
+      }
+    }
   }
   window.fetch = async (input, config={})=>{
     const url=new URL(typeof input==='string'? input : input.url||input,location.href)
@@ -93,10 +131,7 @@ async function start(){
       home()
       return new Response('{"ok":true}',{status:200})
     }
-    const res=await original('/live',{method:'POST',headers,body:JSON.stringify(req),signal:config.signal??window.AbortSignal.timeout(9000)})
-    if(!res.ok)throw Error((await res.json()).error)
-    const r=await res.json()
-    return new Response(r.status===204? null : JSON.stringify(r.body),{status:r.status,headers:r.headers})
+    return throughEngine(req,config.signal??window.AbortSignal.timeout(9000))
   }
   const menu=document.getElementById('tv-menu')!
   let refresh: ((host:Record<string,unknown>)=>void)|undefined
