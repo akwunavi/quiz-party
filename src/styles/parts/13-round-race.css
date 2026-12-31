@@ -28,7 +28,9 @@
   position: static; inset: auto; align-self: stretch; flex: none; flex-flow: row wrap; justify-content: center;
   gap: 6px 24px; padding: 4px 12px 8px; background: #080d23e8;
 }
-.race-theatre .race-betbar .host-actions { position: static; margin: 0; transform: none; }
+/* В 16-round-melody-tiles.css общая навигация закреплена в углу через !important.
+   Запуск забега остаётся внутри строки ставок даже на низком проекторе. */
+.race-theatre .race-betbar .host-actions { position: static !important; margin: 0; transform: none; }
 .race-theatre .race-betbar .mono-tag { color: #ffedc4; }
 /* телефон: карусель бульдогов */
 .bd-picker { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
