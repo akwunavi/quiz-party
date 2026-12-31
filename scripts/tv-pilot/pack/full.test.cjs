@@ -86,7 +86,9 @@ module.exports = async function checkFull(out, temp, fixture) {
   await assert.rejects(tv.compile(all,options),/бульдогами/)
   const complete = (await tv.compile(all,{...options, theme:'theatre',decor:async key=>new Blob([key])})).manifest
   assert.equal(complete.game.rounds.length,18)
-  assert.equal(Object.keys(complete.decor).length,67)
+  assert.equal(Object.keys(complete.decor).length,65)
+  assert.ok(!complete.decor['theatre/house.webp'])
+  assert.ok(complete.decor['theatre/passage.png'] && complete.decor['theatre/piano.png'])
   assert.ok(complete.decor['arena/theatre/track.jpg'])
   assert.ok(!complete.decor['arena/night-stadium.webp'])
   assert.ok(!complete.decor['arena/village_2.webp'])
@@ -97,6 +99,7 @@ module.exports = async function checkFull(out, temp, fixture) {
   }
   const winter = await sets('theatre','winter')
   assert.ok(winter['arena/village_mid.webp'] && winter['arena/butterfly.webp'])
+  assert.ok(!winter['theatre/passage.png'] && !winter['theatre/piano.png'])
   assert.ok(!winter['arena/theatre/city.jpg'] && !winter['arena/night-stadium.webp'])
   const mixed = await sets('classic','winter','night')
   assert.ok(mixed['arena/village_mid.webp'] && mixed['arena/night-stadium.webp'])

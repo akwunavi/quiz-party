@@ -204,6 +204,7 @@
       button(body,'К пакетам',back,'back',true)
     }
 
+    let linkCode = ''
     function connect() {
       run('Запрашиваем код…',async()=>{
         const {code}=await post('link')
@@ -211,6 +212,7 @@
         const card=add(body,'section','')
         add(card,'h3','Подключение библиотеки')
         add(card,'p','В редакторе открой «Настройки» → «Выгрузка» → «Пакет для ТВ». Введи код в течение 5 минут.')
+        linkCode = code
         add(card,'strong',code,'code')
         add(card,'p','Доступ получит этот телевизор. На чужом ТВ после игры отключи библиотеку и удали скачанные пакеты.')
         button(card,'Проверить подключение',catalog,'confirm')
@@ -224,7 +226,11 @@
         try {data=await post('catalog')}
         catch(err) {
           view(err.message)
-          if(!list.linked)button(body,'Проверить подключение',catalog,'confirm')
+          if(!list.linked){
+            if(linkCode)add(body,'strong',linkCode,'code')
+            button(body,'Проверить подключение',catalog,'confirm')
+            button(body,'Проверить срок кода',connect,'link',true)
+          }
           backToShelf()
           return
         }
@@ -238,18 +244,12 @@
           const old=list.items.find(i=>i.id===item.id)
           const ready=old && old.complete && old.revision===item.revision
           const next=old && old.revision<item.revision
-          add(card,'small',next?'Есть обновление':ready?'✓ Готов офлайн':old?'Проверь файлы на ТВ':'В облаке')
+          add(card,'small',next?'Есть обновление':ready?'Сверить копию на ТВ':old?'Проверь файлы на ТВ':'В облаке')
           add(card,'h3',item.title)
           add(card,'p','Редакция '+item.revision+' · '+size(item.bytes))
           if(item.minVersion>6){
             add(card,'p','Сначала обнови приложение на ТВ.')
             continue
-          }
-          if(ready && !selected(item.id)){
-            button(card,'Выбрать на ТВ',()=>run('Открываем…',async()=>{
-              await post('select',{id:item.id,revision:item.revision})
-              finish()
-            },true),'',true)
           }
           button(card,next?'Посмотреть обновление':'Открыть',()=>prepare({published:{
             library:data.library,id:item.id,revision:item.revision
@@ -378,6 +378,14 @@
           }, true), 'online')
         }
         const local = add(body, 'section', '')
+        if (source.published && !plan.blocked && existing && existing.complete &&
+            existing.revision === plan.revision && !selected(plan.id)) {
+          button(local, 'Выбрать на ТВ', () => run('Открываем…', async () => {
+            await post('select', { id: plan.id, revision: plan.revision, ticket })
+            ticket = null
+            finish()
+          }, true), 'choose')
+        }
         const allowed = plan.id !== 'demo' && !selected(plan.id)
         if (plan.blocked) {
           add(local, 'p', plan.blocked)

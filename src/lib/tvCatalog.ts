@@ -97,14 +97,14 @@ export function tvCatalog(ownerId: string, signal: AbortSignal) {
           401: 'Войдите повторно как владелец.',
           403: 'Нет доступа к каталогу ТВ.',
           404: noCatalog,
-          409: changed,
+          409: path === 'activate' ? 'Код устарел или уже использован. Проверьте код на пульте ведущего.' : changed,
           410: 'Срок действия истёк. Запросите новый код или повторите публикацию.',
           413: 'Превышен допустимый размер файла или квиза.',
           429: 'Слишком много попыток. Попробуйте позже.',
           507: 'В каталоге кончилось свободное место.',
         }
         throw new Error(messages[response.status] || (path === 'activate'
-          ? 'Проверьте код на экране ТВ.' : 'Каталог ТВ отклонил запрос (' + response.status + ').'))
+          ? 'Проверьте код на пульте ведущего.' : 'Каталог ТВ отклонил запрос (' + response.status + ').'))
       }
       const result = await response.json().catch(() => null)
       check(result && typeof result === 'object' && !result.error)
@@ -148,7 +148,7 @@ export function tvCatalog(ownerId: string, signal: AbortSignal) {
   }
 
   async function activate(code: string) {
-    check(validCode(code), 'Введите 8 символов с экрана ТВ.')
+    check(validCode(code), 'Введите 8 символов с пульта ведущего.')
     check((await request('activate', { code })).ok === true)
   }
 
@@ -158,7 +158,7 @@ export function tvCatalog(ownerId: string, signal: AbortSignal) {
 
   async function rollback(id: string, revision: number, current: number) {
     check(validRevision(revision) && revision < current && await latest(id) === current, changed)
-    const result = await request('rollback', { id, revision })
+    const result = await request('rollback', { id, revision, current })
     check(result.id === id && validRevision(result.revision) && result.revision > current)
     return result.revision as number
   }
@@ -168,7 +168,7 @@ export function tvCatalog(ownerId: string, signal: AbortSignal) {
     const { manifest, blobs } = edition
     const { id, revision } = manifest
     check(validRevision(revision) && revision > current && await latest(id) === current, changed)
-    const { ticket, missing, download } = await request('plan', { manifest })
+    const { ticket, missing, download } = await request('plan', { manifest, current })
     check(typeof ticket === 'string' && /^[a-f0-9]{64}$/.test(ticket) &&
       Array.isArray(missing) && missing.length === new Set(missing).size)
     const files = missing.map((hash: string) => {

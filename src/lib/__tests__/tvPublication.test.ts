@@ -187,7 +187,7 @@ describe('Владелец каталога ТВ', () => {
     const tv = client()
     expect((await tv.history('quiz')).map(v => v.revision)).toEqual([2, 1])
     expect(await tv.rollback('quiz', 1, 2)).toBe(3)
-    expect(fetcher.mock.calls[2][1].body).toBe(JSON.stringify({ id: 'quiz', revision: 1 }))
+    expect(fetcher.mock.calls[2][1].body).toBe(JSON.stringify({ id: 'quiz', revision: 1, current: 2 }))
     await expect(tv.activate('IO123456')).rejects.toThrow('8 символов')
     await tv.activate('ABCD2345')
     expect(await tv.devices()).toEqual([device])

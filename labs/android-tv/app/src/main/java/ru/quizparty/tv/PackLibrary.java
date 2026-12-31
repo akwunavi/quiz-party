@@ -156,6 +156,11 @@ final class PackLibrary {
                 JSONObject pack = demo ? null : shelf.get(id);
                 check((demo ? 1 : pack == null ? -1 : pack.getInt("revision")) == body.getInt("revision")
                         && (demo || pack != null), "Обнови список пакетов");
+                if (op.equals("select") && body.has("ticket")) {
+                    valid(host, body.getString("ticket"));
+                    check(rev==revision && pack!=null && candidate!=null && pack.toString().equals(candidate.toString()),
+                            "Редакция на ТВ отличается от выбранной");
+                }
                 if (op.equals("verify")) {
                     check(!demo, "Выбери пакет на ТВ");
                     shelf.verify(pack);

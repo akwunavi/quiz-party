@@ -407,7 +407,12 @@ export function fullFormat({ check, mimeFor }, assets) {
     // The final topic uses Stage in every theme, including Classic.
     const topic = game.rounds.some(r => r.mechanic === 'wager')
     const stage = topic ? ['night','drape','timer','team-sign'].map(k=>'theatre/'+k+'.webp') : []
-    const decor = [...new Set([...raceAssets, ...(assets[game.theme] || []), ...stage])]
+    const themed = (assets[game.theme] || []).filter(name => {
+      if (name === 'theatre/piano.png') return game.rounds.some(r => r.mechanic === 'melody_duel')
+      if (name === 'theatre/passage.png') return game.rounds.some(r => r.mechanic === 'maze')
+      return true
+    })
+    const decor = [...new Set([...raceAssets, ...themed, ...stage])]
     check(!decor.length || opts.decor, race
       ? 'Для забега выберите папку public с декорациями и бульдогами.'
       : topic ? 'Для «Последней темы» выберите папку public с декорациями.'

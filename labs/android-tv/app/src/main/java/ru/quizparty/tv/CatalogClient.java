@@ -17,7 +17,7 @@ final class CatalogClient {
     private final String base;
     private final File history, credentials;
     private volatile String secret="", library="";
-    private String pending="";
+    private String pending="", pendingCode="";
     private long deadline;
 
     CatalogClient(String fixture, File folder) {
@@ -90,10 +90,14 @@ final class CatalogClient {
 
     JSONObject link() throws Exception {
         check(!linked(),"Сначала отвяжи прежнюю библиотеку");
+        long left=deadline-System.nanoTime();
+        if(!pending.isEmpty() && left>0)return new JSONObject().put("code",pendingCode)
+                .put("seconds",Math.max(1,left/1_000_000_000L));
         JSONObject reply=json("/link",new JSONObject(),"");
         String code=reply.getString("code"), key=reply.getString("secret");
         check(code.matches("[A-Z0-9]{8}")&&key.matches("tv_"+HEX),"Повтори подключение");
         pending=key;
+        pendingCode=code;
         deadline=System.nanoTime()+300_000_000_000L;
         return new JSONObject().put("code",code).put("seconds",300);
     }

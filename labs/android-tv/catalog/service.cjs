@@ -226,6 +226,7 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
     if(action==='POST /results'){
       check(device,403)
       const {game,library}=await body(req,36*1024)
+      check(query('SELECT owner FROM devices WHERE id=? AND expires>?').get(digest(access),now())?.owner===owner,401)
       check(library===owner,409,'Библиотека сменилась')
       const raw=JSON.stringify(receipt(game))
       const old=query('SELECT data FROM history WHERE owner=? AND id=?').get(owner,game.id)
@@ -256,24 +257,26 @@ function createCatalog({directory,verify,origins=[],now=Date.now}){
       return {ok:true}
     }
     if(action==='POST /rollback'){
-      const {id,revision}=await body(req)
+      const {id,revision,current}=await body(req)
       check(typeof id==='string'&&idPattern.test(id)&&Number.isSafeInteger(revision))
       const old=query('SELECT manifest FROM quiz WHERE owner=? AND id=? AND revision=?').get(owner,id,revision)
-      check(old && revision<latest(owner,id),409,'Нет предыдущей редакции')
+      check(old && current===latest(owner,id) && revision<current,409,'Нет предыдущей редакции')
       return commit(owner,{...JSON.parse(old.manifest),revision:latest(owner,id)+1})
     }
     if(action==='POST /plan'){
-      const {manifest}=await body(req,miB+64)
+      const {manifest,current}=await body(req,miB+64)
       const bytes=validate(manifest)
-      check(manifest.revision>latest(owner,manifest.id),409,'Обнови номер редакции')
+      check(current===latest(owner,manifest.id) && manifest.revision>current,409,'Обнови номер редакции')
       check(plans.size<64,429)
       const ticket=token(), need=manifest.files.filter(f=>!exists(owner,f))
-      plans.set(ticket,{owner,manifest,expires:now()+2*3600000})
+      plans.set(ticket,{owner,manifest,current,expires:now()+2*3600000})
       return {ticket,missing:need.map(f=>f.hash),download:need.reduce((n,f)=>n+f.bytes,0),bytes}
     }
     if(action==='POST /commit'){
       const {ticket}=await body(req), task=plans.get(ticket)
       check(task&&task.owner===owner,409,'Повтори подготовку публикации')
+      const n=latest(owner,task.manifest.id)
+      check(n===task.current || n===task.manifest.revision,409,'Каталог изменился во время загрузки')
       const result=commit(owner,task.manifest)
       task.expires=now()+300000
       return result

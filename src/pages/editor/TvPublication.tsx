@@ -191,7 +191,7 @@ function TvPanel({ pack, ownerId }: Props) {
       {history.map(v => <button key={v.revision} type="button" className="ed-btn" title={v.title}
         disabled={!!busy} onClick={() => restore(v)}>Вернуть №{v.revision} · {size(v.bytes)}</button>)}
     </>}
-    <label className="ed-fld">Код с экрана ТВ
+    <label className="ed-fld">Код с пульта ведущего
       <input type="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={code}
         disabled={!!busy} onChange={e => setCode(e.target.value.toUpperCase().replace(/[\s-]/g, ''))} />
     </label>

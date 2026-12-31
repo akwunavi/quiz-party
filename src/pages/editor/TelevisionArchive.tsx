@@ -12,7 +12,7 @@ function save(game: TvResult, format: 'json' | 'csv') {
   const text = csv ? '\uFEFF' + rows.map(row => row.map(value => {
     if (typeof value === 'number') return String(value).replace('.', ',')
     const cell = /^[\s]*[=+@-]/.test(value) ? "'" + value : value
-    return '"' + cell.replaceAll('"', '""') + '"'
+    return '"' + cell.replace(/"/g, '""') + '"'
   }).join(';')).join('\r\n') : JSON.stringify(game, null, 2)
   const url = URL.createObjectURL(new Blob([text], { type: csv ? 'text/csv;charset=utf-8' : 'application/json' }))
   const a = document.createElement('a')
