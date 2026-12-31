@@ -56,7 +56,7 @@
 .speed-crew-member > div { display:flex; justify-content:center; align-items:center; gap: .7cqw; }
 .speed-crew-member strong { font-variant-numeric:tabular-nums; color:var(--speed-team); font-size: 5.3cqh; line-height: 1; }
 .speed-crew-member small { font-size: 2cqh; color:#f0c693; white-space: nowrap; }
-.speed-crew-member em { position:absolute; left:50%; top:-1.6cqh; transform: translateX(-50%); background:#eac48b; color:#4c2322; padding:.25cqh .7cqw; border-radius: .4cqh; font: bold 1.55cqh system-ui; letter-spacing:.08em; }
+.speed-crew-member em { position:absolute; left:50%; top:-2cqh; transform: translateX(-50%); background:#eac48b; color:#4c2322; padding:.25cqh .7cqw; border-radius: .4cqh; font: bold 2.2cqh/1 system-ui; letter-spacing:.08em; }
 .speed-blitz-question { grid-row: 2; grid-column: 1; min-height: 0; margin: 0 7cqw; padding:4.6cqh 4cqw; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .85cqh; text-align: center; animation: speed-lower .42s ease-out both; }
 .speed-blitz-meta { width: 100%; display:flex; justify-content: space-between; align-items:center; gap: 1.5cqw; font-size: 2.5cqh; line-height: 1.1; color:#754124; }
 .speed-blitz-meta span:first-child { text-align: left; font-size: 3cqh; }

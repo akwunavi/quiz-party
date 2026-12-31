@@ -49,11 +49,11 @@ export function inspectText(root: HTMLElement, width: number, height: number) {
     }
     if (hidden) continue
     if (boxes.some(box => box.left < l - 5 || box.right > r + 5 || box.top < t - 6 || box.bottom > b + 6))
-      return 'возможно, обрезан текст' + excerpt(node)
+      return { clipped: true, text: 'возможно, обрезан текст' + excerpt(node) }
     // Мелкая подпись не должна скрывать обрезанный вопрос ниже на том же экране.
-    if (!small && boxes.some(box => box.height < height * .013)) small = 'текст может оказаться слишком мелким' + excerpt(node)
+    if (!small && boxes.some(box => box.height < height * .013)) small = excerpt(node).trim()
   }
-  return small
+  return small ? { clipped: false, text: small } : null
 }
 
 async function prepare(doc: Document, signal: AbortSignal) {
@@ -96,6 +96,7 @@ async function settle(root: HTMLElement, signal: AbortSignal) {
 export async function inspectScreens(pack: LoadedPack, signal: AbortSignal, progress: (p: Progress) => void) {
   const list = scenes(pack), sizes = [[1280, 720], [1920, 1080]]
   const total = list.length * sizes.length, notes: Note[] = []
+  const smallNotes = new Map<string, { note: Note; sizes: string[] }>()
   let done = 0
   if (!total || signal.aborted) return { done, notes }
   const frame = document.createElement('iframe')
@@ -140,7 +141,20 @@ export async function inspectScreens(pack: LoadedPack, signal: AbortSignal, prog
               notes.push({ roundIdx, questionIdx, uncertain: true, text: stage + ' · не удалось измерить экран' })
             } else {
               const warning = inspectText(mount, width, height)
-              if (warning) notes.push({ roundIdx, questionIdx, text: stage + ' · ' + warning })
+              if (warning?.clipped) {
+                notes.push({ roundIdx, questionIdx, text: stage + ' · ' + warning.text })
+              } else if (warning) {
+                // На обоих разрешениях это одна подсказка и одна ссылка на вопрос.
+                const id = JSON.stringify([roundIdx, questionIdx, key, warning.text])
+                let item = smallNotes.get(id)
+                if (!item) {
+                  item = { note: { roundIdx, questionIdx, readability: true, text: '' }, sizes: [] }
+                  smallNotes.set(id, item)
+                  notes.push(item.note)
+                }
+                item.sizes.push(width + '×' + height)
+                item.note.text = label + ' · ' + item.sizes.join(', ') + ' · ' + warning.text
+              }
             }
           } catch {
             notes.push({ roundIdx, questionIdx, uncertain: true, text: stage + ' · не удалось проверить экран' })

@@ -90,6 +90,16 @@ def verify_pack(page, api, images, pack, question, rnd, out):
             reopen()
             start.click()
             expect(result).to_be_visible(timeout=180000)
+            hints = result.locator('details.ed-readability')
+            if hints.count():
+                assert not hints.evaluate('el => el.open')
+                assert not hints.locator('button').first.is_visible()
+                hints.locator('summary').click()
+                expect(hints.get_by_role('button').first).to_be_visible()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                assert 'возможно, обрезан' not in hints.inner_text()
+                assert 'не удалось' not in hints.inner_text().lower()
+                print('Pack check: small labels folded, links accessible', theme, flush=True)
             summary = result.inner_text()
             problems = [s for s in summary.splitlines() if 'не удалось' in s.lower() or 'экран не открылся' in s]
             print('Pack check:', theme, summary.splitlines()[0], 'issues', summary[:900], flush=True)

@@ -11,7 +11,7 @@ import { spyResult } from '../spy'
 import { previewTeams } from '../previewState'
 import { validatePack, type Problem } from '../validate'
 
-export type Note = Problem & { uncertain?: boolean }
+export type Note = Problem & { uncertain?: boolean; readability?: boolean }
 export type Progress = { phase: string; done: number; total: number }
 
 export function visiblePack(pack: LoadedPack): LoadedPack {

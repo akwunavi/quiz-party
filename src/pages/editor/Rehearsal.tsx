@@ -81,6 +81,22 @@ export function Rehearsal({ source, signature, disabled, report, save, onBusy, o
   }
 
   const result = report?.signature === signature ? report : null
+  const issues = result?.notes.filter(n => !n.readability && !n.uncertain) ?? []
+  const missed = result?.notes.filter(n => n.uncertain) ?? []
+  const small = result?.notes.filter(n => n.readability) ?? []
+  const attention = issues.length + missed.length
+  const links = (items: Note[]) => (
+    <ul className="ed-prob-list">
+      {items.map((note, i) => <li key={i}>
+        <button type="button" className="ed-prob" onClick={() => open(note)}>
+          <EdIcon name="warn" size={16} />
+          <span className="ed-prob-t"><b>{note.roundIdx < 0 ? 'Пакет' : 'Раунд ' + displayRoundNumber(source, note.roundIdx)}
+          {note.questionIdx != null && ' · вопрос ' + (note.questionIdx + 1)}</b> {note.text}</span>
+          <EdIcon name="right" size={16} />
+        </button>
+      </li>)}
+    </ul>
+  )
   return <section className="ed-card ed-rehearsal" aria-label="Перед игрой">
     <div className="ed-run-bar">
       {progress
@@ -89,7 +105,7 @@ export function Rehearsal({ source, signature, disabled, report, save, onBusy, o
             <EdIcon name="check" />Проверить игру</button>}
       <span className="ed-hintline" role="status">{progress
         ? progress.phase + (progress.total ? ' · ' + progress.done + ' / ' + progress.total : '…')
-        : result ? (result.notes.length ? 'Проверьте · ' + result.notes.length : 'Проверка пройдена')
+        : result ? (attention ? 'Проверьте · ' + attention : small.length ? 'Проверьте размер текста' : 'Проверка пройдена')
           : 'Проверит экраны, медиа и баллы без запуска игры'}</span>
     </div>
     {progress && progress.total > 0 && <progress aria-label={progress.phase} value={progress.done} max={progress.total} />}
@@ -102,22 +118,13 @@ export function Rehearsal({ source, signature, disabled, report, save, onBusy, o
         <p>Изображения открываем, у звука и видео проверяем начало без воспроизведения. Экраны измеряем в 720p и 1080p на этом устройстве. Для досок берём примеры из предпросмотра. Скрытые вопросы пропускаем.</p>
         <p>Перед игрой проверьте звук в зале и плавность анимации на проекторе.</p>
       </details>
-      {[false, true].map(uncertain => {
-        const items = result.notes.filter(note => !!note.uncertain === uncertain)
-        return items.length > 0 && <div key={String(uncertain)}>
-          <h4>{uncertain ? 'Не удалось проверить' : 'Обратите внимание'} · {items.length}</h4>
-          <ul className="ed-prob-list">
-            {items.map((note, i) => <li key={i}>
-              <button type="button" className="ed-prob" onClick={() => open(note)}>
-                <EdIcon name="warn" size={16} />
-                <span className="ed-prob-t"><b>{note.roundIdx < 0 ? 'Пакет' : 'Раунд ' + displayRoundNumber(source, note.roundIdx)}
-                {note.questionIdx != null && ' · вопрос ' + (note.questionIdx + 1)}</b> {note.text}</span>
-                <EdIcon name="right" size={16} />
-              </button>
-            </li>)}
-          </ul>
-        </div>
-      })}
+      {issues.length > 0 && <div><h4>Обратите внимание · {issues.length}</h4>{links(issues)}</div>}
+      {missed.length > 0 && <div><h4>Не удалось проверить · {missed.length}</h4>{links(missed)}</div>}
+      {small.length > 0 && <details className="ed-readability">
+        <summary>Мелкий текст · {small.length}</summary>
+        <p>Проверьте, видны ли эти надписи с последних мест. В список могут попасть и подписи самой темы.</p>
+        {links(small)}
+      </details>}
     </div>}
   </section>
 }
