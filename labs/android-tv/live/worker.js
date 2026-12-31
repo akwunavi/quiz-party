@@ -1,3 +1,4 @@
+import './compat.js'
 /* global self, location, fetch, URL */
 // Runs in the TV WebView only. One serialized request in flight. A client gets
 // a success only after the Android store has committed the new snapshot.
@@ -6,8 +7,6 @@ import { phoneView } from './phoneView.js'
 import { canSubmit } from './guard.js'
 import { computeRoundScores, computeTotals } from 'web/lib/totals.ts'
 import { defaultState, createApiHandler, pausePatch } from 'tv:server'
-if (!self.structuredClone) self.structuredClone = value=>value===undefined?undefined:JSON.parse(JSON.stringify(value))
-if (!Object.hasOwn) Object.hasOwn = (o,k) => Object.prototype.hasOwnProperty.call(o,k)
 let auth, lease, game, st, dirty, api
 async function exchange(body) {
   const r = await fetch('/engine',{method:'POST',headers:{'Content-Type':'application/json','X-Quiz':auth},
@@ -114,5 +113,5 @@ async function run() {
 }
 self.onmessage=({data})=>{
   auth=data.auth; game=data.game
-  run().catch(()=>self.postMessage('lost'))
+  run().catch(err=>self.postMessage({lost:true,reason:/^TV [0-9]+$/.test(err.message)?err.message:err.name}))
 }

@@ -92,6 +92,10 @@ def send(identity, action, *, path="/api", upload=None, plan=None, command=None,
     if not response:
         raise RuntimeError("Server returned an empty response")
     status = response.split(b"\r\n", 1)[0].decode(errors="replace")
+    if path == "/live" and status.startswith("HTTP/1.1 409"):
+        reason = json.loads(response.split(b"\r\n\r\n", 1)[1]).get("error")
+        known = ("Обнови подключение к ТВ", "Игра сменилась", "Войди по QR-коду", "Проверь подключение команды")
+        raise AssertionError(f"TV live conflict: {reason if reason in known else 'unknown'}")
     assert status.startswith("HTTP/1.1 200"), f"LAN request failed: {action} ({status})"
     return json.loads(response.split(b"\r\n\r\n", 1)[1])
 
@@ -541,6 +545,27 @@ def diagnostics(kind, error, trace):
     media_logs = adb("logcat", "-d", "-t", "1000", "MediaCodec:W", "chromium:W",
                      "CCodec:W", "ACodec:W", "cr_media:E", "*:S").decode(errors="replace")
     print(re.sub(r"[a-f0-9]{32,}", "[redacted]", media_logs[-2000:]))
+    # Android WebView reports script exceptions at INFO. Never print raw
+    # screen contents, URLs, credentials or arbitrary console messages.
+    console = adb("logcat", "-d", "-t", "1500", "chromium:I", "*:S").decode(errors="replace")
+    messages = set()
+    for line in console.splitlines():
+        if ":CONSOLE" not in line:
+            continue
+        msg = line.split('", source:', 1)[0].split("] ", 1)[-1]
+        if not re.search(r"(?:\w*Error|Uncaught|TV[- :_]|tv[- :_]|worker|engine|live\.js)", msg, re.I):
+            continue
+        msg = re.sub(r"https?://\S+|[A-Za-z0-9_=-]{24,}|#[^\s]+", "[redacted]", msg)
+        messages.add(msg[:200])
+    print("WebView console", sorted(messages)[:12], flush=True)
+    try:
+        # Keep the accessibility dump in the emulator shell's PTY.
+        view = subprocess.check_output(["adb", "shell", "-tt", "uiautomator", "dump", "/dev/tty"],
+                                       stderr=subprocess.DEVNULL, timeout=8).decode(errors="replace")
+        labels = ("Подключаемся", "Восстанавливаем игру", "Проверяем подключение", "Города", "Стол 1")
+        print("WebView labels", [label for label in labels if label in view], flush=True)
+    except subprocess.SubprocessError:
+        print("WebView labels unavailable", flush=True)
     sys.__excepthook__(kind, error, trace)
 
 

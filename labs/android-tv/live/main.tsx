@@ -1,3 +1,4 @@
+import './compat.js'
 // Android owns device pairing and storage. Use the same entry points as the website
 // from this point on, including their transport clocks and room/answer hooks.
 import { createRoot } from 'react-dom/client'
@@ -15,8 +16,6 @@ const display = sessionStorage.getItem('tv-display')
 const auth = display || JSON.parse(sessionStorage.getItem('quiz-tv') || localStorage.getItem('quiz-tv') || '{}').id
 const id = location.hash.replace(/^#\/?/,'')
 const headers = {'Content-Type':'application/json','X-Quiz':auth}
-if(!window.structuredClone) window.structuredClone = value=>value===undefined?undefined:JSON.parse(JSON.stringify(value))
-if(!Object.hasOwn) Object.hasOwn = (o,k) => Object.prototype.hasOwnProperty.call(o,k)
 const call = async (data:Record<string, unknown>) => {
   const res=await original('/api',{method:'POST',headers,body:JSON.stringify(data)})
   const value=await res.json()
@@ -47,9 +46,16 @@ function draw(canvas:HTMLCanvasElement,grid:string[]){
 function connect(){
   worker?.terminate()
   worker = new Worker('/engine.js')
-  const retry=()=>{ status.textContent='Восстанавливаем игру…';setTimeout(connect,2000) }
-  worker.onmessage = ({data})=>{ if(data==='lost')retry();else status.textContent='' }
-  worker.onerror = retry
+  let pending=false
+  const retry=(reason:string)=>{
+    if(pending)return
+    pending=true
+    console.warn('TV: worker reconnect',reason)
+    status.textContent='Восстанавливаем игру…'
+    setTimeout(connect,2000)
+  }
+  worker.onmessage = ({data})=>{ if(data?.lost)retry(data.reason);else status.textContent='' }
+  worker.onerror = event=>retry('script '+event.lineno+':'+event.colno)
   worker.postMessage({auth,game:id})
 }
 window.tvOk=async()=>{
@@ -169,4 +175,4 @@ async function start(){
     finally {pending=false}
   },2000)
 }
-start().catch(e=>{status.textContent=e.message;setTimeout(home,2500)})
+start().catch(e=>{console.warn('TV: startup',e.name);status.textContent=e.message;setTimeout(home,2500)})
