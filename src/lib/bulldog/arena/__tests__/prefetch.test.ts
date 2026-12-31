@@ -50,3 +50,11 @@ describe('ранний прогрев арены', () => {
     for (const url of urls) expect(existsSync('public' + url), url).toBe(true)
   })
 })
+
+it('Театр прогревает набережную и бабочку, зимняя арена остаётся прежней', () => {
+  const files = arenaUrls(base, [night, night], 'theatre')
+  expect(files).toEqual(['theatre/city.jpg', 'theatre/spectators.png', 'theatre/track.jpg', 'butterfly.webp'].map(p => base + 'arena/' + p))
+  for (const file of files) expect(existsSync('public/' + file.slice(base.length))).toBe(true)
+  expect(arenaUrls(base, [winter], 'theatre')).toEqual(arenaUrls(base, [winter]))
+  expect(arenaUrls(base, [night], 'ny_book')).toEqual([stadium, butterfly])
+})

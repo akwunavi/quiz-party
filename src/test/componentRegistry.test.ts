@@ -16,7 +16,7 @@ const owners = {
   'choice-plate': { '../components/ChoicePlate.tsx': 1 },
   'team-answers': { '../components/screens/TeamAnswers.tsx': 1 },
   // Один узел подсказки, фотографий и ответов в игре и предпросмотре Театра.
-  'th-question-cast': { '../theatre/Question.tsx': 1 },
+  'th-question-cast': { '../theatre/Cast.tsx': 1 },
   'th-photos': { '../theatre/Question.tsx': 1 },
   'th-prompt': { '../theatre/Question.tsx': 1 },
   // BookNote и BookNoteStatic используют разные способы подгонки текста.

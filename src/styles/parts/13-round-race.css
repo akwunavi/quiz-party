@@ -12,6 +12,14 @@
 .bulldog-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .race-betbar { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .race-betbar .host-actions { pointer-events: auto; }
+/* На выборе оставляем для счётчика и запуска своё место под холстом. */
+.race-theatre:not(.race-night) { gap: 6px; padding-block: 4px; }
+.race-theatre .race-betbar {
+  position: static; flex: none; flex-flow: row wrap; justify-content: center;
+  gap: 6px 24px; padding: 4px 12px 8px; background: #080d23e8;
+}
+.race-theatre .race-betbar .host-actions { position: static; margin: 0; transform: none; }
+.race-theatre .race-betbar .mono-tag { color: #ffedc4; }
 /* телефон: карусель бульдогов */
 .bd-picker { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .bd-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; background: rgba(255,255,255,.04); }

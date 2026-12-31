@@ -7,6 +7,7 @@ import { raceFor, stateAt, canPrefetch, loadDogData, loadSelectionData, createSe
 import { ButterflyManager } from './vendor/butterfly.mjs'
 import type { RaceV3, SelectionPlayer, SelectionFrame, Visual } from './v3types'
 import { nightPodium } from './arena/night'
+import { theatrePodium, theatreSelect } from './arena/theatreBoards'
 import { ArenaRenderer, type ArenaOptions } from './arena/arena'
 import * as SK from './stageSkin'
 import { stableAnchor, type PawMetric } from './pawAnchor'
@@ -161,7 +162,16 @@ export class StageRenderer {
     this.acc += dt
     while (this.acc >= 1 / 24) { this.acc -= 1 / 24; this.tickSelection(phase); }
     const c = this.ctx, sk = this.skin; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, L.width, L.height)
-    const board = (alpha = 1, scale = 1, status: { title: string; sub?: string } | null = null) => { SK.backdrop(c, sk); if (sk.decor === 'winter' && !sk.light) SK.garland(c, sk, 20); SK.drawSelect(c, sk, this.selectIO(status), alpha, scale) }
+    const board = (alpha = 1, scale = 1, status: SK.SelectIO['status'] = null) => {
+      const io = this.selectIO(status)
+      if (inp.arena?.arenaId === 'theatre') {
+        theatreSelect(c, this.arena?.theatreCity ?? null, io, alpha, scale)
+        return
+      }
+      SK.backdrop(c, sk)
+      if (sk.decor === 'winter' && !sk.light) SK.garland(c, sk, 20)
+      SK.drawSelect(c, sk, io, alpha, scale)
+    }
     if (phase === 'select') board()
     else if (phase === 'preparing') board(1, 1, inp.prep ?? { title: 'ГОТОВИМ ГОНКУ…' })
     else if (phase === 'transition') {                                                      // переход A «Стартовая решётка»: шторка темы открывает арену, собаки уже на стартовых местах; без плашек и подписей
@@ -241,7 +251,8 @@ export class StageRenderer {
     }
     const io: SK.PodiumIO = { places: race.places, names: this.input.names, shown: rc.podiumShown, bgBlur: this.podiumBg,
       teamsByDog: [0, 1, 2, 3, 4].map(d => sc.filter(x => x.dog === d + 1).map(x => x.team)), scores: sc.map(x => ({ team: x.team, dog: x.dog, points: x.points })), dog: (i, cx, surfY, k) => this.podiumDog(i, cx, surfY, k) }
-    if (art) nightPodium(this.ctx, art, io, rc.phaseT)
+    if (this.input.arena?.arenaId === 'theatre') theatrePodium(this.ctx, this.arena?.theatreCity ?? null, io, rc.phaseT)
+    else if (art) nightPodium(this.ctx, art, io, rc.phaseT)
     else SK.drawPodium(this.ctx, this.skin, io)
   }
   /** Арена включена, привязана к ЭТОЙ гонке и готова к кадру. */

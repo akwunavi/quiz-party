@@ -242,7 +242,7 @@ function RaceView({ pack, round, gameState, preview, onStats, arena }: RaceBoard
   const resumeBlocked = wantMusic && running && resumeMusic && !allFinished && musicStatus === 'blocked'
   const prepTrouble = preparing && (prepStatus === 'audio_blocked' || prepStatus === 'error')
   return (
-    <div className={`host-screen grid-bg race-screen${fullStage ? ' race-night' : ''}${theatre && fullStage ? ' race-theatre' : ''}`}>
+    <div className={`host-screen grid-bg race-screen${fullStage ? ' race-night' : ''}${theatre ? ' race-theatre' : ''}`}>
       <div className="host-topbar"><span className="qnum">{round.title_lines.join(' ') || 'СКАЧКИ БУЛЬДОГОВ'}</span></div>
       <BulldogStage onStats={st => { setStageStats(st); onStats?.(st) }} input={{
         race: race.seed != null && raceObj && (preparing || (startedMs != null && (running || done))) ? { seed: race.seed, D, startedMs: preparing ? null : startedMs } : null,

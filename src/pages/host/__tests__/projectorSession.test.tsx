@@ -62,7 +62,7 @@ it('прогрев держит текущий и следующий раунд,
   await render(<View round={1} />)
   expect(io.release).toHaveBeenCalledWith(['A', 'B'])
   expect(io.prime).toHaveBeenLastCalledWith(['B', 'C'])
-  expect(io.arenas).toHaveBeenLastCalledWith(expect.any(String), pack.rounds.slice(1))
+  expect(io.arenas).toHaveBeenLastCalledWith(expect.any(String), pack.rounds.slice(1), undefined, pack.theme)
   await render(null)
   expect(io.release).toHaveBeenCalledTimes(2)
   expect(io.release).toHaveBeenLastCalledWith(['B', 'C'])

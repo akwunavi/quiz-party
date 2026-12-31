@@ -14,7 +14,7 @@ export function useProjectorMedia(pack: LoadedPack | null, gameState: GameState 
   useVoicePreload(pack, gameState)
   // У соседних забегов могут быть разные арены. Готовим обе, пока идут правила.
   useEffect(() => {
-    if (pack) prefetchArena(import.meta.env.BASE_URL, pack.rounds.slice(roundNumber, roundNumber + 2))
+    if (pack) prefetchArena(import.meta.env.BASE_URL, pack.rounds.slice(roundNumber, roundNumber + 2), undefined, pack.theme)
   }, [pack, roundNumber])
   useRoundMediaPriming(pack, roundNumber)
 }

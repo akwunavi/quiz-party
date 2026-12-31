@@ -14,8 +14,7 @@ export function theatreFrame(camera: number, progress: number[]) {
   const base = camera + 90
   const x = Math.min(worldX(1) - 1340, (base + target + Math.hypot(base - target, 240)) / 2)
   return {
-    x, far: x * .19, roofs: x * .47, bridge: x * .81,
-    opening: ease((first - .84) / .145),
+    x, far: x * .195, bridge: x * .82,
   }
 }
 

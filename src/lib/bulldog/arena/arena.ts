@@ -8,9 +8,10 @@ import { LAYOUT as L, DOG_IDS } from '../config'
 import { raceFor, stateAt, loadDogData, raceSheetUrls, selectSheetUrl, BitmapPool, type DogData } from '../engine'
 import { ButterflyManager } from '../vendor/butterfly.mjs'
 import type { RaceArenaId } from '../../../types/quiz'
-import { NIGHT_STADIUM_FILE } from './prefetch'
+import { NIGHT_STADIUM_FILE, THEATRE_FILES } from './prefetch'
 import { NIGHT, nightTrack, nightShadow, nightX } from './night'
 import { buildTheatre } from './theatre'
+import { lanes, scales } from './theatreLayout'
 import { theatreFrame, theatreX, type TheatreFrame } from './theatreMotion'
 import type { RaceV3 } from '../v3types'
 
@@ -46,6 +47,7 @@ export class ArenaRenderer {
   private disposed = false
   private theatre: ReturnType<typeof buildTheatre> | null = null
   private stadium: HTMLImageElement | null = null
+  get theatreCity() { return this.theatre?.city ?? null }
   get nightArt() { return this.stadium }
   private bfSheet: HTMLImageElement | null = null
   slots: LoadedSlot[] = []; missing: SlotSpec[] = SLOTS.slice()
@@ -64,11 +66,11 @@ export class ArenaRenderer {
   async prepare() {
     const s = performance.now()
     const { slotBase = '', slotFiles } = this.opt
-    const butterfly = this.opt.arenaId !== 'theatre' && slotBase && (!slotFiles || slotFiles.includes('butterfly.webp'))
+    const butterfly = slotBase && (!slotFiles || slotFiles.includes('butterfly.webp'))
       ? imageLayer(slotBase + 'butterfly.webp') : null
     if (this.opt.arenaId === 'theatre') {
-      const base = import.meta.env.BASE_URL + 'theatre/'
-      const art = await Promise.all(['drape.webp', 'night.webp', 'moon.webp'].map(file => imageLayer(base + file)))
+      const base = slotBase || import.meta.env.BASE_URL + 'arena/'
+      const art = await Promise.all(THEATRE_FILES.map(file => imageLayer(base + file)))
       if (this.disposed) return
       this.theatre = buildTheatre(art[0], art[1], art[2])
     } else if (this.opt.arenaId === 'night') {
@@ -121,7 +123,8 @@ export class ArenaRenderer {
     c.clearRect(0, 0, ARENA.W, ARENA.H)
     if (this.theatre) {
       const frame = theatreFrame(X, this.race.dogs.map(dog => stateAt(dog, T).progress))
-      this.theatre.draw(c, frame, T, this.names)
+      const { dogs, places } = this.race
+      this.theatre.draw(c, frame, T, this.names, dogs[places[0]].crossing, places.filter(i => T >= dogs[i].crossing))
       this.drawDogs(t, frame.x, frame)
       return
     }
@@ -182,8 +185,8 @@ export class ArenaRenderer {
     for (let y = top; y <= lim; y++) for (let x = SW - 1; x >= 0; x--) if (px[(y * SW + x) * 4 + 3] >= 128) { if (x > bx) { bx = x; by = y } break }
     const r = { x: bx, y: by }; this.noseCache.set(key, r); return r
   }
-  private get lanes() { return this.stadium || this.theatre ? NIGHT.lanes : ARENA.LANE_Y }
-  private get scales() { return this.stadium || this.theatre ? NIGHT.scale : ARENA.LANE_K }
+  private get lanes() { return this.theatre ? lanes : this.stadium ? NIGHT.lanes : ARENA.LANE_Y }
+  private get scales() { return this.theatre ? scales : this.stadium ? NIGHT.scale : ARENA.LANE_K }
   /** Экранный Y верхней точки силуэта собаки каждой дорожки в момент t (для проверки «собаки не наступают друг на друга»). */
   silhouetteTops(t: number): (number | null)[] {
     const T = this.t0 + t; return this.dogs.map((d, i) => {
