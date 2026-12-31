@@ -3,18 +3,29 @@ package ru.quizparty.tv;
 import android.content.Context;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.util.AtomicFile;
 
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 
 final class TvServer extends LanServer {
+    private final GameFile game;
+
     TvServer(String ip, Context context) throws Exception {
-        super(ip, 7331, context.getAssets()::open, new GameFile(context), clock(context),
-                new PackShelf(new File(context.getFilesDir(), "packs")), new RemotePacks(), TvServer::recognizes);
+        this(ip, context, clock(context));
     }
+
+    private TvServer(String ip, Context context, Room.Clock clock) throws Exception {
+        this(ip, context, clock, new GameFile(context.getFilesDir(), clock));
+    }
+
+    private TvServer(String ip, Context context, Room.Clock clock, GameFile file) throws Exception {
+        super(ip, 7331, context.getAssets()::open, file, clock,
+                new PackShelf(new File(context.getFilesDir(), "packs")), new RemotePacks(), TvServer::recognizes);
+        game = file;
+        game.ready();
+    }
+
+    void checkpoint() throws IOException { game.checkpoint(); }
 
     private static boolean recognizes(File file, String type) {
         try {
@@ -51,58 +62,5 @@ final class TvServer extends LanServer {
             public long now() { return SystemClock.elapsedRealtime(); }
             public String boot() { return epoch; }
         };
-    }
-
-    private static final class GameFile implements Room.Store {
-        private final AtomicFile file;
-        private static GameFile current;
-        private boolean opened;
-
-        GameFile(Context context) {
-            file = new AtomicFile(new File(context.getFilesDir(), "pilot.json"));
-        }
-
-        public File history() { return new File(file.getBaseFile().getParentFile(), "history"); }
-
-        public String read() throws Exception {
-            synchronized (GameFile.class) {
-                if (!opened) {
-                    // Drain any previous save, then fence stale HTTP handlers
-                    // before the new listener reads its first snapshot.
-                    current = this;
-                    opened = true;
-                }
-                return readLocked();
-            }
-        }
-
-        private String readLocked() throws Exception {
-            try {
-                return new String(file.readFully(), StandardCharsets.UTF_8);
-            } catch (FileNotFoundException e) {
-                if (file.getBaseFile().exists() || new File(file.getBaseFile() + ".bak").exists()) throw e;
-                return null;
-            }
-        }
-
-        public void save(String json) throws Exception {
-            synchronized (GameFile.class) {
-                if (current != this) throw new java.io.IOException("Stale listener");
-                writeLocked(json);
-            }
-        }
-
-        private void writeLocked(String json) throws Exception {
-            FileOutputStream out = file.startWrite();
-            try {
-                out.write(json.getBytes(StandardCharsets.UTF_8));
-                out.getFD().sync();
-            } catch (Exception e) {
-                file.failWrite(out);
-                throw e;
-            }
-            file.finishWrite(out);
-            if (!json.equals(readLocked())) throw new java.io.IOException("Snapshot verification failed");
-        }
     }
 }

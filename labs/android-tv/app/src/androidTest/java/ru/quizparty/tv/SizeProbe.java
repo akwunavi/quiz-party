@@ -49,7 +49,14 @@ public final class SizeProbe extends Instrumentation {
             long[] metrics = new long[1];
             report.putLong("webviewDisk", allocated(new File(target.getDataDir(), "app_webview"), metrics));
             report.putLong("webviewMetrics", metrics[0]);
-            report.putLong("gameDisk", allocated(new File(target.getFilesDir(), "pilot.json"), new long[1]));
+            long gameDisk = 0;
+            File[] files = target.getFilesDir().listFiles();
+            if (files != null) {
+                for (File file : files) {
+                    if (file.getName().startsWith("pilot.")) gameDisk += allocated(file, new long[1]);
+                }
+            }
+            report.putLong("gameDisk", gameDisk);
             report.putLong("historyDisk", allocated(new File(target.getFilesDir(), "history"), new long[1]));
             report.putLong("packsDisk", allocated(new File(target.getFilesDir(), "packs"), new long[1]));
             android.os.StatFs fs = new android.os.StatFs(target.getFilesDir().getAbsolutePath());

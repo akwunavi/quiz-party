@@ -45,6 +45,20 @@ public final class MainActivity extends Activity {
     private String displayUrl;
     private TvServer server;
 
+    private final Runnable checkpoint = new Runnable() {
+        @Override public void run() {
+            if (server == null) return;
+            try {
+                server.checkpoint();
+                io.postDelayed(this, GameFile.TICK_MS);
+            } catch (java.io.IOException storage) {
+                protectGame();
+                stopServer();
+                runOnUiThread(() -> message("Не удалось сохранить время. Проверьте свободное место на ТВ.\nОК — повторить"));
+            }
+        }
+    };
+
     private final ConnectivityManager.NetworkCallback networks = new ConnectivityManager.NetworkCallback() {
         @Override public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
             addresses.remove(network);
@@ -107,6 +121,7 @@ public final class MainActivity extends Activity {
             server = new TvServer(address, getApplicationContext());
             server.displayLost();
             server.start(5000, true);
+            io.postDelayed(checkpoint, GameFile.TICK_MS);
             preferredAddress = null;
             showScreen(server.screenUrl());
         } catch (Room.ChangedNetwork e) {
@@ -119,9 +134,16 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> message("Адрес телевизора изменился. Ответы сохранены.\n"
                 + "Верните прежнюю сеть и адрес " + Uri.parse(e.expected).getHost()
                 + " для продолжения.\nОК — проверить ещё раз"));
+        } catch (GameFile.Damaged damaged) {
+            stopServer();
+            runOnUiThread(() -> message("Не удалось прочитать сохранённую игру. Данные не удалены.\n"
+                    + "Не переустанавливайте приложение. ОК — повторить"));
+        } catch (Room.Refused e) {
+            stopServer();
+            runOnUiThread(() -> message("Не удалось открыть сохранённый квиз. Проверьте файлы на ТВ.\nОК — повторить"));
         } catch (Exception e) {
             stopServer();
-            runOnUiThread(() -> message("Не удалось запустить игру на телевизоре.\nОК — повторить"));
+            runOnUiThread(() -> message("Не удалось запустить игру. Проверьте сеть и свободное место на ТВ.\nОК — повторить"));
         }
     }
 
@@ -141,6 +163,7 @@ public final class MainActivity extends Activity {
     }
 
     private void stopServer() {
+        io.removeCallbacks(checkpoint);
         if (server != null) server.stop();
         server = null;
     }

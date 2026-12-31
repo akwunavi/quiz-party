@@ -2,11 +2,22 @@ plugins {
     id 'com.android.application' version '8.7.3'
 }
 
+// Pilot APKs use a temporary debug certificate. The independent stable line
+// always leaves Gradle unsigned. A release certificate never enters the build.
+def line = providers.gradleProperty('tvStable').getOrElse('false')
+if (!(line in ['true', 'false'])) throw new GradleException('Use -PtvStable=true or false')
+def stable = line == 'true'
+def releaseCode = providers.gradleProperty('tvVersionCode').getOrElse('')
+if (stable && (!(releaseCode ==~ /[1-9][0-9]{0,9}/) || releaseCode.toLong() > 2100000000L)) {
+    throw new GradleException('Stable build requires -PtvVersionCode=1..2100000000')
+}
+if (!stable && releaseCode) throw new GradleException('Use -PtvVersionCode only with -PtvStable=true')
+
 android {
     namespace 'ru.quizparty.tv'
     compileSdk 35
     defaultConfig {
-        applicationId 'ru.quizparty.tv.pilot'
+        applicationId(stable ? 'ru.quizparty.tv' : 'ru.quizparty.tv.pilot')
         minSdk 26
         targetSdk 35
         versionCode 1
@@ -19,7 +30,7 @@ android {
     buildTypes {
         compact {
             initWith release
-            signingConfig signingConfigs.debug
+            if (!stable) signingConfig signingConfigs.debug
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
@@ -28,14 +39,23 @@ android {
     applicationVariants.all { variant ->
         if (variant.buildType.name == 'compact') {
             variant.outputs.all {
-                versionCodeOverride = 4
-                versionNameOverride = '0.4'
+                versionCodeOverride = stable ? releaseCode.toInteger() : 5
+                versionNameOverride = stable ? "1.${releaseCode}" : '0.5'
             }
         }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        // No debug-signed stable app, even when someone invokes 'assemble'.
+        if (variant.buildType == 'release' || (stable && variant.buildType != 'compact')) {
+            variant.enable = false
+        }
     }
 }
 
@@ -53,6 +73,10 @@ tasks.named('preBuild').configure { dependsOn(art) }
 def remoteAssets = layout.buildDirectory.dir('generated/remote')
 def phone = tasks.register('bundlePhone', Exec) {
     inputs.dir('../remote')
+    inputs.dir('../live')
+    inputs.dir('../../../scripts/tv-pilot/live')
+    inputs.dir('../../../.tv-web/src')
+    inputs.file('../../../.tv-web/package-lock.json')
     inputs.files(fileTree('../../../src') {
         include 'pages/admin/*.tsx', 'pages/admin/remote.css', 'pages/gamePause.css',
                 'components/SecretAnswer.tsx', 'hooks/useHideAnswers.ts',

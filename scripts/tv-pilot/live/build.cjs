@@ -1,0 +1,69 @@
+// Build the actual three game entry points. No admin/editor clone or cloud credentials.
+const fs = require('node:fs'), path = require('node:path')
+const esbuild = require('esbuild')
+const base = path.resolve(__dirname, '../../..')
+const web = path.resolve(process.env.QUIZ_TV_WEB || path.join(base, '.tv-web'))
+const live = path.join(base, 'labs/android-tv/live')
+const read = file => fs.readFileSync(file, 'utf8')
+function segment(source, start, stop) {
+  const i = source.indexOf(start), j = source.indexOf(stop, i + start.length)
+  if (i < 0 || j < 0) throw Error('Recheck TV integration: ' + start)
+  return source.slice(i, j)
+}
+// Adapt only the Node request/response and disk boundary. The session, CAS,
+// deadlines, hidden bids and score writes are the ones exercised by the web CI.
+function server() {
+  const src = read(path.join(web, 'local-server/server.mjs'))
+  return [
+    "import { gameTimeMs,pausePatch } from './gamePause.mjs'",
+    "import { topicAction,publishTopics } from './topic.mjs'",
+    'const VERSION="tv", pinOk=req=>req.host, readJsonBody=async req=>req.body',
+    'function sendJson(res,status,body,headers){Object.assign(res,{status,body,headers})}',
+    'function sendError(res,status,error){sendJson(res,status,{error})}',
+    'function sendNoContent(res,headers){sendJson(res,204,null,headers)}',
+    segment(src,'const isRaceRef','function pinOk('),
+    segment(src,'function hostOnly(','export const PORT'),
+    segment(src,'function defaultState()', 'function parseState('),
+    segment(src,'function createApiHandler(', 'export function createServer('),
+    'export { defaultState,createApiHandler,pausePatch }',
+  ].join('\n').replaceAll('crypto.randomUUID()', 'randomUUID()') + "\nimport {randomUUID} from 'node:crypto'"
+}
+async function build(out) {
+  const dst = path.resolve(out)
+  fs.mkdirSync(dst, {recursive:true})
+  const plugins = [{name:'tv-offline',setup(b) {
+    b.onResolve({filter:/^tv:server$/},()=>({path:'server',namespace:'game'}))
+    b.onLoad({filter:/.*/,namespace:'game'},()=>({contents:server(),resolveDir:path.join(web,'local-server')}))
+    b.onResolve({filter:/^node:crypto$/},()=>({path:'uuid',namespace:'uuid'}))
+    b.onLoad({filter:/.*/,namespace:'uuid'},()=>({contents:"export function randomUUID(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=crypto.getRandomValues(new Uint8Array(1))[0]&15;return (c==='x'?n:(n&3)|8).toString(16)})}"}))
+    b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:'offline',namespace:'offline'}))
+    b.onLoad({filter:/.*/,namespace:'offline'},()=>({contents:"export function createClient(){throw Error('На ТВ доступна локальная игра')}"}))
+    b.onResolve({filter:/.*/}, args => {
+      if(args.kind==='url-token') return {path:args.path,external:true}
+      if(args.path.startsWith('web/')) return {path:path.join(web, 'src',args.path.slice(4))}
+    })
+    b.onLoad({filter:/styles[/\\]global\.css$/},a=>({contents:read(a.path).split('\n').filter(l=>!l.includes('-editor')).join('\n'),loader:'css'}))
+    // Only device-specific actions are injected. Keep all other controls in AdminPage.
+    b.onLoad({filter:/pages[/\\]AdminPage\.tsx$/},a=>{
+      const slot = "{panel==='Управление'&&<>"
+      let contents = read(a.path)
+      if(!contents.includes(slot)) throw Error('Check TV actions against AdminPage')
+      contents = contents.replace(slot,slot+'<button className="adm-btn" onClick={()=>window.tvLibraryMenu()}>Телевизор</button>')
+      return {contents,loader:'tsx'}
+    })
+  }}]
+  const result = await esbuild.build({
+    absWorkingDir:web, entryPoints:{live:path.join(live,'main.tsx'),engine:path.join(live,'worker.js')},
+    bundle:true,outdir:dst,jsx:'automatic',format:'iife',target:'chrome90',plugins,
+    nodePaths:[path.join(web,'node_modules')],minify:true,metafile:true,
+    define:{'import.meta.env.BASE_URL':'"/quiz-party/"','import.meta.env.DEV':'false','import.meta.env.PROD':'true','import.meta.env':'{}','process.env.NODE_ENV':'"production"'}
+  })
+  const inputs = Object.keys(result.metafile.inputs)
+  for(const name of ['AdminPage.tsx','HostScreen.tsx','PlayerPage.tsx','totals.ts','localTransport.ts']) {
+    if(!inputs.some(p=>p.endsWith('/'+name))) throw Error('Missing shared source '+name)
+  }
+  if(inputs.some(p=>p.endsWith('/EditorApp.tsx')||p.includes('node_modules/@supabase/'))) throw Error('Unexpected online UI in TV')
+  console.log('TV gameplay sizes (uncompressed bytes)',Object.values(result.metafile.outputs).map(f=>f.bytes))
+}
+module.exports={build}
+if(require.main===module)build(process.argv[2]).catch(err=>{console.error(err);process.exitCode=1})

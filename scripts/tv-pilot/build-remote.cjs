@@ -13,6 +13,7 @@ const result = buildSync({
   alias: { react: 'preact/compat', 'react-dom': 'preact/compat' },
   define: { 'process.env.NODE_ENV': '"production"' },
 })
+require('./live/build.cjs').build(process.argv[2]).catch(error => { console.error(error); process.exitCode = 1 })
 const sources = Object.keys(result.metafile.inputs)
 if (sources.some(name => /supabase|src\/pages\/editor\/|src\/lib\/transport\//i.test(name))) {
   throw Error('A cloud-only dependency reached the TV build')

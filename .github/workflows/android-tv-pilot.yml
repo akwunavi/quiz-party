@@ -27,11 +27,28 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Pinned shared web game for TV
+        uses: actions/checkout@v4
+        with:
+          ref: 8b8dea9fe456ba37615a1dc51eb4c491a4e0dd33
+          path: .tv-web
+          persist-credentials: false
+      - name: Previous pilot source for the update test
+        uses: actions/checkout@v4
+        with:
+          ref: 4cc5e1ee1e08fe2c5cb61f7f33ae1c4c9bec5862
+          path: .tv-previous
+          persist-credentials: false
+          sparse-checkout: |
+            labs/android-tv
+            scripts/tv-pilot
+            src
+            public/theatre
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -43,10 +60,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install dependencies only for the pinned game
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix .tv-web
       - name: Install Chromium for seven isolated browser contexts
         run: |
           npm install --prefix "$RUNNER_TEMP/tv" --ignore-scripts --no-audit --no-fund playwright@1.56.1 esbuild@0.25.12 preact@10.28.3 react@18.3.1 react-dom@18.3.1
           "$RUNNER_TEMP/tv/node_modules/.bin/playwright" install chromium --only-shell
+      - name: Inspect the shared game before Gradle
+        run: |
+          NODE_PATH="$RUNNER_TEMP/tv/node_modules" node scripts/tv-pilot/live/build.cjs "$RUNNER_TEMP/live"
+          wc -c "$RUNNER_TEMP/live/"{live.js,live.css,engine.js}
+          python3 -m py_compile scripts/tv-pilot/{size,smoke,check-update}.py
       - name: Install Android SDK 35 if missing
         run: |
           if [ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ] || [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
@@ -61,6 +85,10 @@ jobs:
           fi
           export NODE_PATH="$RUNNER_TEMP/tv/node_modules"
           cwebp -version
+          # Both checkouts share only the disposable runner's debug signer.
+          prior=../../.tv-previous/labs/android-tv
+          gradle --no-daemon -p "$prior" assembleCompact
+          cp "$prior/app/build/outputs/apk/compact/app-compact.apk" QuizParty-TV-previous.apk
           gradle --no-daemon assembleDebug assembleCompact assembleCompactAndroidTest
           cp app/build/outputs/apk/compact/app-compact.apk QuizParty-TV.apk
           cp app/build/outputs/apk/debug/app-debug.apk QuizParty-TV-debug.apk
@@ -72,7 +100,41 @@ jobs:
             grep -F 'leanback-launchable-activity:' /tmp/quiz-tv-badging
           done
           sha256sum QuizParty-TV.apk > SHA256SUMS
-          python3 ../../scripts/tv-pilot/size.py QuizParty-TV-debug.apk QuizParty-TV.apk "$RUNNER_TEMP/packed"
+          python3 ../../scripts/tv-pilot/size.py QuizParty-TV-debug.apk QuizParty-TV.apk "$RUNNER_TEMP/packed" QuizParty-TV-previous.apk
+      - name: Check APK signatures, version, API level and free space
+        working-directory: labs/android-tv
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          # An unrelated temporary test certificate for a rejected upgrade.
+          keys=$(mktemp -d)
+          trap 'rm -f "$keys/test.p12"; rmdir "$keys"' EXIT
+          export TEST_STORE_PASS
+          TEST_STORE_PASS=$(openssl rand -hex 24)
+          keytool -genkeypair -alias mismatch -keystore "$keys/test.p12" -storetype PKCS12 \
+            -storepass:env TEST_STORE_PASS -keypass:env TEST_STORE_PASS -dname 'CN=CI mismatch' -keyalg RSA -validity 3
+          "$tools/apksigner" sign --ks "$keys/test.p12" --ks-pass env:TEST_STORE_PASS \
+            --out QuizParty-TV-rejected.apk QuizParty-TV.apk
+          unset TEST_STORE_PASS
+          "$tools/apksigner" verify QuizParty-TV-rejected.apk
+          check_update() {
+            python3 ../../scripts/tv-pilot/check-update.py --tools "$tools" "$@"
+          }
+          check_update --pilot --sdk 26 --free-bytes 2147483648 QuizParty-TV-previous.apk QuizParty-TV.apk
+          rejected() {
+            expected=$1
+            shift
+            if check_update "$@" > "$RUNNER_TEMP/rejected.log" 2>&1; then
+              echo "Unsafe replacement accepted"
+              exit 1
+            fi
+            grep -F "$expected" "$RUNNER_TEMP/rejected.log"
+          }
+          rejected "Insufficient free space" --pilot --sdk 26 --free-bytes 16 QuizParty-TV-previous.apk QuizParty-TV.apk
+          rejected "Signing certificate changed" --pilot --sdk 26 --free-bytes 2147483648 QuizParty-TV-previous.apk QuizParty-TV-rejected.apk
+          rejected "Version code must increase" --pilot --sdk 26 --free-bytes 2147483648 QuizParty-TV.apk QuizParty-TV-previous.apk
+          rejected "newer Android" --pilot --sdk 25 --free-bytes 2147483648 QuizParty-TV-previous.apk QuizParty-TV.apk
+          rejected "Application ID or channel changed" --sdk 26 --free-bytes 2147483648 QuizParty-TV-previous.apk QuizParty-TV.apk
       - name: Build and verify portable sample, update, standalone editor and streaming source
         id: packs
         env:
@@ -94,6 +156,20 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/tv/node_modules
           SHOTS: ${{ runner.temp }}/tv-screens
         run: gradle --no-daemon testCompactUnitTest
+      - name: Assert stable variant is separate and unsigned
+        working-directory: labs/android-tv
+        env:
+          NODE_PATH: ${{ runner.temp }}/tv/node_modules
+        run: |
+          gradle --no-daemon -PtvStable=true -PtvVersionCode=1 assembleCompact
+          unsigned=app/build/outputs/apk/compact/app-compact-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/stable-badging"
+          grep -F "package: name='ru.quizparty.tv' versionCode='1'" "$RUNNER_TEMP/stable-badging"
+          if "$tools/apksigner" verify "$unsigned" >/dev/null 2>&1; then
+            echo "Unexpected signer on the stable variant"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -125,6 +201,8 @@ jobs:
           name: emulator-test-only
           path: |
             labs/android-tv/QuizParty-TV-debug.apk
+            labs/android-tv/QuizParty-TV-previous.apk
+            labs/android-tv/QuizParty-TV-rejected.apk
             labs/android-tv/SizeProbe.apk
           if-no-files-found: error
           retention-days: 1

@@ -183,7 +183,88 @@ def resume(host, player):
     raise RuntimeError("Answer or pause lost")
 
 
-def media_trial(host, player):
+def upgrade_game(host, player, saved):
+    # The old pilot wrote this state, its archived demo and its local media.
+    # Deliberately interrupt a session only on a disposable Android TV AVD.
+    def restored():
+        start()
+        state = wait_display(host)
+        end = time.monotonic() + 30
+        while state.get("recovering"):
+            assert time.monotonic() < end, "Media recovery did not finish"
+            time.sleep(.25)
+            state = request(host, "state")
+        assert state["paused"] and not state["failed"]
+        for key in ("phase", "packId", "index", "count", "ms", "received", "text"):
+            assert saved[key] == state[key], key
+        for key in ("score", "name", "choice"):
+            assert saved["teamStatus"][0][key] == state["teamStatus"][0][key], key
+        reply = request(player, "state")
+        assert reply["choice"] == saved["teamStatus"][0]["choice"] and reply["paused"]
+        assert "correct" not in reply
+        return state
+
+    def version(code):
+        package = adb("shell", "dumpsys", "package", APP).decode()
+        assert re.search(r"\bversionCode=" + str(code) + r"\b", package)
+
+    def rejected(path, reason):
+        result = subprocess.run(["adb", "install", "-r", "-t", path],
+                                capture_output=True, timeout=90)
+        assert result.returncode and reason in result.stdout + result.stderr, result.stderr[-350:]
+
+    free_samples = []
+
+    def sample():
+        # df is partition-wide. Other processes can change it, so this is a
+        # sampled low water mark, not a byte-perfect maximum for this app.
+        fields = adb("shell", "df", "-k", "/data").splitlines()[-1].split()
+        free_samples.append(int(fields[-3]) * 1024)
+
+    version(4)
+    previous = footprint("Previous compact · saved game and package")
+    rejected("QuizParty-TV-rejected.apk", b"INSTALL_FAILED_UPDATE_INCOMPATIBLE")
+    version(4)
+    candidate = "QuizParty-TV.apk"
+    download = "/data/local/tmp/quizparty-ci-update.apk"
+    length = str(Path(candidate).stat().st_size)
+    sample()
+    adb("push", candidate, download)
+    try:
+        sample()
+        session = adb("shell", "pm", "install-create", "-r", "-t", "-S", length)
+        number = re.search(rb"\[(\d+)\]", session)[1].decode()
+        try:
+            assert b"Success" in adb("shell", "pm", "install-write", "-S", length, number, "base.apk", download)
+            sample()
+        finally:
+            assert b"Success" in adb("shell", "pm", "install-abandon", number)
+        version(4)
+        restored()
+        adb("shell", "am", "force-stop", APP)
+        sample()
+        result = adb("shell", "pm", "install", "-r", "-t", download)
+        assert b"Success" in result, result[-350:]
+        sample()
+        version(5)
+    finally:
+        adb("shell", "rm", "-f", download)
+    sample()
+    rejected("QuizParty-TV-previous.apk", b"INSTALL_FAILED_VERSION_DOWNGRADE")
+    version(5)
+    restored()
+    current = footprint("Compact · after in-place upgrade")
+    assert current["packsDisk"] == previous["packsDisk"] > 0
+    assert current["historyDisk"] == previous["historyDisk"] > 0
+    line = (f"\nAPK update · download {length} bytes · /data free before {free_samples[0]} · "
+            f"sampled minimum {min(free_samples)} · after cleanup {free_samples[-1]} bytes")
+    rows.append(line)
+    print(line, flush=True)
+    print("Other signer, cancellation, downgrade and same-signer upgrade checked", flush=True)
+    return restored()
+
+
+def media_trial(host, player, *, upgrade=False):
     # The last footprint probe stopped the paused demo with replacement QR open.
     resume(host, player)
     scan("host")
@@ -201,6 +282,9 @@ def media_trial(host, player):
     assert state["phase"] == "final"
     state = request(host, "again", rev=state["rev"])
     assert state["phase"] == "lobby"
+    if upgrade:
+        old_games = request(host, "history", offset=0)["games"]
+        assert len(old_games) == 1 and old_games[0]["pack"] == "demo"
     source = Path("quizpack/online")
     manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
     media = {item["hash"]: item["mime"] for item in manifest["files"]}
@@ -253,6 +337,10 @@ def media_trial(host, player):
         choice = question["correct"]
         reply = request(player, "answer", index=index, choice=choice, previous=-1, turn=state["turn"])
         assert reply["choice"] == choice and "correct" not in reply
+        if upgrade and index == 0:
+            saved = request(host, "pause", rev=state["rev"])
+            assert saved["paused"] and saved["ms"] > 0 and saved["received"] == 1
+            state = upgrade_game(host, player, saved)
         state = request(host, "close", rev=state["rev"])
         assert state["phase"] == "reveal" and state["correct"] == choice
         state = request(host, "next", rev=state["rev"])
@@ -261,6 +349,11 @@ def media_trial(host, player):
     history = request(host, "history", offset=0)
     assert history["count"] == 2 and history["games"][0]["teams"][0]["score"] == 3
     assert history["games"][1]["pack"] == "demo"
+    if upgrade:
+        assert history["games"][1:] == old_games
+        state = request(host, "again", rev=state["rev"])
+        assert library("verify", id=manifest["id"], revision=manifest["revision"])["files"] == 3
+        print("4cc5e1e -> current pilot kept local package, scores, answers, pause and history", flush=True)
     print("Both local results retained after restart and package change", flush=True)
     print("Compact passed: local import, cold restart, deduplication and media game", flush=True)
 
@@ -313,12 +406,14 @@ def revision_trial(host, initial):
     stage()
     staged = footprint("Compact · staged replacement")
     assert staged["packsDisk"] > same["packsDisk"]
-    # The probe stopped the process before publication. Startup must keep
-    # the previous revision, remove the unfinished upload and allow retry.
+    # The probe stopped the process before publication. Keep the old
+    # revision playable and reuse the fully checked new image on retry.
     start()
     state = wait_display(host)
     assert library("verify", id=key, revision=2)["files"] == 3
-    assert library("cancel", ticket=stage())["ok"]
+    retry = library("plan", manifest=packet)
+    assert retry["ready"] and not retry["missing"] and retry["download"] == 0
+    assert library("cancel", ticket=retry["ticket"])["ok"]
     assert library("verify", id=key, revision=2)["files"] == 3
     assert library("commit", ticket=stage())["ok"]
     assert library("verify", id=key, revision=3)["files"] == 3
@@ -380,6 +475,13 @@ for _ in range(10):
 footprint("Compact · 10 more starts")
 media_trial(host, player)
 revision_trial(host, footprint("Compact · media game"))
+# Start a separate fixture from the real older source, rebuilt in CI with
+# the same temporary test signer. Never uninstall between A and B.
+assert b"Success" in adb("uninstall", APP)
+assert b"Success" in adb("install", "-t", "QuizParty-TV-previous.apk")
+assert b"Success" in adb("install", "-t", "-r", "SizeProbe.apk")
+old_host, old_player = fresh_trial("Previous")
+media_trial(old_host, old_player, upgrade=True)
 if os.getenv("GITHUB_STEP_SUMMARY"):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
         print("\n".join(rows), file=out)
