@@ -135,7 +135,7 @@ function fullFormat({ check, mimeFor }, assets) {
       check(reveal(mode), prefix + 'Проверьте показ ответов.')
       check(Array.isArray(r.questions) && Array.isArray(r.rules ?? []), prefix + 'Проверьте правила и вопросы.')
       const round = { id: rid, pack_id: id, position: i, mechanic: m, title_lines, rules: r.rules ?? [],
-        rules_audio: r.rules_audio ?? null, settings: r.settings ?? {}, answers_reveal: mode,
+        rules_audio: r.rules_audio ?? null, settings: {...r.settings}, answers_reveal: mode,
         timer_seconds: bounded(r.timer_seconds ?? settings.timer_seconds ?? 30, 0, 3600, prefix + 'Таймер'),
         off_scoreboard: !!r.off_scoreboard, meta_line_override: r.meta_line_override ?? null, status: 'ready', questions: [] }
       for (const [j, q] of r.questions.entries()) {
@@ -170,6 +170,14 @@ function fullFormat({ check, mimeFor }, assets) {
       if (!['jeopardy','melody','race'].includes(m)) check(array(round.questions), prefix + 'Нет открытых вопросов.')
       if (m === 'crossword') check(array(round.settings.grid?.words) && round.questions.every(q =>
         q.answer.mode === 'crossword_word'), prefix + 'Проверьте сетку и слова.')
+      if (m === 'stakes_unique') {
+        // Match stakeValuesOf in the shared scorer. Old exports may omit
+        // the scale; preserve custom scales including an explicit zero.
+        const stakes = round.settings.stakesValues ?? [0,1,2,3,4,5]
+        check(array(stakes) && new Set(stakes).size === stakes.length &&
+          stakes.every(v => Number.isInteger(v) && v >= 0 && v <= 100),prefix + 'Проверьте значения ставок.')
+        round.settings.stakesValues = stakes
+      }
       if (m === 'wager') {
         const names = round.questions.map(q => q.service.topic?.trim().toLowerCase())
         check(!round.off_scoreboard && !game.rounds.some(r => r.mechanic === m) &&
@@ -187,9 +195,13 @@ function fullFormat({ check, mimeFor }, assets) {
     const { game } = manifest
     const blobs = new Map(), hashes = new Map(), paths = new Map(), warnings = []
     const race = game.rounds.some(r => r.mechanic === 'race')
-    const decor = [...(race ? assets.race : []), ...(assets[game.theme] || [])]
+    // The final topic uses Stage in every theme, including Classic.
+    const topic = game.rounds.some(r => r.mechanic === 'wager')
+    const stage = topic ? ['night','drape','timer','team-sign'].map(k=>'theatre/'+k+'.webp') : []
+    const decor = [...new Set([...(race ? assets.race : []), ...(assets[game.theme] || []), ...stage])]
     check(!decor.length || opts.decor, race
       ? 'Для забега выберите папку public с декорациями и бульдогами.'
+      : topic ? 'Для «Последней темы» выберите папку public с декорациями.'
       : 'Для этой темы выберите папку public с декорациями или перейдите на «Классику».')
     if (source.pack && !source.pack.id)
       warnings.push('Старая выгрузка. Проверьте озвучку правил, последние вопросы и ручную компоновку в игре.')

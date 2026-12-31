@@ -15,3 +15,10 @@
  .th-stage .th-content{transform:translate(-50%,-50%);animation:none}
  .th-stage .th-silk,.th-stage:not(.quiet)[data-velvet] .th-silk{transform:translateX(-50%);animation:none}
 }
+
+/* Without the Theatre wrapper, size containment collapses the projector
+   stage. Use the viewport for every phase of a standalone stage. */
+#root > [class*="theme-"] > .th-stage, #root .th-stage.wg-board {width:100vw;height:100vh}
+@supports (height:100dvh) {
+ #root > [class*="theme-"] > .th-stage, #root .th-stage.wg-board {height:100dvh}
+}

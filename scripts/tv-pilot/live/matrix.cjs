@@ -75,6 +75,8 @@ async function install(screen, host, call, rev) {
   })
   assert.equal(manifest.game.rounds.length,18)
   assert.ok(manifest.decor['bulldog/pups/race/run.webp'])
+  assert.ok(manifest.decor['theatre/team-sign.webp'])
+  assert.ok(manifest.decor['theatre/night.webp'])
   const library = (action,fields)=>call(host,action,{...fields,rev},'/library')
   const plan = await library('plan',{manifest})
   assert.ok(plan.ready)
@@ -197,6 +199,17 @@ module.exports = async function matrix({screen,host,devices,call,open}){
               await p.locator('.pl-round').filter({hasText:new RegExp('\\b'+(i+1)+'$')}).first().waitFor()
           })
         ])
+        if(stage==='stakes_unique'){
+          for(const page of teams){
+            const values=await page.locator('.pl-stakes button').allTextContents()
+            assert.deepEqual(values.map(v=>Number(v.trim())),[0,1,2,3,4,5])
+          }
+        }
+        if(stage==='wager'){
+          await display.locator('.wg-sign').nth(9).waitFor()
+          const box=await display.locator('.wg-board').boundingBox()
+          assert.ok(box.width>=1800 && box.height>=970)
+        }
         if(stage==='race'){
           await teams[0].waitForFunction(()=>Array.from(document.querySelectorAll('.bd-img')).some(img=>img.naturalWidth>0))
           const dogs=['1','3','3','2','3']

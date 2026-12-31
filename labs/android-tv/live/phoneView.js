@@ -1,3 +1,4 @@
+/* global structuredClone */
 // Called after the shared server's sanitizer. Never edit the original session
 // or pack: the projector and the operator still need the complete answers.
 export function phoneView(route, value, actor) {

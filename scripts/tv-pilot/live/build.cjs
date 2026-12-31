@@ -81,6 +81,13 @@ async function build(out) {
       contents = contents.replace(block,'const connections = <button className="adm-btn" onClick={()=>window.tvLibraryMenu()}>Телевизор</button>\n')
       return {contents,loader:'tsx'}
     })
+    b.onLoad({filter:/[/\\]admin[/\\]ResultsPanel\.tsx$/},a=>{
+      const slot='!isLocalMode() && <TransferPhone key={gameId} game={gameId} teams={teams} />'
+      const contents=read(a.path)
+      if(!contents.includes(slot))throw Error('Check TV phone transfer in the Teams panel')
+      const qr='<button className="adm-btn" onClick={()=>window.tvLibraryMenu()}>Сменить телефон команды</button>'
+      return {contents:contents.replace(slot,qr),loader:'tsx'}
+    })
     b.onLoad({filter:/[/\\]admin[/\\]ServiceDrawer\.tsx$/},a=>{
       let contents=read(a.path)
       const offline=segment(contents,'      <details className="remote-group">','      {!casEnabled(gameState)')
