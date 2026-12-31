@@ -68,11 +68,12 @@ def request(identity, action, **args):
     raise ConnectionError("Server did not come back")
 
 
-def send(identity, action, *, path="/api", upload=None, plan=None, **args):
+def send(identity, action, *, path="/api", upload=None, plan=None, command=None, **args):
     # Connect from the emulator's own private network. Keep stdin open until
     # NanoHTTPD closes the response. No forwarding or public listener on the runner.
     if upload is None:
-        payload = json.dumps(dict(action=action, **args), ensure_ascii=False).encode()
+        message = command if command is not None else dict(action=action, **args)
+        payload = json.dumps(message, ensure_ascii=False).encode()
         content = "application/json"
     else:
         payload = upload
@@ -370,6 +371,82 @@ def media_trial(host, player, *, upgrade=False):
     print("Compact passed: local import, cold restart, deduplication and media game", flush=True)
 
 
+def live_trial(host, player):
+    # The compact TV itself runs the shared game's worker. The two HTTP
+    # identities below are a remote and a team on its private emulator LAN.
+    start()
+    state = wait_display(host)
+    assert state["phase"] == "lobby"
+    choice = dict(id="city", round_id="quiz", position=0, hidden=False, service={}, media={},
+                  question_text="Назовите столицу Италии.",
+                  answer=dict(mode="choice", correct_choice="А", display="Рим",
+                              choices=[dict(key=k, text=t) for k, t in
+                                       zip("АБВГ", ("Рим", "Париж", "Берлин", "Москва"))]))
+    rnd = dict(id="quiz", title_lines=["Города"], rules=["Дайте ответ"], position=0,
+               questions=[choice], settings={}, timer_seconds=90, mechanic="standard",
+               pack_id="pilot", answers_reveal="after_round")
+    pack = dict(format=2, id="pilot", title="ТВ", revision=1, files=[], seconds=90,
+                questions=["city"], decor={}, game=dict(id="pilot", status="ready", name="ТВ",
+                theme="classic", settings=dict(play_mode="phones"), rounds=[rnd]))
+
+    def library(action, **args):
+        return request(host, action, path="/library", rev=state["rev"], **args)
+
+    plan = library("plan", manifest=pack)
+    assert plan["ready"] and plan["download"] == 0
+    assert library("commit", ticket=plan["ticket"])["ok"]
+    assert library("select", id="pilot", revision=1)["ok"]
+    state = wait_display(host)
+    assert state["packId"] == "pilot"
+    request(player, "join", code=state["joinLink"].split("#join=")[1], name="Стол 1")
+    state = request(host, "start", rev=request(host, "state")["rev"])
+    game = state["live"]
+    team = request(player, "state")["team"]["id"]
+
+    def live(identity, route, method="GET", body=None):
+        command = dict(game=game, path="/api/" + route, method=method, body=body)
+        result = request(identity, "live", path="/live", command=command)
+        assert result["status"] == 200, (method, route, result["status"])
+        return result["body"]
+
+    def session_ready():
+        # Entering /game is asynchronous. Retry only the read-only request.
+        deadline = time.monotonic() + 40
+        while True:
+            try:
+                return live(host, "session")
+            except (AssertionError, ConnectionError, RuntimeError):
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(.5)
+
+    intro = session_ready()
+    assert intro["phase"] == "round_intro" and intro["game_id"] == game
+    now = live(host, "server-now")["now"]
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now // 1000)) + f".{now % 1000:03d}Z"
+    assert live(host, f"session?ifStateRev={intro['state_rev']}", "PATCH",
+                dict(phase="question", question_index=0, timer_started_at=stamp))["ok"]
+    current = live(host, "session")
+    assert current["phase"] == "question" and current["paused_at"] is None
+    answer = dict(game_id=game, team_id=team, round_number=0, question_ref="q-city", answer_text="А")
+    assert live(player, "answers", "POST", [answer])["count"] == 1
+    # The POST acknowledged a durable write. Kill the app before any poll.
+    adb("shell", "am", "force-stop", APP)
+    start()
+    assert request(player, "state")["team"]["id"] == team
+    restored = session_ready()
+    assert restored["game_id"] == game and restored["pack_id"] == "pilot"
+    assert restored["phase"] == "question" and restored["paused_at"] is not None
+    assert restored["question_index"] == 0 and restored["timer_started_at"] == stamp
+    for identity in (player, host):
+        saved = live(identity, "answers")
+        assert len(saved) == 1 and all(saved[0][key] == value for key, value in answer.items())
+    assert live(host, f"session?ifStateRev={restored['state_rev']}", "PATCH", dict(paused_at=None))["ok"]
+    assert live(host, "session")["paused_at"] is None
+    print("Format 2 WebView: game, roles, answer, pause and resume after force-stop OK", flush=True)
+    footprint("Compact · shared game after recovery")
+
+
 def revision_trial(host, initial):
     # The disposable TV has completed its first media game. Keep both
     # receipts while replacing one file and cleaning the local library.
@@ -487,6 +564,7 @@ for _ in range(10):
 footprint("Compact · 10 more starts")
 media_trial(host, player)
 revision_trial(host, footprint("Compact · media game"))
+live_trial(host, player)
 # Start a separate fixture from the real older source, rebuilt in CI with
 # the same temporary test signer. Never uninstall between A and B.
 assert b"Success" in adb("uninstall", APP)

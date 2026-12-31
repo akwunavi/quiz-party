@@ -73,12 +73,20 @@ async function build(out) {
       return {contents:[...fonts.values()].join('\n'),loader:'css'}
     })
     b.onLoad({filter:/styles[/\\]global\.css$/},a=>({contents:read(a.path).split('\n').filter(l=>!l.includes('-editor')).join('\n'),loader:'css'}))
-    // Only device-specific actions are injected. Keep all other controls in AdminPage.
+    // Android already owns local storage, lobby entry and QR pairing. In this
+    // bundle only, point the existing device slots to the Android host controls.
     b.onLoad({filter:/pages[/\\]AdminPage\.tsx$/},a=>{
-      const slot = "{panel==='Управление'&&<>"
       let contents = read(a.path)
-      if(!contents.includes(slot)) throw Error('Check TV actions against AdminPage')
-      contents = contents.replace(slot,slot+'<button className="adm-btn" onClick={()=>window.tvLibraryMenu()}>Телевизор</button>')
+      const block=segment(contents, 'const connections = <div', '  return (\n    <Dock.Provider')
+      contents = contents.replace(block,'const connections = <button className="adm-btn" onClick={()=>window.tvLibraryMenu()}>Телевизор</button>\n')
+      return {contents,loader:'tsx'}
+    })
+    b.onLoad({filter:/[/\\]admin[/\\]ServiceDrawer\.tsx$/},a=>{
+      let contents=read(a.path)
+      const offline=segment(contents,'      <details className="remote-group">','      {!casEnabled(gameState)')
+      contents=contents.replace(offline,'').replace('<ResetServiceWorkerButton />','')
+        .replace('Сброс игры и кеша','Сброс игры')
+        .replace('Ответы останутся в БД.','Сначала сохрани результаты. Командам потребуется войти заново.')
       return {contents,loader:'tsx'}
     })
   }}]

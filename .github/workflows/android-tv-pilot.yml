@@ -32,12 +32,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: |
+            labs/android-tv
+            scripts/tv-pilot
+            src
+            public/theatre
       - name: Pinned shared web game for TV
         uses: actions/checkout@v4
         with:
           ref: 8b8dea9fe456ba37615a1dc51eb4c491a4e0dd33
           path: .tv-web
           persist-credentials: false
+          sparse-checkout: |
+            src
+            local-server
+            public/fonts
+            public/bulldog
+            public/theatre
+            public/ny-book
+            public/arena
       - name: Previous pilot source for the update test
         uses: actions/checkout@v4
         with:
@@ -69,6 +82,7 @@ jobs:
       - name: Inspect the shared game before Gradle
         run: |
           NODE_PATH="$RUNNER_TEMP/tv/node_modules" node scripts/tv-pilot/live/build.cjs "$RUNNER_TEMP/live"
+          NODE_PATH="$RUNNER_TEMP/tv/node_modules" node scripts/tv-pilot/live/guard.test.cjs
           wc -c "$RUNNER_TEMP/live/"{live.js,live.css,engine.js}
           python3 -m py_compile scripts/tv-pilot/{size,smoke,check-update}.py
       - name: Install Android SDK 35 if missing
@@ -140,6 +154,19 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/tv/node_modules
         run: node scripts/tv-pilot/pack/build.cjs "$RUNNER_TEMP/quizpack"
+      - name: Prepare optional artwork for the offline pack builder
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),path=require('node:path')
+          const out=path.join(process.env.RUNNER_TEMP,'tv-decor','public')
+          for(const key of Object.values(require('./scripts/tv-pilot/pack/decor.json')).flat()){
+            if(!/^(arena|bulldog|theatre|ny-book)\/[a-zA-Z0-9_./-]+\.(webp|png|jpe?g)$/.test(key)||key.includes('..'))throw Error(key)
+            const from=path.join('.tv-web/public',key),to=path.join(out,key)
+            if(!fs.lstatSync(from).isFile())throw Error(key)
+            fs.mkdirSync(path.dirname(to),{recursive:true})
+            fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL)
+          }
+          NODE
       - name: Compare React and TV phone controls at three widths
         env:
           QUIZ_TV_PACKED: ${{ runner.temp }}/packed
@@ -186,6 +213,13 @@ jobs:
         with:
           name: QuizParty-packs
           path: ${{ runner.temp }}/quizpack
+          if-no-files-found: error
+          retention-days: 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TV-decor
+          path: ${{ runner.temp }}/tv-decor/
+          compression-level: 0
           if-no-files-found: error
           retention-days: 10
       - uses: actions/upload-artifact@v4

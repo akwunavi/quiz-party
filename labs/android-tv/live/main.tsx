@@ -20,7 +20,10 @@ if(!Object.hasOwn) Object.hasOwn = (o,k) => Object.prototype.hasOwnProperty.call
 const call = async (data:Record<string, unknown>) => {
   const res=await original('/api',{method:'POST',headers,body:JSON.stringify(data)})
   const value=await res.json()
-  if(!res.ok) throw Error(value.error)
+  if(!res.ok){
+    if(res.status===409 && data.action==='state' && !display)home()
+    throw Error(value.error)
+  }
   return value
 }
 const home = () => location.replace('/')
@@ -31,7 +34,10 @@ const gate = document.getElementById('tv-pair')!
 function pairing(view:{pairing?: boolean; qr?: string[]}){
   gate.hidden=!view.pairing
   if(gate.hidden||!view.qr)return
-  const grid = view.qr, canvas = gate.querySelector('canvas')!, ctx=canvas.getContext('2d')!
+  draw(gate.querySelector('canvas')!,view.qr)
+}
+function draw(canvas:HTMLCanvasElement,grid:string[]){
+  const ctx=canvas.getContext('2d')!
   canvas.width=canvas.height=grid.length
   for(let y=0;y<grid.length;y++)for(let x=0;x<grid.length;x++){
     ctx.fillStyle=grid[y][x]==='1'?'black':'white'
@@ -58,7 +64,10 @@ async function start(){
   if(!init.live||init.live!==id)return home()
   if(init.role==='screen')connect()
   if(init.role==='player'){
-    if(JSON.parse(localStorage.getItem('qp-team')||'null')?.id!==init.team.id)localStorage.removeItem('qp-queue')
+    if(JSON.parse(localStorage.getItem('qp-team')||'null')?.id!==init.team.id){
+      localStorage.removeItem('qp-answer-queue')
+      sessionStorage.removeItem('qp-answer-queue')
+    }
     localStorage.setItem('qp-team',JSON.stringify(init.team))
     localStorage.setItem('qp-ticket-'+id+'-'+init.team.id,init.team.id)
   }
@@ -83,12 +92,54 @@ async function start(){
     const r=await res.json()
     return new Response(r.status===204? null : JSON.stringify(r.body),{status:r.status,headers:r.headers})
   }
+  const menu=document.getElementById('tv-menu')!
+  let refresh: ((host:Record<string,unknown>)=>void)|undefined
   window.tvLibraryMenu=async()=>{
-    const host=await call({action:'state'})
-    const menu=document.getElementById('tv-menu')!
-    menu.hidden=false
-    const hide=()=>{menu.hidden=true}
-    menu.querySelector('#keep').onclick=hide
+    const node=(key:string)=>document.getElementById(key)!
+    const picker=node('captain') as HTMLSelectElement, code=menu.querySelector('canvas')!
+    const who=node('who'), move=node('move'), presenter=node('presenter')
+    const hide=()=>{menu.hidden=true; refresh=undefined; code.hidden=true; who.textContent=''}
+    let host
+    try { host=await call({action:'state'}) }
+    catch(e){status.textContent=e.message;return}
+    if(host.role!=='host'||host.live!==id)return home()
+    picker.replaceChildren(new Option('Выбери команду',''),...host.names.map((n:string)=>new Option(n,n)))
+    let busy=false
+    const render=value=>{
+      if(value.rev<host.rev || busy || value.live!==id)return
+      host=value
+      code.hidden=!host.qr
+      if(host.qr)draw(code,host.qr)
+      who.textContent=host.privatePair?'Покажи код новому ведущему':host.moving?host.moving+' · '+host.expires+' с':''
+      picker.hidden=!!host.qr
+      move.hidden=!!host.privatePair
+      move.textContent=host.moving?'Скрыть код':'Сменить телефон'
+      presenter.hidden=!!host.moving
+      presenter.textContent=host.privatePair?'Скрыть код':'Сменить ведущего'
+    }
+    const change=async(action:string)=>{
+      if(busy)return false
+      busy=true
+      try {
+        const response=await call({action,rev:host.rev,game:id,name:picker.value})
+        busy=false
+        render(response)
+        return true
+      }catch(e){window.alert(e.message);return false}
+      finally{busy=false}
+    }
+    refresh=render;render(host);menu.hidden=false
+    move.onclick=()=>{
+      if(host.moving)void change('cancelTransfer')
+      else if(picker.value)void change('transfer')
+      else picker.focus()
+    }
+    presenter.onclick=()=>void change(host.privatePair?'cancelPair':'reconnect')
+    node('keep').onclick=async()=>{
+      if(busy)return
+      if(host.qr && !await change(host.privatePair?'cancelPair':'cancelTransfer'))return
+      hide()
+    }
     menu.querySelector('#save').onclick=async()=>{
       const res=await fetch('/api/export')
       if(!res.ok){status.textContent='Не удалось сохранить результаты';return}
@@ -111,6 +162,7 @@ async function start(){
     try {
       const current=await call({action:'state'})
       if(current.live!==id)return home()
+      refresh?.(current)
       if(display)pairing(current)
       if(!display)status.textContent=''
     } catch { status.textContent='Проверяем подключение к ТВ…' }

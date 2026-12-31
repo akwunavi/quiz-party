@@ -1,6 +1,8 @@
 /* global self, location, fetch, URL */
 // Runs in the TV WebView only. One serialized request in flight. A client gets
 // a success only after the Android store has committed the new snapshot.
+import { countsByDog, raceOf, raceRef } from 'web/lib/bulldog/bets.ts'
+import { phoneView } from './phoneView.js'
 import { canSubmit } from './guard.js'
 import { computeRoundScores, computeTotals } from 'web/lib/totals.ts'
 import { defaultState, createApiHandler, pausePatch } from 'tv:server'
@@ -54,6 +56,8 @@ const refuse=(status=403)=>({status,body:{error:'Проверь подключе
 async function dispatch(task) {
   const {path,method,actor,body}=task
   const host=actor==='host'||actor==='screen'
+  if(typeof path!=='string'||!path.startsWith('/api/')||!['GET','POST','PUT','PATCH','DELETE'].includes(method))return refuse(400)
+  if(['POST','PUT','PATCH'].includes(method)&&(!body||typeof body!=='object'))return refuse(400)
   const url=new URL(path,self.location.origin), route=url.pathname, s=st.session
   if(url.origin!==location.origin || !/^\/api\/(server-now|session|topic|teams|answers|blitz|pack|export|health)(\/[^/]+)?$/.test(route)) return refuse()
   if(route.startsWith('/api/pack')&&method!=='GET')return refuse()
@@ -78,13 +82,20 @@ async function dispatch(task) {
   }
   const res={}
   await api({method,host,body},res,url)
+  if(!host&&method==='GET'&&res.status===200)res.body=phoneView(route,res.body,actor)
   if(!host && route==='/api/answers' && Array.isArray(res.body)){
-    res.body=res.body.flatMap(row=>{
-      if(row.team_id===actor)return [row]
-      if(row.question_ref==='q-race-'+s.round_number && s.melody?.race?.stage==='betting')
-        return [{game_id:game,question_ref:row.question_ref,round_number:s.round_number,answer_text:row.answer_text}]
-      return []
-    })
+    const own=res.body.filter(row=>row.team_id===actor)
+    // The phone aggregates by team_id. Rebuild anonymous slots from totals
+    // so equal bets count separately without leaking anyone else's identity.
+    if(raceOf(s.melody,s.round_number,game).stage==='betting'){
+      const ref=raceRef(s.round_number)
+      const others=res.body.filter(row=>row.team_id!==actor && row.game_id===game && row.question_ref===ref)
+      countsByDog(others).forEach((count,dog)=>{
+        for(let i=0;i<count;i++) own.push({game_id:game,round_number:s.round_number,question_ref:ref,
+          team_id:'race:'+dog+':'+i,answer_text:String(dog+1)})
+      })
+    }
+    res.body=own
   }
   return res
 }

@@ -75,8 +75,12 @@ def phone = tasks.register('bundlePhone', Exec) {
     inputs.dir('../remote')
     inputs.dir('../live')
     inputs.dir('../../../scripts/tv-pilot/live')
-    inputs.dir('../../../.tv-web/src')
-    inputs.file('../../../.tv-web/package-lock.json')
+    def web = providers.environmentVariable('QUIZ_TV_WEB').getOrElse('../../../.tv-web')
+    inputs.dir(file("$web/src"))
+    inputs.dir(file("$web/local-server"))
+    inputs.dir(file("$web/public/fonts"))
+    inputs.files(fileTree("$web/public/bulldog") { include '**/*.json' })
+    inputs.file(file("$web/package-lock.json"))
     inputs.files(fileTree('../../../src') {
         include 'pages/admin/*.tsx', 'pages/admin/remote.css', 'pages/gamePause.css',
                 'components/SecretAnswer.tsx', 'hooks/useHideAnswers.ts',

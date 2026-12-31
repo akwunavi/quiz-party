@@ -138,7 +138,9 @@ class LanServer extends NanoHTTPD {
         + "<title>Quiz Party TV</title><link rel='stylesheet' href='/live.css'><script defer src='/live.js'></script></head>"
         + "<body><div id='root'></div><div id='status' role='status'>Подключаемся…</div>"
         + "<section id='tv-pair' hidden><strong>Вход ведущего</strong><canvas></canvas></section>"
-        + "<section id='tv-menu' hidden><button id='keep'>Назад</button><button id='save'>Сохранить результаты</button>"
+        + "<section id='tv-menu' hidden><button id='keep'>Назад</button><select id='captain' aria-label='Выбери команду'></select>"
+        + "<button id='move'>Сменить телефон</button><button id='presenter'>Сменить ведущего</button>"
+        + "<span id='who'></span><canvas hidden></canvas><button id='save'>Сохранить результаты</button>"
         + "<button id='leave'>Завершить игру</button></section></body></html>";
 
     private Response media(JSONObject file, String range, boolean head) throws Exception {

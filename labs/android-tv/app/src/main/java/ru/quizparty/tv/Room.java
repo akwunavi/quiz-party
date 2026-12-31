@@ -63,14 +63,26 @@ final class Room {
         // The WebView can be suspended before its JS receives visibilitychange.
         // Freeze at the system callback and fence all work from the previous epoch.
         liveEpoch++;
-        JSONObject live=state.getJSONObject("live");
-        if(!live.has("data"))return;
+        JSONObject draft=new JSONObject(state.toString());
+        if(freezeDraft(draft.getJSONObject("live"))){
+            disk.save(draft.toString());
+            state=draft;
+        }
+    }
+
+    private static boolean freezeDraft(JSONObject live) throws Exception {
+        if(!live.has("data"))return false;
         JSONObject data=new JSONObject(live.getString("data")), game=data.getJSONObject("session");
-        if (!game.isNull("paused_at")||"finale".equals(game.optString("phase"))||"lobby".equals(game.optString("phase")))return;
-        String now=java.time.Instant.now().toString();
+        if (!game.isNull("paused_at")||"finale".equals(game.optString("phase"))||"lobby".equals(game.optString("phase")))return false;
+        // Android calls displayLost before the new WebView boots. A cold
+        // start must freeze at the durable clock mark, not at power-on.
+        long wall=System.currentTimeMillis();
+        long at=Math.min(wall,Math.max(live.getLong("savedAt"),live.optLong("recoveredAt",wall)));
+        String now=java.time.Instant.ofEpochMilli(at).toString();
         game.put("paused_at",now).put("updated_at",now).put("state_rev",game.getLong("state_rev")+1);
         data.put("rev",data.getLong("rev")+1);
-        persistLive(live.getString("id"),data.toString());
+        updateLive(live,data.toString(),game);
+        return true;
     }
 
     synchronized void background() throws Exception {
@@ -168,10 +180,18 @@ final class Room {
     synchronized void persistLive(String game,String data) throws Exception {
         require(liveMatch(game)&&data.length()<=4*1024*1024,"Не удалось сохранить игру");
         JSONObject draft=new JSONObject(state.toString()), live=draft.getJSONObject("live");
-        live.put("seq",live.getInt("seq")+1).put("data",data).put("savedAt",System.currentTimeMillis());
-        live.remove("recoveredAt");
+        updateLive(live,data,new JSONObject(data).getJSONObject("session"));
         disk.save(draft.toString());
         state=draft;
+    }
+
+    private static void updateLive(JSONObject live,String data,JSONObject session) throws Exception {
+        String phase=session.getString("phase");
+        boolean active=session.isNull("paused_at") && !phase.equals("round_intro")
+                && !phase.equals("lobby") && !phase.equals("scoreboard") && !phase.equals("finale");
+        live.put("seq",live.getInt("seq")+1).put("data",data).put("clock",active)
+                .put("savedAt",System.currentTimeMillis());
+        live.remove("recoveredAt");
     }
     synchronized JSONObject liveMedia(String path,boolean decoration) throws Exception {
         require(state.has("live"),"Игра завершена");
@@ -417,6 +437,10 @@ final class Room {
                         "Код уже на экране");
                 freeze = p.equals("question") && s.getLong("paused") == 0;
                 if (freeze) s.put("paused", remaining(s, now));
+                if(s.has("live") && freezeDraft(s.getJSONObject("live"))){
+                    liveEpoch++;
+                    freeze=true;
+                }
                 // The old host stays connected until the replacement actually pairs.
                 s.put("pair", token()).put("privatePair", host);
             } else {
@@ -463,7 +487,8 @@ final class Room {
             s.put("join",token()).put("teams",new JSONArray()).put("rev",s.getInt("rev")+1);
             return;
         }
-        require(!s.has("live"),"Игра уже началась");
+        require(!s.has("live") || action.equals("transfer") || action.equals("cancelTransfer"),"Игра уже началась");
+        if(s.has("live"))require(liveMatch(b.optString("game")),"Игра сменилась");
         if (action.equals("join")) {
             require(!host && !screen.equals(id) && s.getString("join").equals(b.getString("code")),
                     "Открой QR-код этой игры");
@@ -532,7 +557,7 @@ final class Room {
             for(int i=0;i<teams.length();i++) teams.getJSONObject(i).put("public",java.util.UUID.randomUUID().toString()).put("color",colors[i]);
             s.remove("move");
             s.put("live",new JSONObject().put("id",java.util.UUID.randomUUID().toString())
-                    .put("seq",0).put("savedAt",System.currentTimeMillis()));
+                    .put("seq",0).put("clock",false).put("savedAt",System.currentTimeMillis()));
             s.put("origin",origin).put("rev",rev+1);
             return;
         }
@@ -752,6 +777,14 @@ final class Room {
         return list;
     }
 
+    private void transferView(JSONObject out,long now) throws Exception {
+        JSONObject offer = invitation(state, now);
+        if (offer != null) {
+            out.put("moving", offer.getString("name")).put("expires", (offer.getLong("until") - now + 999) / 1000);
+            phoneCode.add(out, origin + "/#team=" + offer.getString("code"));
+        }
+    }
+
     private JSONObject view(String id, long now, boolean includePreview) throws Exception {
         JSONArray teams = state.getJSONArray("teams");
         JSONObject mine = member(teams, id);
@@ -774,7 +807,15 @@ final class Room {
             String game=state.getJSONObject("live").getString("id");
             out.put("live",game);
             if(mine!=null)out.put("team",liveTeam(mine,game));
-            if(tv && pairing){
+            if(host) {
+                JSONArray names=new JSONArray();
+                for(int i=0;i<teams.length();i++) names.put(teams.getJSONObject(i).getString("name"));
+                out.put("names",names).put("hidden",hidden);
+                transferView(out,now);
+                if(privatePair) phoneCode.add(out, origin + "/#host=" + state.getString("pair"));
+                out.put("privatePair",privatePair);
+            }
+            if(tv && pairing && !privatePair){
                 out.put("pairing",true);
                 screenCode.add(out, origin + "/#host=" + state.getString("pair"));
             }
@@ -785,11 +826,7 @@ final class Room {
                     .put("activeSeconds", state.optInt("activeSeconds", seconds(state)));
             if (includePreview) out.put("preview", full() ? new JSONArray() : preview());
             if (privatePair) phoneCode.add(out, origin + "/#host=" + state.getString("pair"));
-            JSONObject offer = invitation(state, now);
-            if (offer != null) {
-                out.put("moving", offer.getString("name")).put("expires", (offer.getLong("until") - now + 999) / 1000);
-                phoneCode.add(out, origin + "/#team=" + offer.getString("code"));
-            }
+            transferView(out,now);
             if (lobby) out.put("joinLink", origin + "/#join=" + state.getString("join"));
         }
         if (tv) {

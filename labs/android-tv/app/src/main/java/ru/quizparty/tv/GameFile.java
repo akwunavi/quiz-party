@@ -161,7 +161,7 @@ final class GameFile implements Room.Store {
             long until = next.getLong("paused") == 0 && "question".equals(next.getString("phase"))
                     && clock.boot().equals(next.optString("boot")) ? next.getLong("deadline") : 0;
             JSONObject live = next.optJSONObject("live");
-            boolean active = until > 0 || live != null && !live.has("recoveredAt");
+            boolean active = until > 0 || live != null && live.optBoolean("clock", true) && !live.has("recoveredAt");
             long version = generation + 1;
             byte[] data = encode(version, json);
             File one = new File(dir, "pilot.first"), two = new File(dir, "pilot.second");

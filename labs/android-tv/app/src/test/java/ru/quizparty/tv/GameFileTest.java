@@ -26,6 +26,28 @@ public class GameFileTest {
     private GameFile disk;
     private Room room;
 
+    @Test public void coldDisplayUsesRecoveredTimeBeforeStartingWorker() throws Exception {
+        start();
+        GameFile writer = store();
+        JSONObject lobby = new JSONObject(writer.read());
+        long stamp = System.currentTimeMillis() - 90_000L;
+        JSONObject session = new JSONObject().put("phase","question")
+                .put("paused_at",JSONObject.NULL).put("state_rev",4);
+        JSONObject data = new JSONObject().put("session",session).put("rev",8);
+        JSONObject live = new JSONObject().put("id","game").put("seq",3)
+                .put("savedAt",stamp-4000).put("recoveredAt",stamp).put("data",data.toString());
+        writer.save(lobby.put("live",live).toString());
+        start();
+        room.hideDisplay();
+        room.showDisplay();
+        room.hideDisplay();
+        JSONObject after = new JSONObject(store().read()).getJSONObject("live");
+        JSONObject paused = new JSONObject(after.getString("data")).getJSONObject("session");
+        assertEquals(stamp,java.time.Instant.parse(paused.getString("paused_at")).toEpochMilli());
+        assertEquals(5,paused.getInt("state_rev"));
+        assertFalse(after.getBoolean("clock"));
+    }
+
     private File path(String name) { return new File(dir.getRoot(), "pilot." + name); }
     private GameFile store() { return new GameFile(dir.getRoot(), clock); }
     private void start() throws Exception {

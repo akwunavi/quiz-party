@@ -9,7 +9,7 @@ import { melodyAnswerEnd } from 'web/lib/melodyWindow.ts'
 import { MELODY_BIDS, topFor, topButtonState } from 'web/lib/melodyAuction.ts'
 import { judgeAnswerLate } from 'web/lib/melodyJudge.ts'
 import { revealForQuestion, revealFormState, revealSentPhase, revealSwitchAt } from 'web/lib/reveal.ts'
-import { blitzAnswerVisible, currentTeam, liveLeft, NEXT_DELAY_MS } from 'web/lib/blitzState.ts'
+import { blitzAnswerVisible, currentTeam, NEXT_DELAY_MS } from 'web/lib/blitzState.ts'
 import { duelOf, duelSettingsOf, duelActiveTeam, duelBidRef, duelRowRef } from 'web/lib/duel.ts'
 import { duelBidRowValid } from 'web/lib/duelPlayer.ts'
 import { mazeOf, mazeSettingsOf, mazeDoorRef, mazeMoveRef } from 'web/lib/maze.ts'
@@ -78,7 +78,7 @@ function open(st, r, actor, row, prior, now) {
       const entry = st.blitz?.[round], b = entry?.state, c = b?.current
       return entry?.game_id === game && !!c && !b.finished && currentTeam(b) === actor &&
         index >= 0 && ref === 'q-' + c.questionId && !blitzAnswerVisible(c) &&
-        liveLeft(b,actor,now) > 0 && (c.pausedAt == null || now < c.pausedAt + NEXT_DELAY_MS)
+        (c.pausedAt == null || now < c.pausedAt + NEXT_DELAY_MS)
     }
     case 'melody_duel': {
       const d = duelOf(m,{game,round})
