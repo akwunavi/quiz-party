@@ -7,5 +7,6 @@
 .ed-run-report h4 { margin: 10px 0; }
 .ed-run-report .ed-prob-list { grid-template-columns: minmax(0, 1fr); }
 .ed-page .ed-run-report button.ed-prob { white-space: normal; }
+.ed-run-report .ed-prob-t { overflow-wrap: anywhere; min-width: 0; }
 .ed-run-report .ed-prob-t b { display: block; margin-bottom: 3px; }
 .ed-round-page [data-question-id]:focus { outline: 2px solid var(--accent); outline-offset: 3px; }

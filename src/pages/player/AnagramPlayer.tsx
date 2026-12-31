@@ -11,7 +11,7 @@ import {
   type AnagramLocal,
 } from '../../lib/anagram'
 import { enqueueAnswer, lastReceipt, pendingAnswer, receiptRevision, receiptState, receivedSince } from '../../lib/answerQueue'
-import { spendsEdit } from '../../lib/edits'
+import { spendsEdit, editLimit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
 import { playerNow } from '../../lib/playerClock'
 import type { Team } from '../../types/quiz'
@@ -25,7 +25,8 @@ import { Waiting } from './Waiting'
  *  локально (решение ведущего 30.09.2026): в гонке команда иначе потеряла
  *  бы уже принятое сервером время. До показа ответа — ни «верно», ни
  *  «неверно» (правило 8.59). HANDOFF §3ca. */
-export function AnagramPlayer({ team, gameState, round, roundLabel }: {
+export function AnagramPlayer({ team, gameState, round, roundLabel, defaultEdits }: {
+  defaultEdits?: number
   team: Team; roundLabel: string
   round: LoadedRound
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
@@ -41,7 +42,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     [phrase, orderKey])
   const hintOrder = useMemo(() => anagramHintOrder(letters, hashStr(q?.id ?? '')), [letters, q?.id])
   const s = round.settings as { hintIntervalSec?: number; maxEdits?: number }
-  const maxEdits = s.maxEdits ?? 2
+  const maxEdits = editLimit(round.settings, defaultEdits)
   const startedAt = gameState.timer_started_at
   const endMs = startedAt ? Date.parse(startedAt) + round.timer_seconds * 1000 : NaN
 

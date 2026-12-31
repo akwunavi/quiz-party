@@ -331,8 +331,14 @@ export function RoundScreen({ pack, roundIdx, initialQuestionId, user, loadError
               </select>
             </Field>}
             <Field label="Правок ответа" wide help="Сколько раз команда может переписать ответ. Стереть ответ можно всегда.">
-              <select value={(round.settings as { maxEdits?: number }).maxEdits ?? 2} disabled={locked} aria-label="Правок ответа"
-                onChange={e => void patch({ settings: { ...round.settings, maxEdits: Number(e.target.value) } as never })}>
+              <select value={(round.settings as { maxEdits?: number }).maxEdits ?? ''} disabled={locked} aria-label="Правок ответа"
+                onChange={e => {
+                  const settings = { ...round.settings } as Record<string, unknown>
+                  if (e.target.value === '') delete settings.maxEdits
+                  else settings.maxEdits = Number(e.target.value)
+                  void patch({ settings: settings as LoadedRound['settings'] })
+                }}>
+                <option value="">Из пакета · {pack.settings?.max_edits === -1 ? 'без ограничений' : pack.settings?.max_edits ?? 2}</option>
                 <option value={0}>без правок</option>
                 <option value={1}>1</option>
                 <option value={2}>2</option>

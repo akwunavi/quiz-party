@@ -24,6 +24,11 @@ export function inspectText(root: HTMLElement, width: number, height: number) {
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const range = doc.createRange()
   const css = new Map<Element, CSSStyleDeclaration>()
+  let small: string | null = null
+  const excerpt = (node: Node) => {
+    const value = (node.textContent ?? '').trim().replace(/\s+/g, ' ')
+    return ' «' + (value.length > 40 ? value.slice(0, 40) + '…' : value) + '»'
+  }
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement
     if (!parent || (node.textContent?.trim().length ?? 0) < 3 ||
@@ -44,10 +49,11 @@ export function inspectText(root: HTMLElement, width: number, height: number) {
     }
     if (hidden) continue
     if (boxes.some(box => box.left < l - 5 || box.right > r + 5 || box.top < t - 6 || box.bottom > b + 6))
-      return 'возможно, обрезан текст'
-    if (boxes.some(box => box.height < height * .013)) return 'текст может оказаться слишком мелким'
+      return 'возможно, обрезан текст' + excerpt(node)
+    // Мелкая подпись не должна скрывать обрезанный вопрос ниже на том же экране.
+    if (!small && boxes.some(box => box.height < height * .013)) small = 'текст может оказаться слишком мелким' + excerpt(node)
   }
-  return null
+  return small
 }
 
 async function prepare(doc: Document, signal: AbortSignal) {

@@ -9,7 +9,7 @@ import { useAnswerSheet } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import { enqueueAnswer, withStake, pendingAnswer, bindSprintDeadline, subscribeQueue, volatileQueue, receiptRevision, receivedSince } from '../../lib/answerQueue'
 import { pickWordAt } from '../../lib/crosswordFit'
-import { isComplete, spendsEdit } from '../../lib/edits'
+import { isComplete, spendsEdit, editLimit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
 import { serverNow } from '../../lib/serverClock'
 import { playerClockPaused, playerNow } from '../../lib/playerClock'
@@ -32,7 +32,8 @@ interface LocalState {
   sentAt: Record<number, number>
 }
 
-export function AnswerForm({ team, round, gameState, roundLabel }: {
+export function AnswerForm({ team, round, gameState, roundLabel, defaultEdits }: {
+  defaultEdits?: number
   team: Team; round: LoadedRound; roundLabel: string
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
 }) {
@@ -148,7 +149,7 @@ export function AnswerForm({ team, round, gameState, roundLabel }: {
   const unlocked = (i: number) =>
     isSprint ? !sprintOver
     : gameState.phase === 'answer_time' ? true : i <= gameState.question_index
-  const maxEdits = (round.settings as { maxEdits?: number }).maxEdits ?? 2
+  const maxEdits = editLimit(round.settings, defaultEdits)
 
   // На новом телефоне локальных ответов нет. Один раз читаем ведомость
   // своей команды даже без ввода. После пустого чтения обычный раунд

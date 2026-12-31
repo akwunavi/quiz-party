@@ -42,8 +42,9 @@ def check(origin, pin, api, out):
         scenario('stakes_free', [question('Удвоение')]),
         scenario('sprint', [question('Старт'), question('Финиш')]),
         scenario('crossword', [dict(question('Нет'), hidden=True)]),
+        scenario('test_stop', [question('Только раз', 'choice', choices=options, correct_choice='А', display='Москва')], maxEdits=0),
     ]
-    api('pack/p', dict(id='p', name='Test', theme='classic', rounds=rounds, settings=dict(play_mode='phones')))
+    api('pack/p', dict(id='p', name='Test', theme='classic', rounds=rounds, settings=dict(play_mode='phones', max_edits=3)))
     errors = []
     offline = False
 
@@ -177,6 +178,7 @@ def check(origin, pin, api, out):
         page.locator('.pl-wait').wait_for()
         move(1)
         page.get_by_text('Ставка', exact=True).first.wait_for()
+        expect(first).to_contain_text('правок: 0/3')
         fill(first, 'Луна')
         stored('Ставка', 'Луна')
         first.locator('.pl-stakes button').last.tap()
@@ -224,6 +226,17 @@ def check(origin, pin, api, out):
         move(4)
         page.get_by_text('В раунде нет вопросов').wait_for()
         shot('empty')
+        move(5)
+        first.get_by_text('Только раз', exact=True).wait_for()
+        single = first.locator('.pl-opt')
+        expect(single.first).to_be_enabled()
+        single.first.tap()
+        stored('Только раз', 'А')
+        expect(single.last).to_be_disabled()
+        page.reload(wait_until='commit')
+        expect(first.locator('.qp-checks')).to_have_attribute('data-choice', 'saved', timeout=15000)
+        expect(single.last).to_be_disabled()
+        print('Pack default, round override and first answer at limit 0 OK', flush=True)
         print('OK', flush=True)
         browser.close()
 

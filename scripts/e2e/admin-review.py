@@ -138,6 +138,12 @@ def mock(route):
     }.get(t, [])
     if "object" in req.headers.get("accept", "") or "user_id=eq." in u.query:
         data = data[0] if data else None
+    if t == "pack_questions" and isinstance(data, list):
+        # PostgREST сообщает размер выборки в ответе на select(count="exact").
+        return route.fulfill(json=data, headers={
+            "Content-Range": f"0-{len(data)-1}/{len(data)}" if data else "*/0",
+            "Access-Control-Expose-Headers": "Content-Range",
+        })
     route.fulfill(json=data)
 
 

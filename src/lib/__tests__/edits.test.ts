@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { isComplete, spendsEdit } from '../edits'
+import { editLimit, isComplete, spendsEdit } from '../edits'
 import type { AnswerSpec } from '../../types/quiz'
+
+it('отсутствие настройки наследует пакет, а 0 и −1 остаются самостоятельными правилами', () => {
+  expect(editLimit({})).toBe(2)
+  expect(editLimit({}, 0)).toBe(0)
+  expect(editLimit({}, -1)).toBe(-1)
+  expect(editLimit({ maxEdits: 0 }, 3)).toBe(0)
+  expect(editLimit({ maxEdits: -1 }, 0)).toBe(-1)
+  expect(editLimit({ maxEdits: 1 }, -1)).toBe(1)
+})
 
 const match = { mode: 'match', left: ['1', '2', '3', '4'], right: ['А', 'Б', 'В', 'Г'],
   correct_pairs: {} } as unknown as AnswerSpec

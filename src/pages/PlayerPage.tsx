@@ -107,7 +107,7 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
   if (phase === 'question' && round?.mechanic === 'anagram')
     // key по вопросу: состояние доски не должно переживать смену вопроса
     // (ревью 9.74, блокер); вторая линия — ключ внутри самого состояния
-    return <AnagramPlayer key={`${gameState.game_id}-${round.questions[gameState.question_index]?.id ?? 'none'}`}
+    return <AnagramPlayer defaultEdits={pack.settings?.max_edits} key={`${gameState.game_id}-${round.questions[gameState.question_index]?.id ?? 'none'}`}
       team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   // Старый пульт мог выставить answer_time даже для механики без сбора.
@@ -121,7 +121,7 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
     return <BlitzPlayer key={JSON.stringify([team.id, gameState.game_id, gameState.round_number])} team={team} gameState={gameState} round={round} />
   if ((phase === 'question' || phase === 'answer_time') && round)
     // При прямой смене раунда сначала читаем его ответы. Внутри раунда форма остаётся смонтированной.
-    return <AnswerForm key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, round.id])} team={team} round={round} gameState={gameState}
+    return <AnswerForm defaultEdits={pack.settings?.max_edits} key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, round.id])} team={team} round={round} gameState={gameState}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
 }
