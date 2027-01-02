@@ -9,6 +9,7 @@ import { InfoSlidesModal } from './InfoSlidesModal'
 import { EdIcon, Seg, Field, Group } from './EdUi'
 import { STATUS_RU } from './editorLabels'
 import { PackExport } from './PackExport'
+import { TvPublication } from './TvPublication'
 import { MediaCleanup } from './MediaCleanup'
 import type { usePackOptions } from './usePackOptions'
 
@@ -164,6 +165,7 @@ export function PackSettings({ pack, user, locked, loadError, reload, mediaSizeM
       <fieldset className="ed-setgrid" disabled={uploads > 0 || savingOption || loadError || checkPhase === 'running'}>
         <Group title="Выгрузка">
           <PackExport key={pack.id} pack={pack} />
+          {user.role === 'owner' && !isBank && <TvPublication key={user.id + ':' + pack.id} pack={pack} ownerId={user.id} />}
         </Group>
 
         <Group title="Хранилище">

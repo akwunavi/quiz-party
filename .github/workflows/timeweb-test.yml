@@ -4,7 +4,7 @@ on:
   push:
     branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028, ops/release-pause-0029, ops/packages-0029]
   pull_request:
-    paths: ['ops/packages/**', '.github/workflows/1-deploy.yaml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/release29/**', 'ops/release30/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
+    paths: ['ops/packages/**', '.github/workflows/1-deploy.yaml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/release29/**', 'ops/release30/**', 'ops/release31/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,7 @@ jobs:
             ops/release28
             ops/release29
             ops/release30
+            ops/release31
             ops/packages
             ops/audit
             supabase/migrations
@@ -55,12 +56,19 @@ jobs:
           ' | tee "$RUNNER_TEMP/replay.log"
           sed -n '/^BEGIN_REF30$/,/^END_REF30$/p' "$RUNNER_TEMP/replay.log" | sed '1d;$d' > "$RUNNER_TEMP/reference-0030.txt"
           python3 -B ops/release30/build.py "$RUNNER_TEMP/reference-0030.txt" > "$RUNNER_TEMP/install-0030.py"
+          sed -n '/^BEGIN_REF31$/,/^END_REF31$/p' "$RUNNER_TEMP/replay.log" | sed '1d;$d' > "$RUNNER_TEMP/reference-0031.txt"
+          python3 -B ops/release31/build.py "$RUNNER_TEMP/reference-0030.txt" "$RUNNER_TEMP/reference-0031.txt" > "$RUNNER_TEMP/install-0031.py"
+          cmp "$RUNNER_TEMP/install-0030.py" ops/release31/install-0030.py
+          cmp "$RUNNER_TEMP/install-0031.py" ops/release31/install-0031.py
+          sha256sum ops/release31/install-003{0,1}.py
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: isolated-editor-0030
           path: |
             ${{ runner.temp }}/reference-0030.txt
             ${{ runner.temp }}/install-0030.py
+            ${{ runner.temp }}/reference-0031.txt
+            ${{ runner.temp }}/install-0031.py
           if-no-files-found: error
   installation:
     needs: postgres
@@ -78,6 +86,7 @@ jobs:
             ops/release28
             ops/release29
             ops/release30
+            ops/release31
             ops/packages
             ops/audit
             supabase/migrations
@@ -189,10 +198,38 @@ jobs:
           if gate30 'apply-0030 other'; then exit 1; else test "$?" = 64; fi
           if gate30 check-0030; then exit 1; fi
           gate30 plan-0030 | grep -Fx REHEARSED
+          # Work on disposable clones. Preserve the original 0029 cluster for the package lab.
+          [[ $(docker inspect --format '{{.HostConfig.NetworkMode}}' supabase-db) == none ]]
+          lab_sql() {
+            docker exec supabase-db psql -X -v ON_ERROR_STOP=1 -U postgres -d template1 "$@"
+          }
+          lab_sql -c 'CREATE DATABASE saved29 TEMPLATE postgres'
+          gate30 apply-0030 | grep -Fx APPLIED
+          gate30 check-0030 | grep -Fx VERIFIED
+          lab_sql -c 'CREATE DATABASE saved30 TEMPLATE postgres'
+          python3 -B ops/release31/build.py "$RUNNER_TEMP/editor30/reference-0030.txt" "$RUNNER_TEMP/editor30/reference-0031.txt" > "$RUNNER_TEMP/install31.py"
+          cmp "$RUNNER_TEMP/install31.py" "$RUNNER_TEMP/editor30/install-0031.py"
+          sudo python3 -I "$RUNNER_TEMP/install31.py" stage
+          sudo python3 -I "$RUNNER_TEMP/install31.py" enable | grep -Fx 'REHEARSED ENABLED 0026-0031'
+          gate31() {
+            sudo -u quiz-release env SSH_ORIGINAL_COMMAND="$1" /opt/quiz-release-0031/gate -c quiz-0024
+          }
+          if gate31 'apply-0031 other'; then exit 1; else test "$?" = 64; fi
+          if gate31 check-0031; then exit 1; fi
+          gate31 plan-0031 | grep -Fx REHEARSED
+          gate31 apply-0031 | grep -Fx APPLIED
+          gate31 apply-0031 | grep -Fx VERIFIED
+          gate31 check-0031 | grep -Fx VERIFIED
+          gate31 check-0030 | grep -Fx VERIFIED
+          if sudo python3 -I "$RUNNER_TEMP/install31.py" disable; then exit 1; fi
+          lab_sql -c 'ALTER DATABASE postgres RENAME TO tested31' -c 'ALTER DATABASE saved30 RENAME TO postgres'
+          sudo python3 -I "$RUNNER_TEMP/install31.py" disable
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0030/gate
+          lab_sql -c 'ALTER DATABASE postgres RENAME TO tested30' -c 'ALTER DATABASE saved29 RENAME TO postgres'
           sudo python3 -I "$RUNNER_TEMP/install30.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0029/gate
           # The separate signed package experiment starts at 0029.
-          # The transactional apply and recovery of 0030 run in replay.sh.
+          # The transactional apply and recovery of 0030 and 0031 run in replay.sh.
           bash ops/packages/ubuntu.sh after
           # End the disposable installation test. No production rollback.
           sudo python3 -I "$RUNNER_TEMP/install29.py" disable

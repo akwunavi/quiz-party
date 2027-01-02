@@ -6,7 +6,8 @@ import { usePackLoad } from '../hooks/useActivePack'
 import { RemoteTiming } from './RemoteTiming'
 import { RemoteClock, RemoteSeconds } from './RemoteClock'
 import { RemoteAudio } from './RemoteAudio'
-import { Dock, MainButton, SymbolIcon } from './admin/Dock'
+import { Dock } from './admin/Dock'
+import { RemoteDock, RemoteHead, RemoteLobby } from './admin/RemoteParts'
 import { GamePause, PauseButton } from './GamePause'
 import { getRoomId } from '../lib/room'
 import { copyText } from '../lib/clipboard'
@@ -125,13 +126,10 @@ export function AdminPage() {
   return (
     <Dock.Provider value={dock}>
     <div className={'cyber adm-root remote'+(blue?' indigo':'')}>
-      <div className="remote-head" data-state-rev={gameState.state_rev}>
-        <div><small>{phaseName[phase]??phase}{visible?` · ${idx+1} из ${round.questions.length}`:''}</small>
-          <b>{pack && round && phase!=='lobby' && phase!=='finale' ? 'Р'+displayRoundNumber(pack,rn)+' · '+round.title_lines.join(' ') : pack?.name||'Quiz Party'}</b>
-        </div>
-        <LinkBadge />
-        {pack&&<button aria-label="Команды" onClick={()=>setPanel('Команды')}><SymbolIcon name="team"/>{teams.length}</button>}
-      </div>
+      <RemoteHead rev={gameState.state_rev} badge={<LinkBadge />} count={teams.length}
+        phase={(phaseName[phase] ?? phase) + (visible ? ` · ${idx+1} из ${round.questions.length}` : '')}
+        title={pack && round && phase!=='lobby' && phase!=='finale' ? 'Р'+displayRoundNumber(pack,rn)+' · '+round.title_lines.join(' ') : pack?.name||'Quiz Party'}
+        onTeams={pack ? () => setPanel('Команды') : undefined} />
       {panel !== 'Управление' && <Hint text={linkHint.text} />}
       {gameState.pack_id && <VoiceStatusLine gameState={gameState} />}
 
@@ -144,29 +142,15 @@ export function AdminPage() {
       )}
 
       {gameState.pack_id && phase === 'lobby' && pack && (
-        <div className="adm-pad">
-          {/* Старт игры с пульта: раньше кнопка «К первому раунду →» была только на проекторе, а в админке —
-              лишь выбор раунда; в Лесу и ny-темах кнопки проектора скрыты — ведущий не знал, как начать. */}
-          <MainButton className="adm-btn primary" onClick={() => {
+        <RemoteLobby count={teams.length} connections={connections} paper={pack.settings?.play_mode === 'paper'}
+          roster={teams.slice(0, 5).map(team => <TeamName key={team.id} team={team} markClass="pl-team-icon" />)}
+          onRounds={() => setPanel('Выбрать раунд')} onTeams={() => setPanel('Команды')}
+          onStart={() => {
             if (teams.length === 0 && !confirm('Пока ни одна команда не подключилась. Всё равно начать игру?')) return
             const from = exactScreen(gameState)
             runHostAction('старт игры', () => startGame({ intro: !!pack.settings?.show_intro,
               slide: slideForRound(pack.settings?.info_slides, 0) ?? undefined }, from))
-          }}>Начать игру</MainButton>
-          {connections}
-          <div className="remote-guide">
-            <strong>Перед стартом</strong>
-            <span>{pack.settings?.play_mode === 'paper'
-              ? 'Добавьте команды и проверьте, что в зале видно проектор.'
-              : 'Проверьте проектор и дождитесь всех команд.'}</span>
-            <span>«Начать игру» — с первого раунда. Для другого старта выберите раунд ниже.</span>
-          </div>
-          <button className="adm-btn" onClick={()=>setPanel('Выбрать раунд')}>Выбрать раунд</button>
-          <div className="remote-roster remote-lobby-teams">
-            <button className="adm-btn" onClick={()=>setPanel('Команды')}>Команды · {teams.length}</button>
-            {teams.slice(0,5).map(team => <div key={team.id}><TeamName team={team} markClass="pl-team-icon" /></div>)}
-          </div>
-        </div>
+          }} />
       )}
 
       {phase === 'finale' && <FinalePanel pack={pack} gameId={gameState.game_id}
@@ -181,22 +165,15 @@ export function AdminPage() {
         && phase !== 'counting' && pack && round && (
         <RoundView pack={pack} round={reviewRound(gameState,round)} gameState={gameState} teams={teams} answers={answers} />
       )}
-      <div className="remote-dock">
-        <div className={canPause ? 'remote-tools with-pause' : 'remote-tools'}>
-          <button aria-label="Ход игры" disabled={!pack} onClick={()=>previewAt(rn,visible?idx:-1)}><SymbolIcon name="list"/><span>Обзор</span></button>
-          <button aria-label="Время" disabled={!round} onClick={()=>setPanel('Время')}><SymbolIcon name="time"/><span>Время</span>{pack&&round&&<RemoteSeconds {...{pack,round,gameState}}/>}</button>
-          <button aria-label="Звук" onClick={()=>setPanel('Звук')}><SymbolIcon name="sound"/><span>Звук</span></button>
-          {canPause && <PauseButton key={`${gameState.game_id}-${rn}-${phase}-${idx}`} game={gameState} />}
-          <button aria-label="Ещё" onClick={()=>setPanel('Управление')}><SymbolIcon name="more"/><span>Ещё</span></button>
-        </div>
-        <div className="remote-actions">
-          <button aria-label="Просмотр назад" disabled={!round||(!rn&&(!visible||!idx))} onClick={()=>browse(-1)}><SymbolIcon name="back"/></button>
-          <div className="remote-slot" ref={setDock}>
-            <button className="remote-fallback" onClick={()=>setPanel('Управление')}>Управление</button>
-          </div>
-          <button aria-label="Просмотр вперёд" disabled={!pack||!round||(rn===pack.rounds.length-1 && (!visible||idx+1>=round.questions.length))} onClick={()=>browse(1)}><SymbolIcon name="forward"/></button>
-        </div>
-      </div>
+      <RemoteDock setDock={setDock}
+        onOverview={pack ? () => previewAt(rn, visible ? idx : -1) : undefined}
+        onTime={round ? () => setPanel('Время') : undefined}
+        seconds={pack && round && <RemoteSeconds {...{pack, round, gameState}} />}
+        onSound={() => setPanel('Звук')}
+        pause={canPause && <PauseButton key={`${gameState.game_id}-${rn}-${phase}-${idx}`} game={gameState} />}
+        onMore={() => setPanel('Управление')}
+        onPrevious={!round || (!rn && (!visible || !idx)) ? undefined : () => browse(-1)}
+        onNext={!pack || !round || (rn === pack.rounds.length - 1 && (!visible || idx+1 >= round.questions.length)) ? undefined : () => browse(1)} />
       {panel&&<AdmOverlay key={panel} title={panel} onClose={close}>
         {panel==='Команды'&&pack&&<ResultsPanel pack={pack} gameState={gameState} teams={teams} initiallyOpen/>}
         {panel==='Время'&&pack&&round&&<>

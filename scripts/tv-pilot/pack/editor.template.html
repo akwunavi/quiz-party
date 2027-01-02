@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Quiz Party TV · Пакет вопросов</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--text:#fbf7f3;--dim:#b3bace;--edge:#35425c;--accent:#8fe8cd;--ink:#0c1625}
+body{margin:0 auto;padding:24px 16px 48px;max-width:680px;background:#0d1421;color:var(--text);font:16px/1.45 system-ui,sans-serif}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,6vw,35px);letter-spacing:-.03em}
+h2{font-size:18px}
+p,small,summary{color:var(--dim);font-size:14px}
+button,input,a,.action{font:inherit;color:inherit}
+button,a,.action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;background:#293752;border:0;border-radius:12px;padding:8px 14px;font-weight:650;font-size:15px;cursor:pointer;text-decoration:none}
+button:disabled,fieldset:disabled .action{opacity:.55}
+input{display:block;width:100%;min-width:0;background:#111b2c;border:1px solid var(--edge);border-radius:11px;padding:11px 12px}
+input::placeholder{color:#8e9bb6}
+input:focus-visible,button:focus-visible,.pick:focus-within,a:focus-visible,.action:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+fieldset{padding:0;margin:0;border:0;min-width:0}
+label{display:block;min-width:0;font-size:15px}
+label input{font-size:16px}
+summary{padding:10px 0;cursor:pointer}
+[hidden]{display:none!important}
+.flex{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.brand{font-weight:850;font-size:15px;letter-spacing:.03em}
+.brand span{background:var(--accent);color:var(--ink);border-radius:5px;padding:2px 6px}
+header{margin-bottom:20px}
+.zone{margin-top:16px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;background:#192439;border:1px solid #26334c;border-radius:18px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) 106px;gap:12px}
+.duo input{margin-top:5px}
+#backup-panel:not([open]){display:block;padding-block:4px}
+#backup-panel summary{color:var(--accent);font-weight:650}
+#round-list{display:grid;gap:6px}
+#round-list button{text-align:left;justify-content:flex-start;overflow-wrap:anywhere}
+#backup-note,.media-info.missing{color:#ffcf80}
+details .duo{margin-bottom:8px}
+.option{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center}
+.pick{cursor:pointer;position:relative;border-radius:50%}
+.pick b{border-radius:50%;display:grid;place-items:center;height:44px;background:#2c3b58}
+.pick input:checked+b,.primary{background:var(--accent);color:var(--ink)}
+.pick input:checked+b:after{content:'✓';position:absolute;right:-3px;bottom:-3px;border-radius:100%;background:#213b3d;color:#bbffe7;font-size:13px;width:19px;text-align:center}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;opacity:0}
+.remove{color:#ffb6ae;background:transparent;padding:0 4px;font-size:14px}
+.attachment{padding-top:10px;border-top:1px solid var(--edge)}
+.media-info{overflow-wrap:anywhere;flex:1 1 92px}
+#add,#build,#save{width:100%;margin-top:12px;min-height:48px}
+#save{background:#ffcf80;color:#142033}
+#message{margin-top:10px;color:var(--accent);overflow-wrap:anywhere}
+#message.error{color:#ffb6ae}
+@media(min-width:540px){.zone{padding:22px}.duo{grid-template-columns:minmax(0,1fr) 150px}}
+</style>
+</head>
+<body>
+<form id="editor" autocomplete="off">
+<fieldset id="fields">
+<header class="flex">
+<div class="brand">QUIZ PARTY <span>TV</span></div>
+<label class="action">Открыть файл<input class="visually-hidden" type="file" id="open" accept=".qptv,application/octet-stream"></label>
+</header>
+<h1>Пакет вопросов</h1>
+<p>Один раунд с четырьмя вариантами ответа. Всё остаётся на устройстве.</p>
+<details class="zone" id="backup-panel">
+<summary>Из редактора квиза</summary>
+<p>Выбери «Excel + резервный JSON» в редакторе игры. Открой здесь файл с окончанием _резерв.json.</p>
+<label class="action">Открыть JSON<input type="file" id="backup" class="visually-hidden" accept=".json,application/json"></label>
+<div id="round-list"></div>
+<p id="backup-note" role="status"></p>
+</details>
+<noscript>Откройте этот файл в браузере с поддержкой JavaScript.</noscript>
+<section class="zone">
+<div class="duo">
+<label>Название<input id="title" type="text" maxlength="50" required placeholder="Мой квиз"></label>
+<label>Секунд<input id="seconds" type="number" inputmode="numeric" min="10" max="180" required value="30"></label>
+</div>
+<details id="settings">
+<summary>Обновление на ТВ</summary>
+<div class="duo">
+<label>ID пакета<input id="slug" required maxlength="48" autocapitalize="off" spellcheck="false"></label>
+<label>Редакция<input id="revision" type="number" inputmode="numeric" min="1" max="1000000" required value="1"></label>
+</div>
+<p>Для обновления сохраните ID и увеличьте номер редакции. Для новой игры выберите другой ID.</p>
+</details>
+</section>
+<div id="questions"></div>
+<button type="button" id="add">+ Добавить вопрос</button>
+<button type="submit" class="primary" id="build">Собрать пакет</button>
+</fieldset>
+<p id="message" role="status" aria-live="polite"></p>
+<a id="save" hidden>Скачать .qptv</a>
+</form>
+
+<template id="card">
+<section class="zone question">
+<div class="flex">
+<h2></h2>
+<button class="remove drop" type="button">Удалить</button>
+</div>
+<input class="prompt" aria-label="Текст вопроса" placeholder="Текст вопроса" maxlength="180" required>
+<p>Нажмите на букву правильного ответа</p>
+<div class="flex attachment">
+<label class="action">Медиа<input type="file" class="visually-hidden file" accept=".jpeg,.jpg,.png,.webp,.mp3,.ogg,.wav,.m4a,.mp4,.webm"></label>
+<small class="media-info">Необязательно</small>
+<button type="button" class="remove detach" hidden>Убрать</button>
+</div>
+</section>
+</template>
+
+<script>
+'use strict'
+/* TV_FORMAT */
+const format = tvFormat()
+const get = id => document.getElementById(id)
+const editor = get('editor'), fields = get('fields'), questions = get('questions'), save = get('save')
+const media = new WeakMap()
+let serial = 0, dirty = false
+function freshId() {
+  return 'tv-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), n => n.toString(16).padStart(2, '0')).join('')
+}
+get('slug').value = freshId()
+
+function notify(text, error = false) {
+  get('message').classList.toggle('error', error)
+  get('message').textContent = text
+}
+
+function clearDownload() {
+  if (save.hidden) return
+  URL.revokeObjectURL(save.href)
+  save.removeAttribute('href')
+  save.hidden = true
+}
+
+function change() {
+  clearDownload()
+  notify('')
+  dirty = true
+}
+
+function showError(error) {
+  notify(error.message || 'Не удалось обработать файл.', true)
+  get('message').scrollIntoView({block:'center'})
+}
+
+function refresh() {
+  const size = questions.children.length
+  Array.from(questions.children).forEach((root, n) => {
+    root.querySelector('h2').textContent = 'Вопрос ' + (n + 1)
+    root.querySelector('.drop').hidden = size === 1
+  })
+  get('add').hidden = size >= 30
+}
+
+function attach(root, entry) {
+  delete root.dataset.requiredMedia
+  root.querySelector('.media-info').classList.remove('missing')
+  media.set(root, entry)
+  root.querySelector('.media-info').textContent = entry
+    ? (entry.blob.name || entry.mime) + ' · ' + Math.ceil(entry.blob.size / 1024) + ' КиБ'
+    : 'Необязательно'
+  root.querySelector('.detach').hidden = !entry
+}
+
+function addQuestion(question = {}) {
+  const root = get('card').content.firstElementChild.cloneNode(true)
+  root.querySelector('.prompt').value = question.text || ''
+  const group = 'q-' + (++serial)
+  Array.from(format.keys).forEach((letter, i) => {
+    const row = document.createElement('div')
+    row.className = 'option'
+    const label = document.createElement('label')
+    label.className = 'pick'
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    radio.name = group
+    radio.className = 'visually-hidden'
+    radio.setAttribute('aria-label', 'Правильный ответ ' + letter)
+    radio.value = i
+    radio.checked = i === question.correct
+    radio.required = true
+    const badge = document.createElement('b')
+    badge.textContent = letter
+    label.append(radio, badge)
+    const input = document.createElement('input')
+    input.className = 'answer'
+    input.required = true
+    input.maxLength = 52
+    input.setAttribute('aria-label', 'Вариант ' + letter)
+    input.placeholder = 'Вариант ' + letter
+    input.value = question.options?.[i] || ''
+    row.append(label, input)
+    root.querySelector('.attachment').before(row)
+  })
+  attach(root, question.media)
+  if (question.missing) {
+    root.dataset.requiredMedia = '1'
+    const note = root.querySelector('.media-info')
+    note.classList.add('missing')
+    note.textContent = 'Прикрепи файл ' + question.missing
+    root.querySelector('.detach').hidden = false
+  }
+  root.querySelector('.file').onchange = e => {
+    const file = e.target.files[0]
+    if (!file) return
+    e.target.value = ''
+    try {
+      attach(root, {blob: file, mime: format.mimeFor(file.name)})
+      change()
+    } catch (error) { showError(error) }
+  }
+  root.querySelector('.detach').onclick = () => { attach(root); change() }
+  root.querySelector('.drop').onclick = () => {
+    if (!confirm('Удалить вопрос вместе с вариантами и медиа?')) return
+    root.remove()
+    refresh()
+    change()
+  }
+  questions.append(root)
+  refresh()
+  return root
+}
+
+get('add').onclick = () => { change(); addQuestion().querySelector('.prompt').focus() }
+editor.oninput = e => { if (e.target.type !== 'file') change() }
+get('settings').addEventListener('invalid', () => { get('settings').open = true }, true)
+save.onclick = () => { dirty = false }
+get('open').onchange = async e => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file || (dirty && !confirm('Заменить текущие вопросы пакетом из файла?'))) return
+  fields.disabled = true
+  notify('Проверяем пакет…')
+  try {
+    const pack = await format.decode(file)
+    clearDownload()
+    get('title').value = pack.title
+    get('seconds').value = pack.seconds
+    get('slug').value = pack.id
+    get('revision').value = pack.revision + 1
+    questions.replaceChildren()
+    pack.questions.forEach(addQuestion)
+    dirty = false
+    notify('Открыт пакет «' + pack.title + '». Номер редакции увеличен на один.')
+  } catch (error) { showError(error) }
+  finally { fields.disabled = false }
+}
+
+const backupNote=get('backup-note'), rounds=get('round-list')
+get('backup').onchange = async e => {
+  const file = e.target.files[0]
+  e.target.value=''
+  if(!file) return
+  rounds.replaceChildren()
+  backupNote.textContent=''
+  fields.disabled=true
+  try {
+    format.check(file.size>0 && file.size<=8*1024*1024,'Выбери файл JSON до 8 МБ.')
+    const data=JSON.parse(await file.text())
+    format.check(data?.pack && Array.isArray(data.rounds) && data.rounds.length>0 && data.rounds.length<=200,
+      'Нужен резервный JSON квиза с раундами.')
+    backupNote.textContent='Выбери один раунд. На ТВ ответ показывается после вопроса. Медиа нужно прикрепить отдельно.'
+    data.rounds.forEach((round,i)=>{
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent='Р'+(i+1)+' · '+String(round?.title||data.pack.name).slice(0,100)
+      button.onclick=()=>{
+        try {
+          const pack=format.fromBackup(data,i+1,freshId())
+          const replace = dirty ? 'Текущие вопросы в форме будут заменены. ' : ''
+          if(!confirm(replace+'В резервной копии могут отсутствовать правила показа и отметки финала. На ТВ ответ показывается после каждого вопроса, за него дают один балл, число правок не ограничено. Создать такую копию раунда?')) return
+          clearDownload()
+          get('slug').value=pack.id
+          get('title').value=pack.title
+          get('revision').value=1
+          get('seconds').value=pack.seconds
+          questions.replaceChildren()
+          pack.questions.forEach(addQuestion)
+          dirty=true
+          get('backup-panel').open=false
+          const missing=pack.questions.filter(q=>q.missing).length
+          notify('Загружено вопросов · '+pack.questions.length+(missing?' · Нужны файлы · '+missing:''))
+          backupNote.textContent='Выбери другой раунд для нового пакета.'
+        } catch(error) {
+          backupNote.textContent=error instanceof TypeError?'Проверь формат вопросов и вариантов.':error.message
+          backupNote.scrollIntoView({block:'nearest'})
+        }
+      }
+      rounds.appendChild(button)
+    })
+  } catch(error) { backupNote.textContent=error instanceof SyntaxError?'Не удалось прочитать JSON.':error.message }
+  finally { fields.disabled=false }
+}
+
+editor.onsubmit = async e => {
+  e.preventDefault()
+  fields.disabled = true
+  clearDownload()
+  notify('Проверяем вопросы и медиа…')
+  try {
+    const missing = questions.querySelector('[data-required-media]')
+    if (missing) throw new Error(missing.querySelector('h2').textContent+'. Прикрепи медиа или нажми «Убрать».')
+    const pack = {
+      id: get('slug').value.trim(), revision: Number(get('revision').value),
+      title: get('title').value, seconds: Number(get('seconds').value),
+      questions: Array.from(questions.children, root => ({
+        text: root.querySelector('.prompt').value,
+        options: Array.from(root.querySelectorAll('.answer'), answer => answer.value),
+        correct: Number(root.querySelector('input:checked').value),
+        media: media.get(root),
+      })),
+    }
+    const {file} = await format.encode(pack, entry => entry)
+    save.href = URL.createObjectURL(file)
+    save.download = pack.id + '-' + pack.revision + '.qptv'
+    save.hidden = false
+    notify('Готово · ' + Math.ceil(file.size / 1024) + ' КиБ. Внутри есть правильные ответы. Передайте файл только ведущему.')
+    save.scrollIntoView({block:'nearest'})
+  } catch (error) { showError(error) }
+  finally { fields.disabled = false }
+}
+
+addQuestion()
+</script>
+</body>
+</html>

@@ -415,13 +415,20 @@ export async function fetchReport(pack: LoadedPack, selected?: string) {
 export function exportPackJson(pack: LoadedPack) {
   return JSON.stringify({
     exported_at: new Date().toISOString(),
-    pack: { name: pack.name, theme: pack.theme, settings: pack.settings },
+    pack: { id: pack.id, name: pack.name, theme: pack.theme, status: pack.status, settings: pack.settings },
     rounds: pack.rounds.map(r => ({
+      id: r.id, position: r.position, title_lines: r.title_lines,
       title: r.title_lines.join(' '), mechanic: r.mechanic,
+      rules_audio: r.rules_audio, answers_reveal: r.answers_reveal, meta_line_override: r.meta_line_override,
       timer_seconds: r.timer_seconds, off_scoreboard: r.off_scoreboard,
       rules: r.rules, settings: r.settings,
       questions: r.questions.map(q => ({
-        position: q.position, text: q.question_text, answer: q.answer,
+        id: q.id, position: q.position, text: q.question_text, answer: q.answer,
+        is_final_question: q.is_final_question,
+        service: {
+          topic: q.service?.topic, word1: q.service?.word1, word2: q.service?.word2,
+          layout: q.service?.layout, openLetters: q.service?.openLetters,
+        },
         note: q.answer_note, media: q.media, hidden: q.hidden,
         played_at: q.played_at,
       })),

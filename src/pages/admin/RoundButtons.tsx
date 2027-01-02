@@ -1,5 +1,6 @@
 import { isPackAudioVideo } from '../../lib/packMediaKind'
 import { MainButton } from './Dock'
+import { RemoteNav } from './RemoteParts'
 import { Hint, useHint } from '../../components/Hint'
 import { gotoQuestion, revealAnswer, startCounting, showScoreboard, startTimer, repeatTimer } from '../../lib/gameActions'
 import { runHostAction } from '../../lib/actionStatus'
@@ -33,34 +34,23 @@ export function RoundButtons({ pack, round, gameState, navHint, advance, goBack,
             обычный маршрут и так доводит до разбора кнопкой «Дальше»). */}
         {!isInteractive && !(isSprint && phase === 'question') && phase !== 'show_answers'
           && phase !== 'info' && (
-          <div className="adm-row-btns">
-            <button className="adm-btn" onClick={goBack} hidden={phase==='round_intro'||phase==='intro'}>← Назад</button>
-            {(timerQuestion || phase === 'answer_time') && (
-              <button className="adm-btn" onClick={() => isAnagram && phase === 'question' && gameState.reveal
-                // «Скрэмбл»: после показа ответа повтор ломает гонку (таймер
-                // при показанном ответе, сдвиг shown_at) — объяснить, не писать
-                ? navHint.show('Ответ уже показан — повтор этого вопроса невозможен')
-                : runHostAction('повтор вопроса', () =>
-                  repeatTimer(gameState, timerQuestion ? `q-${timerQuestion.id}` : undefined))}
-                title="Заново запустить таймер на этом же вопросе">↻ ПОВТОР ВОПРОСА</button>
-            )}
-            {/* На бумаге вопрос читает ведущий вслух — «Дальше» неактивна,
-                пока не нажата «▶ ПРОЧИТАЛ» ниже: иначе можно проскочить
-                вопрос, ни разу не пустив по нему время. */}
-            {/* показанный вопрос «Скрэмбла» (в т.ч. возвращённый «Назад») на
-                бумаге таймера не имеет — «Дальше» не блокируем */}
-            <MainButton inline={needsPaperStart} className="adm-btn primary" onClick={() => {
+          <RemoteNav onBack={goBack} hideBack={phase==='round_intro'||phase==='intro'}
+            onRepeat={(timerQuestion || phase === 'answer_time') ? () => isAnagram && phase === 'question' && gameState.reveal
+              // «Скрэмбл»: после показа ответа повтор ломает гонку.
+              ? navHint.show('Ответ уже показан — повтор этого вопроса невозможен')
+              : runHostAction('повтор вопроса', () =>
+                repeatTimer(gameState, timerQuestion ? `q-${timerQuestion.id}` : undefined)) : undefined}
+            inline={needsPaperStart}
+            reveal={manualReveal || (isAnagram && phase === 'question' && !gameState.reveal)}
+            label={phase === 'answer_time' ? 'К ОТВЕТАМ →' : phase === 'recap' ? 'Пропустить повтор' : undefined}
+            onAdvance={() => {
               // серая кнопка молчит — вместо неё живая, которая говорит, чего не хватает (CLAUDE.md §4)
               if (needsPaperStart)
                 return navHint.show('Сначала прочитайте вопрос залу и нажмите «Запустить таймер»')
               if (awaitingTimer) return navHint.show('Дождитесь запуска медиа на проекторе')
               if(manualReveal)return runHostAction('показ ответа',()=>revealAnswer(screenFrom(gameState)))
               advance()
-            }}>
-              {phase === 'answer_time' ? 'К ОТВЕТАМ →'
-                : phase==='recap'?'Пропустить повтор':manualReveal || (isAnagram && phase === 'question' && !gameState.reveal) ? 'Показать ответ' : 'Дальше'}
-            </MainButton>
-          </div>
+            }} />
         )}
         {/* Слайд-брифинг — отдельный, ВНЕ гейта !isInteractive: слайд может
             стоять перед любым раундом, в том числе перед «Своей игрой» или

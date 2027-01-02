@@ -145,3 +145,5 @@ echo BEGIN_REF31
 cat "$lab/topic-postgres"
 echo END_REF31
 sha256sum "$lab/topic-postgres"
+sha256sum supabase/migrations/0031_topic_answers.sql
+python3 -B ops/release31/test_release.py

@@ -6,6 +6,7 @@ import { type Answer, type Team } from '../../types/quiz'
 import { TeamName } from '../../components/TeamName'
 import { SecretAnswer } from '../../components/SecretAnswer'
 import { correctOf } from './correctOf'
+import { RemoteQuestion, RemoteReplies } from './RemoteParts'
 
 // ── Шпаргалка ведущего по фазам (перенос QuestionTextOnly) ──
 export function QuestionTextOnly({ round, gameState }: {
@@ -40,18 +41,15 @@ export function QuestionTextOnly({ round, gameState }: {
     // отдельно): картинку/медиа сюда сознательно не выводим, это шпаргалка
     // для чтения вслух, а не копия экрана зала.
     return (
-      <div className="adm-qgame">
-        <div className="adm-dim" style={{ textAlign: 'right' }}>ВОПРОС {step + 1} / {round.questions.length}</div>
-        <div className="adm-qtext">{q?.question_text || '(без текста — только медиа на проекторе)'}</div>
-        {q && <div className="adm-correct">Верный:{' '}
-          <SecretAnswer revealed={!!gameState.reveal} resetKey={`q-${q.id}`}><b>{correctOf(q)}</b></SecretAnswer></div>}
+      <RemoteQuestion index={step} total={round.questions.length} text={q?.question_text}
+        answer={q && <SecretAnswer revealed={!!gameState.reveal} resetKey={`q-${q.id}`}><b>{correctOf(q)}</b></SecretAnswer>}>
         {q?.answer_note && <div className="adm-dim" style={{ textAlign: 'right' }}>
           <SecretAnswer revealed={!!gameState.reveal} resetKey={`n-${q.id}`}>{q.answer_note}</SecretAnswer></div>}
         {/* «Наоборот» (10.88): проектор пишет сюда итог разворота; не получилось — звук вопроса не играет вовсе */}
         {q?.media.reverse && (gameState.melody?.reverse?.qid === q.id && gameState.melody.reverse.state === 'failed'
           ? <div className="adm-audio-chip bad" role="status">⚠ «Наоборот»: звук вопроса НЕ играет — {reverseFailText(gameState.melody.reverse.reason)}. Читайте вопрос сами</div>
           : <div className="adm-audio-chip ok" role="status">↺ Звук вопроса играет задом наперёд</div>)}
-      </div>
+      </RemoteQuestion>
     )
   }
   return null
@@ -65,23 +63,11 @@ export function AnsweredIndicator({ round, gameState, answers, teams }: {
 }) {
   const q = round.questions[gameState.question_index]
   const filled = [...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => ({
-    team: t,
+    id: t.id,
+    name: <TeamName team={t} markClass="pl-team-icon" />,
     done: answers.some(a => a.team_id === t.id && a.question_ref === `q-${q?.id}` && a.answer_text?.trim()),
   }))
-  const doneCount = filled.filter(f => f.done).length
-  return (
-    <details className="remote-replies">
-      <summary>Ответили <strong>{doneCount} / {teams.length}</strong></summary>
-      <progress value={doneCount} max={Math.max(1,teams.length)} />
-      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-        {filled.map(({ team, done }) => (
-          <span key={team.id} className={`adm-chip${done ? ' done' : ''}`}>
-            {done ? '✓ ' : ''}<TeamName team={team} markClass="pl-team-icon" />
-          </span>
-        ))}
-      </div>
-    </details>
-  )
+  return <RemoteReplies teams={filled} />
 }
 
 /** «Время ответов» (8.62): голый счётчик секунд — те же startedAt/seconds,

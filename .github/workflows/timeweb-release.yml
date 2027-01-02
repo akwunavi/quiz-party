@@ -1,4 +1,4 @@
-name: Timeweb release 0026–0030
+name: Timeweb release 0026–0031
 on:
   workflow_call:
     secrets:
@@ -8,11 +8,11 @@ on:
     inputs:
       operation:
         type: choice
-        options: [check-0026, plan-0026, apply-0026, plan-0027, apply-0027, plan-0028, apply-0028, plan-0029, apply-0029, check-0030, plan-0030, apply-0030]
-        default: plan-0030
+        options: [check-0026, plan-0026, apply-0026, plan-0027, apply-0027, plan-0028, apply-0028, plan-0029, apply-0029, check-0030, plan-0030, apply-0030, check-0031, plan-0031, apply-0031]
+        default: check-0031
         required: true
       confirm:
-        description: 'Только для apply между играми при наличии резервных копий — APPLY-0026, PHONES-UPDATED-0027, MELODY-0028, PAUSE-0029 или EDITOR-0030'
+        description: 'Только для apply между играми при наличии резервных копий — APPLY-0026, PHONES-UPDATED-0027, MELODY-0028, PAUSE-0029, EDITOR-0030 или TOPIC-0031'
         type: string
         required: false
 concurrency:
@@ -39,17 +39,18 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.QUIZ_RELEASE_KEY }}
           HOST_KEY: ${{ vars.QUIZ_HOST_KEY }}
-          OP: ${{ inputs.operation || 'check-0030' }}
+          OP: ${{ inputs.operation || 'check-0031' }}
           CONFIRM: ${{ inputs.confirm }}
           TARGET: ${{ vars.QUIZ_SSH_HOST }}
         run: |
           set -euo pipefail
           case "$OP" in
-            check-0026|plan-0026|plan-0027|plan-0028|plan-0029|check-0030|plan-0030) ;;
+            check-0026|plan-0026|plan-0027|plan-0028|plan-0029|check-0030|plan-0030|check-0031|plan-0031) ;;
             apply-0026) [[ "$CONFIRM" == APPLY-0026 ]] ;;
             apply-0027) [[ "$CONFIRM" == PHONES-UPDATED-0027 ]] ;;
             apply-0028) [[ "$CONFIRM" == MELODY-0028 ]] ;;
             apply-0030) [[ "$CONFIRM" == EDITOR-0030 ]] ;;
+            apply-0031) [[ "$CONFIRM" == TOPIC-0031 ]] ;;
             apply-0029) [[ "$CONFIRM" == PAUSE-0029 ]] ;;
             *) exit 64 ;;
           esac
@@ -98,6 +99,6 @@ jobs:
             exit 1
           fi
           case "$OP:$report" in
-            plan-002[6789]:REHEARSED|apply-002[6789]:APPLIED|plan-0030:REHEARSED|apply-0030:APPLIED|*:VERIFIED) echo "$report" ;;
+            plan-002[6789]:REHEARSED|apply-002[6789]:APPLIED|plan-0030:REHEARSED|apply-0030:APPLIED|plan-0031:REHEARSED|apply-0031:APPLIED|*:VERIFIED) echo "$report" ;;
             *) echo "::error::Unexpected status. Check server journal"; exit 1 ;;
           esac
