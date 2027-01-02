@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChoiceOption } from '../../components/ChoiceOption'
 import { choicesHaveText, orderPosition, choiceLayout } from '../../lib/choiceOptions'
 import type { AnswerSpec } from '../../types/quiz'
@@ -8,7 +8,14 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
   spec: AnswerSpec; value: string; locked: boolean; onChange: (v: string) => void
 }) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  const previous = useRef(value)
+  useEffect(() => {
+    // Сверка с ведомостью может обновить уже показанный ответ, пока
+    // игрок печатает следующий. Черновик ещё не отправлен.
+    const before = previous.current
+    previous.current = value
+    setDraft(current => current.trim() && current.trim() !== before && current.trim() !== value ? current : value)
+  }, [value])
 
   if (spec.mode === 'choice' && choicesHaveText(spec.choices)) {
     return (
@@ -65,15 +72,23 @@ export function AnswerPicker({ spec, value, locked, onChange }: {
     return <MatchPicker spec={spec} value={value} locked={locked} onChange={onChange} />
   }
   // free_text / crossword_word / none
+  return <TextAnswer value={value} draft={draft} setDraft={setDraft} locked={locked} onChange={onChange} />
+}
+
+export function TextAnswer({ value, draft, setDraft, locked, onChange, pending, issue, maxLength }: {
+  value: string; draft: string; setDraft: (v: string) => void; locked: boolean; onChange: (v: string) => void
+  pending?: boolean; issue?: boolean; maxLength?: number
+}) {
+  const unchanged = draft.trim() === value && !issue
   return (
     <div className="pl-input-col">
-      <input value={draft} disabled={locked} onChange={e => setDraft(e.target.value)}
-        placeholder="Ответ" />
-      <button className="pl-send" disabled={locked || !draft.trim() || draft.trim() === value}
+      <input value={draft} disabled={locked || pending} onChange={e => setDraft(e.target.value)}
+        aria-label="Ответ" placeholder="Ответ" maxLength={maxLength} />
+      <button className="pl-send" disabled={locked || pending || !draft.trim() || unchanged}
         onClick={() => onChange(draft.trim())}>
-        {locked ? 'Нет правок' : value && value === draft.trim() ? 'Без изменений' : value ? 'Изменить ответ' : 'Отправить'}
+        {locked ? 'Нет правок' : value && unchanged ? 'Без изменений' : value ? 'Изменить ответ' : 'Отправить'}
       </button>
-      {draft.trim() !== value && !locked && <small className="pl-draft">Черновик · не отправлен</small>}
+      {!unchanged && !locked && !pending && !issue && <small className="pl-draft">Черновик · не отправлен</small>}
     </div>
   )
 }

@@ -23,12 +23,8 @@
 // доверия (см. HANDOFF.md §3ab, разбор живого прогона интро, где именно
 // это молча превратило заставку в мелкий текст без анимации).
 import { useEffect, useMemo, useRef } from 'react'
-import {
-  WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, AmbientLight, PointLight,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, CanvasTexture, AdditiveBlending,
-  BufferGeometry, BufferAttribute, PointsMaterial, Points, Group, BoxGeometry,
-  CylinderGeometry, ConeGeometry, SphereGeometry, TorusGeometry, type Material,
-} from 'three'
+import type { WebGLRenderer, Scene, PerspectiveCamera, PointLight, Mesh, MeshBasicMaterial, Material, Group, MeshStandardMaterial } from 'three'
+import { sceneGraphics, type Graphics } from '../lib/projectorGraphics'
 import { useAudioUnlock, AudioGate } from './AudioGate'
 
 export interface CinematicPhase {
@@ -69,54 +65,54 @@ interface CrackLine { pts: [number, number][]; color: string; width: number }
 // которой он подвешен ребёнком: никакой отдельной ориентирующей
 // компенс-ротации группе не нужно. ──
 interface RotorPod { pod: Group; rim: Mesh; spokes: Group }
-function buildDrone(): {
+function buildDrone(gfx: Graphics): {
   group: Group; rotorL: RotorPod; rotorR: RotorPod; engineLight: PointLight
   disposables: Array<{ dispose(): void }>
 } {
-  const group = new Group()
+  const group = new gfx.Group()
   const disposables: Array<{ dispose(): void }> = []
 
   // ── корпус: конический нос + цилиндрический фюзеляж, тёмно-красная
   // повреждённая броня ──
-  const hullMat = new MeshStandardMaterial({
+  const hullMat = new gfx.MeshStandardMaterial({
     color: 0x7a2028, metalness: .55, roughness: .38, emissive: 0x1a0508, emissiveIntensity: .4,
   })
-  const noseGeo = new ConeGeometry(0.42, 0.95, 12)
-  const nose = new Mesh(noseGeo, hullMat)
+  const noseGeo = new gfx.ConeGeometry(0.42, 0.95, 12)
+  const nose = new gfx.Mesh(noseGeo, hullMat)
   nose.rotation.x = Math.PI / 2
   nose.position.set(0, 0, -1.55)
   group.add(nose)
   disposables.push(noseGeo, hullMat)
 
-  const hullGeo = new CylinderGeometry(0.42, 0.36, 1.9, 12)
-  const hull = new Mesh(hullGeo, hullMat)
+  const hullGeo = new gfx.CylinderGeometry(0.42, 0.36, 1.9, 12)
+  const hull = new gfx.Mesh(hullGeo, hullMat)
   hull.rotation.x = Math.PI / 2
   hull.position.set(0, 0, -0.15)
   group.add(hull)
   disposables.push(hullGeo)
 
   // повреждённая бронепластина сверху — смещённая, перекошенная
-  const plateGeo = new BoxGeometry(0.5, 0.14, 1.0)
-  const plateMat = new MeshStandardMaterial({ color: 0x14171c, metalness: .5, roughness: .6 })
-  const plate = new Mesh(plateGeo, plateMat)
+  const plateGeo = new gfx.BoxGeometry(0.5, 0.14, 1.0)
+  const plateMat = new gfx.MeshStandardMaterial({ color: 0x14171c, metalness: .5, roughness: .6 })
+  const plate = new gfx.Mesh(plateGeo, plateMat)
   plate.position.set(0.08, 0.38, -0.1); plate.rotation.z = 0.1
   group.add(plate)
   disposables.push(plateGeo, plateMat)
 
   // сенсор-«глаз» на носу + пара мелких боковых линз — светятся, как
   // на референсе с красным корпусом
-  const lensMat = new MeshStandardMaterial({
+  const lensMat = new gfx.MeshStandardMaterial({
     color: 0x0c1013, emissive: 0x2be0cc, emissiveIntensity: 2.2, metalness: .2, roughness: .3,
   })
-  const lensGeo = new SphereGeometry(0.13, 12, 12)
-  const lens = new Mesh(lensGeo, lensMat)
+  const lensGeo = new gfx.SphereGeometry(0.13, 12, 12)
+  const lens = new gfx.Mesh(lensGeo, lensMat)
   lens.position.set(0, -0.05, -2.0)
   group.add(lens)
   disposables.push(lensGeo, lensMat)
 
-  const smallLensGeo = new SphereGeometry(0.06, 8, 8)
+  const smallLensGeo = new gfx.SphereGeometry(0.06, 8, 8)
   ;[-0.22, 0.22].forEach(x => {
-    const l = new Mesh(smallLensGeo, lensMat)
+    const l = new gfx.Mesh(smallLensGeo, lensMat)
     l.position.set(x, 0.12, -1.7)
     group.add(l)
   })
@@ -124,43 +120,43 @@ function buildDrone(): {
 
   // ── роторные диски на консолях — вращающиеся спицы + светящийся
   // обод, по референсу с двумя «дисками-колёсами» по бокам ──
-  const armGeo = new CylinderGeometry(0.06, 0.06, 1.4, 6)
-  const armMat = new MeshStandardMaterial({ color: 0x1a1d22, metalness: .7, roughness: .4 })
+  const armGeo = new gfx.CylinderGeometry(0.06, 0.06, 1.4, 6)
+  const armMat = new gfx.MeshStandardMaterial({ color: 0x1a1d22, metalness: .7, roughness: .4 })
   disposables.push(armGeo, armMat)
-  const spokeGeo = new BoxGeometry(0.04, 0.86, 0.05)
-  const spokeMat = new MeshStandardMaterial({ color: 0x0a0c0f, metalness: .4, roughness: .6 })
+  const spokeGeo = new gfx.BoxGeometry(0.04, 0.86, 0.05)
+  const spokeMat = new gfx.MeshStandardMaterial({ color: 0x0a0c0f, metalness: .4, roughness: .6 })
   disposables.push(spokeGeo, spokeMat)
-  const capGeo = new CylinderGeometry(0.5, 0.5, 0.07, 16)
-  const capMat = new MeshStandardMaterial({ color: 0x15181d, metalness: .6, roughness: .45 })
+  const capGeo = new gfx.CylinderGeometry(0.5, 0.5, 0.07, 16)
+  const capMat = new gfx.MeshStandardMaterial({ color: 0x15181d, metalness: .6, roughness: .45 })
   disposables.push(capGeo, capMat)
-  const rimGeo = new TorusGeometry(0.6, 0.09, 8, 20)
+  const rimGeo = new gfx.TorusGeometry(0.6, 0.09, 8, 20)
   disposables.push(rimGeo)
 
   function buildRotorPod(side: number, glow: number): RotorPod {
-    const pod = new Group()
-    const arm = new Mesh(armGeo, armMat)
+    const pod = new gfx.Group()
+    const arm = new gfx.Mesh(armGeo, armMat)
     arm.rotation.z = Math.PI / 2
     arm.position.set(side * 0.72, -0.08, 0.15)
     pod.add(arm)
 
     const hubZ = side * 1.45
-    const cap = new Mesh(capGeo, capMat)
+    const cap = new gfx.Mesh(capGeo, capMat)
     cap.rotation.x = Math.PI / 2
     cap.position.set(hubZ, -0.08, 0.15)
     pod.add(cap)
 
-    const rimMat = new MeshStandardMaterial({
+    const rimMat = new gfx.MeshStandardMaterial({
       color: 0x0d0f12, metalness: .75, roughness: .3, emissive: glow, emissiveIntensity: 1.4,
     })
-    const rim = new Mesh(rimGeo, rimMat)
+    const rim = new gfx.Mesh(rimGeo, rimMat)
     rim.position.copy(cap.position)
     pod.add(rim)
     disposables.push(rimMat)
 
-    const spokes = new Group()
+    const spokes = new gfx.Group()
     spokes.position.copy(cap.position)
     for (let i = 0; i < 5; i++) {
-      const spoke = new Mesh(spokeGeo, spokeMat)
+      const spoke = new gfx.Mesh(spokeGeo, spokeMat)
       spoke.rotation.z = (i / 5) * Math.PI
       spokes.add(spoke)
     }
@@ -173,7 +169,7 @@ function buildDrone(): {
   const rotorR = buildRotorPod(1, 0xea580c)
   group.add(rotorL.pod, rotorR.pod)
 
-  const engineLight = new PointLight(0x2be0cc, 2.2, 14, 2)
+  const engineLight = new gfx.PointLight(0x2be0cc, 2.2, 14, 2)
   engineLight.position.set(0, 0, -1.4)
   group.add(engineLight)
 
@@ -182,17 +178,17 @@ function buildDrone(): {
 
 // ── Искры повреждённого двигателя: короткоживущий пул точек, никакого
 // постоянного аллокатора — переиспользуем один Float32Array. ──
-function buildSparks(count = 60) {
-  const geo = new BufferGeometry()
+function buildSparks(gfx: Graphics, count = 60) {
+  const geo = new gfx.BufferGeometry()
   const pos = new Float32Array(count * 3)
   const life = new Float32Array(count) // <=0 — частица неактивна
   const vel = new Float32Array(count * 3)
-  geo.setAttribute('position', new BufferAttribute(pos, 3))
-  const mat = new PointsMaterial({
+  geo.setAttribute('position', new gfx.BufferAttribute(pos, 3))
+  const mat = new gfx.PointsMaterial({
     color: 0xffb347, size: 2.6, transparent: true, opacity: .9,
-    blending: AdditiveBlending, depthWrite: false,
+    blending: gfx.AdditiveBlending, depthWrite: false,
   })
-  const points = new Points(geo, mat)
+  const points = new gfx.Points(geo, mat)
   let cursor = 0
   function spawn(x: number, y: number, z: number, n: number) {
     for (let i = 0; i < n; i++) {
@@ -243,7 +239,7 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
   useEffect(() => {
     let cancelled = false
     let done = false
-    const finish = () => { if (!done) { done = true; onDoneRef.current() } }
+    const finish = () => { if (!cancelled && !done) { done = true; onDoneRef.current() } }
     skipRef.current = finish
     const PHASES = phasesRef.current
     const musicEl = musicRef.current
@@ -345,6 +341,7 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
     }
 
     // ── Three.js: сцена, камера-с-дроном-ребёнком, надписи-таблички ──
+    let gfx: Graphics
     let renderer: WebGLRenderer | null = null
     let scene: Scene | null = null
     let camera: PerspectiveCamera | null = null
@@ -377,7 +374,7 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
       ctx.strokeText(upper, canvasW / 2, CANVAS_H / 2)
       ctx.fillStyle = '#eef6f4'
       ctx.fillText(upper, canvasW / 2, CANVAS_H / 2)
-      const tex = new CanvasTexture(c)
+      const tex = new gfx.CanvasTexture(c)
       tex.anisotropy = 4
       let worldW = canvasW * PX_TO_WORLD * scale
       let worldH = CANVAS_H * PX_TO_WORLD * scale
@@ -390,18 +387,18 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
 
     function buildPhraseMesh(text: string, z: number, glowCss: string, scale: number): PhaseMesh {
       const { tex, worldW, worldH } = makeTextTexture(text, glowCss, scale)
-      const geo = new PlaneGeometry(worldW, worldH)
-      const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })
-      const mesh = new Mesh(geo, mat)
+      const geo = new gfx.PlaneGeometry(worldW, worldH)
+      const mat = new gfx.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })
+      const mesh = new gfx.Mesh(geo, mat)
       mesh.position.set(0, 8, z)
       mesh.visible = false
       scene!.add(mesh)
 
-      const ghostCy = new Mesh(geo, new MeshBasicMaterial({
-        map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      const ghostCy = new gfx.Mesh(geo, new gfx.MeshBasicMaterial({
+        map: tex, transparent: true, depthWrite: false, blending: gfx.AdditiveBlending,
         color: 0x2be0cc, opacity: 0 }))
-      const ghostMg = new Mesh(geo, new MeshBasicMaterial({
-        map: tex, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      const ghostMg = new gfx.Mesh(geo, new gfx.MeshBasicMaterial({
+        map: tex, transparent: true, depthWrite: false, blending: gfx.AdditiveBlending,
         color: 0xff2f5c, opacity: 0 }))
       ghostCy.position.copy(mesh.position); ghostMg.position.copy(mesh.position)
       ghostCy.visible = false; ghostMg.visible = false
@@ -430,22 +427,22 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
     function initGL() {
       const canvas = glRef.current
       if (!canvas) return
-      renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true })
+      renderer = new gfx.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true })
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
 
-      scene = new Scene()
-      scene.fog = new FogExp2(0x04070a, 0.0012)
+      scene = new gfx.Scene()
+      scene.fog = new gfx.FogExp2(0x04070a, 0.0012)
 
-      camera = new PerspectiveCamera(58, window.innerWidth / window.innerHeight, 1, 6000)
+      camera = new gfx.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 1, 6000)
       camera.position.set(0, 0, 40)
 
-      scene.add(new AmbientLight(0x0e2a2c, 1.0))
+      scene.add(new gfx.AmbientLight(0x0e2a2c, 1.0))
 
       // фоновый мусор — те же плывущие обломки, что в интро, для ощущения
       // огромного пустого пространства
       const totalLen = SEGMENT * PHASES.length + 600
       const debrisCount = 700
-      const debrisGeo = new BufferGeometry()
+      const debrisGeo = new gfx.BufferGeometry()
       const debrisPos = new Float32Array(debrisCount * 3)
       const debrisCol = new Float32Array(debrisCount * 3)
       const palette = [0x2be0cc, 0x9a5cff, 0xea580c]
@@ -454,13 +451,13 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
         debrisPos[i * 3] = Math.cos(ang) * r
         debrisPos[i * 3 + 1] = Math.sin(ang) * r
         debrisPos[i * 3 + 2] = -Math.random() * totalLen
-        const c = new Color(palette[i % palette.length])
+        const c = new gfx.Color(palette[i % palette.length])
         debrisCol[i * 3] = c.r; debrisCol[i * 3 + 1] = c.g; debrisCol[i * 3 + 2] = c.b
       }
-      debrisGeo.setAttribute('position', new BufferAttribute(debrisPos, 3))
-      debrisGeo.setAttribute('color', new BufferAttribute(debrisCol, 3))
-      const debrisMat = new PointsMaterial({ size: 3, vertexColors: true, transparent: true, opacity: .8 })
-      scene.add(new Points(debrisGeo, debrisMat))
+      debrisGeo.setAttribute('position', new gfx.BufferAttribute(debrisPos, 3))
+      debrisGeo.setAttribute('color', new gfx.BufferAttribute(debrisCol, 3))
+      const debrisMat = new gfx.PointsMaterial({ size: 3, vertexColors: true, transparent: true, opacity: .8 })
+      scene.add(new gfx.Points(debrisGeo, debrisMat))
       disposables.push(debrisGeo, debrisMat)
 
       PHASES.forEach((phase, i) => {
@@ -471,25 +468,25 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
         // финальная фраза длиннее прежних английских слов — было 1.7,
         // с русским текстом столько не помещается в кадр целиком
         phaseMeshes.push(buildPhraseMesh(phase.text, z, glowCss, phase.final ? 1.35 : 1))
-        const light = new PointLight(phase.light, 2.6, 950, 2)
+        const light = new gfx.PointLight(phase.light, 2.6, 950, 2)
         light.position.set(0, 40, z + 60)
         scene!.add(light)
       })
 
-      rig1 = new PointLight(0xea580c, 3.4, 550, 2)
-      rig2 = new PointLight(0x9a5cff, 2.2, 550, 2)
+      rig1 = new gfx.PointLight(0xea580c, 3.4, 550, 2)
+      rig2 = new gfx.PointLight(0x9a5cff, 2.2, 550, 2)
       scene.add(rig1); scene.add(rig2)
 
       // дрон — ребёнок камеры: физически «летит вместе» с ней, а не гонится
       // по независимой траектории. Локальное смещение — чуть вперёд-вниз-
       // вправо, как ведомый корабль в кадре.
-      drone = buildDrone()
+      drone = buildDrone(gfx)
       camera.add(drone.group)
       // локальное «вперёд» дрона уже совпадает с локальным -Z камеры
       // (см. комментарий у buildDrone) — компенсирующий разворот не нужен.
       drone.group.position.set(1.3, -1.0, -6.5)
 
-      sparks = buildSparks()
+      sparks = buildSparks(gfx)
       drone.group.add(sparks.points)
       disposables.push(sparks.geo, sparks.mat)
       scene.add(camera)
@@ -804,8 +801,17 @@ export function FinalCinematic({ onDone, phases = DEFAULT_PHASES }: {
     }
 
     async function runSequence() {
-      buildCracks(window.innerWidth, window.innerHeight)
-      initGL()
+      const graphics = await sceneGraphics()
+      if (cancelled || done) return
+      if (!graphics) { finish(); return }
+      gfx = graphics
+      try {
+        buildCracks(window.innerWidth, window.innerHeight)
+        initGL()
+      } catch { glReady = false }
+      // На старом телевизоре WebGL может быть недоступен. Выход из
+      // заставки локальный, фаза и подсчёт очков от него не зависят.
+      if (!glReady) { finish(); return }
       playMusic()
 
       // PHASE 01 — SILENCE: короткое приближение из темноты, минимум эффектов

@@ -87,3 +87,9 @@ export async function runAction<T>(label: string, fn: () => Promise<T>): Promise
     if (inFlight <= 0) { inFlight = 0; setState({ busy: false }) }
   }
 }
+
+/** Обработчик кнопки без продолжения. runAction уже показывает ошибку
+ * на пульте. Не оставляем отклонённый Promise в обработчике React. */
+export function runHostAction(label: string, fn: () => Promise<unknown>): void {
+  void runAction(label, fn).catch(() => { /* lastError остаётся видимым */ })
+}

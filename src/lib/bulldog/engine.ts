@@ -11,6 +11,9 @@ import { BULLDOG_BASE, DOG_IDS, versionedUrl, type DogId } from './config'
 // ── гонка: детерминированна по (seed, D); кеш, чтобы 15 кадров в секунду не пересчитывали планировщик
 const raceCache = new Map<string, RaceV3>()
 export function raceFor(seed: number, D: number): RaceV3 {
+  // Некорректную длительность планировщик считает неудачной расстановкой
+  // и повторяет поиск, хотя смена сида здесь не поможет.
+  if (D != null && !(D >= 10 && D <= 600)) throw new RangeError('courseSeconds must be 10..600')
   const k = `${seed}:${D}`
   let r = raceCache.get(k)
   if (!r) {

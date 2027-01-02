@@ -1,6 +1,7 @@
 import {wagerProblem} from './wager'
 import {spyIssues} from './spy'
 // ═══ Валидатор готовности пакета (ТЗ п.8) ═══
+import { packTimingValues, timingError } from './remoteTiming'
 import { isPackPicture } from './packMediaKind'
 import type { Question } from '../types/quiz'
 import type { LoadedPack, LoadedRound } from './packLoader'
@@ -66,8 +67,8 @@ export function validatePack(pack: LoadedPack): Problem[] {
       problems.push({ roundIdx: ri, text: 'Не заполнены правила раунда' })
     if (round.rules.some(r => !r.trim()))
       problems.push({ roundIdx: ri, text: 'Есть пустые строки правил' })
-    if (round.timer_seconds < 10 && round.mechanic !== 'jeopardy' && round.mechanic !== 'four_pics' && round.mechanic !== 'melody_duel' && round.mechanic !== 'maze')
-      problems.push({ roundIdx: ri, text: `Таймер ${round.timer_seconds} сек — слишком мало` })
+    const timing = timingError(round, packTimingValues(round))
+    if (timing) problems.push({ roundIdx: ri, text: timing })
     if (round.off_scoreboard && ri === pack.rounds.length - 1)
       problems.push({ roundIdx: ri, text: 'Последний раунд помечен «вне зачёта» — так задумано?' })
     // дубли слов кроссворда
@@ -138,6 +139,10 @@ function validateQuestion(round: LoadedRound, q: Question, ri: number, qi: numbe
       if (a.choices.length < 2) push('Меньше 2 элементов для упорядочивания')
       if (a.correct_order.length !== a.choices.length)
         push('Правильный порядок задан не полностью')
+      else if (new Set(a.correct_order).size !== a.choices.length ||
+        new Set(a.choices.map(c => c.key)).size !== a.choices.length ||
+        a.choices.some(c => !c.key || !a.correct_order.includes(c.key)))
+        push('В порядке должен быть каждый вариант ровно один раз')
       break
     case 'match': {
       if (a.left.length < 2) push('Меньше 2 пар для сопоставления')
@@ -149,6 +154,10 @@ function validateQuestion(round: LoadedRound, q: Question, ri: number, qi: numbe
         push(`Картинок ${mImgs.length}, а пар ${a.left.length} — поменяй число пар («Пар: − +»)`)
       if (a.correct_pairs.length !== a.left.length)
         push('Правильные пары заданы не полностью')
+      else if (a.right.length !== a.left.length ||
+        a.left.some(l => a.correct_pairs.filter(p => a.right.some(r => p === l + r)).length !== 1) ||
+        a.right.some(r => a.correct_pairs.filter(p => a.left.some(l => p === l + r)).length !== 1))
+        push('Каждый элемент должен входить ровно в одну пару')
       break
     }
     case 'crossword_word':

@@ -98,3 +98,10 @@ describe('сопоставление: от 2 до 6 пар (9.76)', () => {
     expect(questionFields('standard').mediaMax).toBe(4)
   })
 })
+
+it('для «Последней темы» можно загрузить видео и отдельную озвучку', () => {
+  expect(questionFields('wager', 'free_text')).toMatchObject({
+    fixedMode: true, voice: true, questionMedia: true, mediaMax: 1,
+    mediaAccept: expect.stringContaining('video/*'),
+  })
+})

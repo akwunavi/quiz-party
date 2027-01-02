@@ -91,7 +91,7 @@ describe('блиц: штраф настраивается', () => {
 
 // ── Итоги блица в общем зачёте ──────────────────────────────────────────
 // Очки раунда живут отдельно от answers, поэтому пульт кладёт готовые
-// БАЛЛЫ за место строкой `q-blitz`. Эти тесты держат договор между
+// БАЛЛЫ за место строкой `q-blitz-<раунд>` (старые игры — `q-blitz`). Эти тесты держат договор между
 // пультом и общим подсчётом: поменяешь ключ или поле — упадёт здесь.
 describe('блиц в общем зачёте', () => {
   const pack = {
@@ -114,6 +114,19 @@ describe('блиц в общем зачёте', () => {
 
   it('раунд не сыгран — ноль, а не пусто', () => {
     expect(computeTotals(pack, [team], []).get('t1')).toBe(0)
+  })
+
+  it('не удваивает старый итог и не подменяет им новый нулевой результат', () => {
+    const rows = [row(10), row(0, 'q-blitz-0')]
+    for (const answers of [rows, [...rows].reverse()]) {
+      expect(computeTotals(pack, [team], answers).get('t1')).toBe(0)
+      expect(computeRoundScores(pack, [team], answers).get('t1')).toEqual([0])
+    }
+  })
+
+  it('не берёт чужой раунд ни по ключу, ни по round_number', () => {
+    const rows = [row(10, 'q-blitz-1'), row(7, 'q-blitz-0', 1)]
+    expect(computeTotals(pack, [team], rows).get('t1')).toBe(0)
   })
 
   it('чужой ключ не засчитывается', () => {

@@ -11,7 +11,7 @@ import { useNameHyphen } from '../../hooks/useNameHyphen'
 import { NAME_FLOOR_U } from '../../lib/fitName'
 import { TeamMark, TeamIcon } from '../../components/TeamMark'
 import { bookTileMark } from './copy'
-import { bookUnit } from './adaptive/safeArea'
+import { useBookUnit } from './useBookUnit'
 
 /** Геометрия ассета (пиксели 1453×662): левый край, правый край, полезная область по вертикали. */
 export const TC = { w: 1453, h: 662, left: 480, right: 153, top: 100, bottom: 222 } as const
@@ -35,7 +35,8 @@ export function BookTeamCard({ name, ch, scene = false, em = false, state = 'nor
   away?: boolean
   className?: string
 }) {
-  const unit = () => (scene ? 1 : bookUnit({ w: window.innerWidth, h: window.innerHeight }))
+  const readUnit = useBookUnit()
+  const unit = () => (scene ? 1 : readUnit())
   // длинное слово, которое пришлось ужать ниже предела читаемости, получает мягкие переносы (lib/fitName.ts, 10.87); есть возможность и не ужиматься
   const { text, onFit } = useNameHyphen(name, () => NAME_FLOOR_U * unit())
   const fit = useFitText<HTMLSpanElement>([text, ch, scene, score, em], { onFit, range: () => {

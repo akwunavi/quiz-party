@@ -1,0 +1,50 @@
+@import '../../../src/styles/parts/06-admin.css';
+@import '../../../src/styles/parts/26-admin.css';
+@import '../../../src/pages/admin/remote.css';
+@import '../../../src/pages/gamePause.css';
+
+.host #stage > .game-pause-screen { width: 100%; max-width: none }
+.host .game-pause-screen :is(button, div, p) { margin-block: 10px }
+.host .game-pause-screen > :first-child { margin-top: auto }
+.host .game-pause-screen > :last-child { margin-bottom: auto }
+.host .game-pause-screen :is(#change-host,#paused-teams) { background: transparent; color: #fff3da; font-size: 15px }
+.host .game-pause-screen #close { background: #312e40; color: #fff }
+.host .game-pause-screen h1, .host .adm-h1 { font-family: system-ui, sans-serif }
+.host .remote :is(button, summary) { cursor: pointer }
+.host .remote #qr { display: block; width: min(100%, 290px); height: auto; margin: 12px auto; padding: 0; border-radius: 0 }
+.host .remote p { color: inherit; margin: 8px 0 }
+.host .remote .link-badge { font-size: 11px }
+.host .remote-head button { flex-shrink: 0 }
+.host .remote-head button span { color: var(--fg) }
+.host .remote .adm-ov-panel { max-height: min(86vh, calc(var(--remote-height,100vh) - 16px)) }
+.host .remote .adm-ov-panel .adm-box { display: grid; gap: 8px }
+.host .remote .adm-ov-panel button[aria-pressed=true]:not(.adm-eye):not(.adm-grade) { background: var(--accent); color: var(--rbg) }
+.host .remote .adm-ov-panel input, .host .remote-connect input {
+  border-radius: 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--rline);
+  padding: 8px; width: 100%; min-width: 0; accent-color: var(--accent)
+}
+.host .remote #volume { width: auto; align-self: stretch; margin: 0; padding: 0; border: 0 }
+.host .remote .adm-ov-panel > label { max-width: 100%; overflow-wrap: anywhere }
+.host .remote .tv-score { display: flex; justify-content: space-between; gap: 14px }
+.host .remote .tv-score strong { font-variant-numeric: tabular-nums; color: var(--accent) }
+.host .tv-timing { display: grid; grid-template-columns: minmax(0,1fr) 44px 54px 44px; align-items: center; gap: 5px }
+.host .tv-timing input { text-align: center }
+.host .tv-clock { align-items: center; justify-content: center }
+.host .tv-clock strong { font-size: 24px; font-variant-numeric: tabular-nums }
+.host .remote .adm-score-table tr:first-child td { color: var(--accent) }
+.host .remote .adm-score-table td:first-child { width: auto; color: var(--fg) }
+.host .remote .adm-score-table td:last-child { width: 25% }
+.host .remote .adm-score-table { margin: 0 }
+.host .remote .adm-centered { padding: 12px 0 }
+.host .remote .adm-ov-panel .adm-row-btns button { flex: 1 1 auto }
+.host .remote .remote-numbers { min-width: 0 }
+.host .remote .remote-numbers .adm-btn { padding: 8px 2px }
+.host #shelf, .host #shelf .strip { background: #101317; color: #f4f6fa }
+.host #shelf button, .host #shelf input { background: #70edd0; color: #101317; border: 0; border-radius: 13px }
+.host #shelf button.secondary, .host #shelf input { background: #303640; color: #f4f6fa }
+.host #shelf section { background: #1b2027; border: 0 }
+.host #shelf [data-remove] { color: #ff948b }
+.host #shelf p { color: #a6afbc }
+.host #shelf small, .host #shelf-status:not(.error) { color: #70edd0 }
+.host #shelf h2, .host #shelf h3 { font-family: system-ui, sans-serif }
+.host #shelf progress { accent-color: #70edd0 }

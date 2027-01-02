@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { FitImg } from '../../components/FitImg'
+import { PictureGrid } from '../../components/PictureGrid'
 import { Timer } from '../../components/Timer'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { isForestTheme } from '../../forest/config'
@@ -7,13 +7,13 @@ import { teamTone } from '../../forest/rounds/views'
 import { ForestAnswerTime, ForestRecap } from '../../forest/stage5/game5'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
-import { answerScreenImages } from '../../lib/answerImages'
 import { answeredCount } from '../../lib/answeredCount'
 import { createAudio, disposeAudio } from '../../lib/audioSource'
 import { watchStalls } from '../../lib/audioStall'
-import { gotoAnswers, gotoQuestion, startAnswerTime } from '../../lib/gameActions'
-import { lenClass, mediaScaleVar, mediaUrl } from '../../lib/media'
-import { navFrom, quietStale } from '../../lib/navGuard'
+import { backFromAnswerTime } from '../../lib/hostNavigation'
+import { gotoAnswers, startAnswerTime } from '../../lib/gameActions'
+import { lenClass, mediaUrl } from '../../lib/media'
+import { screenFrom, quietStale } from '../../lib/navGuard'
 import { isPackPicture } from '../../lib/packMediaKind'
 import { startRecapClock } from '../../lib/recapClock'
 import { displayRoundNumber, roundSetting, type LoadedPack, type LoadedRound } from '../../lib/roundMeta'
@@ -36,10 +36,10 @@ export function RecapSlides({ pack, round, gameState }: Props) {
   const q = questions[i]
   const last = i + 1 >= questions.length
   // только из повтора: если ведущий уже увёл игру с пульта, слайды не тянут её назад
-  const { phase, game_id, round_number, question_index } = gameState
+  const { phase, game_id, pack_id, round_number, question_index, pause_ms } = gameState
   const toAnswers = useCallback(() => {
-    void startAnswerTime({ phase, game_id, round_number, question_index }).catch(quietStale)
-  }, [phase, game_id, round_number, question_index])
+    void startAnswerTime({ phase, game_id, pack_id, round_number, question_index, pause_ms }).catch(quietStale)
+  }, [phase, game_id, pack_id, round_number, question_index, pause_ms])
   const next = useCallback(() => {
     if (last) toAnswers()
     else setI(i + 1)
@@ -72,9 +72,11 @@ export function RecapSlides({ pack, round, gameState }: Props) {
       <button onClick={next}>{last ? 'К ответам →' : 'Следующий →'}</button>
     </HostActions>
   )
-  // «Волшебный лес»: тот же утверждённый экран вопроса, без таймера и без ответа (озвучка и отсчёт слайда — выше, общие)
+  // Флаг «только звук» скрывает и обложки в повторе, как на самом вопросе.
+  // Озвучка и отсчёт слайда остаются общими для всех тем.
+  const imgs = q.media.hidden ? [] : (q.media.question ?? []).filter(isPackPicture)
   if(pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) return <>
-    <Puzzle q={q} round={round} step={i} open={false} imgs={q.media.hidden?[]:answerScreenImages(q.media).questionImgs}/>{recapActions}
+    <Puzzle q={q} round={round} step={i} open={false} imgs={imgs}/>{recapActions}
   </>
   if(pack.theme==='theatre') return <><Stage key={q.id} title={round.title_lines.join(' ')} label={`Повтор · ${i+1} из ${questions.length}`}><Prompt q={q} shown={false}/></Stage>{recapActions}</>
   if (isForestTheme(pack.theme)) return (
@@ -84,7 +86,6 @@ export function RecapSlides({ pack, round, gameState }: Props) {
       {recapActions}
     </>
   )
-  const imgs = (q.media.question ?? []).filter(isPackPicture)
   const hasText = !!q.question_text.trim()
   // Классы те же, что на экране вопроса: без них правила вписывания
   // картинок сюда не достают, и снимок наползал на текст — ровно тот же
@@ -100,13 +101,7 @@ export function RecapSlides({ pack, round, gameState }: Props) {
         {hasText && (
           <p className={`q-text${lenClass(q.question_text)}`}>{q.question_text}</p>
         )}
-        {imgs.length > 0 && (
-          <div className={`q-media-grid n${Math.min(imgs.length, 4)}${
-            imgs.length > 1 ? ' eq-row' : ''}${
-            imgs.length > 4 ? ' wrap2' : ''}`} style={mediaScaleVar(q)}>
-            {imgs.map((m, k) => <FitImg key={k} src={mediaUrl(m)} />)}
-          </div>
-        )}
+        {imgs.length > 0 && <PictureGrid q={q} files={imgs} />}
       </div>
       <div className="recap-dots" aria-hidden="true">
         {questions.map((_, k) => (
@@ -143,8 +138,8 @@ export function AnswerTime({ pack, round, gameState }: Props) {
 
   const atActions = (
     <HostActions>
-      <button className="ghost dark" onClick={() => void gotoQuestion(round.questions.length - 1, navFrom(gameState)).catch(quietStale)}>← Назад</button>
-      <button onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
+      <button className="ghost dark" onClick={() => void backFromAnswerTime(round, gameState).run().catch(quietStale)}>← Назад</button>
+      <button onClick={() => void gotoAnswers(0, false, screenFrom(gameState)).catch(quietStale)}>К ответам →</button>
     </HostActions>
   )
   // «Волшебный лес»: одуванчик-таймер (тот же timer_started_at и гонг) и листья команд с тем же счётчиком ответов

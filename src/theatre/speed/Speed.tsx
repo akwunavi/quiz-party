@@ -1,3 +1,5 @@
+import { Cast } from '../Cast'
+import { useStagePage } from '../useStagePage'
 import { useState, useEffect, type ComponentProps, type CSSProperties } from 'react'
 import { useRealTimer } from '../../forest/useTimer'
 import { useNow } from '../../hooks/useNow'
@@ -15,30 +17,15 @@ type ReviewProps = ComponentProps<typeof ForestSprintReview>
 
 // Only pages rotate here. The question, active team and deadlines come from the game.
 function usePage<T>(items: T[], size: number) {
-  const count = Math.max(1, Math.ceil(items.length / size))
-  const [offset, setOffset] = useState(0)
-  useEffect(() => {
-    if (count === 1) return
-    const id = setInterval(() => setOffset(p => (p + 1) % count), 6000)
-    return () => clearInterval(id)
-  }, [count])
-  const index = offset % count
+  const { start, end, index, pages: count } = useStagePage(items.length, size)
   return {
-    entries: items.slice(index * size, (index + 1) * size),
+    entries: items.slice(start, end),
     folio: count > 1 ? <span className="speed-folio">{index + 1} / {count}</span> : null,
   }
 }
 
 function AnswerRows({ rows }: { rows: NonNullable<ReviewProps['answers']> }) {
-  const { entries, folio } = usePage(rows, 6)
-  return <section className="speed-answers">
-    <div className="speed-answers-title"><b>Ответы команд</b>{folio}</div>
-    {entries.map(({team,color,text,ok}, i) =>
-      <div key={i} className={'speed-answer-row speed-' + (ok == null ? 'wait' : ok ? 'yes' : 'no')}>
-        <i style={{background:color}}/><Fit text={team}/><Fit text={text} bold/>
-        <small aria-label={ok == null ? 'Не проверено' : ok ? 'Верно' : 'Неверно'}>{ok == null ? '—' : ok ? '✓' : '×'}</small>
-      </div>)}
-  </section>
+  return <Cast entries={rows.map(({ team, text, ok, color }) => ({ name: team, text, ok, color }))}/>
 }
 
 function Fit({text,bold}: {text:string;bold?:boolean}) {

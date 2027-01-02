@@ -24,7 +24,7 @@ export function jeopardyRef(roundNumber: number, tile: number): string {
 // плиткой не мог. Теперь состояние общее (game_sessions.melody.jp — тот же
 // jsonb-мешок механик, где уже живут скачки, миграция не нужна), а переходы —
 // чистые функции ниже, одни на проектор и на пульт.
-import type { MelodyState } from '../types/quiz'
+import type { Answer, GameState, MelodyState } from '../types/quiz'
 
 /** Сквозной номер открытой плитки, или null — плитка закрыта. */
 export function jpOpenTile(m: MelodyState | undefined): number | null {
@@ -32,20 +32,16 @@ export function jpOpenTile(m: MelodyState | undefined): number | null {
   return typeof t === 'number' ? t : null
 }
 
-/** Число, которое получит `jp.replay` СРАЗУ после открытия плитки —
- *  общая точка с оптимистичным рендером на проекторе (9.36).
- *
- *  Раньше проектор, кликнув по плитке, сразу рисовал модалку с номером
- *  плитки (`tileLocal`, чтобы не ждать пару секунд опроса), но `replay`
- *  для неё брал из ЕЩЁ СТАРОГО `gameState.melody` — значения ПРЕДЫДУЩЕЙ
- *  плитки. Как только опрос (раз в 2 сек) доносил настоящий, уже
- *  увеличенный `jp.replay`, число менялось, эффект в `TileModal` читал
- *  это как «нажали переслушать» и запускал трек заново с нуля — ровно
- *  через секунду-две после честного старта. Снаружи это выглядело как
- *  «трек играет секунду и начинается заново».
- *  Считать предсказанное число тем же способом, что и настоящий переход
- *  (`jpOpen`), — единственный способ, чтобы оптимистичный рендер и ответ
- *  опроса совпадали и не дёргали эффект. */
+/** Общая проверка для проектора, пульта и команды. При возвращении
+ *  к доске в сессии может остаться jp от предыдущего показа. Пауза
+ *  останавливает отсчёт, но не закрывает форму команды. */
+export function activeJeopardyTile(gs: GameState) {
+  const tile = jpOpenTile(gs.melody)
+  return gs.phase === 'question' && gs.timer_started_at && tile != null &&
+    Number.isInteger(tile) && tile >= 0 && tile === gs.question_index ? tile : null
+}
+
+/** Единый счётчик проигрываний для открытия и повтора. */
 export function jpNextReplay(m: MelodyState | undefined): number {
   return (m?.jp?.replay ?? 0) + 1
 }
@@ -68,7 +64,7 @@ export function jpShowAnswer(m: MelodyState): MelodyState {
 /** «Переслушать»: не состояние, а событие — считаем нажатия, любое изменение
  *  числа проектор понимает как «запусти трек с начала ещё раз». */
 export function jpReplay(m: MelodyState): MelodyState {
-  return { ...m, jp: { ...m.jp, replay: (m.jp?.replay ?? 0) + 1 } }
+  return { ...m, jp: { ...m.jp, replay: jpNextReplay(m) } }
 }
 
 /** Сквозной номер → (тема, плитка). Пульт ведущего и телефон знают только
@@ -96,4 +92,13 @@ export function jeopardyTile(ref: string, roundNumber: number): number | null {
   if (withRound) return Number(withRound[1]) === roundNumber ? Number(withRound[2]) : null
   const legacy = /^q-t(\d+)$/.exec(ref)
   return legacy ? Number(legacy[1]) : null
+}
+
+/** Порядок ответа команд общий для пульта и проектора. Оценка меняет updated_at,
+ *  но не время первой отправки (#9). В старых играх created_at ещё нет. */
+export function jeopardyRows(answers: Answer[], game: Pick<GameState, 'game_id' | 'round_number'>, flat: number | null): Answer[] {
+  if (flat == null) return []
+  return answers.filter(a => a.game_id === game.game_id && a.round_number === game.round_number
+    && jeopardyTile(a.question_ref, game.round_number) === flat)
+    .sort((a, b) => Date.parse(a.created_at ?? a.updated_at) - Date.parse(b.created_at ?? b.updated_at))
 }

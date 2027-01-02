@@ -7,7 +7,8 @@
 // Здесь мы: (1) при первом же клике/нажатии клавиши «прогреваем» звук
 // беззвучным воспроизведением, (2) сообщаем экрану, разрешён звук или нет,
 // чтобы показать подсказку ведущему.
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { PreviewPlayback } from './previewPlayback'
 
 let unlocked = false
 const listeners = new Set<(v: boolean) => void>()
@@ -32,10 +33,11 @@ async function probe(): Promise<boolean> {
 }
 
 export function useAudioUnlock() {
+  const preview = useContext(PreviewPlayback)
   const [ready, setReady] = useState(unlocked)
 
   useEffect(() => {
-    if (unlocked) return
+    if (preview || unlocked) return
     listeners.add(setReady)
 
     const onGesture = () => { void probe().then(ok => { if (ok) markUnlocked() }) }
@@ -50,7 +52,7 @@ export function useAudioUnlock() {
       window.removeEventListener('pointerdown', onGesture)
       window.removeEventListener('keydown', onGesture)
     }
-  }, [])
+  }, [preview])
 
   return ready
 }

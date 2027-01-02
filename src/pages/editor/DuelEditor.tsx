@@ -6,10 +6,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Question } from '../../types/quiz'
-import { createQuestion, deleteQuestion, updateQuestion, updateRound, swapQuestions } from '../../lib/editorApi'
+import { createQuestion, deleteQuestion, updateRound } from '../../lib/editorApi'
 import { DUEL_LIMITS, duelCorrectAnswer, duelSettingsView, duelTrackProblems, duelTracksNote, fitDuelSetting, type DuelNumKey } from '../../lib/duelEditor'
 import { duelBankCount, takeDuelFromBank } from '../../lib/duelPool'
-import { swapChain } from './roundTile'
+import { moveQuestions } from '../../lib/moveRounds'
+import { useTrackEdits } from './useTrackEdits'
 import { EdIcon, Field, Group, IconBtn, InfoPop, Seg } from './EdUi'
 import { MediaSlot } from './QuestionForm'
 import { MelodyVariants } from './MelodyVariants'
@@ -75,32 +76,34 @@ export function DuelEditor({ pack, round, locked, onChanged, setOpen, onPreview 
   const canMove = !locked && uploading === 0
 
   const addTrack = async () => {
-    await createQuestion(roundRef.current.id, 'free_text'); onChanged()
+    if (busy.current) return
+    busy.current = true
+    try { await createQuestion(roundRef.current.id, 'free_text'); setError(''); onChanged() }
+    catch { setError('Не удалось подтвердить создание трека. Проверьте список.'); onChanged() }
+    finally { busy.current = false }
   }
 
-  const patchQ = (q: Question, p: Partial<Question>) => void updateQuestion(q.id, p).then(onChanged)
-  const setCorrect = (q: Question, v: string) => patchQ(q, { answer: duelCorrectAnswer(q.answer, v) })
-  const setAccept = (q: Question, next: string[]) => {
-    const a = q.answer.mode === 'free_text' ? q.answer : { mode: 'free_text' as const, correct: '', display: '' }
+  const { patchQ, error, setError } = useTrackEdits(round.pack_id, onChanged)
+  const setCorrect = (q: Question, v: string) => patchQ(q, base => ({ answer: duelCorrectAnswer(base.answer, v) }))
+  const setAccept = (q: Question, next: string[]) => patchQ(q, base => {
+    const a = base.answer.mode === 'free_text' ? base.answer : { mode: 'free_text' as const, correct: '', display: '' }
     const { accept: _drop, ...rest } = a; void _drop
-    patchQ(q, { answer: (next.length ? { ...rest, accept: next } : rest) as Question['answer'] })
-  }
-  /** Перенос i → j цепочкой перестановок соседних (как у плиток раундов, §3ha): позиции копий обновляются шаг за шагом. */
+    return { answer: (next.length ? { ...rest, accept: next } : rest) as Question['answer'] }
+  })
   const move = async (from: number, to: number) => {
     if (!canMove || busy.current || from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return
     busy.current = true
     try {
-      const list = tracks.map(q => ({ id: q.id, position: q.position }))
-      for (const [a, b] of swapChain(from, to)) {
-        const x = list[a], y = list[b]
-        await swapQuestions(x, y)
-        list[a] = { id: y.id, position: x.position }; list[b] = { id: x.id, position: y.position }
-      }
+      setError('')
+      await moveQuestions(round.id, tracks, from, to)
+    } catch {
+      setError('Не удалось подтвердить порядок треков. Проверьте список.')
     } finally { busy.current = false; onChanged() }
   }
   const remove = async (q: Question, i: number) => {
     if (!confirm(`Удалить трек ${i + 1} безвозвратно?`)) return
-    await deleteQuestion(q.id); onChanged()
+    try { await deleteQuestion(q.id, round.id); setError(''); onChanged() }
+    catch { setError('Не удалось подтвердить удаление трека.') }
   }
 
   const bad = tracks.filter(q => duelTrackProblems(q).length > 0).length
@@ -150,6 +153,7 @@ export function DuelEditor({ pack, round, locked, onChanged, setOpen, onPreview 
       </section>
 
       <section className="ed-card ed-themes-card">
+        {error && <div role="alert">{error}</div>}
         <div className="ed-ch"><h4>Треки</h4>
           <span className="ed-cnt" title="Треков в раунде">{tracks.length}</span>
           <InfoPop title="Трек дуэли">Тема объявляется залу до торга (название темы, не ответ). Загружай трек ПОЛНЫМ: отрывок берётся со случайной «звучащей» секунды.
@@ -169,7 +173,7 @@ export function DuelEditor({ pack, round, locked, onChanged, setOpen, onPreview 
                 const vkey = q.id
                 const accept = a?.accept ?? []
                 return (
-                  <div key={q.id} className="ed-trwrap" data-testid={`ed-duel-row-${i}`}>
+                  <div key={q.id} data-question-id={q.id} tabIndex={-1} className="ed-trwrap" data-testid={`ed-duel-row-${i}`}>
                     <div className={`ed-trow ed-trow-m ed-trow-duel${dropAt === i ? ' drop' : ''}`}
                       onDragOver={e => { if (dragRef.current !== null && canMove) { e.preventDefault(); setDropAt(i) } }}
                       onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f !== null) void move(f, i) }}>
@@ -179,7 +183,7 @@ export function DuelEditor({ pack, round, locked, onChanged, setOpen, onPreview 
                       <span className="ed-no">{i + 1}</span>
                       <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy} compact iconOnly
                         paths={q.media.question?.[0] ? [q.media.question[0]] : []}
-                        onChange={paths => patchQ(q, { media: { ...q.media, question: paths } })} />
+                        onChange={paths => patchQ(q, base => ({ media: { ...base.media, question: paths } }))} />
                       <CommitInput className="ed-duel-topic" value={q.question_text} disabled={locked} placeholder="тема мелодии" label={`Тема, трек ${i + 1}`}
                         testId={`ed-duel-topic-${i}`} onSave={v => patchQ(q, { question_text: v })} />
                       <CommitInput className="ed-ans" value={a?.correct ?? ''} disabled={locked} placeholder="правильный ответ" label={`Правильный ответ, трек ${i + 1}`}

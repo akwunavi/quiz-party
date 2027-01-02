@@ -14,7 +14,7 @@ beforeEach(() => { vi.clearAllMocks() })
 
 function setup(phase: string, play_mode: 'phones' | 'paper', slide = false) {
   const from = { game_id: 'g', round_number: 0, question_index: 3, phase }
-  const state = { ...from, pack_id: 'p' } as GameState
+  const state = { ...from, pack_id: 'p', reveal: true, timer_started_at: null } as GameState
   const info_slides = slide ? [{ id: 's', title: 'Итоги', body: '', images: [], show_at: 'finale' }] : []
   const pack: LoadedPack = {
     id: 'p', status: 'active', theme: 'classic', name: 'Тест', created_at: '', updated_at: '',
@@ -27,7 +27,8 @@ it.each(['show_answers', 'scoreboard', 'break'])('на бланках после
   const { from, plan } = setup(phase, 'paper')
   expect(plan.button).toBe('К подсчёту →')
   await plan.run()
-  expect(startCounting).toHaveBeenCalledWith(from)
+  expect(startCounting).toHaveBeenCalledWith(phase === 'show_answers'
+    ? { ...from, pack_id: 'p', reveal: true, timer_started_at: null } : from)
   expect(finishGame).not.toHaveBeenCalled()
 })
 

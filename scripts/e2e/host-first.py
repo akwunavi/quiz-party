@@ -13,6 +13,11 @@ def check(mode, origin, pin, api, browser, out):
                    timer_seconds=120, rules=[], questions=[dict(id=f'q{i}', position=0,
                    question_text='Столица Италии?', media={}, service={}, answer=dict(mode='free_text', correct='Рим'))])
               for i, k in enumerate(['standard', 'sprint', 'race'])]
+    if mode == 'phones':
+        themes = [dict(name=f'Кинопремьеры {i + 1}', tiles=[
+            dict(value=v, audio='intro.mp3', correct='Рим') for v in [0.5, 1, 1.5, 2]]) for i in range(8)]
+        rounds.append(dict(id='3', mechanic='jeopardy', title_lines=['Своя игра'], rules=[],
+                           timer_seconds=30, settings=dict(themes=themes), questions=[]))
     slide = dict(id='s', title='Анонс', show_at='manual', body='Привет', images=[])
     api('pack/p', dict(id='p', name='Вечер с друзьями', theme='classic', rounds=rounds,
                        settings=dict(play_mode=mode, info_slides=[slide])))
@@ -114,6 +119,32 @@ def check(mode, origin, pin, api, browser, out):
     p.get_by_text('ЗАВЕРШИТЬ РАУНД', exact=False).first.tap()
     expect(p.locator('.remote-head small')).to_contain_text('Табло')
     assert api('session')['phase'] == 'scoreboard' and not errors, errors
+    if mode == 'phones':
+        move('question', 3)
+        board = p.locator('.adm-jp-grid')
+        expect(board.locator('button')).to_have_count(32, timeout=12000)
+        for width, height in [(320, 568), (390, 844)]:
+            p.set_viewport_size(dict(width=width, height=height))
+            board.evaluate('e => { e.scrollLeft = e.scrollWidth }')
+            shot(f'jeopardy-{width}')
+            assert p.evaluate('document.documentElement.scrollWidth') <= width
+            assert board.evaluate("""e => {
+                const b = e.getBoundingClientRect()
+                const cells = [...e.querySelectorAll('button')].map(c => c.getBoundingClientRect())
+                return e.scrollLeft > 0 && cells.at(-1).right <= b.right + 1
+                    && [...e.querySelectorAll('.adm-jp-theme')].every(c => c.scrollWidth <= c.clientWidth + 1)
+                    && cells.every((c, i) => c.width >= 44 && c.height >= 44
+                        && (i < 4 || cells[i - 4].right <= c.left))
+            }""")
+        last = board.locator('button').last
+        last.tap()
+        close = p.locator('.remote-slot').get_by_text('ЗАКРЫТЬ ПЛИТКУ')
+        expect(close).to_be_visible(timeout=12000)
+        assert api('session')['melody']['jp']['tile'] == 31
+        close.tap()
+        expect(last).to_be_disabled(timeout=12000)
+        assert board.evaluate('e => e.scrollLeft > 0 && e.scrollLeft + e.clientWidth >= e.scrollWidth - 1')
+        assert not errors, errors
     p.close()
     print(mode, 'OK', flush=True)
 

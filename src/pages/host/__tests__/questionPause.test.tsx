@@ -112,3 +112,25 @@ it('успевает остановить старые плееры до зап�
   expect(io.play).toHaveBeenCalledTimes(1)
   expect(io.stop.mock.invocationCallOrder[0]).toBeLessThan(io.play.mock.invocationCallOrder[0])
 })
+
+it('при озвучке доска запускает только собственный отсчёт, затем прекращает повторы', async () => {
+  vi.useFakeTimers()
+  const onCountdown = vi.fn().mockResolvedValue(undefined)
+  const props = { q: { id: 'q', media: { voice: 'voice.mp3', question: ['movie.mp4'] } },
+    round: { settings: {}, timer_seconds: 30 }, timerRunning: false, onCountdown,
+    questionIndex: 0 } as unknown as ComponentProps<typeof QuestionAudio>
+  const screen = mount()
+  await screen.render(<QuestionAudio {...props} />)
+  expect(onCountdown).not.toHaveBeenCalled()
+  const voice = io.audio[0]
+  Object.defineProperty(voice, 'paused', { value: false })
+  vi.advanceTimersByTime(6000)
+  expect(onCountdown).not.toHaveBeenCalled()
+  voice.dispatchEvent(new Event('ended'))
+  voice.dispatchEvent(new Event('ended'))
+  expect(onCountdown).toHaveBeenCalledTimes(1)
+  await screen.render(<QuestionAudio {...props} timerRunning />)
+  vi.advanceTimersByTime(5000)
+  expect(io.start).not.toHaveBeenCalled()
+  expect(onCountdown).toHaveBeenCalledTimes(1)
+})

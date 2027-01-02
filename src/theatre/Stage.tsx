@@ -8,13 +8,15 @@ export function Fit({children,className=''}:{children:ReactNode;className?:strin
  const ref=useRef<HTMLDivElement>(null)
  useLayoutEffect(()=>{
    const box=ref.current!, text=box.firstElementChild as HTMLElement
+   const { fonts, defaultView } = box.ownerDocument
+   const view = defaultView ?? window
    function measure(){
      if(!box.clientHeight||!box.clientWidth)return
-     const css=getComputedStyle(box)
+     const css=view.getComputedStyle(box)
      const height=box.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom)
      const width=box.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)
      text.style.fontSize=''
-     let high=parseFloat(getComputedStyle(text).fontSize),low=1
+     let high=parseFloat(view.getComputedStyle(text).fontSize),low=1
      if(text.offsetHeight<=height && text.scrollWidth<=Math.ceil(width))return
      for(let i=0;i<9;i++){
        const mid=(high+low)/2
@@ -26,9 +28,9 @@ export function Fit({children,className=''}:{children:ReactNode;className?:strin
    }
    const resize=new ResizeObserver(measure)
    resize.observe(box)
-   document.fonts.addEventListener('loadingdone',measure)
+   fonts?.addEventListener?.('loadingdone',measure)
    measure()
-   return ()=>{resize.disconnect();document.fonts.removeEventListener('loadingdone',measure)}
+   return ()=>{resize.disconnect();fonts?.removeEventListener?.('loadingdone',measure)}
  },[children])
  return <div ref={ref} className={'th-fit '+className}><div>{children}</div></div>
 }
@@ -44,7 +46,7 @@ export function Stage({title,label,seconds,total,children,className='',soloLamp=
    <div className="th-night"/><div className="th-silk"/>
    {paired&&<><div className="th-spill"/><div className="th-fillLight"/></>}
    {(paired||soloLamp)&&<div className="th-stageLeft"><Lamp/></div>}
-   {paired&&<div className="th-watch" role="timer"><Lamp/><Fit className="th-read">{left}<small> сек</small></Fit></div>}
+   {paired&&<div className="th-watch" role="timer" aria-label={left+' сек'}><Lamp/><Fit className="th-read">{left}</Fit></div>}
    {label&&<Fit className="th-ticket">{label}</Fit>}
    {title&&<Fit className="th-act">{title}</Fit>}
    <div className="th-content">{children}</div>

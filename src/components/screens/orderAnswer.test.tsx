@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 // «Порядок» на экране ответа: в «Книге» строки — те же плитки-свитки .choice-plate, что и варианты; в остальных темах прежние .oi
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { mount } from '../__tests__/mount'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { OrderAnswer } from './AnswerBody'
 import type { Question } from '../../types/quiz'
@@ -19,10 +21,14 @@ describe('OrderAnswer', () => {
     expect([...h.matchAll(/class="key">(.)</g)].map(m => m[1]).join('')).toBe('БВА')
     expect([...h.matchAll(/class="oi-pos">(\d)</g)].map(m => m[1]).join('')).toBe('123')
   })
-  it('«Книга», ручная раскладка: каждая плитка — в своей рамке .lay-tile', () => {
-    const h = renderToStaticMarkup(<OrderAnswer q={q} book tileRects={[rect(0), rect(1), rect(2)]} />)
-    expect((h.match(/data-lay="tile"/g) ?? []).length).toBe(3)
-    expect((h.match(/choice-plate/g) ?? []).length).toBe(3)
+  it('«Книга», ручная раскладка: каждая плитка — в своей рамке .lay-tile', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
+    const { el, render } = mount()
+    await render(<OrderAnswer q={q} book tileRects={[rect(0), rect(1), rect(2)]} />)
+    const tiles = el.querySelectorAll('[data-lay="tile"]')
+    expect(tiles).toHaveLength(3)
+    expect(el.querySelectorAll('.choice-plate')).toHaveLength(3)
+    expect(Array.from(tiles, t => t.querySelector('.lay-tile-tx')?.textContent)).toEqual(['Два', 'Три', 'Один'])
   })
   it('другие темы: прежние строки .oi без плиток-свитков', () => {
     const h = renderToStaticMarkup(<OrderAnswer q={q} />)

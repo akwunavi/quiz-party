@@ -333,7 +333,7 @@ export async function finishMazeRound(gs: GameState, pack: LoadedPack): Promise<
     if (!done || done.stage !== 'done') throw new Error('Лабиринт не завершился (другой экран его перезаписал). Нажмите ещё раз')
     d = done
     try { await writeMazeResults(gs, d, ctx) } catch (e) {
-      throw new Error(`Итоги лабиринта не записались (${e instanceof Error ? e.message : 'нет связи'}) — раунд не завершён, нажмите ещё раз`)
+      throw new Error(`Итоги лабиринта не записались (${e instanceof Error ? e.message : 'нет связи'}) — раунд не завершён, нажмите ещё раз`, { cause: e })
     }
   }
   await afterRoundPlan(pack, gs, { phase: 'show_answers', resetMelody: true }).run()

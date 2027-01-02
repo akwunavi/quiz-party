@@ -6,13 +6,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Question } from '../../types/quiz'
-import { createQuestion, deleteQuestion, updateQuestion, updateRound, swapQuestions } from '../../lib/editorApi'
+import { createQuestion, deleteQuestion, updateRound } from '../../lib/editorApi'
 import {
   MAZE_EDIT_LIMITS, MAZE_TEAMS_HINT, fitMazeSetting, mazeCorrectAnswer, mazeEditorDefs, mazeSettingsPatch, mazeSettingsView,
   mazeTrackProblems, mazeTracksNeed, mazeTracksNote, type MazeNumKey,
 } from '../../lib/mazeEditor'
 import { mazeBankCount, takeMazeFromBank } from '../../lib/mazePool'
-import { swapChain } from './roundTile'
+import { moveQuestions } from '../../lib/moveRounds'
+import { useTrackEdits } from './useTrackEdits'
 import { EdIcon, Field, Group, IconBtn, InfoPop, Seg } from './EdUi'
 import { MediaSlot } from './QuestionForm'
 import { MelodyVariants } from './MelodyVariants'
@@ -66,31 +67,35 @@ export function MazeEditor({ pack, round, locked, onChanged, setOpen, onPreview 
   const [dropAt, setDropAt] = useState<number | null>(null)
   const canMove = !locked && uploading === 0
 
-  const addTrack = async () => { await createQuestion(roundRef.current.id, 'free_text'); onChanged() }
-
-  const patchQ = (q: Question, p: Partial<Question>) => void updateQuestion(q.id, p).then(onChanged)
-  const setCorrect = (q: Question, v: string) => patchQ(q, { answer: mazeCorrectAnswer(q.answer, v) })
-  const setAccept = (q: Question, next: string[]) => {
-    const a = q.answer.mode === 'free_text' ? q.answer : { mode: 'free_text' as const, correct: '', display: '' }
-    const { accept: _drop, ...rest } = a; void _drop
-    patchQ(q, { answer: (next.length ? { ...rest, accept: next } : rest) as Question['answer'] })
+  const addTrack = async () => {
+    if (busy.current) return
+    busy.current = true
+    try { await createQuestion(roundRef.current.id, 'free_text'); setError(''); onChanged() }
+    catch { setError('Не удалось подтвердить создание трека. Проверьте список.'); onChanged() }
+    finally { busy.current = false }
   }
-  /** Перенос i → j цепочкой перестановок соседних (как у плиток раундов, §3ha): позиции копий обновляются шаг за шагом. */
+
+  const { patchQ, error, setError } = useTrackEdits(round.pack_id, onChanged)
+  const setCorrect = (q: Question, v: string) => patchQ(q, base => ({ answer: mazeCorrectAnswer(base.answer, v) }))
+  const setAccept = (q: Question, next: string[]) => patchQ(q, base => {
+    const a = base.answer.mode === 'free_text' ? base.answer : { mode: 'free_text' as const, correct: '', display: '' }
+    const { accept: _drop, ...rest } = a; void _drop
+    return { answer: (next.length ? { ...rest, accept: next } : rest) as Question['answer'] }
+  })
   const move = async (from: number, to: number) => {
     if (!canMove || busy.current || from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return
     busy.current = true
     try {
-      const list = tracks.map(q => ({ id: q.id, position: q.position }))
-      for (const [a, b] of swapChain(from, to)) {
-        const x = list[a], y = list[b]
-        await swapQuestions(x, y)
-        list[a] = { id: y.id, position: x.position }; list[b] = { id: x.id, position: y.position }
-      }
+      setError('')
+      await moveQuestions(round.id, tracks, from, to)
+    } catch {
+      setError('Не удалось подтвердить порядок треков. Проверьте список.')
     } finally { busy.current = false; onChanged() }
   }
   const remove = async (q: Question, i: number) => {
     if (!confirm(`Удалить трек ${i + 1} безвозвратно?`)) return
-    await deleteQuestion(q.id); onChanged()
+    try { await deleteQuestion(q.id, round.id); setError(''); onChanged() }
+    catch { setError('Не удалось подтвердить удаление трека.') }
   }
 
   const bad = tracks.filter(q => mazeTrackProblems(q).length > 0).length
@@ -153,6 +158,7 @@ export function MazeEditor({ pack, round, locked, onChanged, setOpen, onPreview 
       </section>
 
       <section className="ed-card ed-themes-card">
+        {error && <div role="alert">{error}</div>}
         <div className="ed-ch"><h4>Треки</h4>
           <span className="ed-cnt" title="Треков в раунде">{tracks.length}</span>
           <InfoPop title="Трек лабиринта">Темы у трека нет: мелодия выпадает жребием из всех треков раунда. Загружай трек ПОЛНЫМ: отрывок берётся со случайной «звучащей» секунды.
@@ -172,7 +178,7 @@ export function MazeEditor({ pack, round, locked, onChanged, setOpen, onPreview 
                 const vkey = q.id
                 const accept = a?.accept ?? []
                 return (
-                  <div key={q.id} className="ed-trwrap" data-testid={`ed-maze-row-${i}`}>
+                  <div key={q.id} data-question-id={q.id} tabIndex={-1} className="ed-trwrap" data-testid={`ed-maze-row-${i}`}>
                     <div className={`ed-trow ed-trow-m ed-trow-maze${dropAt === i ? ' drop' : ''}`}
                       onDragOver={e => { if (dragRef.current !== null && canMove) { e.preventDefault(); setDropAt(i) } }}
                       onDrop={e => { e.preventDefault(); const f = dragRef.current; dragRef.current = null; setDropAt(null); if (f !== null) void move(f, i) }}>
@@ -182,7 +188,7 @@ export function MazeEditor({ pack, round, locked, onChanged, setOpen, onPreview 
                       <span className="ed-no">{i + 1}</span>
                       <MediaSlot label="" packId={pack.id} accept="audio/*" max={1} onBusy={onBusy} compact iconOnly
                         paths={q.media.question?.[0] ? [q.media.question[0]] : []}
-                        onChange={paths => patchQ(q, { media: { ...q.media, question: paths } })} />
+                        onChange={paths => patchQ(q, base => ({ media: { ...base.media, question: paths } }))} />
                       <CommitInput className="ed-ans" value={a?.correct ?? ''} disabled={locked} placeholder="правильный ответ" label={`Правильный ответ, трек ${i + 1}`}
                         testId={`ed-maze-answer-${i}`} onSave={v => setCorrect(q, v)} />
                       <span className="mel-track-ops ed-rowacts">

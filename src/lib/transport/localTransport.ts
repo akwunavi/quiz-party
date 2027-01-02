@@ -10,10 +10,8 @@
 //    той же локальной сети, если он не ответил за полтора секунды — скорее
 //    всего, просто упал (закрыли окно консоли), и нет смысла ждать так же
 //    долго, как для облака через мобильный интернет.
-//  - `roomId`/`gameId` в вызовах ИГНОРИРУЮТСЯ: один физический сервер = одна
-//    игра за вечер, отдельного понятия «комната» здесь нет (в отличие от
-//    облака, где на одном проекте может крутиться несколько командных
-//    квизов параллельно). Сервер всегда работает с ЕДИНСТВЕННОЙ сессией.
+//  - Одна локальная комната, в ней могут пройти несколько игр подряд.
+//    Списки команд и ответов фильтруем по gameId так же, как в облаке.
 //  - `readSession`/`listAnswers` используют `?since=<rev>` сервера и держат
 //    маленький локальный кеш «последнее известное значение»: если сервер
 //    ответил 204 (rev не изменился), отдаём то, что уже знаем — экономим
@@ -141,8 +139,9 @@ export const localTransport: RoomTransport = {
     return { ok: true, stateRev: body.state_rev ?? expectedRev + 1 }
   },
 
-  async listTeams(_gameId) {
-    return (await requestJson<Team[]>('/api/teams')) ?? []
+  async listTeams(gameId) {
+    const teams = (await requestJson<Team[]>('/api/teams')) ?? []
+    return teams.filter(team => team.game_id === gameId)
   },
 
   async upsertTeam(row: TeamUpsert) {
@@ -193,7 +192,10 @@ export const localTransport: RoomTransport = {
   },
 
   async patchAnswer(id, patch: AnswerPatch, options) {
-    const condition = options?.onlyUngraded ? '?onlyUngraded=1' : ''
+    const filters = new URLSearchParams()
+    if (options?.onlyUngraded) filters.set('onlyUngraded', '1')
+    if (options?.expectedAcceptedAt != null) filters.set('expectedAcceptedAt', options.expectedAcceptedAt)
+    const condition = filters.toString() ? `?${filters}` : ''
     await requestJson(`/api/answers/${encodeURIComponent(id)}${condition}`, { method: 'PATCH', body: JSON.stringify(patch) })
   },
 

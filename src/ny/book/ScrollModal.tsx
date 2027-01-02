@@ -2,8 +2,9 @@
 // Один компонент на все модальные состояния обеих механик (ставки, прослушивание, ответ, плитка...): портал в body, затемнение, свиток-фон,
 // текст и кнопки — обычный HTML внутри (children). Для других тем рисует прежний каркас (то, что было в MelodyRound/JeopardyRound).
 // `load` — «тяжесть» содержимого ('m' по умолчанию, 'l' — длинные списки ставок/ответов): свиток чуть крупнее, но не больше экрана.
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
+import { PreviewPortalRoot } from '../../components/previewPlayback'
 
 export type ScrollKind = 'mel' | 'jp' | 'grp' | 'mz'
 
@@ -19,8 +20,9 @@ export function estimateStep(need1: number, room: number): number {
 /** «Отпечаток» содержимого и области: пока он тот же, перемер не нужен. Не вызывает reflow, кроме clientWidth/Height (чистый лайаут). */
 function sigOf(el: HTMLElement): string {
   // + сумма высот детей при ТЕКУЩЕЙ ступени: подмена шрифта/перенос строк меняют её без изменения текста (один reflow на рендер)
+  const view = el.ownerDocument.defaultView ?? window
   let h = 0; for (const c of Array.from(el.children) as HTMLElement[]) h += c.offsetHeight
-  return `${el.textContent?.length ?? 0}|${el.children.length}|${h}|${el.clientWidth}x${el.clientHeight}|${window.innerWidth}x${window.innerHeight}`
+  return `${el.textContent?.length ?? 0}|${el.children.length}|${h}|${el.clientWidth}x${el.clientHeight}|${view.innerWidth}x${view.innerHeight}`
 }
 
 /** Первая ступень, при которой содержимое помещается в пергаментную область (чистая — для теста): `need(k)` — высота содержимого при масштабе k. */
@@ -43,6 +45,7 @@ export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '',
   container?: HTMLElement | null
   children: ReactNode
 }) {
+  const host = useContext(PreviewPortalRoot) ?? container ?? document.body
   const book = theme === 'ny_book'
   const th = `theme-${theme ?? 'classic'}`
   const inRef = useRef<HTMLDivElement>(null)
@@ -64,7 +67,7 @@ export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '',
         const sy = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1
         let sum = 0, n = 0
         for (const c of Array.from(el.children) as HTMLElement[]) { const h = c.getBoundingClientRect().height / (sy || 1); if (h) { sum += h; n++ } }
-        return sum + Math.max(0, n - 1) * (parseFloat(getComputedStyle(el).rowGap) || 0)
+        return sum + Math.max(0, n - 1) * (parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el).rowGap ?? '') || 0)
       }
       const need1 = need(1)
       let k: number = need1 <= room + 1 ? 1 : estimateStep(need1, room)
@@ -83,12 +86,23 @@ export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '',
     run(false)
   })
   useLayoutEffect(() => {
-    const redo = () => { sigRef.current = ''; fitRef.current?.(true) }
-    window.addEventListener('resize', redo)
-    void document.fonts?.ready.then(redo)
-    document.fonts?.addEventListener?.('loadingdone', redo)   // шрифт подгрузился уже после первого замера
-    return () => { window.removeEventListener('resize', redo); document.fonts?.removeEventListener?.('loadingdone', redo) }
-  }, [])
+    const view = host.ownerDocument.defaultView
+    const fonts = host.ownerDocument.fonts
+    let alive = true
+    const redo = () => {
+      if (!alive) return
+      sigRef.current = ''
+      fitRef.current?.(true)
+    }
+    view?.addEventListener('resize', redo)
+    void fonts?.ready.then(redo)
+    fonts?.addEventListener?.('loadingdone', redo)
+    return () => {
+      alive = false
+      view?.removeEventListener('resize', redo)
+      fonts?.removeEventListener?.('loadingdone', redo)
+    }
+  }, [host])
   return createPortal(
     book
       ? <div className={`${kind}-overlay mel-overlay bk-scroll-overlay ${th}`} onClick={onClose}>
@@ -97,6 +111,6 @@ export function ScrollModal({ theme, kind, load = 'm', modalRef, className = '',
       : <div className={`${kind}-overlay ${th}`}>
           <div ref={modalRef} className={`${kind}-modal ${className}`.trim()} style={style}>{children}</div>
         </div>,
-    container ?? document.body,
+    host,
   )
 }

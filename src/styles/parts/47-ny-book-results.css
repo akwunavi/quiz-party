@@ -95,7 +95,7 @@
 .theme-ny_book .bkr-final[data-ribbons="2"] { --rh: calc(150 * var(--u)); }
 .theme-ny_book .bkr-final[data-ribbons="2"][data-size="s"] { --rh: calc(128 * var(--u)); }
 .theme-ny_book .bkr-ribbon { --rs: calc(var(--rh) / 256); box-sizing: border-box; width: min(100%, calc(1260 * var(--u))); height: var(--rh);
-  border: solid transparent; border-width: 0 calc(175 * var(--rs)); border-image: url('/quiz-party/ny-book/lobby-ribbon.webp') 0 175 0 175 fill / 0 calc(175 * var(--rs)) 0 stretch;
+  border: solid transparent; border-width: 0 calc(175 * var(--rs)); border-image: url('/ny-book/lobby-ribbon.webp') 0 175 0 175 fill / 0 calc(175 * var(--rs)) 0 stretch;
   filter: drop-shadow(0 calc(8 * var(--u)) calc(8 * var(--u)) rgba(40, 14, 8, .38)); }
 .theme-ny_book .bkr-ribbon-in { --wh: calc(var(--rh) * .5); --md: calc(var(--rh) * .38); display: flex; align-items: baseline; box-sizing: border-box; height: 62%; margin-top: calc(var(--rh) * .07); padding-inline: calc(var(--rh) * .06); gap: calc(var(--rh) * .08); white-space: nowrap; }
 .theme-ny_book .bkr-ribbon-in .fin-medal { --mh: calc(var(--rh) * .58); align-self: center; }
@@ -125,7 +125,7 @@
 .theme-ny_book .host-screen.bkr-recap { gap: calc(8 * var(--u)); padding-top: calc(var(--bk-oy) + 150 * var(--u)); }
 .theme-ny_book .bkr-recap .bkr-kicker { font-size: calc(28 * var(--u)); display: flex; align-items: center; justify-content: center; gap: calc(24 * var(--u)); }
 .theme-ny_book .bkr-recap .bkr-kicker::before, .theme-ny_book .bkr-recap .bkr-kicker::after { content: '✦'; color: var(--bk-gold); letter-spacing: 0; font-size: .8em; }
-.theme-ny_book .bkr-sprig { flex: none; width: calc(136 * var(--u)); height: calc(68 * var(--u)); background: url('/quiz-party/ny-book/_tmp/sprig-berries.webp') center / contain no-repeat; transform: scaleX(-1); }
+.theme-ny_book .bkr-sprig { flex: none; width: calc(136 * var(--u)); height: calc(68 * var(--u)); background: url('/ny-book/_tmp/sprig-berries.webp') center / contain no-repeat; transform: scaleX(-1); }
 .theme-ny_book .bkr-sprig.r { transform: none; }
 .theme-ny_book .bkr-orn { display: flex; align-items: center; gap: calc(14 * var(--u)); width: calc(600 * var(--u)); height: calc(22 * var(--u)); }
 .theme-ny_book .bkr-orn i { flex: 1; height: calc(2 * var(--u)); background: linear-gradient(90deg, transparent, var(--bk-gold)); }
@@ -153,8 +153,8 @@
 .theme-ny_book .bkr-dot.on { display: flex; align-items: center; justify-content: center; width: calc(40 * var(--u)); height: calc(40 * var(--u)); color: #fff3d6; font: 700 calc(22 * var(--u)) / 1 var(--bk-serif);
   background: radial-gradient(circle at 35% 30%, #c4384a, var(--bk-red) 60%, var(--bk-red-3)); box-shadow: 0 0 0 calc(3 * var(--u)) var(--bk-gold), 0 0 0 calc(5 * var(--u)) rgba(42, 26, 10, .7), 0 calc(4 * var(--u)) calc(6 * var(--u)) rgba(60, 30, 10, .4); }
 .theme-ny_book .host-screen.bkr-screen > .bkr-corner { position: absolute !important; z-index: 0; /* !important: 14-theme-potter.css задаёт всем детям .host-screen position: relative с весом ≈ 0,11,0 */ top: calc(var(--bk-oy) + 58 * var(--u)); width: calc(288 * var(--u)); height: calc(238 * var(--u)); background: center / contain no-repeat; pointer-events: none; }
-.theme-ny_book .host-screen.bkr-screen > .bkr-corner.l { left: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/quiz-party/ny-book/_tmp/corner-l.webp'); }
-.theme-ny_book .host-screen.bkr-screen > .bkr-corner.r { right: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/quiz-party/ny-book/_tmp/corner-r.webp'); }
+.theme-ny_book .host-screen.bkr-screen > .bkr-corner.l { left: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/ny-book/_tmp/corner-l.webp'); }
+.theme-ny_book .host-screen.bkr-screen > .bkr-corner.r { right: calc(var(--bk-ox) + 84 * var(--u)); background-image: url('/ny-book/_tmp/corner-r.webp'); }
 
 /* 10.87: длинное название команды. useNameHyphen (lib/fitName.ts) ставит мягкие переносы U+00AD, когда одно слово ужалось ниже предела читаемости или не влезло на минимуме;
    hyphens:none выше глушит и их — включаем (только после подбора кегля: data-bk-fit). Не влезло и так — крайняя мера: слово ломается по буквам (лучше, чем вылет за рамку). Вес (0,3,0) выше базового (0,2,0). */

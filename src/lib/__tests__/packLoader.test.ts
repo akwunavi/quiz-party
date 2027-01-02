@@ -17,6 +17,10 @@ function makeBuilder<T>(result: T) {
     order: () => builder,
     in: () => builder,
     single: () => builder,
+    range: (first: number, last: number) => {
+      const rows = (result as { data: typeof questionsRow }).data
+      return Promise.resolve({ data: rows.slice(first, last + 1), count: rows.length, error: null })
+    },
     then: (resolve: (v: T) => void, reject: (e: unknown) => void) =>
       Promise.resolve(result).then(resolve, reject),
   }
@@ -69,6 +73,20 @@ describe('packLoader: порядок источников', () => {
     expect(localStorage.getItem('qp-pack-p1')).toBeNull()
   })
 
+  it('редактор видит последнюю страницу большого пакета вместе со скрытыми вопросами', async () => {
+    const { loadPack } = await import('../packLoader')
+    const { readPack } = await import('../packCache')
+    try {
+      for (let i = 1; i <= 1000; i++) questionsRow.push({
+        ...questionsRow[0], position: i, id: 'bulk-' + i, hidden: i % 2 === 0,
+      })
+      const loaded = await loadPack('p1', true, true)
+      expect(loaded.rounds[0].questions).toHaveLength(1001)
+      expect(loaded.rounds[0].questions[1000]).toMatchObject({ id: 'bulk-1000', hidden: true })
+      expect(await readPack('p1')).toBeFalsy()
+    } finally { questionsRow.splice(1) }
+  })
+
   it('второй вызов без force берёт из памяти — сеть не дёргается снова', async () => {
     const { loadPack } = await import('../packLoader')
     await loadPack('p1')
@@ -107,6 +125,44 @@ describe('packLoader: порядок источников', () => {
     const { loadPack } = await import('../packLoader')
     await expect(loadPack('p1', true, true)).rejects.toThrow('сеть недоступна')
     expect((await loadPack('p1', true)).id).toBe('p1')
+  })
+
+  it('телефон не получает старую полную копию ведущего, включая правильные ответы', async () => {
+    localStorage.setItem('qp-pack-p1', JSON.stringify({
+      ...packRow, rounds: [{ ...roundsRow[0], questions: [{ ...questionsRow[0], answer: { correct: 'А' } }] }],
+    }))
+    networkMode = 'fail'
+    const { loadPack } = await import('../packLoader')
+    expect((await loadPack('p1')).id).toBe('p1')
+    await expect(loadPack('p1', false, false, true)).rejects.toThrow('сеть недоступна')
+  })
+
+  it('при сбое сети телефон сохраняет доступ к своей копии без ответов', async () => {
+    const { savePack } = await import('../packCache')
+    await savePack('p1:p', { ...packRow, rounds: [] })
+    try {
+      networkMode = 'fail'
+      const { loadPack } = await import('../packLoader')
+      expect(await loadPack('p1', true, false, true)).toEqual({ ...packRow, rounds: [] })
+    } finally {
+      const { clearPack } = await import('../packCache')
+      await clearPack('p1:p')
+    }
+  })
+
+  it.each(['{', 'null', '{"id":"other","rounds":[]}', '{"id":"p1"}'])('не берёт повреждённую или чужую копию %s', async raw => {
+    localStorage.setItem('qp-pack-p1', raw)
+    networkMode = 'fail'
+    const { loadPack } = await import('../packLoader')
+    await expect(loadPack('p1')).rejects.toThrow('сеть недоступна')
+  })
+
+  it('недоступность хранилища не скрывает причину ошибки загрузки', async () => {
+    networkMode = 'fail'
+    const { loadPack } = await import('../packLoader')
+    const get = vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw Error('закрыто') })
+    try { await expect(loadPack('p1')).rejects.toThrow('сеть недоступна') }
+    finally { get.mockRestore() }
   })
 
   it('сеть недоступна и нигде ничего не сохранено — бросает исключение', async () => {

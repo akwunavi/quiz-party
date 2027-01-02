@@ -5,7 +5,7 @@ import { isPackPicture } from '../../lib/packMediaKind'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl, lenClass } from '../../lib/media'
 import { gotoAnswers } from '../../lib/gameActions'
-import { navFrom, patchSessionFrom, quietStale, StaleNavError } from '../../lib/navGuard'
+import { screenFrom, patchSessionFrom, quietStale, StaleNavError } from '../../lib/navGuard'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { GameState, SprintSettings, Question } from '../../types/quiz'
 import { createAudio } from '../../lib/audioSource'
@@ -102,29 +102,71 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
 
   const countdown = useSprintStart(gameState, startDelay, !preview && !manualStart)
 
-  useEffect(() => {
-    if (preview || !gameState.timer_started_at || !bgMusic || document.hidden) return
-    let cancelled = false
-    const a = createAudio(); a.src = mediaUrl(bgMusic)
-    a.loop = true; a.volume = .6
-    // play() асинхронный: пауза до его старта ничего не делает, а трек всё
-    // равно заиграет — уже поверх экрана разбора (та же гонка, что и с
-    // озвучкой вопроса, см. HostScreen.tsx/QuestionAudio).
-    a.play().then(() => {
-      if (cancelled) { try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-    }).catch(() => {})
-    return () => { cancelled = true; try { a.pause(); a.src = '' } catch { /* уже мёртв */ } }
-  }, [preview, gameState.timer_started_at, bgMusic])
+  // При каждом опросе приходит новый объект. Снимок для защиты перехода
+  // обновляем отдельно, а таймер привязываем к конкретному показу спринта.
+  const latest = useRef(gameState)
+  useEffect(() => { latest.current = gameState }, [gameState])
+  const { game_id, pack_id, round_number, question_index, timer_started_at, pause_ms } = gameState
+  const autoReview = !preview && gameState.phase === 'question' && !gameState.paused_at && !gameState.reveal
+  const due = autoReview && timer_started_at
+    ? Date.parse(timer_started_at) + (round.timer_seconds + afterTimer) * 1000 : null
 
   useEffect(() => {
-    if (preview || !gameState.timer_started_at || document.hidden) return
-    const endsAt = new Date(gameState.timer_started_at).getTime() + round.timer_seconds * 1000
-    const ms = endsAt - serverNow() + afterTimer * 1000
-    // 9.78: только если игра всё ещё на спринте — таймер мог пережить уход с пульта
-    const from = navFrom(gameState)
-    const t = setTimeout(() => { void gotoAnswers(0, false, from).catch(quietStale) }, Math.max(0, ms))
-    return () => clearTimeout(t)
-  }, [preview, gameState.timer_started_at])
+    if (due == null || !bgMusic) return
+    let cancelled = false
+    let timer: number
+    let audio: HTMLAudioElement | undefined
+    const sync = () => {
+      clearTimeout(timer)
+      const left = due - serverNow()
+      if (document.hidden || left <= 0) {
+        audio?.pause()
+        return
+      }
+      if (!audio) {
+        audio = createAudio()
+        audio.src = mediaUrl(bgMusic)
+        audio.loop = true
+        audio.volume = .6
+      }
+      const track = audio
+      // play() может завершиться после скрытия, перехода или дедлайна.
+      void track.play().then(() => {
+        if (cancelled || document.hidden || serverNow() >= due) track.pause()
+      }).catch(() => {})
+      timer = window.setTimeout(() => track.pause(), left)
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', sync)
+      if (audio) { audio.pause(); audio.src = '' }
+    }
+  }, [due, bgMusic, game_id, pack_id, round_number, question_index, timer_started_at, pause_ms])
+
+  useEffect(() => {
+    if (due == null) return
+    const from = screenFrom(latest.current)
+    let timer: number
+    let sent = false
+    const schedule = () => {
+      clearTimeout(timer)
+      if (document.hidden || sent) return
+      timer = window.setTimeout(() => {
+        if (document.hidden || sent) return
+        sent = true
+        void gotoAnswers(0, false, from).catch(quietStale)
+      }, Math.max(0, due - serverNow()))
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [due, game_id, pack_id, round_number, question_index, timer_started_at, pause_ms])
 
   if (pack.theme === 'theatre') {
     return <TheatreSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds}
@@ -134,9 +176,9 @@ export function SprintBoard({ pack, round, gameState, timerNode, preview }: {
   }
 
   // «Волшебный лес» (проектор): утверждённая поляна с одуванчиком; таймер рисунка — от того же timer_started_at,
-  // все эффекты выше (автостарт, музыка, переход к разбору) — общие. В предпросмотре редактора — прежний экран.
-  if (!preview && isForestTheme(pack.theme)) {
-    return <ForestSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds} startedAt={gameState.timer_started_at}
+  // все эффекты выше (автостарт, музыка, переход к разбору) — общие. В редакторе отсчёт заморожен.
+  if (isForestTheme(pack.theme)) {
+    return <ForestSprintBoard title={round.title_lines.join(' ')} seconds={round.timer_seconds} startedAt={preview ? null : gameState.timer_started_at}
       countdown={manualStart ? null : countdown}
       questions={questions.map(q => ({ text: q.question_text, img: sprintImg(q) }))} />
   }

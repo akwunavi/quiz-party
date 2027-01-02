@@ -42,8 +42,9 @@ def check(origin, pin, api, out):
         scenario('stakes_free', [question('Удвоение')]),
         scenario('sprint', [question('Старт'), question('Финиш')]),
         scenario('crossword', [dict(question('Нет'), hidden=True)]),
+        scenario('test_stop', [question('Только раз', 'choice', choices=options, correct_choice='А', display='Москва')], maxEdits=0),
     ]
-    api('pack/p', dict(id='p', name='Test', theme='classic', rounds=rounds, settings=dict(play_mode='phones')))
+    api('pack/p', dict(id='p', name='Test', theme='classic', rounds=rounds, settings=dict(play_mode='phones', max_edits=3)))
     errors = []
     offline = False
 
@@ -95,36 +96,48 @@ def check(origin, pin, api, out):
         shot('initial')
         fill(first, '  Рим  ')
         stored('Текст', 'Рим')
-        expect(first.get_by_role('status')).to_contain_text('Ответ доставленРим', timeout=12000)
+        expect(first.get_by_role('status')).to_have_accessible_name('Доставлено', timeout=12000)
+        expect(first.get_by_role('status').locator('svg path')).to_have_count(2)
+        stored('Текст', 'Рим')
         expect(first.locator('.pl-send')).to_be_disabled()
         first.get_by_placeholder('Ответ', exact=True).fill('Париж')
         expect(first.locator('.pl-draft')).to_be_visible()
-        expect(first.get_by_role('status')).to_contain_text('Рим')
+        # Подтверждение относится к сохранённому Риму, не к черновику «Париж».
+        previous = first.locator('.qp-checks[role=status]')
+        expect(previous).to_have_attribute('data-state', 'saved')
+        expect(previous.locator('svg path')).to_have_count(2)
+        expect(previous).to_be_hidden()
+        expect(first.get_by_role('status', name='Доставлено')).to_have_count(0)
+        stored('Текст', 'Рим')
         shot('draft')
         offline = True
         fill(first, 'Париж')
         # Запись в очередь происходит до POST. Дожидаемся сетевой ошибки
         # transport и повтора, чтобы reload не прервал перехват запроса.
-        expect(first.get_by_role('status')).to_contain_text('В очереди · повторим автоматическиПариж', timeout=12000)
+        expect(first.get_by_role('status')).to_have_attribute('data-state', 'sending', timeout=12000)
+        expect(first.get_by_role('status').locator('svg path')).to_have_count(1)
         page.wait_for_function("JSON.parse(localStorage.getItem('qp-answer-queue') || '[]').some(a=>a.answer_text==='Париж')")
         page.reload(wait_until='commit')
         expect(first.locator('.pl-input-col input')).to_have_value('Париж', timeout=90000)
         expect(first.locator('.pl-send')).to_be_disabled()
         stored('Текст', 'Рим')
-        expect(first.get_by_role('status')).to_contain_text('В очереди · повторим автоматическиПариж', timeout=12000)
+        expect(first.get_by_role('status')).to_have_attribute('data-state', 'sending', timeout=12000)
+        expect(first.get_by_role('status').locator('svg path')).to_have_count(1)
         assert page.locator('.pl-fb-toggle, .pl-fb-comment').count() == 0
         shot('offline')
         offline = False
         stored('Текст', 'Париж')
-        expect(first.get_by_role('status')).to_contain_text('Ответ доставленПариж', timeout=12000)
+        expect(first.get_by_role('status')).to_have_accessible_name('Доставлено', timeout=12000)
+        expect(first.get_by_role('status').locator('svg path')).to_have_count(2)
+        stored('Текст', 'Париж')
         shot('delivered')
         move(0, 1)
         opts = cards.nth(1).locator('.pl-opt')
         opts.first.tap()
         stored('Выбор', 'А')
-        receipt = cards.nth(1).locator('.pl-receipt')
+        receipt = cards.nth(1).locator('.qp-checks')
         expect(receipt).to_have_attribute('data-choice', 'saved')
-        assert receipt.evaluate('e => e.offsetHeight <= 1')
+        expect(receipt.locator('svg path')).to_have_count(2)
         assert opts.first.evaluate("""b => {
             const mark = getComputedStyle(b, '::after')
             return mark.maskImage !== 'none' && mark.opacity === '1' &&
@@ -156,7 +169,7 @@ def check(origin, pin, api, out):
         stored('Пары', '')
         cards.nth(4).locator('.pl-choices button').last.tap()
         stored('Буквы', 'В')
-        expect(cards.nth(4).locator('.pl-receipt')).to_have_attribute('data-choice', 'saved')
+        expect(cards.nth(4).locator('.qp-checks')).to_have_attribute('data-choice', 'saved')
         for k in 'АВБ':
             cards.nth(5).get_by_role('button', name=k, exact=True).tap()
         stored('Цепочка', 'АВБ')
@@ -165,6 +178,7 @@ def check(origin, pin, api, out):
         page.locator('.pl-wait').wait_for()
         move(1)
         page.get_by_text('Ставка', exact=True).first.wait_for()
+        expect(first).to_contain_text('правок: 0/3')
         fill(first, 'Луна')
         stored('Ставка', 'Луна')
         first.locator('.pl-stakes button').last.tap()
@@ -212,6 +226,17 @@ def check(origin, pin, api, out):
         move(4)
         page.get_by_text('В раунде нет вопросов').wait_for()
         shot('empty')
+        move(5)
+        first.get_by_text('Только раз', exact=True).wait_for()
+        single = first.locator('.pl-opt')
+        expect(single.first).to_be_enabled()
+        single.first.tap()
+        stored('Только раз', 'А')
+        expect(single.last).to_be_disabled()
+        page.reload(wait_until='commit')
+        expect(first.locator('.qp-checks')).to_have_attribute('data-choice', 'saved', timeout=15000)
+        expect(single.last).to_be_disabled()
+        print('Pack default, round override and first answer at limit 0 OK', flush=True)
         print('OK', flush=True)
         browser.close()
 

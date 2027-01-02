@@ -21,7 +21,17 @@ with local_game(sys.argv[1]) as (origin, pin, api), sync_playwright() as pw:
     p.add_init_script(f'localStorage.setItem("qp-local-pin","{pin}")')
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
+    # Нет местной копии и первый запрос пакета не прошёл. Восстанавливаем тот же сеанс.
+    blocked = '**/api/pack/one*'
+    p.route(blocked, lambda route: route.fulfill(status=503, json={'error': 'offline'}))
     p.goto(origin + '/quiz-party/#/admin', wait_until='commit')
+    load_status = p.locator('.adm-pad[role="status"]')
+    expect(load_status).to_contain_text('Не удалось загрузить игру', timeout=20000)
+    p.unroute(blocked)
+    load_status.get_by_role('button', name='Повторить', exact=True).tap()
+    expect(p.get_by_text('Перед стартом', exact=True)).to_be_visible(timeout=15000)
+    assert api('session')['game_id'] == 'old'
+    print('pack retry OK', flush=True)
 
     def open_picker():
         p.get_by_label('Ещё', exact=True).tap()

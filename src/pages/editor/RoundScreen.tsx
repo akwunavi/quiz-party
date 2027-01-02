@@ -1,6 +1,7 @@
+import { wagerSeconds } from '../../lib/wager'
 import {SpyEditor} from './SpyEditor'
 import { canEditPack, whyReadOnly } from '../../lib/packRights'
-import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import { metaLine } from '../../lib/packLoader'
 import { MELODY_VOID_RULE, MELODY_TOP_RULE_AUTO, melodyTopRuleText, rulesMentionTop, rulesMentionVoid } from '../../lib/melodyAuction'
@@ -11,7 +12,8 @@ import { supabase } from '../../lib/supabase'
 import { generateCrossword, type CrosswordInput } from '../../lib/crossword'
 import { QuestionForm } from './QuestionForm'
 import { QuestionPreview } from './QuestionPreview'
-import { MECH_SHORT, RowMenu } from './EditorApp'
+import { MECH_SHORT } from './editorLabels'
+import { RowMenu } from './RowMenu'
 import type { EditorUser } from '../../lib/auth'
 import { MediaSlot } from './QuestionForm'
 import type { CrosswordGrid, JeopardyTheme, RaceSettings } from '../../types/quiz'
@@ -46,16 +48,54 @@ export function answerSnippet(q: { answer: { mode: string } }): string {
   }
 }
 
-export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, onChanged }: {
-  loadError?: boolean
+export function RoundScreen({ pack, roundIdx, initialQuestionId, user, loadError = false, detachedRound, onDraft, onBack, onChanged }: {
+  initialQuestionId?: string
+  loadError?: boolean; detachedRound?: boolean; onDraft?: (roundId: string | null) => void
   pack: LoadedPack; roundIdx: number; user: EditorUser
   onBack: () => void; onChanged: () => void
 }) {
   const saved = pack.rounds[roundIdx]
+  const initialIndex = initialQuestionId ? saved.questions.findIndex(q => q.id === initialQuestionId && !q.hidden) : -1
+  const inlineTrack = ['melody_duel', 'maze', 'spy'].includes(saved.mechanic)
+  const direct = initialIndex >= 0 && !inlineTrack && !['jeopardy', 'melody', 'race'].includes(saved.mechanic)
+  const initialEdit = !loadError && canEditPack(user, pack)
+  // Треки редактируются в самом списке. Раскрываем нужную строку при входе.
+  useEffect(() => {
+    if (!initialQuestionId || !inlineTrack) return
+    const row = Array.from(document.querySelectorAll<HTMLElement>('.ed-round-page [data-question-id]'))
+      .find(x => x.dataset.questionId === initialQuestionId)
+    if (!row) return
+    if (row instanceof HTMLDetailsElement) row.open = true
+    row.focus({ preventScroll: true })
+    row.scrollIntoView?.({ block: 'center' })
+  }, [initialQuestionId, inlineTrack])
   const [raceDraft, setRaceDraft] = useState<RaceSettings | null>(null)
   const round = saved.mechanic === 'race' && raceDraft ? { ...saved, settings: raceDraft } : saved
-  const [openQIdx, setOpenQIdx] = useState<number | null>(null)
-  const [previewIdx, setPreviewIdx] = useState<number | null>(null)
+  // После обновления пакета другой редактор мог изменить порядок вопросов.
+  // Буфер формы всегда принадлежит исходному id, даже если его больше нет.
+  const [opened, setOpened] = useState<{ row: LoadedRound['questions'][number]; index: number } | null>(() =>
+    direct && initialEdit ? { row: saved.questions[initialIndex], index: initialIndex } : null)
+  const [createdId, setCreatedId] = useState<string | null>(null)
+  const intent = useRef(0)
+  const [protectedDraft, setProtectedDraft] = useState(false)
+  const protect = useCallback((value: boolean) => {
+    setProtectedDraft(value)
+    onDraft?.(value ? saved.id : null)
+  }, [onDraft, saved.id])
+  const openQIdx = opened ? round.questions.findIndex(q => q.id === opened.row.id) : -1
+  // У досок без вопросов индекс относится к самой доске. В остальных
+  // случаях перестановка не должна подменять вопрос под компоновкой.
+  const [preview, setPreview] = useState<{ id?: string; index: number } | null>(() =>
+    direct && !initialEdit ? { id: initialQuestionId, index: initialIndex } : null)
+  const previewIdx = preview?.id ? round.questions.findIndex(q => q.id === preview.id) : preview?.index ?? null
+  const setPreviewIdx = (index: number | null) => {
+    intent.current++
+    setCreatedId(null)
+    setPreview(index === null ? null : { id: round.questions[index]?.id, index })
+  }
+  useEffect(() => {
+    if (previewIdx === -1) setPreview(null)
+  }, [previewIdx])
   const [bankDialog, setBankDialog] = useState<{ roundId: string; sendId: string | null } | null>(null)
   const [view, setView] = useState<'questions' | 'rules'>('questions')   // вкладки тулбара: «Вопросы» / «Правила» (10.109)
   const [setOpen, setSetOpen] = useState(false)   // настройки раунда: по умолчанию свёрнуты (10.105); блок остаётся в DOM — несохранённые правила не теряются
@@ -75,7 +115,20 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
   // то же правило, что в списке пакетов и в политиках базы: статус «идёт
   // игра» больше не отбирает у редактора его собственный пакет
   const locked = loadError || !canEditPack(user, pack)
-  const openQuestion = (i: number) => locked ? setPreviewIdx(i) : setOpenQIdx(i)
+  useEffect(() => {
+    if (!createdId || locked || opened || preview || bankDialog) return
+    const index = round.questions.findIndex(q => q.id === createdId)
+    if (index < 0) return
+    setOpened({ row: round.questions[index], index })
+    setCreatedId(null)
+  }, [createdId, round.questions, locked, opened, preview, bankDialog])
+  const openQuestion = (i: number) => {
+    if (opened || preview) return
+    intent.current++
+    setCreatedId(null)
+    if (locked) setPreviewIdx(i)
+    else if (round.questions[i]) setOpened({ row: round.questions[i], index: i })
+  }
   const readOnlyWhy = whyReadOnly(user, pack)
 
 
@@ -143,11 +196,17 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
     await updateRound(round.id, p); onChanged()
   }
 
-  const addQuestion = async () => {
-    await createQuestion(round.id, defaultModeFor(round.mechanic))
-    onChanged()
-    if (!ownTracks) setOpenQIdx(round.questions.length)
+  const addQuestion = () => {
+    if (locked || rowBusy.current || opened || preview) return
+    setCreatedId(null)
+    const requested = ++intent.current
+    return changeRow(async () => {
+      const created = await createQuestion(round.id, defaultModeFor(round.mechanic))
+      // Открытие другого вопроса важнее запоздавшего ответа на создание.
+      if (!ownTracks && intent.current === requested) setCreatedId(created.id)
+    })
   }
+  const previewRound = () => setPreviewIdx(Math.max(0, round.questions.findIndex(q => !q.hidden)))
   const canPreview = noQuestions || round.questions.length > 0
   // штраф за ставки: предупреждение видно сразу при открытии раунда, а не в свёрнутых настройках (10.108)
   const stakesWarn = round.mechanic === 'stakes_unique'
@@ -167,25 +226,27 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
     round.off_scoreboard ? 'разогрев' : null,
     isDuel ? `ответ ${duelSettingsView(round.settings).answerSec} с · кругов ${duelSettingsView(round.settings).circles}` : null,
     isMaze ? `путь ${mazeSettingsView(round.settings).pathLen} · ответ ${mazeSettingsView(round.settings).answerSec} с` : null,
+    round.mechanic === 'wager' ? `ответ ${wagerSeconds(round.settings)} с` : null,
     round.timer_seconds && !noQuestions && !isBlitz && !isFourPics && !ownTracks && round.mechanic!=='wager' ? `таймер ${round.timer_seconds} с` : null,
     round.rules.some(r => r.trim()) ? `правил: ${round.rules.filter(r => r.trim()).length}` : null,
   ].filter(Boolean).join(' · ')
 
   return (
     <div className="ed-round-page">
-      {openQIdx !== null && round.questions[openQIdx] && (
+      {opened && (
         <div className="qm-backdrop"
           onMouseDown={e => { backdropDown.current = e.target === e.currentTarget }}
           onClick={e => {
             // закрываем только если и нажатие, и отпускание были на фоне
             // (иначе выделение текста, закончившееся на фоне, закрывало модалку)
-            if (e.target === e.currentTarget && backdropDown.current) setOpenQIdx(null)
+            if (e.target === e.currentTarget && backdropDown.current && !protectedDraft) setOpened(null)
             backdropDown.current = false
           }}>
           <div className="qm-window">
-            <QuestionForm pack={pack} round={round} qIdx={openQIdx}
-              onBack={() => { setOpenQIdx(null); onChanged() }} onChanged={onChanged}
-              onPreview={() => { setPreviewIdx(openQIdx); }} />
+            <QuestionForm key={opened.row.id} pack={pack} round={round} qIdx={openQIdx < 0 ? opened.index : openQIdx}
+              detached={detachedRound || openQIdx < 0 ? opened.row : undefined} onProtect={protect}
+              onBack={() => { setOpened(null); protect(false); onChanged() }} onChanged={onChanged}
+              onPreview={detachedRound || openQIdx < 0 ? undefined : () => setPreviewIdx(openQIdx)} />
           </div>
         </div>
       )}
@@ -195,12 +256,12 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
           onClose={() => setPreviewIdx(null)} />
       )}
       <header className="ed-hd ed-hd-round">
-        <button className="ico ed-ib ed-hd-back" aria-label="К пакету" data-tip="К пакету" onClick={onBack}><EdIcon name="back" size={18} /></button>
+        <button className="ico ed-ib ed-hd-back" aria-label="К пакету" data-tip="К пакету" onClick={() => { if (!opened && !preview) onBack() }}><EdIcon name="back" size={18} /></button>
         <Chip tone="accent">{MECH_SHORT[round.mechanic]}</Chip>
         <div className="ed-hd-t">
           <div className="ed-h">{isBank ? 'Рубрика' : 'Раунд'} {roundIdx + 1} · {round.title_lines.join(' ') || 'без названия'}</div>
         </div>
-        {canPreview && <button className="ico ed-ib ed-hd-eye" aria-label="Просмотр" data-tip="Просмотр" onClick={() => setPreviewIdx(0)}><EdIcon name="eye" /></button>}
+        {canPreview && <button className="ico ed-ib ed-hd-eye" aria-label="Просмотр" data-tip="Просмотр" onClick={previewRound}><EdIcon name="eye" /></button>}
       </header>
       <EdToolbar label="Действия раунда" compactMobile items={[
         { key: 'add', icon: 'plus', label: isSpy ? 'Добавить исполнителя' : ownTracks ? 'Добавить трек' : 'Добавить вопрос', short: isSpy ? 'Блок' : ownTracks ? 'Трек' : 'Вопрос', hidden: noQuestions || locked, onClick: () => void addQuestion() },
@@ -209,9 +270,10 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
         { key: 'questions', icon: 'list', label: isSpy ? 'Исполнители' : 'Вопросы', active: view === 'questions', onClick: () => setView('questions') },
         { key: 'rules', icon: 'scroll', label: 'Правила', active: view === 'rules', onClick: () => setView('rules') },
         { key: 'set', icon: 'sliders', label: 'Настройки', active: setOpen, onClick: () => setSetOpen(o => !o) },
-        { key: 'prev', icon: 'eye', label: 'Просмотр', hidden: !canPreview, onClick: () => setPreviewIdx(0) },
+        { key: 'prev', icon: 'eye', label: 'Просмотр', hidden: !canPreview, onClick: previewRound },
       ]} />
       <div className="ed-main">
+      {rowError && <p className="ed-note" role="alert">{rowError}</p>}
       {loadError && <div className="ed-card ed-retry" role="alert">Не удалось обновить вопросы. На экране прежние данные.
         <button type="button" className="ed-btn" onClick={onChanged}>Обновить список</button></div>}
       {readOnlyWhy && <div className="ed-note ed-note-lock"><EdIcon name="lock" /><span>{readOnlyWhy}</span></div>}
@@ -242,7 +304,13 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
               onChange={e => void patch({ off_scoreboard: e.target.checked })} /><span>Разогрев: баллы не идут в общий зачёт</span></label>} />
         </Group>
 
-        {round.mechanic==='wager'&&<p>10 тем, по одному вопросу со свободным ответом. По 60 секунд на ставки и ответ. Для игры нужны телефоны.</p>}
+        {round.mechanic === 'wager' && <Group title="Время и ответы">
+          <Field label="На ответ" help="После озвучки. Без озвучки отсчёт начинается сразу.">
+            <NumField value={wagerSeconds(round.settings)} min={5} max={600} suffix="сек" disabled={locked}
+              onCommit={v => void patch({ settings: { ...round.settings, wagerAnswerSec: v || 60 } as never })} />
+          </Field>
+          <p>10 тем, по одному вопросу со свободным ответом. На ставки 60 секунд. Для игры нужны телефоны.</p>
+        </Group>}
         {!noQuestions && !isBlitz && !isFourPics && !ownTracks && round.mechanic!=='wager' &&
           <Group title="Время и ответы">
             <Field label="Таймер" help="Секунды, можно ввести с клавиатуры (5–600).">
@@ -263,8 +331,14 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
               </select>
             </Field>}
             <Field label="Правок ответа" wide help="Сколько раз команда может переписать ответ. Стереть ответ можно всегда.">
-              <select value={(round.settings as { maxEdits?: number }).maxEdits ?? 2} disabled={locked} aria-label="Правок ответа"
-                onChange={e => void patch({ settings: { ...round.settings, maxEdits: Number(e.target.value) } as never })}>
+              <select value={(round.settings as { maxEdits?: number }).maxEdits ?? ''} disabled={locked} aria-label="Правок ответа"
+                onChange={e => {
+                  const settings = { ...round.settings } as Record<string, unknown>
+                  if (e.target.value === '') delete settings.maxEdits
+                  else settings.maxEdits = Number(e.target.value)
+                  void patch({ settings: settings as LoadedRound['settings'] })
+                }}>
+                <option value="">Из пакета · {pack.settings?.max_edits === -1 ? 'без ограничений' : pack.settings?.max_edits ?? 2}</option>
                 <option value={0}>без правок</option>
                 <option value={1}>1</option>
                 <option value={2}>2</option>
@@ -395,7 +469,6 @@ export function RoundScreen({ pack, roundIdx, user, loadError = false, onBack, o
           <span className="ed-sp" />
           {!isBank && !locked && <button type="button" className="ed-btn" onClick={() => setBankDialog({ roundId: round.id, sendId: null })} title="Взять вопросы из банка"><EdIcon name="bank" /><span>Из банка</span></button>}
         </div>
-        {rowError && <p className="ed-note" role="alert">{rowError}</p>}
         <div className="ed-list-rows">
         {round.questions.map((q, i) => (
           <div key={q.id} className={`ed-qrow${q.hidden ? ' dim' : ''}`}>

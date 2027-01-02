@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import type { useGameState } from '../../hooks/useGameState'
 import { enqueueAnswer } from '../../lib/answerQueue'
-import { jeopardyRef, jpLocate } from '../../lib/jeopardyRef'
+import { activeJeopardyTile, jeopardyRef, jpLocate } from '../../lib/jeopardyRef'
 import type { LoadedPack } from '../../lib/packLoader'
 import type { Team, JeopardyTheme } from '../../types/quiz'
 import { PlayerHeader } from './PlayerHeader'
@@ -18,21 +18,21 @@ export function JeopardyPlayer({ team, gameState, roundLabel, round }: {
 }) {
   const [edit, setDraft] = useState<string | null>(null)
   const [submitted, setSent] = useState<string | null>(null)
-  // плитка считается открытой, когда ведущий её запустил (пошёл таймер).
-  // Раньше поле ответа висело всегда — команда набирала ответ заранее,
-  // ещё не услышав трек.
-  const open = !!gameState.timer_started_at
+  // Пустой таймер, чужой номер или отсутствующая в пакете плитка —
+  // то же ожидание, что на пульте и проекторе.
+  const themes = (round?.settings as { themes?: JeopardyTheme[] })?.themes ?? []
+  const flat = activeJeopardyTile(gameState)
+  const at = flat == null ? null : jpLocate(themes, flat)
+  const open = at != null
   const sheet = useAnswers(open ? gameState.game_id : null, gameState.round_number, 3000, team.id)
   const ref = jeopardyRef(gameState.round_number, gameState.question_index)
   const saved = sheet.find(a => a.game_id === gameState.game_id && a.team_id === team.id &&
     a.round_number === gameState.round_number && a.question_ref === ref)?.answer_text
   const sent = submitted ?? saved
-  const draft = edit ?? sent ?? ''
-  // стоимость открытой плитки: по сквозному номеру находим её в темах
-  const themes = (round?.settings as { themes?: JeopardyTheme[] })?.themes ?? []
-  const value = jpLocate(themes, gameState.question_index)?.tile?.value
-  // при смене плитки очищаем поле, иначе уедет прошлый ответ
-  useEffect(() => { setDraft(null); setSent(null) }, [gameState.question_index])
+  const revealed = !!gameState.melody?.jp?.answer
+  const draft = revealed ? (sent ?? '') : (edit ?? sent ?? '')
+  const value = at?.tile.value
+  useEffect(() => { setDraft(null); setSent(null) }, [gameState.game_id, team.id, ref, open])
 
   if (!open) return (
     <div className="pl-root pl-calm">
@@ -61,13 +61,14 @@ export function JeopardyPlayer({ team, gameState, roundLabel, round }: {
           </div>
           <div className="pl-card-body">
             <div className="pl-input-col">
-              <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ответ" />
-              <button className="pl-send" disabled={!draft.trim() || draft.trim() === sent} onClick={() => {
+              <input value={draft} readOnly={revealed} onChange={e => setDraft(e.target.value)} placeholder="Ответ" />
+              <button className="pl-send" disabled={revealed || !draft.trim() || draft.trim() === sent} onClick={() => {
+                if (revealed) return
                 void enqueueAnswer({
                   team_id: team.id, game_id: gameState.game_id,
                   // ключ с номером раунда: два раунда «Своей игры» в одном
                   // паке иначе перетирали ответы друг друга (см. lib/jeopardyRef.ts)
-                  question_ref: jeopardyRef(gameState.round_number, gameState.question_index),
+                  question_ref: ref,
                   round_number: gameState.round_number, answer_text: draft.trim(),
                 })
                 setSent(draft.trim())

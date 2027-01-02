@@ -1,0 +1,129 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+// Pilot APKs use a temporary debug certificate. The independent stable line
+// always leaves Gradle unsigned. A release certificate never enters the build.
+def line = providers.gradleProperty('tvStable').getOrElse('false')
+if (!(line in ['true', 'false'])) throw new GradleException('Use -PtvStable=true or false')
+def stable = line == 'true'
+def releaseCode = providers.gradleProperty('tvVersionCode').getOrElse('')
+if (stable && (!(releaseCode ==~ /[1-9][0-9]{0,9}/) || releaseCode.toLong() > 2100000000L)) {
+    throw new GradleException('Stable build requires -PtvVersionCode=1..2100000000')
+}
+if (!stable && releaseCode) throw new GradleException('Use -PtvVersionCode only with -PtvStable=true')
+
+android {
+    namespace 'ru.quizparty.tv'
+    compileSdk 35
+    defaultConfig {
+        applicationId(stable ? 'ru.quizparty.tv' : 'ru.quizparty.tv.pilot')
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+        testInstrumentationRunner 'ru.quizparty.tv.SizeProbe'
+    }
+    // The test-only measurement APK targets the same package and disposable
+    // CI signer for both variants. No diagnostics or extra permissions ship.
+    testBuildType 'compact'
+    buildTypes {
+        compact {
+            initWith release
+            if (!stable) signingConfig signingConfigs.debug
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    applicationVariants.all { variant ->
+        if (variant.buildType.name == 'compact') {
+            variant.outputs.all {
+                versionCodeOverride = stable ? releaseCode.toInteger() : 6
+                versionNameOverride = stable ? "1.${releaseCode}" : '0.6'
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        // No debug-signed stable app, even when someone invokes 'assemble'.
+        if (variant.buildType == 'release' || (stable && variant.buildType != 'compact')) {
+            variant.enable = false
+        }
+    }
+}
+
+// Use the existing theatre artwork. The production web build is never copied.
+def art = tasks.register('stageTheatre', Sync) {
+    from('../../../public/theatre') {
+        include 'house.webp', 'lora-cyrillic-700-normal.woff2', 'lora-latin-700-normal.woff2'
+    }
+    into(layout.buildDirectory.dir('generated/theatre'))
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/theatre'))
+tasks.named('preBuild').configure { dependsOn(art) }
+
+// Package the shared mobile remote without the cloud client or editor.
+def remoteAssets = layout.buildDirectory.dir('generated/remote')
+def phone = tasks.register('bundlePhone', Exec) {
+    inputs.dir('../remote')
+    inputs.dir('../live')
+    inputs.dir('../../../scripts/tv-pilot/live')
+    def web = providers.environmentVariable('QUIZ_TV_WEB').getOrElse('../../../.tv-web')
+    inputs.dir(file("$web/src"))
+    inputs.dir(file("$web/local-server"))
+    inputs.dir(file("$web/public/fonts"))
+    inputs.files(fileTree("$web/public/bulldog") { include '**/*.json' })
+    inputs.file(file("$web/package-lock.json"))
+    inputs.files(fileTree('../../../src') {
+        include 'pages/admin/*.tsx', 'pages/admin/remote.css', 'pages/gamePause.css',
+                'components/SecretAnswer.tsx', 'hooks/useHideAnswers.ts',
+                'lib/clipboard.ts', 'lib/hideAnswers.ts', 'styles/parts/*admin.css'
+    })
+    inputs.file('../../../scripts/tv-pilot/build-remote.cjs')
+    outputs.dir(remoteAssets)
+    commandLine 'node', '../../../scripts/tv-pilot/build-remote.cjs', remoteAssets.get().asFile.absolutePath
+}
+android.sourceSets.main.assets.srcDir(remoteAssets)
+tasks.named('preBuild').configure { dependsOn(phone) }
+
+// At packaging time only. Higher priority than main assets, so one backdrop
+// goes into the APK. No transcoder, second resolution or network fetch on TV.
+def compactArtDir = layout.buildDirectory.dir('generated/compactTheatre')
+def background = file('../../../public/theatre/house.webp')
+def packBackground = tasks.register('packTvBackground', Exec) {
+    inputs.file(background)
+    inputs.property('width', 1280)
+    inputs.property('quality', 78)
+    inputs.files('src/main/assets/app.js', 'src/main/assets/library.js', 'src/main/assets/app.css',
+            '../../../scripts/tv-pilot/compact.cjs')
+    def target = compactArtDir.get().file('house.webp').asFile
+    outputs.dir(compactArtDir)
+    doFirst { target.parentFile.mkdirs() }
+    commandLine 'cwebp', '-quiet', '-resize', '1280', '0', '-m', '6',
+            '-q', '78', '-metadata', 'none', background.absolutePath, '-o', target.absolutePath
+    doLast {
+        project.exec {
+            commandLine 'node', '../../../scripts/tv-pilot/compact.cjs', target.parentFile.absolutePath, background.absolutePath
+        }
+    }
+}
+android.sourceSets.compact.assets.srcDir(compactArtDir)
+tasks.matching { it.name == 'preCompactBuild' }.configureEach { dependsOn(packBackground) }
+
+dependencies {
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
+
+tasks.withType(Test).configureEach {
+    testLogging { events 'passed', 'skipped', 'failed'; showStandardStreams = true; exceptionFormat = 'full' }
+}

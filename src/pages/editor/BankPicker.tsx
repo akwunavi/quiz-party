@@ -18,7 +18,22 @@ type Props = {
   onChanged: () => void
 }
 const title = (r: LoadedRound) => r.title_lines.join(' ') || 'Без названия'
-export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Props) {
+export function BankPicker(props: Props) {
+  const { game, user, round, sendId } = props
+  // При смене пакета, вопроса или прав нельзя переносить старый выбор.
+  const key = JSON.stringify([user.id, user.role, user.can_edit_all, game.id, game.is_private,
+    round.id, round.mechanic, sendId])
+  return <BankDialog key={key} {...props} />
+}
+
+async function readBank(id: string, owner: boolean) {
+  // У редактора собственный свежий снимок без игрового офлайн-кеша.
+  const bank = await loadPack(id, true, true)
+  if (bank.id !== id || bank.status !== 'bank' || (bank.is_private && !owner)) throw new Error()
+  return bank
+}
+
+function BankDialog({ game, user, round, sendId, onClose, onChanged }: Props) {
   const sending = sendId !== null
   const source = round.questions.find(q => q.id === sendId && !q.hidden)
   const [bank, setBank] = useState<LoadedPack | null>()
@@ -31,21 +46,23 @@ export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Pr
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState(false)
   const working = useRef(false)
+  const mounted = useRef(false)
+  const owner = user.role === 'owner'
   const dialog = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    mounted.current = true
     let alive = true
     const before = document.activeElement
     dialog.current?.focus()
     void (async () => {
       try {
-        const all = (await listBanks()).filter(p => !p.is_private || user.role === 'owner')
-        if (alive) setLibraries(all)
+        const all = (await listBanks()).filter(p => !p.is_private || owner)
+        if (!alive) return
+        setLibraries(all)
         const p = all[0]
         if (!p) { if (alive) setBank(null); return }
-        // В редакторе используем свежий снимок без игрового офлайн-кеша.
-        const full = await loadPack(p.id, true, true)
-        if (full.status !== 'bank') throw new Error()
+        const full = await readBank(p.id, owner)
         if (alive) setBank(full)
       } catch {
         if (alive) setErr('Не удалось открыть банк. Проверьте соединение и откройте его снова.')
@@ -53,9 +70,10 @@ export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Pr
     })()
     return () => {
       alive = false
+      mounted.current = false
       if (before instanceof HTMLElement) before.focus()
     }
-  }, [user.role])
+  }, [owner])
 
   const switchBank = async (id: string) => {
     if (working.current || uncertain) return
@@ -67,9 +85,7 @@ export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Pr
     setNewName('')
     setErr('')
     try {
-      const current = await loadPack(id, true, true)
-      if (current.status !== 'bank' || (current.is_private && user.role !== 'owner')) throw new Error()
-      setBank(current)
+      setBank(await readBank(id, owner))
     } catch { setErr('Не удалось сменить банк. Предыдущий банк остаётся открытым.') }
     finally { working.current = false; setBusy(false) }
   }
@@ -111,10 +127,12 @@ export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Pr
     working.current = true
     setBusy(true)
     try {
-      const current = bank ?? await getOrCreateBank()
-      if (!canEditPack(user, current)) throw new Error()
+      const current = await readBank(bank?.id ?? (await getOrCreateBank()).id, owner)
+      if (!mounted.current || !canEditPack(user, current)) throw new Error()
       const created = await createRound(current.id, 0, round.mechanic, newName.trim())
-      setBank(await loadPack(current.id, true, true))
+      const updated = await readBank(current.id, owner)
+      if (!updated.rounds.some(r => r.id === created.id)) throw new Error()
+      setBank(updated)
       setTarget(created.id)
     } catch {
       setUncertain(true)
@@ -123,7 +141,12 @@ export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Pr
   }
 
   const destination = rubrics.find(r => r.id === target)
-  const ready = sending ? !!(source && editable && destination && compatible(destination) && !hasCopy(destination)) : picked.size > 0
+  const ready = canEditPack(user, game) && (sending
+    ? !!(source && editable && destination && compatible(destination) && !hasCopy(destination))
+    : picked.size > 0 && selected.size === picked.size && [...picked].every(id => {
+        const q = byId.get(id)
+        return !!q && fitsBankTarget(q, round.mechanic, false) && !inRound.has(bankKey(q))
+      }))
   const submit = async (action: 'copy' | 'move') => {
     if (!bank || !ready || working.current || uncertain || (action === 'move' && !editable)) return
     const entries = sending && source ? [source] : [...picked].map(id => byId.get(id))
@@ -135,10 +158,13 @@ export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Pr
       const sources = sending ? [round] : rubrics.filter(r => entries.some(q => q?.round_id === r.id))
       const transfer = await prepareTransfer(action, user.id, sources, sending ? destination! : round, bank, game)
       for (const q of entries) {
+        // Пока ожидали предыдущую запись, редактор мог уйти из раунда.
+        if (!mounted.current) return
         if (!q) throw new Error()
         await transfer(q)
         done++
       }
+      if (!mounted.current) return
       onChanged()
       onClose()
     } catch {
@@ -206,7 +232,7 @@ export function BankPicker({ game, user, round, sendId, onClose, onChanged }: Pr
                       !checked && selected.has(bankKey(x)) ? 'Уже выбран' : ''
                     return (
                       <label key={x.id} className={`bank-item${checked ? ' on' : ''}`}>
-                        <input type="checkbox" checked={checked} disabled={disabled || !!mark} onChange={() => toggle(x.id)} />
+                        <input type="checkbox" checked={checked} disabled={disabled || (!checked && !!mark)} onChange={() => toggle(x.id)} />
                         <span className="bank-item-main">
                           <span className="bank-item-text">{x.question_text || <i>Только медиа</i>}</span>
                           <span className="ed-answer-chip">✓ <span>{bankAnswer(x) || '—'}</span></span>

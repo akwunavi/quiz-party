@@ -31,6 +31,13 @@
 .intro-eyebrow { font-family: 'Share Tech Mono', monospace; font-size: 12px; letter-spacing: .42em;
   text-transform: uppercase; color: #9a5cff; opacity: .85; }
 .intro-eyebrow::before { content: '// '; color: #ea580c; }
+.intro-flat-title {
+  max-width: 76vw;
+  text-align: center;
+  text-wrap: balance;
+  color: #fff;
+  font: 700 min(5.2vw, 9.5vh)/1.14 'Russo One', sans-serif;
+}
 .intro-frame { position: relative; min-height: .9em; }
 .intro-glyph { position: relative; margin: 0; font-family: 'Rajdhani', sans-serif; font-weight: 700;
   text-transform: uppercase; letter-spacing: .02em; color: #eef6f4; font-size: clamp(90px, 18vw, 220px);

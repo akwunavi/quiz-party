@@ -4,7 +4,8 @@
 // Пока файлы не загружены, контейнер невидим (нет прыжка раскладки); если файл не грузится 2.5 с — показываем что есть.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { hasAlpha } from '../../../lib/imgAlpha'
-import { FOLD_GAP, bookUnit } from './safeArea'
+import { FOLD_GAP } from './safeArea'
+import { useBookUnit } from '../useBookUnit'
 import { chooseLayout } from './mediaLayout'
 
 export interface MediaItem { src: string; marker?: string; caption?: string }
@@ -35,7 +36,8 @@ export function AdaptiveMedia({ items, spansFold = false, lettered = false, cros
     const ro = new ResizeObserver(measure); ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const u = bookUnit({ w: window.innerWidth, h: window.innerHeight })
+  const readUnit = useBookUnit()
+  const u = readUnit()
   const ready = ratios.every(r => r != null) || late
   const prev = useRef<string | null>(null)
   const lens = items.map(i => (i.caption ?? '').length)

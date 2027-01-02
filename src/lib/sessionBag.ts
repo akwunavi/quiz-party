@@ -34,11 +34,26 @@ let warnedNoCas = false
  *  `false` — `skipped`, ничего не пишется (10.126, «Дуэль мелодий»: пульт другого раунда не должен писать в мешок). */
 export type SessionGuard = (snap: GameState) => boolean
 
+// В облаке game_sessions.id — UUID комнаты. На локальном сервере одна
+// сессия с числовым id=1, как в историческом типе GameState.
+function belongsToRoom(state: GameState, roomId: string): boolean {
+  const id: unknown = state.id
+  return !!state.game_id && (typeof id !== 'string' || id.toLowerCase() === roomId.toLowerCase())
+}
+
 export async function updateMelodyBag(
   base: GameState | null, fn: BagFn, maxAttempts = 3, guardSession?: SessionGuard,
 ): Promise<BagResult> {
   const roomId = getRoomId()
+  // У двух комнат может совпасть state_rev. Проверяем источник до первой
+  // записи, в том числе у отложенной команды, вызванной уже после смены URL.
+  if (!roomId) return { status: 'skipped' }
   let snap = base ?? await room.readSession(roomId)
+  if (!snap || getRoomId() !== roomId || !belongsToRoom(snap, roomId)) return { status: 'skipped' }
+  const game = snap.game_id
+  const pauseMs = snap.pause_ms
+  const current = (s: GameState | null): s is GameState => !!s && getRoomId() === roomId &&
+    belongsToRoom(s, roomId) && s.game_id === game && !s.paused_at && s.pause_ms === pauseMs
 
   // Миграция 0014 не прогнана — деградация до старого поведения (слепая
   // запись), НО ПЕРЕД записью перечитываем сессию, а не доверяем `base`:
@@ -57,21 +72,20 @@ export async function updateMelodyBag(
       )
     }
     const fresh = await room.readSession(roomId)
-    if (guardSession && (!fresh || !guardSession(fresh))) return { status: 'skipped' }
-    const next = fn(fresh?.melody ?? {})
+    if (!current(fresh) || (guardSession && !guardSession(fresh))) return { status: 'skipped' }
+    const next = fn(fresh.melody ?? {})
     if (next === null) return { status: 'skipped' }
     await room.patchSession(roomId, { melody: next })
     return { status: 'written', next }
   }
 
-  const pauseMs = snap?.pause_ms
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    if (snap?.paused_at || snap?.pause_ms !== pauseMs) return { status: 'skipped' }
-    if (guardSession && (!snap || !guardSession(snap))) return { status: 'skipped' }
-    const next = fn(snap?.melody ?? {})
+    if (!current(snap) || !casEnabled(snap)) return { status: 'skipped' }
+    if (guardSession && !guardSession(snap)) return { status: 'skipped' }
+    const next = fn(snap.melody ?? {})
     if (next === null) return { status: 'skipped' }
 
-    const r = await room.casSession(roomId, snap!.state_rev as number, { melody: next })
+    const r = await room.casSession(roomId, snap.state_rev as number, { melody: next })
     if (r.ok) return { status: 'written', next }
 
     snap = r.current ?? await room.readSession(roomId)

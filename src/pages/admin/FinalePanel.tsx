@@ -1,9 +1,10 @@
+import { exactScreen } from '../../lib/navGuard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Hint, useHint } from '../../components/Hint'
 import { TeamName } from '../../components/TeamName'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
-import { runAction } from '../../lib/actionStatus'
+import { runHostAction } from '../../lib/actionStatus'
 import { chooseFinale, finaleGoto, setFinaleAuto } from '../../lib/finaleActions'
 import {
   clampStep, finaleFrom, finaleMode, finaleSettings, finaleSnapshot, nextStepLabel, raceRunning, type FinalePlan,
@@ -71,7 +72,7 @@ export function FinalePanel({ pack, gameId, teams, gameState }: {
           {(['secret', 'show', 'bar'] as const).map(key =>
             <button type="button" key={key} className={`adm-btn${mode === key ? ' primary' : ''}`}
               aria-pressed={mode === key} disabled={mode === key}
-              onClick={() => {if(confirm('Начать другой сценарий финала с первого шага?'))void runAction('сценарий финала', () => chooseFinale(gameState, key))}}>
+              onClick={() => {if(confirm('Начать другой сценарий финала с первого шага?'))runHostAction('сценарий финала', () => chooseFinale(gameState, key))}}>
               {{ secret: 'ТАЙНЫЙ ПОБЕДИТЕЛЬ', show: 'ШОУ (АВТО)', bar: 'НАГРАЖДЕНИЕ (БАР)' }[key]}
             </button>)}
           <div className="adm-dim">Другой сценарий начнётся с первого шага.</div>
@@ -85,9 +86,9 @@ export function FinalePanel({ pack, gameId, teams, gameState }: {
             </div>
             <div className="adm-two">
               <button className="adm-btn" disabled={step <= 0}
-                onClick={() => void runAction('шаг финала', () => finaleGoto(finaleFrom(gameState), step - 1))}>← НАЗАД</button>
+                onClick={() => runHostAction('шаг финала', () => finaleGoto(finaleFrom(gameState), step - 1))}>← НАЗАД</button>
               <MainButton className="adm-btn primary" disabled={step >= (bar ? places.length : scoredRounds + 1)}
-                onClick={() => void runAction('шаг финала', () => finaleGoto(finaleFrom(gameState), step + 1))}>
+                onClick={() => runHostAction('шаг финала', () => finaleGoto(finaleFrom(gameState), step + 1))}>
                 {bar ? (step < places.length - 1 ? 'СЛЕДУЮЩИЙ ПОБЕДИТЕЛЬ →' : 'ПОКАЗАТЬ ТАБЛИЦУ →') : 'ДАЛЬШЕ →'}
               </MainButton>
             </div>
@@ -122,7 +123,7 @@ export function FinalePanel({ pack, gameId, teams, gameState }: {
 
       <button className="adm-link danger" onClick={() => {
         if (confirm('Начать новую игру?\n\nКоманды и ответы сохранятся в базе. '
-          + 'История прошлых игр останется доступна.')) void runAction('новая игра', () => resetGame(gameId))
+          + 'История прошлых игр останется доступна.')) runHostAction('новая игра', () => resetGame(gameId, gameState ? exactScreen(gameState) : undefined))
       }}>⟲ НОВАЯ ИГРА</button>
     </div>
   )
@@ -154,7 +155,7 @@ function SecretFinaleControls({ plan, gameState }: {
         <button className="adm-btn"
           onClick={() => {
             if (step <= 0) { hint.show('Это начало финала — назад некуда.'); return }
-            void runAction('шаг финала', () => finaleGoto(from, step - 1))
+            runHostAction('шаг финала', () => finaleGoto(from, step - 1))
           }}>← НАЗАД</button>
         <MainButton className="adm-btn primary"
           onClick={() => {
@@ -163,23 +164,23 @@ function SecretFinaleControls({ plan, gameState }: {
               armed.current = Date.now()
               hint.show('Идёт гонка открытых раундов — она переключится сама. Нажми ещё раз, чтобы пропустить, или «Закончить сразу» — до таблицы.'); return
             }
-            void runAction('шаг финала', () => finaleGoto(from, step + 1))
+            runHostAction('шаг финала', () => finaleGoto(from, step + 1))
           }}>{label ?? 'ТАБЛИЦА НА ЭКРАНЕ'}</MainButton>
       </div>
       <button className="adm-btn" onClick={() => {
         if (step >= last) { hint.show('Таблица уже на экране.'); return }
         if (confirm('Пропустить анимацию и сразу показать итоговую таблицу?'))
-          void runAction('шаг финала', () => finaleGoto({ ...from, question_index: undefined }, last))
+          runHostAction('шаг финала', () => finaleGoto({ ...from, question_index: undefined }, last))
       }}>⏭ ЗАКОНЧИТЬ СРАЗУ</button>
       <label className="adm-check">
         <input type="checkbox" checked={auto}
-          onChange={e => void runAction('автораскрытие', () => setFinaleAuto(gameState, e.target.checked))} />
+          onChange={e => runHostAction('автораскрытие', () => setFinaleAuto(gameState, e.target.checked))} />
         Автоматическое раскрытие
       </label>
       <label>Пауза раскрытия
         <select value={finaleSettings(gameState)?.gapSec ?? 15} onChange={e=>{
           const seconds=Number(e.target.value)
-          void runAction('интервал раскрытия',()=>setFinaleAuto(gameState,auto,seconds))
+          runHostAction('интервал раскрытия',()=>setFinaleAuto(gameState,auto,seconds))
         }}>{Array.from({length:60},(_,i)=><option key={i} value={i+1}>{i+1} с</option>)}</select>
       </label>
       <div className="adm-dim">

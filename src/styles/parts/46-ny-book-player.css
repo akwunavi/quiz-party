@@ -32,7 +32,7 @@
   --sh: 48px; flex: 0 1 auto; display: flex; align-items: center; min-width: 0; max-width: calc(100% - 100px); height: var(--sh); box-sizing: border-box;
   padding: 0 2px; font: 600 20px / 1 var(--bk-name); letter-spacing: .005em; color: var(--fg);
   border: solid transparent; border-width: 0 calc(var(--sh) * .85);
-  border-image: url('/quiz-party/ny-book/hscroll.webp') 0 196 0 196 fill / 0 calc(var(--sh) * .85) stretch;
+  border-image: url('/ny-book/hscroll.webp') 0 196 0 196 fill / 0 calc(var(--sh) * .85) stretch;
   filter: drop-shadow(0 2px 3px rgba(60, 30, 10, .3));
 }
 .theme-ny_book .pl-hname .pl-team-icon.tm { --tm-d: 28px; margin-right: 8px; flex: none; }
@@ -86,7 +86,7 @@
 /* гирлянда: цепочка «фестонов» по ширине, фестон с бантом точно по центру (repeat-x от центра), высота 44 px */
 .theme-ny_book > .pl-center::before, .theme-ny_book > .pl-calm > .pl-header::after {
   content: ''; position: absolute; left: 0; right: 0; height: 44px; pointer-events: none; z-index: 1;
-  background: url('/quiz-party/ny-book/player-garland.webp') repeat-x center top / auto 100%;
+  background: url('/ny-book/player-garland.webp') repeat-x center top / auto 100%;
 }
 .theme-ny_book > .pl-center::before { top: calc(var(--pl-safe-t) - 2px); }
 .theme-ny_book > .pl-calm > .pl-header::after { top: calc(100% - 2px); }
@@ -94,8 +94,8 @@
 .theme-ny_book > .pl-center::after, .theme-ny_book > .pl-calm::after {
   content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 92px; pointer-events: none; z-index: 0;
   background:
-    url('/quiz-party/ny-book/player-tree.webp') no-repeat left 7% bottom 14px / auto 80px,
-    url('/quiz-party/ny-book/player-hill.webp') no-repeat center bottom / 100% auto;
+    url('/ny-book/player-tree.webp') no-repeat left 7% bottom 14px / auto 80px,
+    url('/ny-book/player-hill.webp') no-repeat center bottom / 100% auto;
 }
 .theme-ny_book > .pl-calm > .pl-list { padding-top: 44px; padding-bottom: calc(var(--pl-safe-b) + 104px); position: relative; z-index: 2; }
 .theme-ny_book > .pl-calm > .pl-notice { position: relative; z-index: 2; margin-top: 50px; padding: 0 16px; text-align: center; }

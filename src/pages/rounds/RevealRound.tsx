@@ -14,9 +14,9 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { room } from '../../lib/transport'
 import { autocheck } from '../../lib/autocheck'
 import { gotoQuestion } from '../../lib/gameActions'
-import { navFrom, quietStale } from '../../lib/navGuard'
-import { mediaScaleVar, mediaUrl } from '../../lib/media'
-import { FitImg } from '../../components/FitImg'
+import { exactScreen, quietStale } from '../../lib/navGuard'
+import { mediaUrl } from '../../lib/media'
+import { PictureGrid } from '../../components/PictureGrid'
 import { AfterRoundNav } from '../../components/AfterRoundNav'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
@@ -145,8 +145,8 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
   const word = q?.answer.mode === 'crossword_word' ? q.answer.word : ''
 
   // Оформление «Леса» и «Театра» получает общие фазы, автопереходы и результаты проверки.
-  // Для предпросмотра «Театра» длительность берём из настроек, живой таймер и гонг не запускаем.
-  if ((!preview && isForestTheme(pack.theme)) || pack.theme === 'theatre') {
+  // Для предпросмотра длительность берём из настроек, живой таймер и гонг не запускаем.
+  if (isForestTheme(pack.theme) || pack.theme === 'theatre') {
     const RevealView = pack.theme === 'theatre' ? TheatreReveal : ForestReveal
     const phaseSec = preview && rv.phase && rv.phase !== 'review'
       ? revealPhaseSec(s, rv.phase, !!rv.short) : rv.phaseSec ?? null
@@ -155,16 +155,16 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
       <>
         <RevealView key={pack.theme === 'theatre' ? q?.id : undefined} qid={q?.id ?? null} imgs={fImgs} phase={rv.phase ?? 1} startedAt={preview ? null : rv.startedAt ?? null} phaseSec={phaseSec}
           short={!!rv.short} settings={s} groups={revealGroups(word)} open={q?.service.openLetters ?? []} note={q?.answer_note || undefined}
-          answers={pack.theme === 'theatre' && paperMode ? [] : rows.map(a => {
+          answers={paperMode && (preview || pack.theme === 'theatre') ? [] : rows.map(a => {
             const team = teams.find(t => t.id === a.team_id)
             return { team: team?.name ?? '—', color: teamTone(team?.color), text: a.answer_text || '—', phase: a.stake, ok: a.is_correct }
           })} />
-        {!preview && q && <HostActions>
+        {!preview && q && rv.phase && <HostActions>
           {rv.phase === 'review' && isLast
             ? <AfterRoundNav pack={pack} gameState={gameState} />
             : <button onClick={() => {
               if (rv.phase === 'review') {
-                if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
+                if (!isLast) void gotoQuestion(gameState.question_index + 1, exactScreen(gameState)).catch(quietStale)
                 return
               }
               void saveReveal(gameState, revealNext(rv, s, shorten)).catch(quietStale)
@@ -193,7 +193,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
 
   const manualNext = () => {
     if (rv.phase === 'review') {
-      if (!isLast) void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)
+      if (!isLast) void gotoQuestion(gameState.question_index + 1, exactScreen(gameState)).catch(quietStale)
       return
     }
     void saveReveal(gameState, revealNext(rv, s, shorten)).catch(quietStale)
@@ -214,9 +214,7 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
           <div className="answers-main revealed rv-review-main" style={{ flex: 1.4, minHeight: 0 }}>
             {!manual && <>
               <div className={`rv-pics-box n${Math.min(imgs.length, 4)}`}>
-                <div className={`q-media-grid rv-pics n${Math.min(imgs.length, 4)}${imgs.length > 1 ? ' eq-row' : ''}`} style={mediaScaleVar(q)}>
-                  {imgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-                </div>
+                <PictureGrid q={q} files={imgs} layout="attempt-review" />
               </div>
               {cells}
               {hint && <div className="rv-hint"><AnswerNote text={hint} isBook={isBook} /></div>}
@@ -242,17 +240,13 @@ export function RevealBoard({ pack, round, gameState, timerNode, preview }: {
 
       {manualScreen
         ? <ManualPics theme={pack.theme} rects={manualScreen} items={(preview?.showAllPics ? imgs.map((_, i) => i) : revealVisibleIndices(imgs.length, phase)).map(i => ({ i, url: mediaUrl(imgs[i]) }))} />
-        : <div className={shownImgs.length <= 3
-        ? `q-media-grid n${shownImgs.length} eq-row` : 'q-media-grid rv-2x2'}
-        style={mediaScaleVar(q)}>
-        {shownImgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-      </div>}
+        : <PictureGrid q={q} files={shownImgs} layout="attempt" />}
 
       <RevealCells word={word} open={openLetters} phase={phase} />
 
       {/* Кнопки пишут в живую сессию (следующая фаза/следующий вопрос) —
           в предпросмотре не рендерятся вовсе (HANDOFF.md). */}
-      {!preview && <HostActions>
+      {!preview && rv.phase && <HostActions>
         <button onClick={manualNext}>Дальше →</button>
       </HostActions>}
     </div>

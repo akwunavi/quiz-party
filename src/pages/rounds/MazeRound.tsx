@@ -10,7 +10,7 @@ import { Maze as TheatreMaze } from '../../theatre/special/Maze'
 // времени, переход к следующему ходу по `nextAt`; автопроверка и починка итогов — `useMazeAutoJudge`. Ввод выбора вслух и ✓/✗ — пульт (этап 4).
 // Вне Театра используется классика: сцена обёрнута в `.theme-classic`, модалка получает `theme="classic"`.
 // Хореография (рост модалки, нить, раскрытие, «+0,5», медаль) играет только на переходе, увиденном ЭТОЙ вкладкой; перезагрузка показывает состояние сразу.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { loudStartFor, watchTracks } from '../../lib/loudAnalysis'
 import { preloadAudioAll } from '../../lib/audioSource'
 import { retryRoundTransition } from '../../lib/roundTransition'
@@ -22,6 +22,7 @@ import { mediaUrl } from '../../lib/media'
 import { scheduleAutoPass } from '../../lib/answerTimeout'
 import { serverNow } from '../../lib/serverClock'
 import { useAudioUnlock } from '../../components/AudioGate'
+import { PreviewPortalRoot } from '../../components/previewPlayback'
 import { useAnswers } from '../../hooks/useAnswers'
 import { useTeams } from '../../hooks/useTeams'
 import { useFitText } from '../../hooks/useFitText'
@@ -115,6 +116,7 @@ function MazeCard({ c, team, popKey, cardRef, showMedal, finished }: {
 /** `preview` — предпросмотр редактора (этап 6): тот же экран на подставном состоянии; ни звука, ни записи, ни опроса базы —
  *  каждый эффект ниже, который что-то пишет или играет, начинается с `if (preview || …) return`. */
 export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPack; round: LoadedRound; gameState: GameState; preview?: PreviewCtx }) {
+  const previewRoot = useContext(PreviewPortalRoot)
   const theatre = pack.theme === 'theatre'
   const scope = mazeScopeOf(gameState)
   const d = mazeOf(gameState.melody, scope)
@@ -419,7 +421,7 @@ export function MazeBoard({ pack, round, gameState, preview }: { pack: LoadedPac
         <MazeModal stage={modalStage} closing={presence.closing} digit={digit} color={color} name={viewing?.name ?? ''}
           pauseUntil={cur?.pauseUntil} pauseSec={cfg.pauseSec} deadline={cur?.deadline} answerSec={cfg.answerSec}
           outcome={scr.outcome} answer={answerStr} origin={origin} turnKey={`${cur?.turn}`} now={now} paper={paper}
-          container={preview ? document.querySelector<HTMLElement>('.pv-backdrop') : null} />
+          container={preview ? previewRoot ?? document.querySelector<HTMLElement>('.pv-backdrop') : null} />
       )}
 
       {/* Кнопки ведущего: «Старт» (idle), «Завершить раунд» (done). В предпросмотре — те же, но заморожены (`pv-actions-frozen`) */}

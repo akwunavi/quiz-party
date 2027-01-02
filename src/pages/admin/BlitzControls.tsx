@@ -5,8 +5,8 @@ import type { useGameState } from '../../hooks/useGameState'
 import { useTeams } from '../../hooks/useTeams'
 import { runAction } from '../../lib/actionStatus'
 import { blitzResults } from '../../lib/blitz'
-import { useBlitz, saveBlitz, saveBlitzResults } from '../../lib/blitzApi'
-import { afterBlitzFinished, blitzShownIds } from '../../lib/blitzPool'
+import { useBlitz, saveBlitz } from '../../lib/blitzApi'
+import { saveBlitzTurn } from '../../lib/blitzTurn'
 import {
   initBlitz, showQuestion, answerCorrect, answerWrong, skip, pauseForCheck,
   resumeAfterCheck, finishNoQuestions, pickNext, remainingCount, currentTeam, toResults,
@@ -53,24 +53,10 @@ export function BlitzControls({ round, gameState, onFinished }: {
     setState(next)                       // мгновенно в интерфейсе
     try {
       await runAction('ход блица', async () => {
-        await saveBlitz(gameState.game_id, gameState.round_number, next, gameState.pause_ms)
-        // Раунд закрылся — отправляем БАЛЛЫ за места в общий зачёт.
-        // Очки живут в blitz_state, а общий подсчёт читает только answers,
-        // поэтому итог кладём готовой строкой `q-blitz`.
-        if (next.finished && !state?.finished) {
-          // Одним upsert'ом через общую saveBlitzResults — здесь стояла
-          // построчная запись через очередь ответов, которая на параллельных
-          // вызовах теряет команды (см. HANDOFF §5 и коммент у функции).
-          await saveBlitzResults(gameState.game_id, gameState.round_number,
-            blitzResults(toResults(next), settings.timeoutPenalty ?? 10))
-          // 9.80 (ревью): итог пишет тот, кто нажал — значит и банк блица
-          // обновляет он же (досрочное «прервать» жмут именно здесь).
-          // В фоне: ошибка банка не должна выглядеть как сбой хода блица.
-          void afterBlitzFinished(round.id, blitzShownIds(state, next)).catch(err =>
-            console.warn('банк блица: не обновился —', err instanceof Error ? err.message : err))
-        }
+        await saveBlitzTurn(gameState, round.id, state, next, settings.timeoutPenalty ?? 10)
       })
-    } finally { setBusy(false) }
+    } catch { /* runAction показывает отказ. «Дальше» повторно сверяет итог. */ }
+    finally { setBusy(false) }
   }
 
   // ── Раунд ещё не начат: кубик выбирает первую команду ──
@@ -128,7 +114,7 @@ export function BlitzControls({ round, gameState, onFinished }: {
             ))}
           </tbody>
         </table>
-        <MainButton className="adm-btn primary" onClick={onFinished}>ДАЛЬШЕ →</MainButton>
+        <MainButton className="adm-btn primary" disabled={busy} onClick={onFinished}>ДАЛЬШЕ →</MainButton>
       </div>
     )
   }

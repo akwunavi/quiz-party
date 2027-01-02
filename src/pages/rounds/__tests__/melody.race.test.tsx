@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ComponentProps } from 'react'
+import { act, type ComponentProps, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
 import type { MelodyState } from '../../../types/quiz'
@@ -8,13 +8,13 @@ import { MelodyControls } from '../../admin/MelodyControls'
 import { _resetSharedAudioForTests } from '../../../lib/sharedAudio'
 
 type Change = (m: MelodyState) => MelodyState | null
-const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn(), list: vi.fn() }))
+const io = vi.hoisted(() => ({ click: vi.fn(), update: vi.fn(), play: vi.fn(), list: vi.fn(), preload: vi.fn(), loadAll: vi.fn(() => () => {}) }))
 vi.mock('../../../lib/sessionBag', () => ({ updateBoardAudio: async () => { throw new TypeError('offline') } }))
 vi.mock('../../../lib/transport', () => ({ room: { listTeams: async () => [{ id: 'a' }, { id: 'b' }], listAnswers: io.list } }))
 vi.mock('../../../lib/melodyActions', () => ({ updateMelody: io.update, melodyClick: io.click }))
 vi.mock('../../../lib/audioSource', () => ({
   onStopAll: vi.fn(), createAudio: () => new Audio(), playAudio: io.play,
-  preloadAudio: vi.fn(), preloadAudioAll: () => () => {}, SUPERSEDED: 'superseded',
+  preloadAudio: io.preload, preloadAudioAll: io.loadAll, SUPERSEDED: 'superseded',
 }))
 vi.mock('../../../lib/loudAnalysis', () => ({ watchTracks: () => () => {}, loudStartFor: () => null }))
 vi.mock('../../../lib/media', () => ({ mediaUrl: String }))
@@ -25,10 +25,18 @@ vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => [
 vi.mock('../../../hooks/useEnsureMelodyStars', () => ({ useEnsureMelodyStars: () => {} }))
 vi.mock('../../../hooks/useMelodyAutoJudge', () => ({ useMelodyAutoJudge: () => {} }))
 
+vi.mock('../../../forest/stage1/common', () => ({ useEntrance: () => ({ root: { current: null } }) }))
+vi.mock('../../../forest/stage2/Melody', () => ({
+  MEL_STAGE: new Set(['snippet']),
+  MelodyScene: ({ children, panel, onPick, n }: { children: ReactNode; panel: ReactNode; onPick?: unknown; n: number }) =>
+    <div data-forest data-clock={n} data-active={!!onPick}>{panel}{children}</div>,
+  MelPanel: ({ view }: { view: string }) => <span>{view}</span>,
+}))
+
 function props(melody: MelodyState) {
   return {
     pack: { theme: 'classic', settings: {} },
-    round: { title_lines: ['Музыка'], settings: { themes: [{ name: 'Кино', tracks: [{ audio: 'a' }, { audio: 'b' }] }] } },
+    round: { title_lines: ['Музыка'], settings: { themes: [{ name: 'Кино', tracks: [{ audio: 'a', correct: 'Первый' }, { audio: 'b', correct: 'Второй' }] }] } },
     gameState: { game_id: 'g', phase: 'question', round_number: 0, melody },
   } as unknown as ComponentProps<typeof MelodyBoard>
 }
@@ -57,6 +65,24 @@ it('запоздалый playing до завершения старого play �
   await act(async () => { audio.dispatchEvent(new Event('playing')) })
   expect(deadlines()).toHaveLength(1)
 })
+it('чинит очередь, если другой проектор сменил только порядок при прежних ставках', async () => {
+  const view = mount()
+  const show = (m: MelodyState) => view.render(<MelodyBoard {...props(m)} />)
+  const start: MelodyState = { stage: 'bids', key: '0-0', order: ['a'], turn: 0 }
+  await show(start)
+  const change = io.update.mock.calls.map(([, fn]) => fn as Change).find(fn => fn(start)?.order?.length === 2)!
+  const correct = change(start)!
+  await show(correct)
+  io.list.mockClear()
+  io.update.mockClear()
+  await show({ ...correct, order: [...correct.order!] })
+  expect(io.list).not.toHaveBeenCalled()
+  const stale = { ...correct, order: [...correct.order!].reverse() }
+  await show(stale)
+  expect(io.list).toHaveBeenCalledTimes(1)
+  expect(io.update.mock.calls.some(([, fn]) => (fn as Change)(stale)?.order?.[0] === correct.order![0])).toBe(true)
+})
+
 it('поздняя пересборка очереди проектора не откатывает клик с пульта или проектора', async () => {
   const view = mount()
   const m: MelodyState = { stage: 'bids', key: '0-0', order: ['a'], turn: 0 }
@@ -151,15 +177,18 @@ it('срок отрывка не продлевается от повторно�
   expect(io.update.mock.calls[1][1](playing)).toMatchObject({ stage: 'answering' })
 })
 
-it('после паузы на переданном ходу длинный трек продолжается с позиции в этой вкладке', async () => {
+it.each([false, true])('после паузы трек второй команды продолжается с прежней позиции, экран паузы был виден = %s', async sawPause => {
   const view = mount()
   const m: MelodyState = { key: '0-0', stage: 'passed', turn: 1, order: ['a', 'b'] }
   const p = props(m)
   await view.render(<MelodyBoard {...p} />)
   const audio: HTMLAudioElement = io.play.mock.calls[0][0]
   await act(async () => { audio.dispatchEvent(new Event('playing')); audio.currentTime = 8.5 })
-  await view.render(null)
-  await view.render(<MelodyBoard {...p} gameState={{ ...p.gameState, pause_ms: 5000 }} />)
+  if (sawPause) await view.render(null)
+  const continued = { ...p.gameState, pause_ms: sawPause ? 5000 : 100 }
+  await view.render(<MelodyBoard {...p} gameState={continued} />)
+  await view.render(<MelodyBoard {...p} gameState={{ ...continued }} />)
+  expect(io.play).toHaveBeenCalledTimes(2)
   expect(io.play.mock.calls[1][2]).toBe(8.5)
   await act(async () => { audio.dispatchEvent(new Event('ended')) })
   expect(io.update).toHaveBeenCalledTimes(1)
@@ -214,4 +243,97 @@ it('при обрыве во время проверки листа ждёт с�
   expect(change(m)).toMatchObject({ stage: 'passed', turn: 1 })
   expect(change({ ...m, deadline: 'shifted' })).toBeNull()
   expect(change({ ...m, answerClosed: true })).toBeNull()
+})
+
+it.each(['listen', 'passed'] as const)('опрос и буферизация не запускают второй трек (%s)', async stage => {
+  vi.useFakeTimers()
+  const view = mount()
+  const m: MelodyState = { key: '0-0', stage, order: ['a', 'b'], turn: stage === 'passed' ? 1 : 0,
+    startSec: 8, deadline: stage === 'listen' ? new Date(Date.now() + 8000).toISOString() : undefined }
+  const poll = (rev: number) => {
+    const p = props({ ...m, order: ['a', 'b'] })
+    return view.render(<MelodyBoard {...p} gameState={{ ...p.gameState, state_rev: rev }} />)
+  }
+  await poll(1)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  await poll(2)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  const audio: HTMLAudioElement = io.play.mock.calls[0][0]
+  await act(async () => { audio.dispatchEvent(new Event('playing')) })
+  await poll(3)
+  await act(async () => { audio.dispatchEvent(new Event('waiting')) })
+  await poll(4)
+  await act(async () => { audio.dispatchEvent(new Event('playing')) })
+  expect(io.play).toHaveBeenCalledTimes(1)
+  expect(io.loadAll).toHaveBeenCalledTimes(1)
+  expect(io.update).not.toHaveBeenCalled()
+  await act(async () => {
+    if (stage === 'passed') audio.dispatchEvent(new Event('ended'))
+    await vi.advanceTimersByTimeAsync(1100)
+  })
+  expect(io.update).toHaveBeenCalledTimes(1)
+  expect(io.update.mock.calls[0][1](m)).toMatchObject({
+    stage: stage === 'listen' ? 'bidding' : 'passed', deadline: expect.any(String),
+  })
+})
+
+it('с той же плиткой подгружает новый файл, старый опрос не гасит ставку', async () => {
+  vi.useFakeTimers()
+  const view = mount()
+  const next = props({ key: '0-0', stage: 'spinning', deadline: new Date(Date.now() + 4000).toISOString() })
+  const render = (audio: string) => {
+    const settings = { themes: [{ name: 'Кино', tracks: [{ audio, correct: 'Ответ' }] }] }
+    return view.render(<MelodyBoard {...next} round={{ ...next.round, settings }} />)
+  }
+  await render('a')
+  await render('c')
+  await render('c')
+  expect(io.preload.mock.calls.map(args => args[0])).toEqual(['a', 'c'])
+  expect(io.loadAll).toHaveBeenCalledTimes(2)
+  expect(io.play).not.toHaveBeenCalled()
+})
+
+it('запоздавшая проверка не отдаёт ход другой команде после смены игрока', async () => {
+  const view = mount()
+  let release!: (rows: unknown[]) => void
+  io.list.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  const m: MelodyState = { stage: 'answering', key: '0-0', order: ['a', 'b'],
+    deadline: new Date(Date.now() - 1000).toISOString() }
+  await view.render(<MelodyBoard {...props(m)} />)
+  await view.render(<MelodyBoard {...props({ ...m, order: ['b', 'a'], deadline: undefined })} />)
+  await act(async () => { release([]) })
+  expect(io.update).not.toHaveBeenCalled()
+})
+
+it('при долгом чтении ставок повторный опрос не отменяет закрытие и не пишет поверх нового трека', async () => {
+  const view = mount()
+  let release!: (rows: unknown[]) => void
+  io.list.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  const m: MelodyState = { stage: 'bidding', key: '0-0', deadline: new Date(Date.now() - 500).toISOString() }
+  const p = props(m)
+  await view.render(<MelodyBoard {...p} />)
+  await view.render(<MelodyBoard {...props({ ...m })} gameState={{ ...p.gameState, state_rev: 9 }} />)
+  expect(io.list).toHaveBeenCalledTimes(1)
+  await act(async () => { release([]) })
+  expect(io.update).toHaveBeenCalledTimes(1)
+  const [base, change] = io.update.mock.calls[0]
+  expect(base.state_rev).toBe(9)
+  expect(change(m)).toMatchObject({ stage: 'bids' })
+  expect(change({ ...m, key: '0-1' })).toBeNull()
+})
+
+it('лесной предпросмотр показывает длительность отрывка без действий ведущего и звука', async () => {
+  const view = mount()
+  const b = props({ key: '0-0', stage: 'snippet', snippetSec: 4, deadline: new Date(Date.now() + 10000).toISOString() })
+  await view.render(<MelodyBoard {...b} pack={{ ...b.pack, theme: 'enchanted_forest' }} preview={{ teams: [], answers: [] }} />)
+  const scene = view.el.querySelector<HTMLElement>('[data-forest]')!
+  expect(scene.textContent).toBe('snippet')
+  expect(scene.dataset.clock).toBe('4')
+  expect(scene.dataset.active).toBe('false')
+  expect(scene.querySelector('button')).toBeNull()
+  await view.render(null)
+  expect(io.play).not.toHaveBeenCalled()
+  expect(io.preload).not.toHaveBeenCalled()
+  expect(io.update).not.toHaveBeenCalled()
+  expect(io.click).not.toHaveBeenCalled()
 })

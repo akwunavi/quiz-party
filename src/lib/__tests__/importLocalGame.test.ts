@@ -106,6 +106,55 @@ describe('summarizeLocalImport', () => {
 })
 
 describe('importLocalGame', () => {
+  it('отделяет текущую игру в старом смешанном файле до сводки и записи', async () => {
+    const game_id = exportFixture.session.game_id
+    const active = { ...exportFixture.teams[0], game_id }
+    const older = { ...active, id: 'old', game_id: 'previous' }
+    const answer = { ...exportFixture.answers[0], game_id, stake: 0, is_correct: false }
+    const original = JSON.stringify({
+      ...exportFixture,
+      teams: [older, active],
+      answers: [
+        { ...answer, game_id: 'previous', team_id: older.id },
+        { ...answer, game_id: 'previous', question_ref: 'q-2' },
+        answer,
+      ],
+    })
+    const data = parseLocalExport(original)
+    const summary = await summarizeLocalImport(data)
+    expect(summary).toMatchObject({ teamsCount: 1, answersCount: 1, blitzRoundsCount: 1, excludedRows: 3 })
+    expect(summaryText(summary)).toContain('Пропущено записей других игр: 3')
+    await importLocalGame(data)
+    expect(roomMock.upsertTeam).toHaveBeenCalledTimes(1)
+    expect(roomMock.upsertTeam).toHaveBeenCalledWith(expect.objectContaining({ id: active.id, game_id }))
+    expect(roomMock.upsertAnswers).toHaveBeenCalledWith([
+      expect.objectContaining({ team_id: 'cloud-Орлы', game_id, question_ref: 'q-1', stake: 0, is_correct: false }),
+    ])
+    expect(roomMock.writeBlitz).toHaveBeenCalledWith(game_id, 1, { order: [] })
+    expect(JSON.stringify(data)).toBe(original)
+  })
+
+  it('не пишет даже команды, если игры нельзя однозначно разделить', async () => {
+    const game_id = exportFixture.session.game_id
+    const active = { ...exportFixture.teams[0], game_id }
+    const older = { ...active, id: 'old', game_id: 'previous' }
+    const answer = { ...exportFixture.answers[0], game_id }
+    for (const rows of [
+      { teams: [active, older], answers: [exportFixture.answers[0]] },
+      { teams: [active, { ...older, id: active.id }], answers: [answer] },
+      { teams: [active, older], answers: [{ ...answer, team_id: older.id }] },
+      { teams: [older], answers: [] },
+    ]) {
+      const data = { ...exportFixture, ...rows }
+      await expect(summarizeLocalImport(data)).rejects.toThrow()
+      await expect(importLocalGame(data)).rejects.toThrow()
+    }
+    expect(roomMock.upsertTeam).not.toHaveBeenCalled()
+    expect(roomMock.upsertAnswers).not.toHaveBeenCalled()
+    expect(roomMock.writeBlitz).not.toHaveBeenCalled()
+    expect(roomMock.patchSession).not.toHaveBeenCalled()
+  })
+
   it('заливает команды первыми, перекладывает team_id в ответах, пишет блиц и сессию', async () => {
     await importLocalGame(exportFixture)
 
@@ -138,6 +187,46 @@ describe('importLocalGame', () => {
       answers: [{ team_id: 'ghost', question_ref: 'q-1', round_number: 0, answer_text: 'x' }],
     }
     await expect(importLocalGame(broken)).rejects.toThrow(/неизвестную команду/)
+  })
+
+  it('считает и загружает один итог на каждый блиц, включая старые локальные игры', async () => {
+    const row = { team_id: 'local-1', question_ref: 'q-blitz', round_number: 1, answer_text: 'место 2', stake: 7 }
+    const data = { ...exportFixture, answers: [
+      row, { ...row, question_ref: 'q-blitz-1', answer_text: 'место 1', stake: 10 },
+      { ...row, round_number: 2 },
+    ] }
+    roomMock.listAnswers.mockResolvedValue([{
+      ...row, round_number: 2, id: 'existing', game_id: data.session.game_id, is_correct: null, updated_at: 'x',
+    }])
+    expect(await summarizeLocalImport(data)).toMatchObject({ answersCount: 2, answersOverwritten: 1 })
+    await importLocalGame(data)
+    expect(roomMock.upsertAnswers.mock.calls[0][0]).toMatchObject([
+      { question_ref: 'q-blitz-1', round_number: 1, stake: 10 },
+      { question_ref: 'q-blitz-2', round_number: 2, stake: 7 },
+    ])
+    expect(row.question_ref).toBe('q-blitz')
+  })
+
+  it('до записи проверяет состав блица и переносит все ссылки на id команды', async () => {
+    const state = { order: ['local-1'], left: { 'local-1': 8000 }, correct: { 'local-1': 2 },
+      missed: { 'local-1': 0 }, timedOutTeam: 'local-1' }
+    const load = (value: object) => parseLocalExport(JSON.stringify({
+      ...exportFixture, blitz: [{ round_number: 1, state: value }],
+    }))
+    for (const change of [
+      { missed: { ghost: 1 } }, { timedOutTeam: 'local-2' }, { left: undefined },
+      { order: ['local-1', 'local-1'] }, { correct: { 'local-2': 1 } },
+    ]) {
+      const bad = load({ ...state, ...change })
+      await expect(summarizeLocalImport(bad)).rejects.toThrow('блице')
+      await expect(importLocalGame(bad)).rejects.toThrow('блице')
+    }
+    expect(roomMock.upsertTeam).not.toHaveBeenCalled()
+    await importLocalGame(load(state))
+    expect(roomMock.writeBlitz).toHaveBeenCalledWith('local-game-1', 1, {
+      order: ['cloud-Орлы'], left: { 'cloud-Орлы': 8000 }, correct: { 'cloud-Орлы': 2 },
+      missed: { 'cloud-Орлы': 0 }, timedOutTeam: 'cloud-Орлы',
+    })
   })
 
   it('не вызывает upsertAnswers, если ответов нет', async () => {

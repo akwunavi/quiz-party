@@ -101,6 +101,19 @@ beforeEach(() => {
 const { localTransport } = await import('../localTransport')
 
 describe('localTransport: контракт', () => {
+  it('условный PATCH передаёт серверное время без потери точности', async () => {
+    await localTransport.upsertAnswers([{
+      team_id: 't', game_id: 'g1', question_ref: 'q-1', round_number: 1, updated_at: 't1', answer_text: 'Рим',
+    }])
+    const [row] = await localTransport.listAnswers('g1', 1)
+    const expectedAcceptedAt = '2026-09-10T12:00:00.123456+03:00'
+    await localTransport.patchAnswer(row.id, { is_correct: true }, { onlyUngraded: true, expectedAcceptedAt })
+    const [url, options] = vi.mocked(fetch).mock.lastCall!
+    const params = new URL(String(url), 'http://local').searchParams
+    expect(Object.fromEntries(params)).toEqual({ onlyUngraded: '1', expectedAcceptedAt })
+    expect(JSON.parse(String(options?.body))).toEqual({ is_correct: true })
+  })
+
   it('сценарий: команда → 2 ответа → патч → патч сессии → чтение', async () => {
     const team = await localTransport.upsertTeam({ name: 'Синие', color: '#123', game_id: 'g1', last_seen_at: null })
     expect(team.name).toBe('Синие')
@@ -141,6 +154,7 @@ describe('localTransport: контракт', () => {
     const second = await localTransport.upsertTeam({ id: 'dev-1', name: 'Красные', color: '#f00', game_id: 'g1', last_seen_at: '2026-01-01' })
     expect(second.id).toBe(first.id)
     expect(await localTransport.listTeams('g1')).toHaveLength(1)
+    expect(await localTransport.listTeams('g2')).toEqual([])
   })
 
   it('PATCH session: melody заменяется ЦЕЛИКОМ (Р1, 9.60) — второй патч стирает первый', async () => {

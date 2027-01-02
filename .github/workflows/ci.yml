@@ -1,7 +1,7 @@
-# CI: типы + тесты + сборка на каждый пуш.
-# Деплой (docs/) делается локально стандартной цепочкой, как в старом проекте —
-# CI страхует: красный билд = в docs/ не выкладываем.
+# Публикация запускается отдельно. Обе сборки используют одинаковые проверки.
 name: ci
+permissions:
+  contents: read
 on:
   push:
     branches: [main]
@@ -10,13 +10,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx tsc --noEmit
-      # Линтер: ловит хук после раннего return (React #310) — тесты его не видят.
-      # Падает только на ошибках; предупреждения деплою не мешают.
-      - run: npx eslint .
-      - run: npx vitest run
-      - run: npx vite build
+      - run: npm run check
+      - run: npm run build:verified

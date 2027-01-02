@@ -5,6 +5,8 @@
 // `Date.now()` везде, где сравниваются разные устройства. Источник — функция
 // `server_now()` (миграция 0016) или `/api/server-now` локального сервера бара.
 // Не получилось (миграция не прогнана, офлайн) — поправка 0, всё как раньше.
+import { createPollLoop } from './pollLoop'
+
 let offsetMs = 0
 let synced = false
 let bestRtt = Infinity     // задержка лучшего замера — одиночный плохой замер при возврате вкладки его не затирает
@@ -52,11 +54,22 @@ export async function syncServerClock(attempts = 3): Promise<boolean> {
   return true
 }
 
-/** Запустить один раз при старте приложения: замер сейчас, потом раз в 5 минут и при возврате вкладки. */
+/** До первой синхронизации очередь не может отличить закрытый приём от
+ * спешащих часов. После обрыва не ждём очередного пятиминутного замера. */
 export function startServerClock(): void {
   if (started || typeof window === 'undefined') return
   started = true
-  void syncServerClock()
-  window.setInterval(() => { void syncServerClock() }, 5 * 60_000)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void syncServerClock(1) })
+  const period = 5 * 60_000
+  let attempts = 3
+  const loop = createPollLoop(async () => {
+    const count = attempts
+    attempts = 3
+    if (!await syncServerClock(count) && !synced) throw new Error('Время сервера пока недоступно')
+  }, () => {}, {
+    intervalMs: period, failsBeforeBackoff: 1, backoffStepsMs: [1500, 5000, 30000, period],
+  })
+  const check = () => { attempts = 1; loop.refresh() }
+  window.addEventListener('online', check)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check() })
+  void loop.poll()
 }

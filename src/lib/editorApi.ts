@@ -13,7 +13,7 @@ import { DUEL_ROUND_DEFAULTS } from './duelEditor'
 import { MAZE_ROUND_DEFAULTS } from './mazeEditor'
 import { DOG_NAMES, DEFAULT_COURSE_SEC, raceArenaId } from './bulldog/config'
 
-async function log(entity: string, entity_id: string, action: string, diff?: unknown) {
+export async function log(entity: string, entity_id: string, action: string, diff?: unknown) {
   const { data } = await supabase.auth.getUser()
   if (!data.user) return
   await supabase.from('edit_log').insert({
@@ -67,52 +67,36 @@ export async function createPack(name: string): Promise<Pack> {
 }
 
 export async function renamePack(id: string, name: string) {
-  const { error } = await supabase.from('packs').update({ name }).eq('id', id)
+  const { error } = await supabase.from('packs').update({ name }).eq('id', id).select('id').single()
   if (error) throw error
   void log('pack', id, 'update', { name })
 }
 
 export async function setPackStatus(id: string, status: Pack['status']) {
-  const { error } = await supabase.from('packs').update({ status }).eq('id', id)
+  const { error } = await supabase.from('packs').update({ status }).eq('id', id).select('id').single()
   if (error) throw error
   void log('pack', id, 'status', { status })
 }
 
-export async function setPackSettings(id: string, settings: Record<string, unknown>) {
-  const { error } = await supabase.from('packs').update({ settings }).eq('id', id)
+export async function setPackSettings(id: string, settings: Record<string, unknown>, expected?: string) {
+  const update = supabase.from('packs').update({ settings }).eq('id', id)
+  const { error } = await (expected ? update.eq('updated_at', expected) : update).select('id').single()
   if (error) throw error
   void log('pack', id, 'update', { settings: Object.keys(settings) })
 }
 
 export async function setPackTheme(id: string, theme: string) {
-  const { error } = await supabase.from('packs').update({ theme }).eq('id', id)
+  const { error } = await supabase.from('packs').update({ theme }).eq('id', id).select('id').single()
   if (error) throw error
 }
 
 /** Дублирование пакета целиком (раунды + вопросы). */
 export async function duplicatePack(id: string): Promise<Pack> {
-  const { data: src } = await supabase.from('packs').select('*').eq('id', id).single()
-  const { data: rounds } = await supabase.from('pack_rounds')
-    .select('*').eq('pack_id', id).order('position')
-  const copy = await createPack(`${src!.name} (копия)`)
-  for (const r of rounds ?? []) {
-    const { data: newRound, error } = await supabase.from('pack_rounds').insert({
-      ...stripIds(r), pack_id: copy.id,
-    }).select().single()
-    if (error) throw error
-    const { data: qs } = await supabase.from('pack_questions')
-      .select('*').eq('round_id', r.id).order('position')
-    for (const q of qs ?? []) {
-      await supabase.from('pack_questions').insert({ ...stripIds(q), round_id: newRound.id })
-    }
-  }
-  void log('pack', copy.id, 'duplicate', { from: id })
-  return copy
-}
-
-function stripIds<T extends { id?: string }>(row: T): Omit<T, 'id'> {
-  const { id: _id, ...rest } = row
-  return rest
+  const { data, error } = await supabase.rpc('duplicate_editor_pack', { p_pack_id: id })
+  if (error) throw error
+  if (!data || typeof data.id !== 'string' || data.id === id) throw new Error('Создание копии не подтверждено')
+  void log('pack', data.id, 'duplicate', { from: id })
+  return data as Pack
 }
 
 // ── Раунды ──
@@ -127,9 +111,10 @@ function stripIds<T extends { id?: string }>(row: T): Omit<T, 'id'> {
  *  Аргумент position оставлен для совместимости с вызовами, но
  *  игнорируется: единственный источник истины — сама таблица. */
 export async function createRound(pack_id: string, _position: number, mechanic: MechanicKey, title: string) {
-  const { data: maxRow } = await supabase.from('pack_rounds')
+  const { data: maxRow, error: readError } = await supabase.from('pack_rounds')
     .select('position').eq('pack_id', pack_id)
     .order('position', { ascending: false }).limit(1).maybeSingle()
+  if (readError) throw readError
   const position = ((maxRow as { position?: number } | null)?.position ?? -1) + 1
 
   const defaults: Record<string, unknown> = mechanic === 'stakes_unique'
@@ -146,7 +131,7 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
     : mechanic === 'blitz'
       ? { teamSeconds: 60, timeoutPenalty: 10 }
     : mechanic === 'anagram'
-      ? { mode: 'standard', pointsPerQuestion: 1, hintIntervalSec: 10, maxEdits: 2 }
+      ? { mode: 'standard', pointsPerQuestion: 1, hintIntervalSec: 10 }
     : mechanic === 'melody_duel'
       ? { ...DUEL_ROUND_DEFAULTS }   // 10.130: автопроверка в шаблоне НОВОГО раунда включена (рекомендация, решение ведущего не принято)
     : mechanic === 'spy' ? { discussionSec: 60, spyPoints: 1 }
@@ -167,29 +152,46 @@ export async function createRound(pack_id: string, _position: number, mechanic: 
 }
 
 export async function updateRound(id: string, patch: Partial<RoundBase>) {
-  const { error } = await supabase.from('pack_rounds').update(patch).eq('id', id)
+  const { error } = await supabase.from('pack_rounds').update(patch).eq('id', id).select('id').single()
   if (error) throw error
   void log('round', id, 'update', patch)
 }
 
+type Positioned = { id: string; position: number }
+
+async function swapPositions(
+  kind: 'round' | 'question', parent: string, a: Positioned, b: Positioned,
+) {
+  if (!parent || !a.id || !b.id || a.id === b.id || a.position === b.position) {
+    throw new Error('Проверьте выбранные позиции')
+  }
+  const { data, error } = await supabase.rpc('swap_editor_positions', {
+    p_kind: kind, p_parent_id: parent, p_first: a.id, p_second: b.id,
+    p_first_position: a.position, p_second_position: b.position,
+  })
+  if (error) throw error
+  if (data === 'unchanged') return
+  if (data !== 'saved') throw new Error('Порядок изменился. Обновите список.')
+  void log(kind, a.id, 'update', { position: b.position, exchangedWith: b.id })
+}
+
 export async function swapRounds(a: RoundBase, b: RoundBase) {
-  // unique(pack_id, position): через временную позицию
-  await updateRound(a.id, { position: -1 })
-  await updateRound(b.id, { position: a.position })
-  await updateRound(a.id, { position: b.position })
+  if (a.pack_id !== b.pack_id) throw new Error('Раунды из разных пакетов')
+  return swapPositions('round', a.pack_id, a, b)
 }
 
 export async function deleteRound(id: string) {  // только owner (RLS)
-  const { error } = await supabase.from('pack_rounds').delete().eq('id', id)
+  const { error } = await supabase.from('pack_rounds').delete().eq('id', id).select('id').single()
   if (error) throw error
 }
 
 // ── Вопросы ──
 export async function createQuestion(round_id: string, mode: NewQuestionMode = 'free_text') {
   // позиция: max по всем (включая скрытые) + 1 — иначе конфликт unique(round_id, position)
-  const { data: maxRow } = await supabase.from('pack_questions')
+  const { data: maxRow, error: readError } = await supabase.from('pack_questions')
     .select('position').eq('round_id', round_id)
     .order('position', { ascending: false }).limit(1).maybeSingle()
+  if (readError) throw readError
   const position = (maxRow?.position ?? -1) + 1
   const answer = mode === 'crossword_word'
     ? { mode, word: '' }
@@ -290,7 +292,8 @@ export async function prepareTransfer(
   const keys = new Set(existing.filter(q => !q.hidden).map(bankKey))
   return async (question: Question) => {
     const { id, round_id } = question
-    if (!sourceRounds.some(r => r.id === round_id)) throw new Error('Вопрос из другой рубрики')
+    const source = sourceRounds.find(r => r.id === round_id)
+    if (!source) throw new Error('Вопрос из другой рубрики')
     const { data: row, error: readError } = await supabase.from('pack_questions').select('*')
       .eq('id', id).eq('round_id', round_id).eq('hidden', false).single()
     if (readError) throw readError
@@ -299,33 +302,34 @@ export async function prepareTransfer(
     if (key !== bankKey(question) || !fitsBankTarget(src, target.mechanic, toBank) || keys.has(key)) {
       throw new Error('Список вопросов изменился')
     }
-    const destination = { round_id: target.id, position }
-    if (action === 'move') {
-      const { error } = await supabase.from('pack_questions').update(destination)
-        .eq('id', id).eq('round_id', round_id).eq('hidden', false).select('id').single()
-      if (error) throw error
-      void log('question', id, 'update', { from: round_id, to: target.id })
-    } else {
-      const { data, error } = await supabase.from('pack_questions').insert({
-        ...destination, question_text: src.question_text, media: src.media, answer: src.answer,
-        answer_note: src.answer_note, service: src.service ?? {}, is_final_question: src.is_final_question ?? false,
-      }).select('id').single()
-      if (error) throw error
-      void log('question', data.id, 'duplicate', { from: id })
+    const { data: result, error } = await supabase.rpc('transfer_editor_question', {
+      p_action: action, p_question_id: id, p_target_id: target.id, p_position: position,
+      p_expected: {
+        round: round_id, source: source.pack_id, target: target.pack_id, bank: library.id,
+        sourceMechanic: source.mechanic, targetMechanic: target.mechanic,
+        sourcePrivate: !!(toBank ? current : library).is_private,
+        targetPrivate: !!(toBank ? library : current).is_private,
+        question: src,
+      },
+    })
+    if (error) throw error
+    if (typeof result !== 'string' || !result || (action === 'move') !== (result === id)) {
+      throw new Error('Список вопросов или доступ изменились. Обновите список.')
     }
+    if (action === 'move') void log('question', id, 'update', { from: round_id, to: target.id })
+    else void log('question', result, 'duplicate', { from: id })
     keys.add(key)
     position++
   }
 }
 
-/** Поменять два вопроса местами. Как и у раундов, через временную позицию:
- *  на паре (round_id, position) висит unique, прямой обмен упрётся в него. */
 export async function swapQuestions(
-  a: { id: string; position: number }, b: { id: string; position: number }, roundId?: string,
+  a: Positioned & { round_id?: string }, b: Positioned & { round_id?: string }, roundId: string,
 ) {
-  await updateQuestion(a.id, { position: -1 } as never, roundId)
-  await updateQuestion(b.id, { position: a.position } as never, roundId)
-  await updateQuestion(a.id, { position: b.position } as never, roundId)
+  if ((a.round_id && a.round_id !== roundId) || (b.round_id && b.round_id !== roundId)) {
+    throw new Error('Вопросы из разных раундов')
+  }
+  return swapPositions('question', roundId, a, b)
 }
 
 /** Выгрузка пакета в CSV для Excel.
@@ -411,13 +415,20 @@ export async function fetchReport(pack: LoadedPack, selected?: string) {
 export function exportPackJson(pack: LoadedPack) {
   return JSON.stringify({
     exported_at: new Date().toISOString(),
-    pack: { name: pack.name, theme: pack.theme, settings: pack.settings },
+    pack: { id: pack.id, name: pack.name, theme: pack.theme, status: pack.status, settings: pack.settings },
     rounds: pack.rounds.map(r => ({
+      id: r.id, position: r.position, title_lines: r.title_lines,
       title: r.title_lines.join(' '), mechanic: r.mechanic,
+      rules_audio: r.rules_audio, answers_reveal: r.answers_reveal, meta_line_override: r.meta_line_override,
       timer_seconds: r.timer_seconds, off_scoreboard: r.off_scoreboard,
       rules: r.rules, settings: r.settings,
       questions: r.questions.map(q => ({
-        position: q.position, text: q.question_text, answer: q.answer,
+        id: q.id, position: q.position, text: q.question_text, answer: q.answer,
+        is_final_question: q.is_final_question,
+        service: {
+          topic: q.service?.topic, word1: q.service?.word1, word2: q.service?.word2,
+          layout: q.service?.layout, openLetters: q.service?.openLetters,
+        },
         note: q.answer_note, media: q.media, hidden: q.hidden,
         played_at: q.played_at,
       })),

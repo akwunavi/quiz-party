@@ -13,9 +13,9 @@ vi.mock('../../../lib/transport', () => ({ room }))
 vi.mock('../../../lib/gameActions', () => ({ gotoAnswers: vi.fn() }))
 vi.mock('../../../lib/audioSource', () => ({ createAudio: vi.fn() }))
 vi.mock('../../../lib/media', () => ({ lenClass: () => '', mediaUrl: (s: string) => s }))
-vi.mock('../../../forest/config', () => ({ isForestTheme: () => false }))
+vi.mock('../../../forest/config', () => ({ isForestTheme: (theme: string) => theme === 'enchanted_forest' }))
 vi.mock('../../../theatre/speed/Speed', () => ({ TheatreSprintBoard: () => null }))
-vi.mock('../../../forest/rounds/ForestRounds', () => ({ ForestSprintBoard: () => null }))
+vi.mock('../../../forest/rounds/ForestRounds', () => ({ ForestSprintBoard: ({ startedAt }: { startedAt: string | null }) => startedAt === null ? 'Поляна' : 'Идёт отсчёт' }))
 
 const start = Date.parse('2026-02-01T10:00:00Z')
 const game: GameState = {
@@ -27,8 +27,8 @@ const round: LoadedRound = { id: 'r', pack_id: 'p', position: 1, mechanic: 'spri
   settings: { startDelaySec: 5 }, timer_seconds: 120, rules: [], rules_audio: null, off_scoreboard: false,
   answers_reveal: 'after_round', meta_line_override: null, status: 'ready' }
 
-function board(gs: GameState, paper = false, preview?: PreviewCtx) {
-  const pack: LoadedPack = { id: 'p', name: 'Пакет', status: 'active', theme: 'classic', rounds: [round],
+function board(gs: GameState, paper = false, preview?: PreviewCtx, theme: LoadedPack['theme'] = 'classic') {
+  const pack: LoadedPack = { id: 'p', name: 'Пакет', status: 'active', theme, rounds: [round],
     created_at: game.updated_at, updated_at: game.updated_at,
     settings: { play_mode: paper ? 'paper' : 'phones' } }
   return <SprintBoard pack={pack} round={round} gameState={gs} timerNode={null} preview={preview} />
@@ -93,6 +93,16 @@ it('не запускает таймер в бумажном режиме и п�
   await advance(6000)
   await render(board(game, false, {} as PreviewCtx))
   await advance(6000)
+  expect(room.readSession).not.toHaveBeenCalled()
+  expect(room.casSession).not.toHaveBeenCalled()
+  expect(room.patchSession).not.toHaveBeenCalled()
+})
+
+it('лесной предпросмотр показывает поляну без отсчёта и записи в игру', async () => {
+  const { render, el } = mount()
+  await render(board({ ...game, timer_started_at: game.updated_at }, false, {} as PreviewCtx, 'enchanted_forest'))
+  expect(el.textContent).toBe('Поляна')
+  await advance(130000)
   expect(room.readSession).not.toHaveBeenCalled()
   expect(room.casSession).not.toHaveBeenCalled()
   expect(room.patchSession).not.toHaveBeenCalled()

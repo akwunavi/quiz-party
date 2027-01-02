@@ -9,6 +9,7 @@ export function Sign({item, position, state = 'still', index = 0, dx = 0, dy = 0
   state?: 'drop'|'lift'|'lit'|'move'|'still'
 }) {
   return <div className="th-hanger" aria-hidden={state==='lift'||undefined} data-key={item.key} data-motion={state} style={{
+    '--swing': (5.8 + (index * 7 % 5) * .32) + 's',
     '--delay': (Math.min(index,5) * 85) + 'ms', '--dx': dx * 100 + '%', '--dy': dy * 100 + '%',
   } as CSSProperties}>
     <div className="th-prop">
@@ -33,7 +34,7 @@ export function Hanging({q, shown, teams, media, final = false}: {
   const winner = shown && a.mode === 'choice' && order.find(c => c.key === a.correct_choice)
   const cols = signColumns(order, !!teams || !!media)
   const rows = Math.ceil(order.length / cols)
-  const note = shown && [a.mode === 'choice' && a.display !== (winner && winner.text) ? a.display : '', q.answer_note].filter(Boolean).join(' · ')
+  const note = shown && [a.mode === 'choice' && !winner ? a.display : '', q.answer_note].filter(Boolean).join(' · ')
   return <div className="th-fly" data-review={shown || undefined} data-final={final || undefined}>
     {q.question_text.trim() && <Fit className="th-scroll">{q.question_text}</Fit>}
     <div className="th-production">

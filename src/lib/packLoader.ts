@@ -53,8 +53,9 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
       const { data: rpcData, error: rpcErr } = await supabase.rpc('player_pack_questions', { p_pack_id: packId })
       if (!rpcErr && Array.isArray(rpcData)) questions = rpcData
     }
-    if (includeHidden && pack.status === 'bank') {
-      // В банке суммарное количество вопросов по рубрикам может превысить лимит PostgREST.
+    if (includeHidden) {
+      // Редактору и проверке нужен весь пакет вместе с черновиками. Ограничение
+      // выдачи PostgREST действует и на банк, и на большие пакеты с «Блицем».
       questions = await statBatches<Question>(roundIds, ids =>
         statPages<Question>((a, b) => supabase.from('pack_questions')
           .select('*', { count: 'exact' }).in('round_id', ids)
@@ -93,12 +94,19 @@ export async function loadPack(packId: string, force = false, includeHidden = fa
       const cached = await readPack<LoadedPack>(storeId)
       if (cached) { memCache.set(cacheKey, cached); return cached }
     } catch { /* IndexedDB недоступен — пробуем localStorage ниже */ }
-    const cachedLs = localStorage.getItem(LS_KEY(packId))
-    if (cachedLs) {
-      const loaded = JSON.parse(cachedLs) as LoadedPack
-      memCache.set(cacheKey, loaded)
-      return loaded
-    }
+    // До разделения ролей в localStorage сохранялся полный пакет. Телефон
+    // может восстановиться только из своей копии IndexedDB выше.
+    if (forPlayer) throw err
+    try {
+      const cachedLs = localStorage.getItem(LS_KEY(packId))
+      if (cachedLs) {
+        const loaded = JSON.parse(cachedLs) as LoadedPack
+        if (loaded?.id === packId && Array.isArray(loaded.rounds)) {
+          memCache.set(cacheKey, loaded)
+          return loaded
+        }
+      }
+    } catch { /* Закрытый или повреждённый старый кеш не подменяет ошибку сети. */ }
     throw err
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { AfterRoundActions, AfterRoundNav } from '../../components/AfterRoundNav'
 import { HostActions } from '../../components/screens/ProjectorControls'
 import { displayAnswer } from '../../components/screens/QuestionScreen'
@@ -10,8 +10,8 @@ import { useTeams } from '../../hooks/useTeams'
 import { createAudio } from '../../lib/audioSource'
 import { autocheck } from '../../lib/autocheck'
 import { blitzResults } from '../../lib/blitz'
-import { useBlitz, saveBlitz, saveBlitzResults } from '../../lib/blitzApi'
-import { afterBlitzFinished, blitzShownIds } from '../../lib/blitzPool'
+import { useBlitz, saveBlitz } from '../../lib/blitzApi'
+import { saveBlitzTurn } from '../../lib/blitzTurn'
 import {
   toResults, initBlitz, showQuestion, answerCorrect, answerWrong, skip, pauseForCheck,
   resumeAfterCheck, finishNoQuestions, pickNext, currentTeam, NEXT_DELAY_MS,
@@ -41,6 +41,9 @@ export function BlitzScreen({ pack, round, gameState }: {
   // «АВТОПРОВЕРКА» ниже) — на редком опросе секунды команды сгорали
   // впустую на ожидание, хотя реально ждать было нечего.
   const answers = useAnswers(gameState.game_id, gameState.round_number, 400)
+  // Опрос обновляет ведомость, но не перезапускает таймер проверки.
+  const latestAnswers = useRef(answers)
+  useLayoutEffect(() => { latestAnswers.current = answers }, [answers])
   const bank = useMemo(
     () => round.questions.map(q => ({ id: q.id, hidden: q.hidden })),
     [round.questions])
@@ -74,21 +77,10 @@ export function BlitzScreen({ pack, round, gameState }: {
     busy.current = true
     setState(next)
     try {
-      await saveBlitz(gameState.game_id, gameState.round_number, next, gameState.pause_ms)
-      // Итоги раунда пишет ТОТ, КТО ЕГО ВЕДЁТ. Когда управление переехало
-      // на проектор, запись осталась в админке — и в общий зачёт улетали
-      // нули, хотя таблица на экране показывала баллы.
-      if (next.finished && !state?.finished) {
-        // Одним запросом, не через очередь ответов — см. saveBlitzResults.
-        await saveBlitzResults(gameState.game_id, gameState.round_number,
-          blitzResults(toResults(next), settings.timeoutPenalty ?? 10))
-        // 9.80: всё, что не успели показать, — обратно в банк блица для
-        // следующих квизов (lib/blitzPool.ts). В фоне и без ошибок на экран:
-        // без входа редактора на проекторе запись не пройдёт — тогда это
-        // делается кнопкой в редакторе; повтор ничего не задвоит.
-        void afterBlitzFinished(round.id, blitzShownIds(state, next)).catch(err =>
-          console.warn('банк блица: неотыгранные не вернулись —', err instanceof Error ? err.message : err))
-      }
+      await saveBlitzTurn(gameState, round.id, state, next, settings.timeoutPenalty ?? 10)
+    } catch (err) {
+      // Переход на табло повторно проверит запись и восстановит пропуски.
+      console.warn('Блиц не подтвердил запись', err)
     } finally { busy.current = false }
   }
 
@@ -130,7 +122,9 @@ export function BlitzScreen({ pack, round, gameState }: {
   const q = cur ? round.questions.find(x => x.id === cur.questionId) : undefined
   const active = state ? currentTeam(state) : undefined
   useEffect(() => {
-    if (!state || !cur || !q || !active) return
+    // За время опроса может прийти ещё одна запись с телефона. После
+    // показа ключа решение может изменить лишь ведущий, в том числе при скипе.
+    if (!state || !cur || !q || !active || blitzAnswerVisible(cur)) return
     const mine = answers.find(a =>
       a.team_id === active && a.question_ref === `q-${q.id}`)
     if (!mine?.answer_text) return
@@ -144,7 +138,7 @@ export function BlitzScreen({ pack, round, gameState }: {
     const ok = autocheck(q.answer, mine.answer_text) === true
     void push(pauseForCheck(state, serverNow(), ok ? 'ok' : 'no', mine.answer_text))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answers, cur?.questionId, cur?.lastAnswer])
+  }, [answers, cur?.questionId, cur?.lastAnswer, cur?.verdict, cur?.attempts])
 
   // ── 4. Вердикт применяется сам через 5 секунд (на исчерпанной 3-й
   //      попытке — быстрее, см. FINAL_WRONG_DELAY_MS) ──
@@ -164,18 +158,25 @@ export function BlitzScreen({ pack, round, gameState }: {
     const t = setTimeout(() => {
       const now = serverNow()
       const resumed = resumeAfterCheck(state, now)
-      // Оценку проставляем и самому ответу: иначе он остаётся
-      // «неоценённым» и портит сводку по раунду.
-      const row = answers.find(a =>
-        a.team_id === active && a.question_ref === `q-${cur.questionId}`)
-      if (row) {
-        void room.patchAnswer(row.id, { is_correct: cur.verdict === 'ok' }).catch(() => {})
+      // У всех попыток один id. Промежуточное «неверно» заблокировало бы
+      // следующую попытку. Оцениваем только показанный финальный ответ.
+      if (blitzAnswerVisible(cur) && cur.lastAnswer) {
+        const row = latestAnswers.current.find(a =>
+          a.game_id === gameState.game_id && a.round_number === gameState.round_number &&
+          a.team_id === active && a.question_ref === `q-${cur.questionId}` &&
+          a.answer_text === cur.lastAnswer)
+        if (row?.accepted_at && row.is_correct == null) {
+          // За время запроса может смениться текст или прийти оценка ведущего.
+          void room.patchAnswer(row.id, { is_correct: cur.verdict === 'ok' },
+            { onlyUngraded: true, expectedAcceptedAt: row.accepted_at }).catch(() => {})
+        }
       }
       void push(cur.verdict === 'ok' ? answerCorrect(resumed, now) : answerWrong(resumed, now))
     }, wait)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cur?.verdict, cur?.lastAnswer])
+  }, [gameState.game_id, gameState.round_number, active, cur?.questionId, cur?.attempts,
+    cur?.pausedAt, cur?.verdict, cur?.lastAnswer])
 
   // «Волшебный лес»: деревца-часы. Ход раунда (кубик, автопроверка, запись итогов) — эффекты выше, без изменений;
   // сцена получает то же состояние блица, что BlitzBoard, и сама ничего не пишет.

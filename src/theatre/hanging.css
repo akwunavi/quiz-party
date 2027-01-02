@@ -51,7 +51,10 @@
 .th-footnote { flex:none; height:12%; font-size:4.7cqh; color:#ffe6b1; background:#160e24dc; border-radius:1cqh }
 .th-manual-sign { position:absolute; overflow:hidden }
 .th-hanger[data-motion="lit"]::before { content:''; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 40%,#fff8c988,transparent 71%); }
-.th-hanger[data-motion="lit"] .th-prop { filter:drop-shadow(0 0 1.6cqw #ffd166) brightness(1.09) }
+.th-hanger[data-motion="lit"] .th-prop {
+  /* Limit both dimensions by the smaller available axis. Keep the seal and tassel in one image. */
+  width:min(94cqw,86cqh); height:min(97cqw,89cqh);
+  filter:drop-shadow(0 0 1.6cqw #ffd166) brightness(1.09) }
 .th-hanger[data-motion="lift"] { opacity:0 }
 .th-rig [data-motion="lit"] {
   inset:auto;
@@ -64,10 +67,20 @@
 .th-rig:has([data-motion="lit"]) .th-hook:not(:first-child)::before { opacity:0 }
 .th-rig:has([data-motion="lit"]) .th-hook:first-child::before { width:calc(100% * var(--cols)) }
 @media (prefers-reduced-motion:no-preference) {
-  .th-fly:not([data-final]) [data-motion="drop"] { animation:th-fly-in .88s var(--delay) both }
-  .th-fly:not([data-final]) [data-motion="move"] { animation:th-reorder .9s cubic-bezier(.36,0,.2,1) both }
-  .th-fly:not([data-final]) [data-motion="lift"] { animation:th-fly-out .65s calc(.32s + var(--delay)) ease-in both }
-  .th-fly:not([data-final]) [data-motion="lit"] { animation:th-glow .85s .5s ease-in-out both }
+  :is(.th-fly,.th-manual):not([data-final]) [data-motion="drop"] { animation:th-fly-in .88s var(--delay) both }
+  :is(.th-fly,.th-manual):not([data-final]) [data-motion="drop"] .th-prop {
+    transform-origin:50% -11%;
+    animation:th-sway var(--swing) ease-in-out calc(.88s + var(--delay)) infinite;
+  }
+  :is(.th-hook,.th-manual-sign):nth-child(even) .th-hanger[data-motion="drop"] .th-prop { animation-direction:reverse }
+  :is(.th-fly,.th-manual):not([data-final]) [data-motion="move"] { animation:th-reorder .9s cubic-bezier(.36,0,.2,1) both }
+  :is(.th-fly,.th-manual):not([data-final]) [data-motion="lift"] { animation:th-fly-out .65s calc(.32s + var(--delay)) ease-in both }
+  :is(.th-fly,.th-manual):not([data-final]) [data-motion="lit"] { animation:th-glow .85s .5s ease-in-out both }
+}
+@keyframes th-sway {
+  0%,100% { transform:rotate(0) }
+  25% { transform:rotate(.72deg) }
+  75% { transform:rotate(-.72deg) }
 }
 @keyframes th-fly-in {
   0% { transform:translateY(-110%); opacity:0 }
@@ -76,6 +89,6 @@
   82% { transform:rotate(-1deg) }
   100% { transform:none }
 }
-@keyframes th-fly-out { from {opacity:1} to {transform:translateY(-115%);opacity:0} }
+@keyframes th-fly-out { from {opacity:1} to {transform:translateY(calc(-115% - var(--row,0) * 100%));opacity:0} }
 @keyframes th-reorder { from { transform:translate(var(--dx),var(--dy)) } to { transform:none } }
 @keyframes th-glow { from {left:0;top:0;width:100%;height:100%;filter:brightness(.9)} to {filter:none} }

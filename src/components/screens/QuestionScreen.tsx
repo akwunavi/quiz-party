@@ -1,6 +1,5 @@
-import { questionMediaStart } from '../../lib/questionMedia'
 import { QuestionNumber } from './ProjectorControls'
-import { isPackAudioVideo, isPackPicture } from '../../lib/packMediaKind'
+import { isPackAudioVideo, isPackPicture, isQuestionAudio, isQuestionVideo } from '../../lib/packMediaKind'
 import { TheatreQuestion } from '../../theatre/Question'
 // ═══ Экран обычного вопроса (проектор) ═══
 // Вынесено из HostScreen.tsx (9.51, объединение предпросмотра с боевым
@@ -13,11 +12,11 @@ import { TheatreQuestion } from '../../theatre/Question'
 // Механики standard/test_stop/rebus/stakes_unique/stakes_free/thematic_x2/
 // crossword — все идут этим экраном. У sprint/four_pics/jeopardy/melody/
 // race/blitz — свои экраны (rounds/*.tsx), сюда не попадают.
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, type ReactNode } from 'react'
 import { useInShell } from '../../forest/shellCtx'
 import { isForestTheme } from '../../forest/config'
 import { AudioGate } from '../AudioGate'
-import { FitImg } from '../FitImg'
+import { PictureGrid } from '../PictureGrid'
 import { FitAnswer } from '../FitAnswer'
 import { Icicles } from '../Icicles'
 import { WindText } from '../QuestionText'
@@ -29,17 +28,18 @@ import { estFont, estLines } from '../../ny/book/adaptive/singleLayout'
 import { TEXT_ROLES, targetSize } from '../../ny/book/adaptive/fit'
 import { useBookDiagnostics } from '../../ny/book/adaptive/diagnosticsDom'
 import { roleRange, type TextRole } from '../../ny/book/adaptive/fit'
-import { bookUnit } from '../../ny/book/adaptive/safeArea'
-import { mediaUrl, mediaScaleVar } from '../../lib/media'
+import { useBookUnit } from '../../ny/book/useBookUnit'
+import { mediaUrl } from '../../lib/media'
 import { ChoicePlate } from '../ChoicePlate'
 import { choicesLenClass } from '../../lib/questionLayout'
 import { displayRoundNumber } from '../../lib/roundMeta'
-import { createAudio, disposeAudio } from '../../lib/audioSource'
-import { voiceSrcFromUrl, loadFailedFromMemory } from '../../lib/voicePreload'
-import { watchStalls } from '../../lib/audioStall'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Question } from '../../types/quiz'
 import { AnswerPlate } from './AnswerPlate'
+import { displayAnswer } from '../../lib/displayAnswer'
+import { AnswerAudio, QuestionVideo } from './QuestionPlayback'
+
+export { AnswerAudio, QuestionVideo, displayAnswer }
 
 // «Волшебный лес»: свой экран вопроса, грузится отдельным куском и только на проекторе в этой теме
 const ForestQuestionScreen = lazy(() => import('../../forest/question/ForestQuestionScreen'))
@@ -47,74 +47,6 @@ const ForestQuestionScreen = lazy(() => import('../../forest/question/ForestQues
 /** «Книга», сетка картинок: ширина заголовка над сеткой (u сцены). Было 1240; 1100 (x 410–1510) — чтобы строки заголовка не заходили под увеличенный таймер
  *  (его левый край 1524u, 10.76). Тот же размер — в CSS `.bk-ad-grid .q-text`. */
 const BK_HEAD_W = 1100
-
-/** Правильный ответ вопроса одной строкой — для экрана разбора и предпросмотра.
- *  Общая функция: ShowAnswers/RecapSlides/BlitzScreen в HostScreen.tsx и
- *  TileModal читают её же, чтобы формулировка не разъезжалась между экранами. */
-export function displayAnswer(q: Question): string {
-  const empty = '⚠ ответ не заполнен в редакторе'
-  const a = q.answer as unknown as Record<string, unknown>
-  const d = a.display
-  if (Array.isArray(d)) return d.join(' · ')
-  if (typeof d === 'string' && d) return d
-  if (typeof a.correct === 'string' && a.correct) return String(a.correct).split('/')[0].trim()
-  if (typeof a.word === 'string' && a.word) return a.word.toUpperCase()
-  // «Скрэмбл» — на случай, если экран разбора откроют старой кнопкой
-  if (typeof a.phrase === 'string' && a.phrase) return a.phrase.toUpperCase()
-  if (typeof a.correct_choice === 'string' && a.correct_choice) return a.correct_choice
-  if (typeof a.correct_order === 'string' && a.correct_order) return a.correct_order
-  if (Array.isArray(a.correct_pairs) && a.correct_pairs.length)
-    return (a.correct_pairs as string[]).join('  ')
-  return empty
-}
-
-/** Звук, приложенный к ОТВЕТУ, — играет на экране разбора целиком. */
-export function AnswerAudio({ src }: { src: string }) {
-  useEffect(() => {
-    if (document.hidden) return
-    let cancelled = false
-    const a = createAudio()
-    a.src = voiceSrcFromUrl(src)          // из памяти, если скачано заранее (10.75)
-    a.loop = false
-    const unwatch = watchStalls(a, 'звук ответа')
-    a.play().then(() => {
-      if (cancelled) a.pause()
-    }).catch(e => {
-      // blob из памяти не пошёл — один раз пробуем прямой адрес
-      if (!cancelled && loadFailedFromMemory(a, e)) { a.src = src; a.play().catch(() => {}) }
-    })
-    return () => {
-      cancelled = true
-      unwatch()
-      disposeAudio(a)
-    }
-  }, [src])
-  return null
-}
-
-/** Видео вопроса. Если у вопроса есть озвучка — ждём её окончания
- *  (признак: пошёл таймер), иначе играем сразу. Аудио вопроса здесь НЕ
- *  рендерим: им управляет эффект в effectsSlot, иначе трек играл бы дважды. */
-export function QuestionVideo({ src, hidden, waitFor, go, startedAt, seconds, revealed }: {
-  src: string; hidden: boolean; waitFor: boolean; go: boolean; revealed: boolean; startedAt?: string | null; seconds: number
-}) {
-  const ref = useRef<HTMLVideoElement | null>(null)
-  const [offset] = useState(() => revealed ? null : questionMediaStart(startedAt, seconds))
-  const ready = !waitFor || go
-  useEffect(() => {
-    const video = ref.current
-    if (!video || !ready || offset == null) return
-    if (offset > 0) video.currentTime = offset
-    void video.play().catch(() => {})
-    return () => video.pause()
-  }, [src, ready, offset])
-  return (
-    <video ref={ref} src={src} controls={!hidden}
-      style={hidden
-        ? { width: 1, height: 1, opacity: 0 }
-        : { maxHeight: '46vh', borderRadius: 14 }} />
-  )
-}
 
 export type QuestionScreenProps = {
   pack: LoadedPack
@@ -192,10 +124,15 @@ function ClassicQuestionScreen({
   const lettered = !q.media.hidden && imgs.length > 1 && (
     (q.answer.mode === 'choice' && q.answer.choices.length === imgs.length) ||
     (q.answer.mode === 'match' && q.answer.left.length === imgs.length))
-  const revealMode = (pack.settings?.answers_reveal && round.answers_reveal === 'after_question'
-    ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
+  // Тот же порядок и подписи в ручной рамке, обычном ряду и сетке «Книги».
+  const badges = lettered ? imgs.map((_, i) => ({
+    mark: q.answer.mode === 'match' ? String(i + 1) : (choices?.[i]?.key ?? ''),
+    caption: q.answer.mode === 'choice' ? choices?.[i]?.text : undefined,
+  })) : undefined
+  const revealMode = round.answers_reveal ?? 'after_round'
   // «Книга» (ADAPTIVE.md, этап C): адаптивные раскладки для трёх случаев — текст без картинок, текст + одна картинка, четыре картинки.
   // Остальные раскладки (варианты, 2–3 картинки, сопоставление) не трогаем. Хуки — до любых return (React #310).
+  const readUnit = useBookUnit()
   const isBook = pack.theme === 'ny_book'
   const rootRef = useRef<HTMLDivElement>(null)
   useBookDiagnostics(rootRef, isBook)
@@ -209,18 +146,26 @@ function ClassicQuestionScreen({
   const bkGrid = !manual && isBook && !split && hasMediaCls && imgs.length >= 2 && imgs.length <= 4
   const bkCls = bkPlain ? ' bk-ad bk-ad-plain' : bkSplit ? ' bk-ad bk-ad-split' : bkGrid ? ' bk-ad bk-ad-grid' : ''
   const bkRole: TextRole | null = bkPlain ? 'plain' : bkSplit ? 'split' : bkGrid ? 'above' : null
-  const bkRange = bkRole ? () => roleRange(bkRole, bookUnit({ w: window.innerWidth, h: window.innerHeight }), q.question_text.trim().length) : undefined
+  const bkRange = bkRole ? () => roleRange(bkRole, readUnit(), q.question_text.trim().length) : undefined
 
   // «Книга», сетка картинок: полоса заголовка подстраивается под длину вопроса (оценка строк в единицах мокапа), а не фиксирована
   const bkLen = q.question_text.trim().length
   const bkBandF = estFont(bkLen, BK_HEAD_W, 250, targetSize('above', bkLen), TEXT_ROLES.above.min)
   const bkBand = Math.round(Math.max(100, Math.min(250, estLines(bkLen, bkBandF, BK_HEAD_W) * 1.16 * bkBandF + 28)))
 
+  // Шапка над сеткой и вопрос рядом с фото используют одно оформление.
+  const frame = hasText && (
+    <div className={frameCls}>
+      {isNY && <Icicles seed={q.id} low={timeLow} />}
+      {isCyber && <span className="cf-scan" aria-hidden="true" />}
+      {isCyber && <span className="cf-hud-corner" aria-hidden="true">SYS.QUERY</span>}
+      <WindText key={q.id} text={q.question_text} range={bkRange} role={bkRole ?? undefined} />
+    </div>
+  )
+
   return (
     <div ref={rootRef} style={bkGrid ? ({ '--bk-band': bkBand } as React.CSSProperties) : undefined} className={`host-screen grid-bg${quiet ? ' qs-quiet' : ''}${bkCls}${manual && !manual.timer ? ' bk-man-nt' : ''}${hasText ? '' : ' no-qtext'}${
-      imgs.length && !q.media.hidden ? ' has-media' : ''}${
-      (choices && !lettered) || (q.answer.mode === 'match'
-        && rightLabels.some(Boolean)) ? ' has-choices' : ''}`}>
+      hasMediaCls ? ' has-media' : ''}${hasChoicesCls ? ' has-choices' : ''}`}>
       <AudioGate />
       {effectsSlot}
       <div className="host-topbar">
@@ -232,7 +177,7 @@ function ClassicQuestionScreen({
         <ManualLayout theme={pack.theme} text={q.question_text} urls={imgs.map(mediaUrl)} rects={manual} seed={q.id}
           timer={timerSlot}
           tiles={manual.tiles ? (q.answer.mode === 'match' ? q.answer.right.map((r, i) => ({ key: r, text: rightLabels[i] ?? '' })) : (choices ?? []).map(c => ({ key: c.key, text: c.text }))) : undefined}
-          badges={lettered ? imgs.map((_, i) => ({ mark: q.answer.mode === 'match' ? String(i + 1) : (choices?.[i]?.key ?? ''), caption: q.answer.mode === 'choice' ? choices?.[i]?.text : undefined })) : undefined} />
+          badges={badges} />
       ) : bkSplit ? (
         /* «Книга»: вопрос + одна картинка — композицию выбирает оценка (singleLayout.ts) */
         <BookSingle text={q.question_text} src={mediaUrl(imgs[0])} seed={q.id} />
@@ -244,23 +189,8 @@ function ClassicQuestionScreen({
            честно: слева рамка с текстом, справа картинка во всю
            доступную высоту, и наезжать друг на друга им нечем. */
         <div className="q-split">
-          <div className={frameCls}>
-            {isNY && <Icicles seed={q.id} low={timeLow} />}
-            {isCyber && <span className="cf-scan" aria-hidden="true" />}
-            {isCyber && <span className="cf-hud-corner" aria-hidden="true">SYS.QUERY</span>}
-            <WindText key={q.id} text={q.question_text} range={bkRange} role={bkRole ?? undefined} />
-          </div>
-          {imgs.length === 1
-            ? <div className="q-media-grid n1" style={mediaScaleVar(q)}>
-                {imgs.map((m, i) => (
-                  <figure key={i} className="q-img"><img src={mediaUrl(m)} alt="" />
-                    {q.answer.mode === 'match' && <figcaption>{i + 1}</figcaption>}</figure>
-                ))}
-              </div>
-            /* две картинки — выключным рядом в правой колонке, по высоте ряда */
-            : <div className="q-media-grid n2 eq-row split-pair" style={mediaScaleVar(q)}>
-                {imgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-              </div>}
+          {frame}
+          <PictureGrid q={q} files={imgs} layout="split" />
         </div>
       ) : (
         <>
@@ -268,54 +198,31 @@ function ClassicQuestionScreen({
               так же бывает и в обычных вопросах, где всё сказано картинкой.
               Раньше на экране висел пустой контейнер и съедал высоту,
               которая нужна изображениям. */}
-          {hasText && (
-            <div className={frameCls}>
-              {isNY && <Icicles seed={q.id} low={timeLow} />}
-              {isCyber && <span className="cf-scan" aria-hidden="true" />}
-              {isCyber && <span className="cf-hud-corner" aria-hidden="true">SYS.QUERY</span>}
-              <WindText key={q.id} text={q.question_text} range={bkRange} role={bkRole ?? undefined} />
-            </div>
-          )}
+          {frame}
           {!q.media.hidden && imgs.length > 0 && (
             bkGrid
               /* «Книга»: 4 картинки — единая сетка 2×2 по реальным пропорциям, подписи (буквы вариантов) на одном уровне */
               ? <AdaptiveMedia key={q.id} spansFold lettered={lettered}
                   items={imgs.map((m, i) => ({ src: mediaUrl(m),
-                    marker: lettered ? (q.answer.mode === 'match' ? String(i + 1) : (choices?.[i]?.key ?? '')) : undefined,
-                    caption: lettered && q.answer.mode === 'choice' ? choices?.[i]?.text : undefined }))} />
-            : lettered
+                    marker: badges?.[i].mark, caption: badges?.[i].caption }))} />
+            : badges
               /* картинки-варианты и сопоставление: подпись-буква/номер прямо на карточке */
               ? <div className={`img-answers n${Math.min(imgs.length, 6)}${
                     imgs.length > 1 ? ' eq-row' : ''}`}>
                   {imgs.map((m, i) => (
-                    <FitAnswer key={i} src={mediaUrl(m)}
-                      badge={q.answer.mode === 'match' ? String(i + 1) : (choices?.[i]?.key ?? '')}>
-                      {q.answer.mode === 'choice' && choices?.[i]?.text &&
-                        <span className="ia-text">{choices[i].text}</span>}
+                    <FitAnswer key={i} src={mediaUrl(m)} badge={badges[i].mark}>
+                      {badges[i].caption && <span className="ia-text">{badges[i].caption}</span>}
                     </FitAnswer>
                   ))}
                 </div>
-              : <div className={`q-media-grid n${Math.min(imgs.length, 4)}${
-                    round.mechanic === 'rebus' ? ' rebus' : ''}${
-                    // Ребус тоже идёт выключным рядом. Раньше он был из него
-                    // исключён ради равной ШИРИНЫ половин, но на экране это
-                    // читалось хуже: снимки в паре разной высоты и мельче
-                    // отведённого места. Равная высота важнее — её и просили.
-                    imgs.length > 1 ? ' eq-row' : ''}${
-                    // 4 картинки — один ряд, 5–6 — два ряда по три (.wrap2,
-                    // 22-question.css). С 9.76 достижимо: у сопоставления
-                    // до 6 картинок; проверено рендером.
-                    imgs.length > 4 ? ' wrap2' : ''}`}
-                  style={mediaScaleVar(q)}>
-                  {imgs.map((m, i) => <FitImg key={i} src={mediaUrl(m)} />)}
-                </div>
+              : <PictureGrid q={q} files={imgs} layout={round.mechanic === 'rebus' ? 'rebus' : 'question'} />
           )}
         </>
       )}
 
       {/* Медиа вопроса ждёт озвучку: пока её читают, видео молчит.
           Запуск привязан к таймеру — они стартуют одновременно. */}
-      {!quiet && avs.map((m, i) => /\.(mp4|webm)$/i.test(m)
+      {!quiet && avs.map((m, i) => isQuestionVideo(m)
         ? <QuestionVideo key={JSON.stringify([q.id, i])} revealed={reveal} startedAt={timerStartedAt} seconds={round.timer_seconds} src={mediaUrl(m)} hidden={!!q.media.hidden}
             waitFor={!!q.media.voice} go={timerRunning} />
         : null)}
@@ -345,8 +252,8 @@ function ClassicQuestionScreen({
               картинки показываем, звук играем. */}
           {(() => {
             const amedia = q.media.answer ?? []
-            const pics = amedia.filter(m => !/\.(mp3|wav|m4a|ogg)$/i.test(m))
-            const sound = amedia.find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+            const pics = amedia.filter(m => !isQuestionAudio(m))
+            const sound = amedia.find(isQuestionAudio)
             return (<>
               {sound && <AnswerAudio src={mediaUrl(sound)} />}
               {pics.length > 0 && (

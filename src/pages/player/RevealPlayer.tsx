@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { useAnswers } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
-import { enqueueAnswer, deliveryState, pendingAnswer, subscribeQueue } from '../../lib/answerQueue'
+import { enqueueAnswer, deliveryState, lastReceipt, pendingAnswer, subscribeQueue } from '../../lib/answerQueue'
 import type { LoadedRound } from '../../lib/packLoader'
 import { useLiveWindow } from '../../hooks/useLiveWindow'
 import { windowState } from '../../lib/liveWindow'
@@ -31,6 +31,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
   const ref = `q-${q?.id}`
   const answers = useAnswers(gameState.game_id, gameState.round_number, 3000, team.id)
   const delivery = useSyncExternalStore(subscribeQueue, () => deliveryState(team.id, ref), () => 'idle')
+  const ack = useSyncExternalStore(subscribeQueue, () => lastReceipt(team.id, ref), () => undefined)
   const pending = delivery === 'pending'
   // PlayerPage меняет key при смене вопроса. Если вкладку перезагрузили
   // без сети, восстанавливаем последнюю попытку из очереди этой команды.
@@ -44,8 +45,12 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
   const mine = answers.find(a => a.game_id === gameState.game_id && a.round_number === gameState.round_number && a.team_id === team.id && a.question_ref === ref)
   // Триггер 0019 может пропустить запись без HTTP-ошибки. Подтверждаем
   // только прочитанный ответ. Если сервер сменил фазу, его номер важнее.
-  const saved = mine?.answer_text.trim() || null
-  const prevPhase = revealSentPhase(saved || delivery === 'unconfirmed' ? null : sentPhase, mine)
+  // Сверка очереди может завершиться раньше следующего опроса формы.
+  const source = mine ?? (ack?.receiptKind === 'reveal' && ack.game_id === gameState.game_id
+    && ack.round_number === gameState.round_number && ack.answer_text === sent
+    ? { answer_text: ack.answer_text, stake: ack.stake ?? null } : undefined)
+  const saved = source?.answer_text.trim() || null
+  const prevPhase = revealSentPhase(saved || delivery === 'unconfirmed' ? null : sentPhase, source)
   const unconfirmed = !!sent && sent !== saved
   const checking = unconfirmed && delivery !== 'unconfirmed' && answers === attempt.before
   const rejected = delivery === 'unconfirmed' || delivery === 'expired'
@@ -80,6 +85,7 @@ export function RevealPlayer({ team, gameState, round, roundLabel }: {
     if (windowState(playerNow(), 0, end) !== 'open') return
     markTiming('reveal', 'tap', end)
     void enqueueAnswer({
+      receiptKind: 'reveal',
       ...(rv.phase === 3 && end ? { expiresAt: revealSwitchAt(rv) } : {}),
       team_id: team.id, game_id: gameState.game_id, question_ref: ref,
       round_number: gameState.round_number, answer_text: draft.trim(),

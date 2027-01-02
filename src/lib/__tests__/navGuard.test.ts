@@ -8,6 +8,12 @@ import type { CasResult, SessionPatch } from '../transport/types'
 
 vi.mock('../room', () => ({ getRoomId: () => 'room1' }))
 vi.mock('../supabase', () => ({ supabase: {} }))
+// Здесь у игры нет штрафных раундов. Переход всё равно проходит через
+// stakesBeforeNav с загруженным пакетом, без обращения к сети браузера.
+vi.mock('../packLoader', () => ({
+  cachedPacks: () => [],
+  loadPack: async (id: string) => ({ id, rounds: [], settings: {} }),
+}))
 
 let session: GameState
 let beforeCas: (() => void) | null = null

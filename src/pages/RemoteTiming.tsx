@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { GameState } from '../types/quiz'
-import type { LoadedPack, LoadedRound } from '../lib/roundMeta'
+import { displayRoundNumber, type LoadedPack, type LoadedRound } from '../lib/roundMeta'
 import { updateMelodyBag } from '../lib/sessionBag'
 import { timingFields, timingValues, timingError, timingPatch } from '../lib/remoteTiming'
 import { duelOf } from '../lib/duel'
@@ -51,7 +51,7 @@ export function RemoteTiming({ pack,round,gameState,onClose }: Props) {
       setError('')
     }}>
       {pack.rounds.map((r,i) => <option key={r.id} value={i}>
-        {i === gameState.round_number ? 'Сейчас · ' : ''}{i+1}. {r.title_lines.join(' ')}
+        {i === gameState.round_number ? 'Сейчас · ' : ''}{displayRoundNumber(pack,i)}. {r.title_lines.join(' ')}
       </option>)}
     </select>
     <small>В секундах, кроме отмеченных полей. Только для этой игры. Новый отсчёт начнётся с выбранным временем.</small>

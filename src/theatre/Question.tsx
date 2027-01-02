@@ -1,29 +1,20 @@
 import { Hanging } from './Hanging'
 import {theatreManual} from './manual'
-import {useEffect,useState,type ReactNode} from 'react'
+import type {ReactNode} from 'react'
+import { Cast, type Entry } from './Cast'
 import {Stage,Fit} from './Stage'
 import {useRealTimer} from '../forest/useTimer'
-import {QuestionVideo,AnswerAudio,displayAnswer,type QuestionScreenProps} from '../components/screens/QuestionScreen'
+import type {QuestionScreenProps} from '../components/screens/QuestionScreen'
+import {QuestionVideo,AnswerAudio} from '../components/screens/QuestionPlayback'
+import {displayAnswer} from '../lib/displayAnswer'
+import {isQuestionAudio,isQuestionVideo} from '../lib/packMediaKind'
 import {answerScreenImages} from '../lib/answerImages'
 import {mediaUrl} from '../lib/media'
 import {AudioGate} from '../components/AudioGate'
 import type {Question} from '../types/quiz'
 import './question.css'
 
-export type Entry={name:string;text:string;ok:boolean|null}
-export function Cast({entries}:{entries:Entry[]}){
- const [page,set]=useState(0)
- const pages=Math.ceil(entries.length/9)
- useEffect(()=>{
-   if(pages<2)return
-   const id=setInterval(()=>set(p=>(p+1)%pages),6000)
-   return ()=>clearInterval(id)
- },[pages])
- const start=page%Math.max(1,pages)*9
- return <div className="th-question-cast">{entries.slice(start,start+9).map(({name,text,ok},i)=><div key={i}>
-  <Fit>{name}</Fit><Fit>{text}</Fit><b>{ok==null?'':ok?'✓':'×'}</b>
- </div>)}{pages>1&&<small>{start/9+1} / {pages}</small>}</div>
-}
+export { Cast, type Entry } from './Cast'
 export function Photos({files,video,labels}:{files:string[];video?:ReactNode;labels?:string[]}){
  return <div className="th-photos" data-n={files.length+Number(!!video)}>
   {files.map((src,i)=><div key={src+i}><img src={mediaUrl(src)} alt=""/>{labels?.[i]&&<Fit>{labels[i]}</Fit>}</div>)}
@@ -34,7 +25,7 @@ export function Prompt({q,shown,video,entries,mechanic,final}:{mechanic?:string;
  const custom=mechanic && theatreManual(q,mechanic,shown,entries?.length?<Cast entries={entries}/>:null,final)
  if(custom)return custom
  const {questionImgs,revealImgs}=answerScreenImages(q.media)
- const files=(shown?revealImgs:q.media.hidden?[]:questionImgs).filter(p=>!/[.](ogg|m4a)$/i.test(p))
+ const files=(shown?revealImgs:q.media.hidden?[]:questionImgs).filter(p=>!isQuestionAudio(p))
  const choices=q.answer.mode==='choice'||q.answer.mode==='order'?q.answer.choices:[]
  const lettered=files.length>1&&choices.length===files.length&&(!shown||!q.media.answer?.length)
  const hasMedia=!!files.length||!!video
@@ -58,10 +49,10 @@ export function Prompt({q,shown,video,entries,mechanic,final}:{mechanic?:string;
 export function TheatreQuestion({q,round,qIndex,qCount,quiet,reveal,timerStartedAt,timerRunning,effectsSlot,actionsSlot,timerSlot}:QuestionScreenProps){
  const active=!quiet&&timerSlot!=null
  const {left}=useRealTimer(active?timerStartedAt??null:null,round.timer_seconds,active)
- const video=q.media.question?.find(m=>/\.(mp4|webm)$/i.test(m))
+ const video=q.media.question?.find(isQuestionVideo)
  const movie=!quiet&&video?<QuestionVideo revealed={reveal} startedAt={timerStartedAt} seconds={round.timer_seconds} src={mediaUrl(video)} hidden={!!q.media.hidden} waitFor={!!q.media.voice} go={timerRunning}/>:null
  const shown=reveal&&(round.answers_reveal==='after_question'||round.mechanic==='jeopardy')
- const sound=shown&&q.media.answer?.find(m=>/\.(mp3|wav|m4a|ogg)$/i.test(m))
+ const sound=shown&&q.media.answer?.find(isQuestionAudio)
  const density=(q.media.question?.length??0)>=3||q.question_text.length>140?'':q.media.question?.length||q.answer.mode==='choice'?'th-medium':'th-close'
  return <>
   <Stage key={q.id} className={density} title={round.title_lines.join(' ')} label={`Вопрос ${qIndex+1} из ${qCount}`} seconds={active?left:null} total={round.timer_seconds}>

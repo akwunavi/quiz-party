@@ -133,14 +133,17 @@ function BookSnow({ density }: { density: Density }) {
 
 /** Разворот книги: переплёт, толщина страниц, пергамент, сгиб, свет; декор и снег; слот контента. */
 export function BookPages({ decor, children }: { decor: Density; children?: ReactNode }) {
+  const sceneRef = useRef<HTMLDivElement>(null)
   // ПРОТОТИП: флаги редизайна (?bkfont / ?bkqn / ?bkrules) → data-bk-* на <html>; при размонтировании убираются
   useEffect(() => {
-    const f = bookFlags(), d = document.documentElement.dataset
+    const doc = sceneRef.current?.ownerDocument
+    if (!doc) return
+    const f = bookFlags(), d = doc.documentElement.dataset
     d.bkFont = f.font; d.bkQn = f.qn; d.bkRules = f.rules
     return () => { delete d.bkFont; delete d.bkQn; delete d.bkRules }
   }, [])
   return (
-    <div className="bk-scene" data-decor={decor}>
+    <div ref={sceneRef} className="bk-scene" data-decor={decor}>
       <div className="bk-book" style={{ left: BOOK.x, top: BOOK.y, width: BOOK.w, height: BOOK.h }}>
         <div className="bk-cover"><span className="bk-corner is-tl" /><span className="bk-corner is-tr" /><span className="bk-corner is-bl" /><span className="bk-corner is-br" /></div>
         <div className="bk-edges" />

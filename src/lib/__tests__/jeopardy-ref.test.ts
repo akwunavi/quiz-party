@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  jeopardyRef, jeopardyTile, jpLocate, jpOpen, jpClose, jpShowAnswer, jpReplay, jpOpenTile, jpNextReplay,
+  jeopardyRef, jeopardyRows, jeopardyTile, jpLocate, jpOpen, jpClose, jpShowAnswer, jpReplay, jpOpenTile, jpNextReplay,
 } from '../jeopardyRef'
 import { computeTotals, computeRoundScores } from '../totals'
 import type { LoadedPack } from '../packLoader'
@@ -129,12 +129,8 @@ describe('«Своя игра»: состояние открытой плитк�
     expect(b.jp?.tile).toBe(1)
   })
 
-  // Регрессия 9.36: проектор рисует модалку плитки оптимистично, ДО ответа
-  // опроса (иначе она открывалась бы с задержкой в пару секунд), и должен
-  // предсказать, каким станет `jp.replay` — тем же способом, что и сам
-  // переход jpOpen. Если предсказание разойдётся с настоящим числом, эффект
-  // в TileModal примет честный ответ опроса за «нажали переслушать» и
-  // перезапустит трек с нуля через секунду после честного старта.
+  // Регрессия 9.36. Открытие меняет счётчик ровно один раз, чтобы
+  // очередной опрос не воспринимался как дополнительное «переслушать».
   it('предсказанный jpNextReplay совпадает с тем, что даст jpOpen', () => {
     const before = { jp: { tile: 2, answer: true, replay: 4 } }
     expect(jpNextReplay(before)).toBe(jpOpen(before, 7).jp?.replay)
@@ -144,5 +140,17 @@ describe('«Своя игра»: состояние открытой плитк�
     expect(jpNextReplay(undefined)).toBe(1)
     expect(jpNextReplay({})).toBe(1)
     expect(jpOpen({}, 0).jp?.replay).toBe(1)
+  })
+})
+
+describe('общий список ответов на плитку', () => {
+  it('оценка первой команды не меняет порядок, старый ключ читается только в своём раунде', () => {
+    const first = { ...answer('q-t1-0', 1), created_at: '2026-01-01T00:00:01Z', updated_at: '2026-01-01T00:00:08Z' }
+    const second = { ...answer('q-t0', 1), updated_at: '2026-01-01T00:00:04Z' }
+    const rows = [second, answer('q-t0', 2), first, answer('q-t1-1', 1), { ...first, game_id: 'old' }]
+    const game = { game_id: 'g', round_number: 1 }
+    expect(jeopardyRows(rows, game, 0)).toEqual([first, second])
+    expect(jeopardyRows(rows, game, null)).toEqual([])
+    expect(rows[0]).toBe(second)
   })
 })

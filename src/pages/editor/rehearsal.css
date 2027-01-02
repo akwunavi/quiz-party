@@ -1,0 +1,12 @@
+.ed-rehearsal { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ed-run-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.ed-run-bar .ed-hintline { min-width: 10em; flex: 1 1 15em; overflow-wrap: anywhere; }
+.ed-rehearsal progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.ed-run-report summary { cursor: pointer; min-height: 44px; padding: 12px 0; }
+.ed-run-report details { font-size: 14px; line-height: 1.4; color: var(--muted); }
+.ed-run-report h4 { margin: 10px 0; }
+.ed-run-report .ed-prob-list { grid-template-columns: minmax(0, 1fr); }
+.ed-page .ed-run-report button.ed-prob { white-space: normal; }
+.ed-run-report .ed-prob-t { overflow-wrap: anywhere; min-width: 0; }
+.ed-run-report .ed-prob-t b { display: block; margin-bottom: 3px; }
+.ed-round-page [data-question-id]:focus { outline: 2px solid var(--accent); outline-offset: 3px; }

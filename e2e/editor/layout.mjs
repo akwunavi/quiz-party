@@ -48,6 +48,24 @@ try {
     await page.getByText(/Не удалось сохранить компоновку/).waitFor()
     assert.deepEqual(q.service, saved)
     q.round_id = round.id
+    // Другое окно изменило только эту вкладку после открытия.
+    q.service.layout.answer.text.x = q.service.layout.answer.text.x === 0.1 ? 0.2 : 0.1
+    const parallel = structuredClone(q.service)
+    await page.locator('.lay-btn.ok').click()
+    await page.getByText(/Компоновка изменилась в другом окне/).waitFor()
+    assert.deepEqual(q.service, parallel)
+    // Повтор после восстановления прежней версии. Параллельная правка
+    // текста из формы между чтением и RPC должна остаться нетронутой.
+    q.service = saved
+    await page.route('**/rest/v1/rpc/save_editor_layout*', async route => {
+      q.service.note = 'Новая пометка'
+      await route.fallback()
+    })
+    await page.locator('.lay-btn.ok').click()
+    await page.locator('.lay-open').waitFor()
+    assert.equal(q.service.note, 'Новая пометка')
+    assert.ok(q.service.layout.question.text)
+    assert.equal(q.service.layout.answer, undefined)
     assert.deepEqual(page.errs, [])
     console.log('LAYOUT OK', width, height)
     await page.context().close()

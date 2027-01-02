@@ -73,3 +73,52 @@ it.each([
   if (sent) expect(lastReceipt('t', bid.question_ref)?.answer_text).toBe('4')
   else expect(room.playerSheet).toHaveBeenCalledOnce()
 })
+
+it.each([true, false])('после долгого обрыва и 503 отправляет только по свежей сессии, скрыт = %s', async hidden => {
+  room.readSession.mockResolvedValueOnce(paused).mockRejectedValue(Error('offline'))
+  const { render } = mount()
+  await render(<Player />)
+  await act(async () => {
+    window.dispatchEvent(new Event('offline'))
+    await enqueueAnswer({ ...bid, expiresAt: 11000 })
+    await vi.advanceTimersByTimeAsync(6400)
+  })
+  // 4 сбоя после загрузки. Следующий плановый опрос ещё не наступил.
+  expect(room.readSession).toHaveBeenCalledTimes(5)
+  expect(room.submitAnswer).not.toHaveBeenCalled()
+  room.submitAnswer.mockReset().mockResolvedValue(true)
+  room.readSession.mockRejectedValueOnce(Error('503')).mockResolvedValue({
+    ...paused, paused_at: null, pause_ms: 6400,
+    melody: { ...paused.melody, deadline: new Date(17400).toISOString() },
+  })
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden)
+  await act(async () => {
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(649)
+  })
+  expect(room.readSession).toHaveBeenCalledTimes(6)
+  expect(room.submitAnswer).not.toHaveBeenCalled()
+  await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  expect(room.submitAnswer).toHaveBeenCalledOnce()
+  expect(lastReceipt('t', bid.question_ref)?.answer_text).toBe('4')
+})
+
+it('даже без online после паузы и отказа первой сверки доставляет ответ в отведённое время', async () => {
+  room.readSession.mockResolvedValueOnce(paused).mockRejectedValue(Error('offline'))
+  const { render } = mount()
+  await render(<Player />)
+  await act(async () => {
+    window.dispatchEvent(new Event('offline'))
+    await enqueueAnswer({ ...bid, expiresAt: 25000 })
+    await vi.advanceTimersByTimeAsync(6400)
+  })
+  expect(room.submitAnswer).not.toHaveBeenCalled()
+  room.submitAnswer.mockReset().mockResolvedValue(true)
+  room.readSession.mockRejectedValueOnce(Error('503')).mockResolvedValue({
+    ...paused, paused_at: null, pause_ms: 6400,
+    melody: { ...paused.melody, deadline: new Date(31400).toISOString() },
+  })
+  await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
+  expect(room.submitAnswer).toHaveBeenCalledOnce()
+  expect(lastReceipt('t', bid.question_ref)?.answer_text).toBe('4')
+})

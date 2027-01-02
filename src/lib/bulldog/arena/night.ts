@@ -70,7 +70,7 @@ export function nightShadow(c: C, x: number, y: number, k: number) {
   glow(c, x - 36 * k, y, 65 * k, 8 * k, '#08102cba')
 }
 
-function scores(c: C, io: PodiumIO) {
+export function podiumScores(c: C, io: PodiumIO, face = font) {
   if (!io.scores.length) return
   const rows = [...io.scores].sort((a, b) => b.points - a.points || a.team.localeCompare(b.team))
   const visible = rows.length > 10 ? rows.slice(0, 9) : rows
@@ -80,16 +80,16 @@ function scores(c: C, io: PodiumIO) {
   c.save(); c.translate(1452, Math.min(187, (H - height) / 2))
   c.fillStyle = '#081b3df7'; c.strokeStyle = '#ffcb70'; c.lineWidth = 2
   c.beginPath(); c.roundRect(0, 0, 414, height, 25); c.fill(); c.stroke()
-  text(c, 'ОЧКИ КОМАНД', 26, 60, 36, gold, { font })
+  text(c, 'ОЧКИ КОМАНД', 26, 60, 36, gold, { font: face })
   visible.forEach((row, i) => {
     const y = 87 + gap * i
     c.fillStyle = '#849cc581'; c.fillRect(26, y, 362, 1)
-    text(c, fit(c, row.team, 270, 32, font), 26, y + gap * .46, 32, '#f6f7ff', { font })
+    text(c, fit(c, row.team, 270, 32, face), 26, y + gap * .46, 32, '#f6f7ff', { font: face })
     const name = row.dog ? io.names[row.dog - 1] ?? '' : '—'
-    text(c, fit(c, name.toUpperCase(), 270, 22, font), 26, y + gap * .46 + 30, 22, '#afc4ef', { font })
-    text(c, '+' + row.points, 386, y + gap / 2 + 14, 43, gold, { font, align: 'right' })
+    text(c, fit(c, name.toUpperCase(), 270, 22, face), 26, y + gap * .46 + 30, 22, '#afc4ef', { font: face })
+    text(c, '+' + row.points, 386, y + gap / 2 + 14, 43, gold, { font: face, align: 'right' })
   })
-  if (more) text(c, '… и ещё ' + more, 207, height - 23, 24, '#afc4ef', { font, align: 'center' })
+  if (more) text(c, '… и ещё ' + more, 207, height - 23, 24, '#afc4ef', { font: face, align: 'center' })
   c.restore()
 }
 
@@ -124,6 +124,6 @@ export function nightPodium(c: C, art: HTMLImageElement, io: PodiumIO, t: number
     io.dog(i, step.x * dx, (step.y - 663) * dy, step.scale)
     text(c, fit(c, io.names[i] ?? '', 380, 34, font), step.x * dx, 1055, 34, '#fff6db', { font, align: 'center', shadow: '#000' })
   }
-  scores(c, io)
+  podiumScores(c, io)
   c.restore()
 }

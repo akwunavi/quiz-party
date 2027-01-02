@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteQuestion, updateQuestion, updateRound, swapQuestions } from '../../lib/editorApi'
+import { saveQuestionDraft } from '../../lib/questionSave'
+import { deleteQuestion, updateRound, swapQuestions } from '../../lib/editorApi'
 import { mediaUrl } from '../../lib/media'
 import { spyConfig, slots, spyIssues, tracks, spyKey, type Track } from '../../lib/spy'
 import type { LoadedRound } from '../../lib/roundMeta'
@@ -62,6 +63,7 @@ export function SpyEditor(props: Props) {
   )
 }
 function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Question; i: number }) {
+  const baseline = useRef(q)
   const [name, setName] = useState(q.question_text)
   const [photo, setPhoto] = useState(q.media.question ?? [])
   const [songs, setSongs] = useState(() => tracks(q))
@@ -112,10 +114,11 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
   }
   const issue = spyIssues(draft)
   const save = () =>
-    run(() =>
-      updateQuestion(q.id, {
+    run(async () => {
+      const next: Question = {
+        ...baseline.current,
         question_text: draft.question_text,
-        media: draft.media,
+        media: { ...baseline.current.media, question: photo, answer: files },
         answer_note: draft.answer_note,
         answer: {
           mode: 'free_text',
@@ -123,10 +126,13 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
           display: songs.map((t) => t.artist + ' — ' + t.title),
         },
         status: issue ? 'draft' : 'ready',
-      }),
-    )
+      }
+      const result = await saveQuestionDraft(round.pack_id, baseline.current, next)
+      if (result !== 'saved' && result !== 'unchanged') throw new Error(result)
+      baseline.current = next
+    })
   return (
-    <details open={i === 0 || !q.question_text}>
+    <details data-question-id={q.id} tabIndex={-1} open={i === 0 || !q.question_text}>
       <summary>
         {i + 1}. {name || 'Новый исполнитель'} · {dirty ? 'Не сохранено' : issue ? 'Черновик' : 'Готово'}
       </summary>
@@ -237,14 +243,14 @@ function Block({ q, i, round, locked, onChanged, onPreview }: Props & { q: Quest
             Просмотр
           </button>
           {i > 0 && (
-            <button disabled={busy || dirty} onClick={() => run(() => swapQuestions(q, round.questions[i - 1]))}>
+            <button disabled={busy || dirty} onClick={() => run(() => swapQuestions(q, round.questions[i - 1], round.id))}>
               Блок выше
             </button>
           )}
           <button
             disabled={busy}
             onClick={() => {
-              if (confirm('Удалить блок из десяти треков?')) void run(() => deleteQuestion(q.id))
+              if (confirm('Удалить блок из десяти треков?')) void run(() => deleteQuestion(q.id, round.id))
             }}
           >
             Удалить блок

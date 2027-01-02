@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { raceFor, raceSheetUrls, type DogData } from '../engine'
+import { resolveRace } from '../vendor/scenario.mjs'
 import { createVisual } from '../vendor/dogVisual.mjs'
 import { visualAt, categoryOf } from '../vendor/p3visual.mjs'
 import * as rockyPhase from '../vendor/rockyPhaseV2.mjs'
@@ -24,14 +25,18 @@ describe('Race V3: результаты совпадают с лаборатор
     for (const [seed, D] of [[777, 42], [1, 30], [13, 120]] as const) expect(sig(raceFor(seed, D))).toBe(sig(raceFor(seed, D)))
     expect(sig(raceFor(777, 30))).not.toBe(sig(raceFor(777, 90)))
   })
-  it('D = 42 == гонка БЕЗ параметра (прежняя физика), побитно, на 200 сидах', async () => {
-    const { resolveRace } = await import('../vendor/scenario.mjs')
+  it('D = 42 == гонка БЕЗ параметра (прежняя физика), побитно, на 200 сидах', () => {
     const sig = (r: { effectiveSeed: number; places: number[]; dogs: { crossing: unknown; segments: unknown }[] }) => JSON.stringify([r.effectiveSeed, r.places, r.dogs.map(d => [d.crossing, d.segments])])
     for (let i = 0; i < 200; i++) { const seed = (i * 7919 + 13) >>> 0; expect(sig(raceFor(seed, 42) as never)).toBe(sig(resolveRace(seed) as never)) }
   })
-  it('D вне 10..600 отвергается (исключение), а не молча искажает гонку', async () => {
-    const { resolveRace } = await import('../vendor/scenario.mjs')
-    expect(() => resolveRace(5, { courseSeconds: 5 })).toThrow(); expect(() => resolveRace(5, { courseSeconds: 601 })).toThrow()
+  it('D вне 10..600 отвергается (исключение), а не молча искажает гонку', () => {
+    for (const D of [5, 601]) {
+      // Для проверки границ одного кандидата достаточно. Поиск соседнего
+      // сида не меняет переданный courseSeconds.
+      expect(() => resolveRace(5, { courseSeconds: D, maxCandidates: 1 })).toThrow()
+      expect(() => raceFor(5, D)).toThrow(RangeError)
+    }
+    expect(() => raceFor(5, NaN)).toThrow(RangeError)
   })
   it('воспроизводимость и рост длительности с D', () => {
     expect(JSON.stringify(raceFor(5, 42).dogs.map(d => d.crossing))).toBe(JSON.stringify(raceFor(5, 42).dogs.map(d => d.crossing)))
@@ -73,7 +78,12 @@ describe('библиотека собак: единый каталог public/bu
       const v = createVisual(id, { contract: J(id, 'race/contract.json'), atlas: J(id, 'race/atlas.json'), extras: { ...J(id, 'race/extras.json'), ...(id === 'rocky' ? { phase: rockyPhase } : {}) } }, { visualAt, categoryOf })
       const i = DOG_IDS.indexOf(id)
       for (const D of [20, 60]) for (let s = 1; s <= 12; s++) { const dog = raceFor(s * 131, D).dogs[i]
-        for (let t = 0; t < dog.segments.at(-1)!.t1; t += 1 / 12) { const x = v.at(dog.segments, t + 1e-6); expect(x.sheet, `${id} t=${t}`).toBeTruthy(); expect(x.overflow).toBe(false); expect(x.role).not.toBe('missing') }
+        for (let t = 0; t < dog.segments.at(-1)!.t1; t += 1 / 12) {
+          const x = v.at(dog.segments, t + 1e-6)
+          if (!x.sheet || x.overflow !== false || x.role === 'missing') {
+            throw new Error(`${id} D=${D} seed=${s * 131} t=${t} frame=${JSON.stringify(x)}`)
+          }
+        }
         const st = v.at(dog.segments, 0); expect(st.window).toBe('BASE') }
     }
   })
@@ -92,7 +102,14 @@ describe('экран выбора: правила выхода из IDLE пят�
       const A = J(id, 'select/atlas.json'); let mx = 0
       for (let p = 0; p < 240; p++) {
         const P = createSelectionPlayer(id, data, p); P.tick(); if (!P.pick()) continue; mx = Math.max(mx, P.waitFrames)
-        let n = 0, sel = false; while (P.busy() && n++ < 3000) { const f = P.tick(); expect(f.index).toBeGreaterThanOrEqual(0); expect(f.index).toBeLessThan(A.clips[f.clip].count); if (f.clip === 'sel') sel = true }
+        let n = 0, sel = false
+        while (P.busy() && n++ < 3000) {
+          const f = P.tick()
+          if (!(Number.isInteger(f.index) && f.index >= 0 && f.index < A.clips[f.clip].count)) {
+            throw new Error(`${id} p=${p} tick=${n} ${f.clip} frame=${f.index}`)
+          }
+          if (f.clip === 'sel') sel = true
+        }
         expect(sel).toBe(true); expect(P.busy()).toBe(false)
       }
       expect(mx, id).toBe(MAX[id])

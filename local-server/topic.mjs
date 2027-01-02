@@ -36,6 +36,7 @@ export function topicAction(store, p, host) {
   const st = store.state(),
     s = st.session,
     d = s.melody?.wagers?.[s.round_number]
+  if (p.op === 'check') return p.capability === 'answersFromRead' ? { answersFromRead: true } : {}
   if (p.op === 'register') {
     if (
       !p.game ||
@@ -68,12 +69,16 @@ export function topicAction(store, p, host) {
     })
     return team
   }
+  // Допустить только уже отправленный ответ с границы озвучки и первого отсчёта.
+  const fromReading = p.op === 'answer' && p.sourcePhase === 'read' && typeof p.qid === 'string' &&
+    d?.phase === 'answer' && d.extra == null && Number.isSafeInteger(p.rev) &&
+    d.readRev === p.rev && d.rev === p.rev + 1
   if (
     !d ||
     p.game !== s.game_id ||
     p.game !== d.game ||
     p.round !== s.round_number ||
-    p.rev !== d.rev ||
+    (p.rev !== d.rev && !fromReading) ||
     s.phase !== 'question'
   )
     throw Error('Ход изменился')
@@ -125,9 +130,10 @@ export function topicAction(store, p, host) {
     })
   else if (
     p.op === 'answer' &&
-    d.phase === 'answer' &&
-    (!d.extra || d.extra === p.team) &&
-    gameTimeMs(s) < d.deadline &&
+    ((d.phase === 'read' && d.extra == null) ||
+      (d.phase === 'answer' && (!d.extra || d.extra === p.team) && gameTimeMs(s) < d.deadline)) &&
+    (p.qid === undefined || (typeof p.qid === 'string' && p.qid === v.qid &&
+      d.removed?.length === 9 && !d.removed.includes(p.qid) && d.topics?.includes(p.qid))) &&
     typeof p.text === 'string' &&
     p.text.trim() &&
     p.text.length <= 500

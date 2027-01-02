@@ -12,7 +12,11 @@ describe('Service Worker × библиотека собак', () => {
     expect(sw.match(/const BULLDOG_V = '([0-9a-f]{12})'/)?.[1]).toBe(mv)
   })
   it('кеш библиотеки не удаляется при активации новой версии приложения и не смешивается с кешем приложения', () => {
-    expect(sw).toMatch(/k !== CACHE && k !== BULLDOG_CACHE && k\.startsWith\('qp-'\)/)
+    expect(sw).toContain('k !== CACHE && k !== BULLDOG_CACHE && QUIZ_CACHE.test(k)')
+    const cachePattern = sw.match(/^const QUIZ_CACHE = (.+)$/m)?.[1]
+    expect(cachePattern).toBeTruthy()
+    expect(readFileSync(path.join(ROOT, 'src/lib/resetQuizCache.ts'), 'utf8'))
+      .toContain('return ' + cachePattern + '.test(key)')
     expect(sw).toMatch(/BULLDOG_CACHE = 'qp-bd-' \+ BULLDOG_V/)
   })
   it('версия сборки приложения (define) совпадает с версией в sw.js, адреса файлов получают ?v=', async () => {

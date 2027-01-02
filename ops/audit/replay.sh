@@ -13,7 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 sql() { psql -X -v ON_ERROR_STOP=1 -qAt "$@"; }
 sql -f ops/audit/bootstrap.sql
 for f in supabase/migrations/*.sql; do
-  [[ $f == */002[6789]_* ]] && continue
+  [[ $f == */002[6789]_* || $f == */003[01]_* ]] && continue
   [[ $f == *_verify.sql ]] && continue
   echo ">>> $f"
   sql -f "$f" > "$lab/${f##*/}.log"
@@ -97,3 +97,59 @@ done
 sql -f supabase/migrations/0029_game_pause.sql
 sql -f ops/audit/compare.sql > "$lab/pause-repeat"
 diff -u "$lab/pause-postgres" "$lab/pause-repeat"
+
+if sql -f supabase/migrations/0031_topic_answers.sql >"$lab/skipped-0030" 2>&1; then
+  echo '0031 accepted without 0030' >&2
+  exit 1
+fi
+grep -q '0030 required' "$lab/skipped-0030"
+
+# Только завершённая игра из legacy.sql. Служебная строка не является ответом на вопрос.
+sql -d legacy -f ops/release31/after-game.sql > "$lab/after-game"
+grep -Eq '^[0-9-]+ [0-9:]+\|1\|0\|1\|0\|0\|0\|0\|0\|0\|$' "$lab/after-game"
+echo 'AFTER GAME 0029 READ ONLY VERIFIED'
+sha256sum ops/release31/after-game.sql
+
+# Редактор после 0029, чистая установка, обновление и восстановление.
+sha256sum supabase/migrations/0030_editor_integrity.sql
+for db in postgres legacy restored; do
+  sql -d "$db" -f supabase/migrations/0030_editor_integrity.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/editor-$db"
+  diff -u "$lab/editor-postgres" "$lab/editor-$db"
+done
+echo BEGIN_REF30
+cat "$lab/editor-postgres"
+echo END_REF30
+sha256sum "$lab/editor-postgres"
+sql -f ops/audit/editor-save.sql
+sql -f ops/audit/editor-actions.sql
+sql -f ops/audit/move-editor-rounds-test.sql
+python3 -B ops/audit/editor-concurrent.py
+sql -f supabase/migrations/0030_editor_integrity.sql
+sql -f ops/audit/compare.sql > "$lab/editor-repeat"
+diff -u "$lab/editor-postgres" "$lab/editor-repeat"
+python3 -B ops/release30/test_release.py
+echo 'EDITOR SAVES SWAPS TRANSFERS VERIFIED'
+
+# Отдельная проверка после установщика 0030. Его эталон и пакет остаются прежними.
+for db in postgres legacy restored; do
+  sql -d "$db" -c "select public.topic_action('{\"op\":\"check\",\"capability\":\"answersFromRead\"}')" | grep -Fxq '{}'
+  sql -d "$db" -f supabase/migrations/0031_topic_answers.sql
+  sql -d "$db" -f supabase/migrations/0024_topic_wager_verify.sql > "$lab/topic-verify-$db"
+  grep -Fxq 't|t|t|t|t|t|t' "$lab/topic-verify-$db"
+  sql -d "$db" -f ops/audit/topic.sql
+  sql -d "$db" -f ops/audit/pause.sql
+  sql -d "$db" -f ops/audit/access.sql
+  sql -d "$db" -f ops/audit/compare.sql > "$lab/topic-$db"
+  diff -u "$lab/topic-postgres" "$lab/topic-$db"
+done
+sql -f supabase/migrations/0031_topic_answers.sql
+sql -f ops/audit/topic.sql
+sql -f ops/audit/compare.sql > "$lab/topic-repeat"
+diff -u "$lab/topic-postgres" "$lab/topic-repeat"
+echo BEGIN_REF31
+cat "$lab/topic-postgres"
+echo END_REF31
+sha256sum "$lab/topic-postgres"
+sha256sum supabase/migrations/0031_topic_answers.sql
+python3 -B ops/release31/test_release.py

@@ -1,19 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useStagePage } from '../useStagePage'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { spotlightAim } from './spotlight'
 import './boards.css'
 import './spotlight.css'
 
 // Visual pagination only. It never writes a session or delays a transition.
 export function useBoardPage(count: number, size: number) {
-  const pages = Math.max(1, Math.ceil(count / size))
-  const [index, setIndex] = useState(0)
-  useEffect(() => {
-    if (pages <= 1) return
-    const handle = window.setInterval(() => setIndex(n => (n + 1) % pages), 4600)
-    return () => clearInterval(handle)
-  }, [pages])
-  const page = index % pages
-  return { start: page * size, end: (page + 1) * size, note: pages > 1 ? ` · ${page + 1} / ${pages}` : '' }
+  const { start, end, index: page, pages } = useStagePage(count, size, 4600)
+  return { start, end, note: pages > 1 ? ` · ${page + 1} / ${pages}` : '' }
 }
 
 export function Wave() {

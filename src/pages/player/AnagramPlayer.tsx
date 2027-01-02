@@ -2,16 +2,16 @@ import { AnswerStatus } from './AnswerStatus'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ConnectionDot } from '../../components/ConnectionDot'
 import { Hint, useHint } from '../../components/Hint'
-import { useAnswers } from '../../hooks/useAnswers'
+import { useAnswerSheet } from '../../hooks/useAnswers'
 import type { useGameState } from '../../hooks/useGameState'
 import {
-  anagramQuestion, anagramHintOrder, anagramHintsOpen, anagramMaxHints, applyHints,
+  anagramQuestion, anagramTemplate, anagramHintOrder, anagramHintsOpen, anagramMaxHints, applyHints,
   placeTile, clearCell, clearBoard, boardText, boardComplete, hashStr, anagramLocalKey,
   readAnagramLocal, persistAnagramLocal, anagramPlayerVerdict, type AnagramBoardState,
   type AnagramLocal,
 } from '../../lib/anagram'
-import { enqueueAnswer } from '../../lib/answerQueue'
-import { spendsEdit } from '../../lib/edits'
+import { enqueueAnswer, lastReceipt, pendingAnswer, receiptRevision, receiptState, receivedSince } from '../../lib/answerQueue'
+import { spendsEdit, editLimit } from '../../lib/edits'
 import type { LoadedRound } from '../../lib/packLoader'
 import { playerNow } from '../../lib/playerClock'
 import type { Team } from '../../types/quiz'
@@ -25,7 +25,8 @@ import { Waiting } from './Waiting'
  *  локально (решение ведущего 30.09.2026): в гонке команда иначе потеряла
  *  бы уже принятое сервером время. До показа ответа — ни «верно», ни
  *  «неверно» (правило 8.59). HANDOFF §3ca. */
-export function AnagramPlayer({ team, gameState, round, roundLabel }: {
+export function AnagramPlayer({ team, gameState, round, roundLabel, defaultEdits }: {
+  defaultEdits?: number
   team: Team; roundLabel: string
   round: LoadedRound
   gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
@@ -41,7 +42,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     [phrase, orderKey])
   const hintOrder = useMemo(() => anagramHintOrder(letters, hashStr(q?.id ?? '')), [letters, q?.id])
   const s = round.settings as { hintIntervalSec?: number; maxEdits?: number }
-  const maxEdits = s.maxEdits ?? 2
+  const maxEdits = editLimit(round.settings, defaultEdits)
   const startedAt = gameState.timer_started_at
   const endMs = startedAt ? Date.parse(startedAt) + round.timer_seconds * 1000 : NaN
 
@@ -49,7 +50,7 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
   // ключ (persistAnagramLocal), а на рендере с чужим ключом показываем
   // чистую доску, пока эффект не перечитал — доска и потраченные правки
   // вопроса N не переезжают на N+1 (ревью 9.74, блокер).
-  const storageKey = anagramLocalKey(gameState.game_id, q?.id ?? 'none')
+  const storageKey = `${anagramLocalKey(gameState.game_id, q?.id ?? 'none')}-${team.id}`
   const read = () => readAnagramLocal(k => localStorage.getItem(k), storageKey, letters.length)
   const [stRaw, setSt] = useState<AnagramLocal>(read)
   const st: AnagramLocal = stRaw.key === storageKey && stRaw.cells.length === letters.length ? stRaw : read()
@@ -110,12 +111,43 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hinted])
   const hint = useHint()
-  // Вердикт — из строки в базе (как в totals), не из локального «отправлено».
-  // Опрос ответов включается ТОЛЬКО после показа ответа — в игре телефону
-  // он не нужен (лишний трафик у гостей).
-  const liveAnswers = useAnswers(gameState.reveal || st.sent ? gameState.game_id : null, gameState.round_number, 2000, team.id)
-  const firstAnswers = useRef(liveAnswers)
-  const answersLoaded = liveAnswers !== firstAnswers.current
+  // Новый телефон ещё не знает, что команда уже сдала ответ. Читаем
+  // ведомость один раз, после пустого чтения до отправки больше не опрашиваем.
+  const [restored, setRestored] = useState('')
+  const restoring = restored !== storageKey
+  const { rows, ready: answersLoaded, readRevision } = useAnswerSheet(
+    restoring || gameState.reveal || st.sent ? gameState.game_id : null, gameState.round_number, 2000, team.id, false, receiptRevision)
+  const ref = `q-${q?.id}`
+  const myRow = rows.find(a => a.team_id === team.id && a.question_ref === ref &&
+    a.game_id === gameState.game_id && a.round_number === gameState.round_number)
+  useEffect(() => {
+    if (!restoring || !answersLoaded) return
+    setRestored(storageKey)
+    const recent = pendingAnswer(team.id, ref) ??
+      (receivedSince(team.id, ref, readRevision) ? lastReceipt(team.id, ref) : undefined)
+    const sent = recent && recent.game_id === gameState.game_id && recent.round_number === gameState.round_number
+      ? recent.answer_text : myRow?.answer_text
+    if (!sent) return
+    setSt(prev => {
+      if (prev.key !== storageKey || prev.sent === sent) return prev
+      // Запоздалое чтение не должно собирать доску поверх нового черновика.
+      const draft = prev.cells.some((p, i) => p != null && !hinted.includes(i)) &&
+        boardText(prev, template, letters, order) !== prev.sent
+      if (draft) return { ...prev, sent }
+      // Одинаковым буквам нужны разные плитки, цифры и знаки уже на доске.
+      const used = new Set<number>()
+      const cells = anagramTemplate(sent).letters.map(ch => {
+        const p = tiles.findIndex((tile, i) => tile === ch && !used.has(i))
+        used.add(p)
+        return p
+      })
+      if (cells.includes(-1) || cells.length !== letters.length || boardText({ cells }, template, letters, order) !== sent) {
+        return { ...prev, sent }
+      }
+      return { ...prev, sent, cells: applyHints({ cells }, letters, order, hinted).cells }
+    })
+  }, [restoring, answersLoaded, storageKey, team.id, ref, readRevision, gameState.game_id,
+    gameState.round_number, myRow?.answer_text, template, letters, order, tiles, hinted])
   // показ ответа — старая подсказка («Заполни все клетки») больше не про то
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (gameState.reveal) hint.clear() }, [gameState.reveal])
@@ -151,21 +183,25 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
     if (!playable) return notPlayable()
     upd(prev => ({ ...prev, cells: clearBoard({ cells: prev.cells }, hintSet).cells }))
   }
-  const send = () => {
+  const send = (retry = false) => {
     if (notStarted) return hint.show('Ждём старта')
     if (gameState.reveal || !(playerNow() < endMs)) return hint.show('Время вышло — ответ уже не принимается')
     if (!boardComplete(board, template)) return hint.show('Заполни все клетки')
-    if (text === st.sent) return
+    if (retry) {
+      // Повтор той же посылки не меняет ни доску, ни остаток правок.
+      if (restoring || text !== st.sent || myRow?.answer_text === text ||
+          receiptState(team.id, ref) !== 'unconfirmed') return
+    } else if (text === st.sent || (maxEdits === 0 && restoring)) return
     const spend = spendsEdit(spec, st.sent ?? '', text)
     if (spend && editsLeft <= 0) return hint.show('Правок больше нет')
     void enqueueAnswer({
       team_id: team.id, game_id: gameState.game_id, question_ref: `q-${q.id}`,
       round_number: gameState.round_number, answer_text: text, stake: null,
+      ...(retry && { expiresAt: endMs }),
     })
-    upd(prev => ({ ...prev, sent: text, edits: prev.edits + (spend ? 1 : 0) }))
+    if (!retry) upd(prev => ({ ...prev, sent: text, edits: prev.edits + (spend ? 1 : 0) }))
   }
 
-  const myRow = liveAnswers.find(a => a.team_id === team.id && a.question_ref === `q-${q.id}`)
   // самое длинное слово фразы, в клетках — по нему ужимаются клетки (9.84)
   const anLongest = Math.max(1, ...template.words.map(w => w.length))
   const verdict = gameState.reveal
@@ -222,10 +258,11 @@ export function AnagramPlayer({ team, gameState, round, roundLabel }: {
               </div>
             ) : (
               <div className="pl-row-bottom">
-                <button type="button" className="pl-send" onClick={send}>
+                <button type="button" className="pl-send" disabled={maxEdits === 0 && restoring} onClick={() => send()}>
                   {st.sent ? 'Изменить ответ' : 'Отправить'}</button>
                 <button type="button" className="pl-erase" onClick={erase}>Стереть</button>
-                {st.sent && text === st.sent && <AnswerStatus teamId={team.id} questionRef={`q-${q.id}`} text={st.sent} confirmed={myRow?.answer_text === st.sent} />}
+                {st.sent && text === st.sent && <AnswerStatus teamId={team.id} questionRef={ref} text={st.sent}
+                  confirmed={myRow?.answer_text === st.sent} onRetry={playable && !restoring ? () => send(true) : undefined} />}
                 {maxEdits >= 0 && <span className="pl-sent">правок: {st.edits}/{maxEdits}</span>}
               </div>
             )}

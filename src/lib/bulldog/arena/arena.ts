@@ -8,13 +8,16 @@ import { LAYOUT as L, DOG_IDS } from '../config'
 import { raceFor, stateAt, loadDogData, raceSheetUrls, selectSheetUrl, BitmapPool, type DogData } from '../engine'
 import { ButterflyManager } from '../vendor/butterfly.mjs'
 import type { RaceArenaId } from '../../../types/quiz'
-import { NIGHT_STADIUM_FILE } from './prefetch'
+import { NIGHT_STADIUM_FILE, THEATRE_FILES } from './prefetch'
 import { NIGHT, nightTrack, nightShadow, nightX } from './night'
+import { buildTheatre } from './theatre'
+import { lanes, scales } from './theatreLayout'
+import { theatreFrame, theatreX, type TheatreFrame } from './theatreMotion'
 import type { RaceV3 } from '../v3types'
 
 const SW = L.spriteWidth, SH = L.spriteHeight
 /** shared — внешний пул листов и собаки (сцена раунда уже держит их): арена не грузит и не закрывает свои. */
-export interface ArenaOptions { arenaId?: RaceArenaId; slotBase?: string; slotFiles?: string[]; names?: string[]; guide?: boolean; shared?: { pool: BitmapPool; dogs: (DogData | null)[] } }
+export interface ArenaOptions { arenaId?: RaceArenaId | 'theatre'; slotBase?: string; slotFiles?: string[]; names?: string[]; guide?: boolean; shared?: { pool: BitmapPool; dogs: (DogData | null)[] } }
 function imageLayer(url: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
     const img = new Image()
@@ -42,7 +45,9 @@ export class ArenaRenderer {
   private noseCache = new Map<string, { x: number; y: number }>()
   private art!: { sky: HTMLCanvasElement; mtnFar: HTMLCanvasElement; mtnNear: HTMLCanvasElement; shore: HTMLCanvasElement; lake: HTMLCanvasElement; track: TrackArt; fence: HTMLCanvasElement; ray: HTMLCanvasElement }
   private disposed = false
+  private theatre: ReturnType<typeof buildTheatre> | null = null
   private stadium: HTMLImageElement | null = null
+  get theatreCity() { return this.theatre?.city ?? null }
   get nightArt() { return this.stadium }
   private bfSheet: HTMLImageElement | null = null
   slots: LoadedSlot[] = []; missing: SlotSpec[] = SLOTS.slice()
@@ -63,7 +68,12 @@ export class ArenaRenderer {
     const { slotBase = '', slotFiles } = this.opt
     const butterfly = slotBase && (!slotFiles || slotFiles.includes('butterfly.webp'))
       ? imageLayer(slotBase + 'butterfly.webp') : null
-    if (this.opt.arenaId === 'night') {
+    if (this.opt.arenaId === 'theatre') {
+      const base = slotBase || import.meta.env.BASE_URL + 'arena/'
+      const art = await Promise.all(THEATRE_FILES.map(file => imageLayer(base + file)))
+      if (this.disposed) return
+      this.theatre = buildTheatre(art[0], art[1], art[2])
+    } else if (this.opt.arenaId === 'night') {
       const art = await imageLayer(slotBase + NIGHT_STADIUM_FILE)
       if (this.disposed) return
       if (!art || art.naturalWidth !== 1190 || art.naturalHeight !== 1322) throw new Error('Нет фона стадиона')
@@ -90,10 +100,11 @@ export class ArenaRenderer {
   /** Привязка к гонке Race V3 и камера на окно [t0, t0+dur]. Дёшево — можно звать при смене гонки. */
   setRace(race: { seed: number; D: number }, t0: number, dur: number) { this.race = raceFor(race.seed, race.D); this.t0 = t0; this.cam = buildCameraTrack(this.race, t0, dur); this.bf.reset() }
   /** Готова к кадру только когда загружены И нарисованные слои, И авторские файлы (трибуна, деревня, ели, бабочка): раньше слои всплывали посреди перехода. */
-  get ready() { return !!(this.art || this.stadium) && !!this.cam && this.assetsDone }
+  get ready() { return !!(this.art || this.stadium || this.theatre) && !!this.cam && this.assetsDone }
   /** Освобождает ВСЁ тяжёлое: холсты слоёв (трасса 8720 px, ограждение, небо, горы, озеро), вспомогательные холсты, кадры слотов. Размер 0 отдаёт видеопамять сразу, а не при сборке мусора (аудит В6). */
   destroy() {
     this.disposed = true; this.stadium = null
+    this.theatre?.destroy(); this.theatre = null
     if (!this.opt.shared) this.pool.release()
     const zero = (c?: HTMLCanvasElement | null) => { if (c) { c.width = 0; c.height = 0 } }
     if (this.art) { zero(this.art.sky); zero(this.art.mtnFar); zero(this.art.mtnNear); zero(this.art.shore); zero(this.art.lake); zero(this.art.track.canvas); zero(this.art.fence); zero(this.art.ray) }
@@ -110,6 +121,13 @@ export class ArenaRenderer {
     if (!this.cam || !this.race) return
     const c = this.ctx, A = this.art, cam = this.cam.at(t), X = cam.x, T = this.t0 + t
     c.clearRect(0, 0, ARENA.W, ARENA.H)
+    if (this.theatre) {
+      const frame = theatreFrame(X, this.race.dogs.map(dog => stateAt(dog, T).progress))
+      const { dogs, places } = this.race
+      this.theatre.draw(c, frame, T, this.names, dogs[places[0]].crossing, places.filter(i => T >= dogs[i].crossing))
+      this.drawDogs(t, frame.x, frame)
+      return
+    }
     if (this.stadium) {
       nightTrack(c, this.stadium, this.names, T)
       this.drawDogs(t, 0)
@@ -167,13 +185,15 @@ export class ArenaRenderer {
     for (let y = top; y <= lim; y++) for (let x = SW - 1; x >= 0; x--) if (px[(y * SW + x) * 4 + 3] >= 128) { if (x > bx) { bx = x; by = y } break }
     const r = { x: bx, y: by }; this.noseCache.set(key, r); return r
   }
+  private get lanes() { return this.theatre ? lanes : this.stadium ? NIGHT.lanes : ARENA.LANE_Y }
+  private get scales() { return this.theatre ? scales : this.stadium ? NIGHT.scale : ARENA.LANE_K }
   /** Экранный Y верхней точки силуэта собаки каждой дорожки в момент t (для проверки «собаки не наступают друг на друга»). */
   silhouetteTops(t: number): (number | null)[] {
     const T = this.t0 + t; return this.dogs.map((d, i) => {
       if (!d) return null; const v = d.visual.at(this.race!.dogs[i].segments, T), bm = v.sheet ? this.pool.peek(selectSheetUrl(DOG_IDS[i], v.sheet)) : undefined; if (!bm || v.index == null) return null
       const g = this.nose.getContext('2d', { willReadFrequently: true })!; g.clearRect(0, 0, SW, SH); const A = d.atlas
       g.drawImage(bm, (v.index % A.columns) * A.cellWidth, Math.floor(v.index / A.columns) * A.cellHeight, A.cellWidth, A.cellHeight, 0, 0, SW, SH)
-      const px = g.getImageData(0, 0, SW, SH).data; for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (px[(y * SW + x) * 4 + 3] >= 128) return (this.stadium ? NIGHT.lanes : ARENA.LANE_Y)[i] - (L.spriteTopOffset - y) * (this.stadium ? NIGHT.scale : ARENA.LANE_K)[i]
+      const px = g.getImageData(0, 0, SW, SH).data; for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (px[(y * SW + x) * 4 + 3] >= 128) return this.lanes[i] - (L.spriteTopOffset - y) * this.scales[i]
       return null
     })
   }
@@ -189,18 +209,19 @@ export class ArenaRenderer {
       return top < 0 ? null : { up: L.spriteTopOffset - top, down: bot - L.spriteTopOffset }
     })
   }
-  private drawDogs(t: number, X: number) {
+  private drawDogs(t: number, X: number, frame?: TheatreFrame) {
     const c = this.ctx, race = this.race!, T = this.t0 + t
     for (let i = 0; i < 5; i++) {                                     // порядок i = дальняя дорожка → ближняя: ближние перекрывают дальние
       const d = this.dogs[i], dog = race.dogs[i]; if (!d) continue
-      const k = (this.stadium ? NIGHT.scale : ARENA.LANE_K)[i]
-      const ly = (this.stadium ? NIGHT.lanes : ARENA.LANE_Y)[i]
+      const k = this.scales[i]
+      const ly = this.lanes[i]
       const st = stateAt(dog, T), v = d.visual.at(dog.segments, T)
       const bm = v.sheet ? this.pool.peek(selectSheetUrl(DOG_IDS[i], v.sheet)) : undefined
       let sx = worldX(st.progress) - X
-      if (this.stadium) {
+      if (this.stadium || this.theatre) {
         const tip = st.progress > .88 && bm && v.index != null ? this.noseOf(DOG_IDS[i], d, v, bm).x : L.spriteAnchorX
-        sx = nightX(st.progress, (tip + v.shiftPx - L.spriteAnchorX) * k)
+        const offset = (tip + v.shiftPx - L.spriteAnchorX) * k
+        sx = frame ? theatreX(st.progress, frame, offset) : nightX(st.progress, offset)
         nightShadow(c, sx, ly, k)
       } else {
         // контактная тень на снегу: широкое мягкое пятно под корпусом + плотное ядро под лапами; свет слева-сзади чуть смещает её вправо
@@ -210,9 +231,11 @@ export class ArenaRenderer {
       }
       if (bm && v.index != null) {
         const w = SW * k, h = SH * k, ox = sx - L.spriteAnchorX * k + v.shiftPx * k, oy = ly - L.spriteTopOffset * k
-        if (this.stadium) {
+        if (this.stadium || this.theatre) {
           c.save()
-          c.shadowColor = '#ffce9888'; c.shadowBlur = 4; c.shadowOffsetY = -3
+          if (this.stadium) {
+            c.shadowColor = '#ffce9888'; c.shadowBlur = 4; c.shadowOffsetY = -3
+          }
           c.drawImage(bm, (v.index % d.atlas.columns) * d.atlas.cellWidth, Math.floor(v.index / d.atlas.columns) * d.atlas.cellHeight, d.atlas.cellWidth, d.atlas.cellHeight, ox, oy, w, h)
           c.restore()
         } else {

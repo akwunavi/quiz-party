@@ -62,6 +62,18 @@ describe('выгрузка ответов по раундам (апелляци�
     expect(csv).toContain('БЛИЦ')
   })
 
+  it('выгружает только актуальный итог блица каждой команды', () => {
+    const csv = exportAnswersCsv(pack, teams, [
+      ans({ question_ref: 'q-blitz', round_number: 1, answer_text: 'устарело' }),
+      ans({ question_ref: 'q-blitz-1', round_number: 1, answer_text: 'место 1' }),
+      ans({ team_id: 't2', question_ref: 'q-blitz', round_number: 1, answer_text: 'место 2' }),
+    ])
+    expect(csv.match(/Блиц — итог раунда/g)).toHaveLength(2)
+    expect(csv).not.toContain('устарело')
+    expect(csv).toContain('место 1')
+    expect(csv).toContain('место 2')
+  })
+
   it('сортировка: сначала по раунду, затем по имени команды', () => {
     const csv = exportAnswersCsv(pack, teams, [
       ans({ team_id: 't2', question_ref: 'q-blitz', round_number: 1 }),

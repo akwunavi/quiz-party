@@ -16,13 +16,18 @@ export function Checks({ saved, issue = false, choice = false }: {
   </span>
 }
 
-export function AnswerStatus({ teamId, questionRef, confirmed, text, stake, choice }: {
-  teamId: string; questionRef: string; confirmed?: boolean; text?: string; stake?: number; choice?: boolean
+export function AnswerStatus({ teamId, questionRef, confirmed, text, stake, choice, onRetry }: {
+  teamId: string; questionRef: string; confirmed?: boolean; text?: string; stake?: number; choice?: boolean; onRetry?: () => void
 }) {
   const state = useSyncExternalStore(subscribeQueue, () => receiptState(teamId, questionRef), () => 'idle')
   const ack = useSyncExternalStore(subscribeQueue, () => lastReceipt(teamId, questionRef), () => undefined)
   const pending = state === 'pending' || state === 'retry'
   const saved = !pending && (confirmed || (!!ack && (text == null || text === ack.answer_text)
     && (stake == null || stake === ack.stake)))
-  return <Checks saved={!!saved} choice={choice} issue={!saved && (state === 'unconfirmed' || state === 'expired')} />
+  const issue = !saved && (state === 'unconfirmed' || state === 'expired')
+  return <>
+    <Checks saved={!!saved} choice={choice} issue={issue} />
+    {onRetry && issue && state === 'unconfirmed' &&
+      <button type="button" className="ghost pl-retry" onClick={onRetry}>Повторить отправку</button>}
+  </>
 }

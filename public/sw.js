@@ -35,8 +35,10 @@
 // src/version.ts — синхронно бампай и константу ниже (см. CLAUDE.md,
 // раздел 4). Разъедутся — старый кеш не инвалидируется, и на проде долго
 // живёт версия, которую уже никто не собирал.
-const VERSION = '10.198.3'
+const VERSION = '10.198.11'
 const CACHE = 'qp-' + VERSION
+// Та же область очистки, что у аварийного сброса на пульте.
+const QUIZ_CACHE = /^qp-(?:\d+\.\d+(?:\.\d+)?|bd-[\da-f]{12})$/
 // ─── Библиотека собак «Скачек бульдогов» (public/bulldog, ~48 МБ) — СВОЙ кеш, со своей версией ───
 // BULLDOG_V = первые 12 знаков sha256 файла public/bulldog/MANIFEST.json (тест swBulldog.test.ts сверяет — забыл бампнуть, красный прогон).
 // Адреса файлов приложение просит с ?v=<та же версия> (src/lib/bulldog/config.ts): новый лист/атлас = новый адрес, поэтому старый
@@ -93,7 +95,7 @@ self.addEventListener('activate', event => {
     // проектора/телефона ведущего.
     const keys = await caches.keys()
     await Promise.all(
-      keys.filter(k => k !== CACHE && k !== BULLDOG_CACHE && k.startsWith('qp-')).map(k => caches.delete(k)),
+      keys.filter(k => k !== CACHE && k !== BULLDOG_CACHE && QUIZ_CACHE.test(k)).map(k => caches.delete(k)),
     )
     await self.clients.claim()
   })())

@@ -8,6 +8,11 @@
 import type { AnswerSpec } from '../types/quiz'
 import { anagramLetterCount, anagramTemplate } from './anagram'
 
+/** Локальное правило раунда важнее настройки пакета. 0 и −1 заданы явно. */
+export function editLimit(settings: unknown, fallback?: number) {
+  return (settings as { maxEdits?: number } | null)?.maxEdits ?? fallback ?? 2
+}
+
 export function isComplete(spec: AnswerSpec, text: string): boolean {
   if (!text) return false
   if (spec.mode === 'match') return text.split(',').filter(Boolean).length >= spec.left.length

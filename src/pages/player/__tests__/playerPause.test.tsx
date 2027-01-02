@@ -10,7 +10,7 @@ import { ClosingNotice } from '../ClosingNotice'
 import { MelodyPlayer } from '../MelodyPlayer'
 import { RevealPlayer } from '../RevealPlayer'
 
-const io = vi.hoisted(() => ({ submitAnswer: vi.fn() }))
+const io = vi.hoisted(() => ({ submitAnswer: vi.fn(), playerSheet: vi.fn() }))
 vi.mock('../../../lib/transport', () => ({ room: io }))
 vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => [] }))
 
@@ -25,6 +25,7 @@ beforeEach(() => {
   localStorage.clear()
   forgetQueue()
   io.submitAnswer.mockReset().mockResolvedValue(true)
+  io.playerSheet.mockReset()
 })
 
 afterEach(() => {
@@ -89,6 +90,30 @@ it('явно закрытый ход мелодии не открывается 
   await render(melody(state({ ...track, stage: 'answering', answerClosed: true }, 11000)))
   expect(el.querySelector('input')!.disabled).toBe(true)
   expect(io.submitAnswer).not.toHaveBeenCalled()
+})
+
+it('«3 попытки» сразу показывают два штриха и блокируют правки только после серверной фазы', async () => {
+  const { render, el } = mount()
+  const round = { id: 'r', questions: [{ id: 'one' }] } as LoadedRound
+  const screen = (phase: 1 | 2 | 3) => <RevealPlayer team={team} round={round} roundLabel="1"
+    gameState={state({ rv: { qid: 'one', phase } }, null)} />
+  // Обычный опрос формы ещё пуст. Сверка очереди уже видит фазу 2 из БД.
+  io.submitAnswer.mockResolvedValueOnce(false)
+  io.playerSheet.mockResolvedValueOnce({ rows: [{
+    team_id: 't', game_id: 'g', round_number: 1, question_ref: 'q-one', answer_text: 'Рим', stake: 2,
+  }], counts: [] })
+  await render(screen(1))
+  await type(el, 'Рим')
+  await act(async () => { el.querySelector<HTMLButtonElement>('.pl-send')!.click() })
+  expect(io.submitAnswer).toHaveBeenCalledWith(expect.objectContaining({ stake: 1 }))
+  expect(el.querySelector('.qp-checks')?.getAttribute('data-state')).toBe('saved')
+  expect(el.querySelectorAll('.qp-checks svg path')).toHaveLength(2)
+  await render(screen(2))
+  expect(el.querySelector('input')?.value).toBe('Рим')
+  expect(el.querySelector('.pl-send')?.textContent).toBe('Изменить ответ')
+  await render(screen(3))
+  expect(el.querySelector('input')).toBeNull()
+  expect(el.querySelector('[data-testid="reveal-locked"]')?.textContent).toContain('Рим')
 })
 
 it('на последней фазе трёх попыток отправляет ответ по остановленным часам', async () => {

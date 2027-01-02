@@ -37,14 +37,37 @@ export async function mediaExists(path: string): Promise<boolean> {
 }
 
 
-/** Суммарный объём медиа пакета в мегабайтах. */
-export async function packMediaSize(packId: string): Promise<number> {
-  const { data, error } = await supabase.storage.from('quiz-media')
-    .list(`pack-${packId}`, { limit: 1000 })
-  if (error) throw error
-  const bytes = (data ?? []).reduce((s, f) =>
-    s + Number((f.metadata as { size?: number } | null)?.size ?? 0), 0)
-  return Math.round(bytes / 1048576 * 10) / 10
+// null означает отсутствие метаданных о размере, а не пустой файл.
+async function folderSizes(dir: string) {
+  const files = new Map<string, number | null>()
+  let offset = 0
+  for (;;) {
+    const { data, error } = await supabase.storage.from('quiz-media')
+      .list(dir, { offset, limit: 500, sortBy: { column: 'name', order: 'asc' } })
+    if (error || !data) throw new Error('Не удалось проверить файлы в хранилище.')
+    const before = files.size
+    for (const f of data) {
+      const bytes = f.metadata?.size
+      files.set(dir + '/' + f.name, typeof bytes === 'number' && Number.isFinite(bytes) && bytes >= 0 ? bytes : null)
+    }
+    if (data.length < 500) return files
+    if (files.size === before) throw new Error('Не удалось получить следующую страницу хранилища.')
+    offset += data.length
+  }
+}
+
+function sizeMb(sizes: Iterable<number | null>) {
+  let total = 0
+  for (const bytes of sizes) {
+    if (bytes === null) return null
+    total += bytes
+  }
+  return Math.round(total / 1048576 * 10) / 10
+}
+
+/** Физический объём папки, включая файлы других пакетов и мусор. */
+export async function packMediaSize(packId: string) {
+  return sizeMb((await folderSizes(`pack-${packId}`)).values())
 }
 
 // ═══ УБОРКА ОСИРОТЕВШИХ ФАЙЛОВ ═══
@@ -116,34 +139,34 @@ export async function deleteOrphans(orphans: Orphan[]) {
   if (error) throw error
 }
 
-/** Публичные ссылки на все медиа пакета — для выгрузки перед чисткой. */
-export async function mediaLinks(pack: PackLike) {
-  const { data } = await supabase.storage.from('quiz-media')
-    .list(`pack-${pack.id}`, { limit: 1000 })
-  return (data ?? []).map(f => {
-    const path = `pack-${pack.id}/${f.name}`
-    return { path, url: supabase.storage.from('quiz-media').getPublicUrl(path).data.publicUrl }
-  })
+// Копия пакета и вопросы из банка используют файлы в исходных папках.
+// collectUsedPaths уже добавляет и декодированный путь для Storage URL.
+// В список публичных ссылок не переносим сами URL, подписи и параметры.
+function storagePaths(pack: PackLike) {
+  return [...collectUsedPaths(pack)].filter(path =>
+    /^pack-[\w-]+\//.test(path) && !/[?#%\\\r\n\t]/.test(path) &&
+    path.split('/').every(part => !!part.trim() && part !== '.' && part !== '..'))
 }
 
-/** Ссылки пакета, для которых В ХРАНИЛИЩЕ НЕТ ФАЙЛА.
- *  Обратная задача к поиску мусора: там ищем файлы без ссылок, здесь —
- *  ссылки без файлов. Именно так выглядит «звук пропал»: путь в базе есть,
- *  плеер по нему стучится, а Supabase отвечает «объект не найден». */
-export async function findMissing(pack: PackLike) {
-  const used = [...collectUsedPaths(pack)].filter(p => /^pack-[^/]+\/.+/.test(p))
-  const folders = new Set(used.map(p => p.slice(0, p.lastIndexOf('/'))))
-  const present = new Set<string>()
+/** Только ссылки из текущего пакета. Содержимое исходных папок не экспортируем. */
+export async function mediaLinks(pack: PackLike) {
+  const bucket = supabase.storage.from('quiz-media')
+  return storagePaths(pack).map(path => ({ path, url: bucket.getPublicUrl(path).data.publicUrl }))
+}
+
+/** Фактически используемые медиа в Storage, один раз на каждый путь. */
+export async function inspectMedia(pack: PackLike) {
+  const used = new Set(storagePaths(pack))
+  const folders = new Set([...used].map(p => p.slice(0, p.lastIndexOf('/'))))
+  const present = new Map<string, number | null>()
   for (const dir of folders) {
-    let offset = 0
-    for (;;) {
-      const { data, error } = await supabase.storage.from('quiz-media')
-        .list(dir, { offset, limit: 500, sortBy: { column: 'name', order: 'asc' } })
-      if (error || !data) throw new Error('Не удалось проверить файлы в хранилище.')
-      for (const f of data) present.add(dir + '/' + f.name)
-      if (data.length < 500) break
-      offset += data.length
+    for (const [path, size] of await folderSizes(dir)) {
+      if (used.has(path)) present.set(path, size)
     }
   }
-  return used.filter(p => !present.has(p))
+  return { missing: [...used].filter(p => !present.has(p)), usedMb: sizeMb(present.values()) }
+}
+
+export async function findMissing(pack: PackLike) {
+  return (await inspectMedia(pack)).missing
 }

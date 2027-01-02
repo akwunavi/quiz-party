@@ -1,5 +1,6 @@
 import {spyResult} from './spy'
 // ═══ Подсчёт итогов по пакету (общий для админки и финала) ═══
+import { blitzResultFor } from './blitzRef'
 import { jeopardyTile } from './jeopardyRef'
 import type { Answer, Team, JeopardyTheme } from '../types/quiz'
 import type { LoadedPack } from './roundMeta'
@@ -101,11 +102,10 @@ function scoreMazeRound(ri: number, teamId: string, answers: Answer[]): number {
 // В раунде две валюты: ОЧКИ внутри раунда и БАЛЛЫ за место, которые уходят
 // в общий зачёт. Считать очки здесь нельзя — они живут в blitz_state, а не
 // в answers. Поэтому при завершении раунда пульт ведущего записывает уже
-// готовый результат строкой `q-blitz` со ставкой, равной баллам за место.
+// готовый результат строкой `q-blitz-<раунд>` со ставкой, равной баллам за место.
 // Тут остаётся только прочитать её.
 function scoreBlitzRound(ri: number, teamId: string, answers: Answer[]): number {
-  const row = answers.find(a =>
-    a.team_id === teamId && a.round_number === ri && a.question_ref === 'q-blitz')
+  const row = blitzResultFor(answers, teamId, ri)
   return Number(row?.stake ?? 0)
 }
 

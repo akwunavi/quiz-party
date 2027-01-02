@@ -9,7 +9,6 @@ import { RoundScreen } from '../RoundScreen'
 const update = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/supabase', () => ({ supabase: {} }))
 vi.mock('../../../lib/editorApi', () => ({ updateRound: update }))
-vi.mock('../EditorApp', () => ({ MECH_SHORT: { race: 'Скачки' } }))
 vi.mock('../QuestionForm', () => ({ MediaSlot: () => <input type="file" /> }))
 vi.mock('../QuestionPreview', () => ({
   QuestionPreview: ({ round }: { round: LoadedRound }) => <output>{(round.settings as RaceSettings).arenaId}</output>,

@@ -161,13 +161,14 @@ export function SpyPreview({
   teams,
 }: Props & { index: number; stage: string; teams: Team[] }) {
   const now = serverNow()
+  const initial = spyState(gameState, round)
   const d: SpyState = {
-    ...spyState(gameState, round),
+    ...initial,
     block: index,
     phase: stage === 'play' || stage === 'talk' || stage === 'review' ? stage : 'ready',
     ends: slots.map((i) => (i + 1) * 1000),
     start: now - 3500,
-    deadline: now + 60000,
+    deadline: now + initial.seconds * 1000,
     sheet: Object.fromEntries(teams.map((t, i) => [t.id, [i % 2 ? 'Нет' : 'Да']])),
   }
   return <Stage d={d} round={round} teams={teams} now={now} />

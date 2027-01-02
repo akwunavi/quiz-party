@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Quiz Party TV · Собрать квиз</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--text:#fbf7f3;--dim:#b3bace;--edge:#35425c;--accent:#8fe8cd}
+body{margin:0 auto;padding:24px 16px 48px;max-width:680px;background:#0d1421;color:var(--text);font:16px/1.45 system-ui,sans-serif}
+h1,p{margin:0}h1{font-size:clamp(25px,6vw,35px);letter-spacing:-.03em}
+header p,.label{color:var(--accent);font-weight:650;font-size:13px;letter-spacing:.085em}
+p,small,summary{color:var(--dim);font-size:14px}small{display:block;margin-top:.4em}
+fieldset,form{padding:0;margin:0;border:0;min-width:0;display:grid;gap:12px}
+form{margin-top:20px}
+label,section{display:block;min-width:0;padding:16px;border:1px solid var(--edge);border-radius:16px;background:#151f31}
+label{font-weight:600}small{font-weight:400}
+input,select,button,a{font:inherit;color:inherit;min-height:44px;width:100%;min-width:0;max-width:100%;border-radius:10px}
+input,select{display:block;background:#0d1523;border:1px solid var(--edge);padding:10px;margin-top:8px}
+input[type=file]{font-size:14px;overflow:hidden;padding:7px}
+input::file-selector-button{border:0;border-radius:6px;padding:8px;background:#293752;color:var(--text);cursor:pointer}
+button,a{display:flex;align-items:center;justify-content:center;text-decoration:none;background:var(--accent);color:#082823;font-weight:650;border:0;cursor:pointer}
+button:disabled,fieldset:disabled{opacity:.55}a{margin-top:12px}
+*:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#progress,#overview{overflow-wrap:anywhere;white-space:pre-line}
+#overview{color:var(--text);margin-top:10px}#progress{color:var(--accent);margin-bottom:5px}
+#progress.error{color:#ffb5a8}#errors{white-space:pre-line;color:#ffe08b}
+[hidden]{display:none}
+.pair{display:grid;gap:12px;grid-template-columns: minmax(0,1.5fr) minmax(0,1fr)}
+@media(max-width:440px){.pair{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+<p>QUIZ PARTY TV</p><h1>Собрать квиз для ТВ</h1>
+<small>Файлы остаются на вашем устройстве. После сборки передайте пакет ведущему.</small>
+</header>
+<form id="form">
+<fieldset id="controls">
+<label>Квиз из редактора
+<input type="file" id="json" accept=".json,application/json" required>
+<small>Полный JSON пакета или резервная копия.</small>
+<span id="overview"></span>
+</label>
+<div class="pair">
+<label>Код квиза
+<input id="id" maxlength="48" autocomplete="off" placeholder="quiz10" required>
+<small>Латинские буквы и цифры. При обновлении сохраните прежний код.</small>
+</label>
+<label>Редакция
+<input id="revision" type="number" min="1" max="1000000" step="1" value="1" required>
+<small>Увеличьте при обновлении.</small>
+</label>
+</div>
+<label>Папка с медиа
+<input type="file" id="media" webkitdirectory multiple>
+<small>Укажите папку, внутри которой лежат файлы с путями из JSON. Для текстового квиза можно пропустить.</small>
+</label>
+<label>Тема
+<select id="theme">
+<option value="">Из пакета</option>
+<option value="classic">Классика</option>
+<option value="theatre">Театр</option>
+<option value="ny_book">Новогодняя книга</option>
+<option value="enchanted_forest">Волшебный лес</option>
+</select>
+</label>
+<label id="decor-label" hidden>Декорации
+<input type="file" id="decor" webkitdirectory multiple>
+<small>Выберите папку public из комплекта для ТВ. В пакет попадут только нужные изображения.</small>
+</label>
+<button id="build" type="submit" disabled>Собрать пакет</button>
+</fieldset>
+<section>
+<p id="progress" role="status">Выберите JSON квиза.</p>
+<p id="errors"></p>
+<p>В файле есть правильные ответы. Храните его у ведущего.</p>
+<a id="save" hidden>Скачать .qptv</a>
+</section>
+</form>
+<script>
+'use strict'
+/* CONVERTER */
+const el = id => document.getElementById(id)
+let pack, url, revision = 0
+function reset() {
+  if (url) URL.revokeObjectURL(url)
+  url = null
+  el('save').hidden = true
+  el('save').removeAttribute('href')
+  el('errors').textContent = ''
+  el('progress').className = ''
+  el('progress').textContent = pack ? 'Укажите настройки и соберите пакет.' : 'Выберите JSON квиза.'
+}
+function fail(error) {
+  el('progress').className = 'error'
+  el('progress').textContent = error.message || 'Проверьте выбранные файлы.'
+}
+function update() {
+  const theme = el('theme').value || pack?.pack?.theme || pack?.theme || 'classic'
+  el('decor-label').hidden = !(theme === 'theatre' || theme === 'ny_book' ||
+    pack?.rounds?.some(r => r.mechanic === 'race'))
+}
+el('controls').oninput = reset
+el('theme').onchange = update
+el('json').onchange = async () => {
+  const turn = ++revision
+  pack = null
+  reset()
+  el('overview').textContent = ''
+  el('id').value = ''
+  el('build').disabled = true
+  const file = el('json').files[0]
+  if (!file) return
+  try {
+    if (file.size > 16 * 1048576) throw new Error('Слишком большой исходный JSON.')
+    const source = JSON.parse(await file.text())
+    if (turn !== revision) return
+    if (!Array.isArray(source?.rounds) || !source.rounds.length) throw new Error('Нужен JSON с раундами.')
+    const header = source.pack ?? source
+    el('overview').textContent = '\n' + header.name + ' · раундов ' + source.rounds.length
+    el('id').value = header.id || ''
+    pack = source
+    update()
+    el('build').disabled = false
+    reset()
+  } catch (error) { if (turn === revision) fail(error) }
+}
+el('form').onsubmit = async event => {
+  event.preventDefault()
+  const controls = el('controls')
+  if (!pack || controls.disabled) return
+  reset()
+  controls.disabled = true
+  try {
+    const folder = id => el(id).files.length ? converter.browserFolder(el(id).files) : null
+    const result = await converter.compile(pack, {
+      id: el('id').value.trim(), revision: Number(el('revision').value), theme: el('theme').value,
+      media: folder('media'), decor: el('decor-label').hidden ? null : folder('decor'),
+      progress: name => { el('progress').textContent = 'Проверяем ' + name }
+    })
+    const {manifest, file, warnings} = result
+    const link = el('save')
+    link.href = url = URL.createObjectURL(file)
+    link.download = manifest.id + '-' + manifest.revision + '.qptv'
+    el('progress').textContent = 'Раундов ' + manifest.game.rounds.length + ' · файлов ' + manifest.files.length +
+      ' · ' + file.size.toLocaleString('ru') + ' Б'
+    el('errors').textContent = warnings.join('\n')
+    link.hidden = false
+    link.focus()
+  } catch (error) { fail(error) }
+  finally { controls.disabled = false }
+}
+</script>
+</body>
+</html>

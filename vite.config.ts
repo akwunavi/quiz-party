@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 // Версия библиотеки собак = sha256 её MANIFEST.json (первые 12 знаков). Дописывается к адресам файлов ?v=… (config.ts) и дублируется в public/sw.js
 // (тест swBulldog.test.ts сверяет): новые листы/атласы никогда не смешиваются со старым кодом и со старым кешем Service Worker.
@@ -32,6 +33,9 @@ export default defineConfig({
   define: { __BULLDOG_V__: JSON.stringify(BULLDOG_V) },
 
   build: {
+    // Сохраняем цели Vite 5 для старых телефонов и телевизоров.
+    // Стандартная цель Vite 7 требует Chromium 107 и Safari 16.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     rollupOptions: {
       output: {
         // Библиотеки — отдельным файлом. Они между версиями не меняются,
@@ -39,6 +43,9 @@ export default defineConfig({
         // только наш код, а не React с клиентом Supabase заново.
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom', '@supabase/supabase-js'],
+          // У Three.js r185 два модуля. Ядро и WebGL нужны только 3D-заставкам.
+          // Оба подгружаются одновременно через единственный динамический импорт.
+          'three-core': [fileURLToPath(new URL('./node_modules/three/build/three.core.js', import.meta.url))],
         },
       },
     },

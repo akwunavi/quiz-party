@@ -1,9 +1,10 @@
+import { acceptsRoundAnswers } from '../lib/roundRoute'
 import './gamePause.css'
 import '../theatre/player.css'
 import { claimTransfer } from '../lib/transport/teamDevice'
 import { isLocalMode } from '../lib/transport/mode'
 import {registerWager} from '../lib/wagerActions'
-import {WagerPhone} from './wager/Wager'
+import { WagerPhone } from './wager/WagerPhone'
 import {reviewRound} from '../lib/wager'
 import {SpyPlayer} from './spy/SpyPlayer'
 import { AnswerForm } from './player/AnswerForm'
@@ -61,7 +62,9 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
   gameState: ReturnType<typeof useGameState>['gameState']
   pack: LoadedPack | null; team: Team | null; setTeam: (t: Team) => void
 }) {
-  if (!gameState) return <Waiting message="ЗАГРУЗКА…" />
+  // Проверка сохранённой команды ещё в пути. Не даём отправить ответ
+  // или зарегистрироваться повторно от имени команды предыдущей игры.
+  if (!gameState || (team && team.game_id !== gameState.game_id)) return <Waiting message="ЗАГРУЗКА…" />
   if(!team&&gameState.pack_id&&!pack)return <Waiting message="ЗАГРУЗКА…"/>
   if (!team) return <Register reconnect={reconnect} key={gameState.game_id} wager={pack?.rounds.some(r=>r.mechanic==='wager')} onDone={setTeam} gameId={gameState.game_id} />
 
@@ -90,7 +93,9 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
   if (phase === 'question' && round?.mechanic === 'melody_duel')
     return <DuelPlayer key={`${gameState.game_id}-${gameState.round_number}`} team={team} gameState={gameState} round={round} />
   // «Лабиринт» (10.138, HANDOFF §3he): свой экран игрока; общий AnswerForm сюда пускать нельзя (у раунда нет «вопроса по порядку»)
-  if(phase==='question'&&round?.mechanic==='wager')return <WagerPhone key={gameState.game_id+round.id+team.id+gameState.melody?.wagers?.[gameState.round_number]?.phase} gs={gameState} round={round} team={team}/>
+  if (phase === 'question' && round?.mechanic === 'wager')
+    return <WagerPhone gs={gameState} round={round} team={team}
+      roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'spy')
     return <SpyPlayer key={gameState.game_id + round.id + team.id} round={round} team={team} gameState={gameState}/>
   if (phase === 'question' && round?.mechanic === 'maze')
@@ -102,21 +107,21 @@ function PlayerInner({ gameState, pack, team, setTeam, reconnect }: {
   if (phase === 'question' && round?.mechanic === 'anagram')
     // key по вопросу: состояние доски не должно переживать смену вопроса
     // (ревью 9.74, блокер); вторая линия — ключ внутри самого состояния
-    return <AnagramPlayer key={`${gameState.game_id}-${round.questions[gameState.question_index]?.id ?? 'none'}`}
+    return <AnagramPlayer defaultEdits={pack.settings?.max_edits} key={`${gameState.game_id}-${round.questions[gameState.question_index]?.id ?? 'none'}`}
       team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
-  // «Скрэмбл» фазы «время ответов» не использует (ответ показывается после
-  // каждого вопроса) — общий AnswerForm сюда пускать нельзя
-  if (phase === 'answer_time' && round?.mechanic === 'anagram')
+  // Старый пульт мог выставить answer_time даже для механики без сбора.
+  // Её закрытые вопросы и ставки не должны попасть в общую форму.
+  if (phase === 'answer_time' && round && !acceptsRoundAnswers(round))
     return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
   if (phase === 'question' && round?.mechanic === 'jeopardy')
-    return <JeopardyPlayer team={team} gameState={gameState} round={round}
+    return <JeopardyPlayer key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, gameState.question_index, !!gameState.timer_started_at])} team={team} gameState={gameState} round={round}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   if (phase === 'question' && round?.mechanic === 'blitz')
-    return <BlitzPlayer team={team} gameState={gameState} round={round} />
+    return <BlitzPlayer key={JSON.stringify([team.id, gameState.game_id, gameState.round_number])} team={team} gameState={gameState} round={round} />
   if ((phase === 'question' || phase === 'answer_time') && round)
     // При прямой смене раунда сначала читаем его ответы. Внутри раунда форма остаётся смонтированной.
-    return <AnswerForm key={`${gameState.game_id}-${round.id}`} team={team} round={round} gameState={gameState}
+    return <AnswerForm defaultEdits={pack.settings?.max_edits} key={JSON.stringify([team.id, gameState.game_id, gameState.round_number, round.id])} team={team} round={round} gameState={gameState}
       roundLabel={displayRoundNumber(pack, gameState.round_number)} />
   return <Waiting team={team} message="СМОТРИ НА ЭКРАН" />
 }

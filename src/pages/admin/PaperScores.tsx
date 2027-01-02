@@ -78,9 +78,13 @@ export function PaperScores({ pack, gameState, teams }: {
   // раунд, который правим: по умолчанию текущий, но можно вернуться к прошлым —
   // на бумаге ошибки в подсчёте всплывают уже после того, как раунд закрыт
   const [ri, setRi] = useState(gameState.round_number)
-  useEffect(() => { setRi(gameState.round_number) }, [gameState.round_number])
+  useEffect(() => { setRi(gameState.round_number) }, [gameState.game_id, gameState.round_number])
   const [vals, setVals] = useState<Record<string, string>>({})
-  const [saved, setSaved] = useState<Record<string, boolean>>({})
+  const [saved, setSaved] = useState<Record<string, string>>({})
+  const [pending, setPending] = useState<Record<string, boolean>>({})
+  const screen = useRef({ active: true })
+  const flashes = useRef(new Map<string, number>())
+  const rowKey = (teamId: string) => JSON.stringify([gameState.game_id, ri, teamId])
   const hint = useHint(12000)   // ошибку записи держим на экране дольше
 
   // подтягиваем уже сохранённые баллы, иначе ведущий правит вслепую
@@ -88,13 +92,27 @@ export function PaperScores({ pack, gameState, teams }: {
   for (const a of answers) {
     if (a.question_ref === `q-paper-${ri}`) stored.set(a.team_id, Number(a.stake ?? 0))
   }
-  useEffect(() => { setVals({}); setSaved({}) }, [ri, gameState.game_id])
+  useEffect(() => {
+    const current = { active: true }
+    screen.current = current
+    const timers = flashes.current
+    setVals({}); setSaved({})
+    return () => {
+      current.active = false
+      timers.forEach(id => window.clearTimeout(id))
+      timers.clear()
+    }
+  }, [ri, gameState.game_id])
 
   const save = async (teamId: string) => {
     const raw = vals[teamId]?.trim()
-    if (!raw) return
+    const key = rowKey(teamId)
+    if (!raw || pending[key]) return
     const pts = Number(raw.replace(',', '.'))
     if (!Number.isFinite(pts)) return hint.show('Балл должен быть числом. Дробные пиши через точку.')
+    const current = screen.current
+    setPending(v => ({ ...v, [key]: true }))
+    setSaved(v => ({ ...v, [teamId]: '' }))
     // onConflict ОБЯЗАН совпадать с уникальным индексом в базе, а он —
     // `unique (team_id, question_ref)` (миграция 0001). Здесь стояло
     // «team_id,game_id,question_ref», такого индекса нет, и Postgres отвечал
@@ -110,11 +128,18 @@ export function PaperScores({ pack, gameState, teams }: {
       }]))
     } catch (err) {
       // молчать нельзя: на бумаге это единственный источник баллов
-      return hint.show(`Балл НЕ сохранён: ${(err as Error).message}. Проверь связь и нажми ещё раз.`)
-    }
+      if (current.active) hint.show(`Балл НЕ сохранён: ${(err as Error).message}. Проверь связь и нажми ещё раз.`)
+      return
+    } finally { setPending(v => ({ ...v, [key]: false })) }
+    // Ответ на предыдущую запись не подтверждает другой раунд или новую правку.
+    if (!current.active) return
     hint.clear()
-    setSaved(v => ({ ...v, [teamId]: true }))
-    setTimeout(() => setSaved(v => ({ ...v, [teamId]: false })), 1500)
+    setSaved(v => ({ ...v, [teamId]: raw }))
+    window.clearTimeout(flashes.current.get(teamId))
+    flashes.current.set(teamId, window.setTimeout(() => {
+      flashes.current.delete(teamId)
+      setSaved(v => ({ ...v, [teamId]: '' }))
+    }, 1500))
   }
 
   const isDuel = pack.rounds[ri]?.mechanic === 'melody_duel' || pack.rounds[ri]?.mechanic === 'maze'
@@ -154,6 +179,7 @@ export function PaperScores({ pack, gameState, teams }: {
           внесённое здесь, ЗАМЕНИТ их у этой команды (в поле — то, что насчитано сейчас).</div>}
       {[...teams].sort((x, y) => x.name.localeCompare(y.name)).map(t => {
         const has = stored.has(t.id)
+        const confirmed = !!saved[t.id] && saved[t.id] === vals[t.id]?.trim()
         const auto = isDuel && !has ? duelAuto.get(t.id)?.[ri] : undefined
         return (
           <div key={t.id} className="paper-row">
@@ -162,10 +188,14 @@ export function PaperScores({ pack, gameState, teams }: {
               style={{ width: 80, textAlign: 'center' }}
               value={vals[t.id] ?? (has ? String(stored.get(t.id)) : '')}
               placeholder={auto != null ? String(auto) : '—'}
-              onChange={e => setVals(v => ({ ...v, [t.id]: e.target.value }))} />
-            <button className={`adm-btn ok${saved[t.id] ? ' flash' : ''}`}
+              onChange={e => {
+                const value = e.target.value
+                setVals(v => ({ ...v, [t.id]: value }))
+                setSaved(v => ({ ...v, [t.id]: '' }))
+              }} />
+            <button className={`adm-btn ok${confirmed ? ' flash' : ''}`}
               style={{ flex: '0 0 auto', padding: '8px 14px' }}
-              disabled={!vals[t.id]?.trim()} onClick={() => void save(t.id)}>{saved[t.id] ? '✔' : '✓'}</button>
+              disabled={pending[rowKey(t.id)] || !vals[t.id]?.trim()} onClick={() => void save(t.id)}>{confirmed ? '✔' : '✓'}</button>
           </div>
         )
       })}

@@ -24,7 +24,8 @@ export function useMelodyAutoJudge(o: {
   enabled: boolean
   who: 'projector' | 'admin'
 }): void {
-  const { gameState, settings, track, answers, enabled, who } = o
+  const { gameState, settings, track, enabled, who } = o
+  const answers = o.answers.filter(a => a.game_id === gameState.game_id && a.round_number === gameState.round_number)
   const m = gameState.melody ?? {}
   const turn = m.turn ?? 0
   const currentId = m.order?.[turn]

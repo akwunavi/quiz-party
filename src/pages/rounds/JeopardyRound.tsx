@@ -11,9 +11,11 @@ import { ScrollModal } from '../../ny/book/ScrollModal'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TileCard } from '../../components/TileCard'
 import { AfterRoundNav } from '../../components/AfterRoundNav'
-import { setPhase } from '../../lib/gameActions'
-import { jeopardyTile, jpOpenTile, jpLocate, jpNextReplay } from '../../lib/jeopardyRef'
-import { jeopardyOpened, openJeopardyTile, closeJeopardyTile, showJeopardyAnswer, replayJeopardyTile } from '../../lib/jeopardyActions'
+import { backToTitle } from '../../lib/hostNavigation'
+import { quietStale, StaleNavError } from '../../lib/navGuard'
+import { useJeopardyState } from '../../hooks/useJeopardyState'
+import { jeopardyRows, jpOpenTile, jpLocate } from '../../lib/jeopardyRef'
+import { activeJeopardyTile, jeopardyOpened, openJeopardyTile, closeJeopardyTile, showJeopardyAnswer, replayJeopardyTile } from '../../lib/jeopardyActions'
 import { mediaUrl } from '../../lib/media'
 import { useScrambleReveal } from '../../hooks/useScrambleReveal'
 import { useAnswers } from '../../hooks/useAnswers'
@@ -46,104 +48,59 @@ type BoardProps = {
 
 /** Своя игра: доска. Тема «Волшебный лес» на проекторе — утверждённая композиция «Цветы цен» (src/forest/stage2),
  *  остальные темы — прежняя сетка плиток. Логика (открыть/закрыть плитку, звук, ответы, оценки) у обеих одна —
- *  useJeopardyBoard/useTileModal ниже; различается только отрисовка. Предпросмотр редактора — всегда прежний вид. */
+ *  useJeopardyBoard/useTileModal ниже; различается только отрисовка. В редакторе используем те же сцены без управления игрой. */
 export function JeopardyBoard(props: BoardProps) {
   if (props.pack.theme === 'theatre') return <TheatreJeopardyBoard {...props} />
-  return isForestTheme(props.pack.theme) && !props.preview ? <ForestJeopardyBoard {...props} /> : <ClassicJeopardyBoard {...props} />
+  return isForestTheme(props.pack.theme) ? <ForestJeopardyBoard {...props} /> : <ClassicJeopardyBoard {...props} />
 }
 
 /** Состояние доски и действия с плитками — общее для обоих видов (перенесено из JeopardyBoard как есть). */
-function useJeopardyBoard({ pack, round, gameState, preview }: BoardProps) {
+function useJeopardyBoard({ pack, round, gameState: polled, preview }: BoardProps) {
+  const { gameState, apply } = useJeopardyState(polled, !!preview)
   const themes = (round.settings as { themes?: JeopardyTheme[] }).themes ?? []
-  // Открытая плитка живёт в ОБЩЕМ состоянии игры (melody.jp), а не в памяти
-  // вкладки: иначе пульт ведущего в телефоне не знает, что плитка открыта, и
-  // управлять ей оттуда нечем (8.86). Локальная копия — только на время, пока
-  // опрос (2 сек) не принёс запись обратно: без неё модалка открывалась бы с
-  // задержкой в пару секунд после клика по плитке.
-  const [tileLocal, setTileLocal] = useState<number | null | undefined>(undefined)
-  const sharedTile = jpOpenTile(gameState.melody)
-  useEffect(() => {
-    if (preview) return
-    // сервер догнал локальную догадку (или ведущий переключил плитку с
-    // телефона) — локальную копию снимаем, дальше правит общее состояние
-    if (tileLocal !== undefined && sharedTile === tileLocal) setTileLocal(undefined)
-  }, [preview, sharedTile, tileLocal])
-  const openTile = preview ? (gameState.melody?.jp?.tile ?? null)
-    : (tileLocal !== undefined ? tileLocal : sharedTile)
-  // Предсказанный `jp.replay` для ТОЛЬКО ЧТО открытой (ещё не подтверждённой
-  // опросом) плитки — тем же способом, что и настоящий переход (jpOpen), см.
-  // jpNextReplay. Пока опрос не догнал клик, `gameState.melody` — это ещё
-  // состояние ПРЕЖНЕЙ плитки, и его «replay» меньше того, что придёт с
-  // сервера через секунду-две. Раньше `TileModal` получал сначала это старое
-  // число, а как только опрос доносил настоящее — расценивал скачок как
-  // «нажали переслушать» и перезапускал трек с нуля (9.36).
-  const predictedReplay = useRef<number | null>(null)
-  // Координаты клика по плитке — для перехода "рост из плитки" (Р3).
-  // Известны только когда открытие пришло от клика ЗДЕСЬ, на проекторе;
-  // если плитку открыли с телефона ведущего (AdminPage), tile совпадёт,
-  // но координат нет — модалка входит старым способом (см. 37-tile-card.css).
+  const openTile = preview ? jpOpenTile(gameState.melody) : activeJeopardyTile(gameState)
+  const replayNonce = gameState.melody?.jp?.replay ?? 0
+  const opened = preview ? [] : jeopardyOpened(gameState)
+  const [saveErr, setSaveErr] = useState<string | null>(null)
   const clickOrigin = useRef<{ tile: number; x: number; y: number } | null>(null)
   const tileElRefs = useRef(new Map<number, HTMLElement>())
-  // Открытые плитки живут в СЕССИИ, а не в памяти вкладки: после
-  // перезагрузки страницы они снова становились доступны, и вопрос можно
-  // было сыграть дважды.
-  // Отдельное поле сессии. Раньше плитки лежали в completed_rounds — там же,
-  // где номера сыгранных раундов. Оно перезаписывается целиком при переходе
-  // между раундами, поэтому отметки стирались и плитки снова открывались.
-  const fromServer = preview ? [] : jeopardyOpened(gameState)
-  // Локальная копия — страховка: если запись в базу не прошла (например,
-  // миграция не применена), плитки всё равно гаснут до конца игры, а не
-  // делают вид, что ничего не произошло.
-  const [openedLocal, setOpenedLocal] = useState<string[]>([])
-  const [saveErr, setSaveErr] = useState<string | null>(null)
-  const opened = preview ? [] : [...new Set([...fromServer, ...openedLocal])]
-
-  const closeTile = async (tileKey: string) => {
-    if (preview) return
-    setOpenedLocal([...opened, tileKey])
-    setSaveErr(await closeJeopardyTile(gameState, tileKey, opened))
-  }
-
-  // Хук — ДО раннего return ниже (иначе число хуков между рендерами
-  // «темы пустые / темы заполнены» плавало бы и падало React #310).
   const jpTitleText = round.title_lines.join(' ') || 'СВОЯ ИГРА'
   const jpTitleScrambled = useScrambleReveal(jpTitleText, pack.theme === 'classic')
 
-  /** Открыть плитку по сквозному номеру; `r` — где она на экране (для входа «рост из плитки» прежнего вида). */
   const openAt = (flat: number, r: DOMRect | undefined) => {
-    // Предпросмотр: клик по плитке ничего не пишет в живую
-    // сессию (та же комната, что у проектора — HANDOFF.md).
-    if (preview) return
-    // синхронизируем номер открытой плитки с игроками:
-    // они шлют ответ по question_index, модалка читает по нему же
-    predictedReplay.current = jpNextReplay(gameState.melody)
+    const at = jpLocate(themes, flat)
+    if (preview || !at || openTile != null || opened.includes(at.key)) return
     clickOrigin.current = r ? { tile: flat, x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
-    setTileLocal(flat)
-    void openJeopardyTile(gameState, flat)
+    void apply(gs => openJeopardyTile(gs, flat, at.key)).catch(quietStale)
   }
-  /** «Переслушать» для открытой плитки: пока опрос не подтвердил клик (tileLocal ещё не сброшен) — берём
-   *  ПРЕДСКАЗАННЫЙ replay, а не «gameState.melody» прежней плитки: иначе как только опрос доносит настоящее (уже
-   *  увеличенное) число, эффект в TileModal видит скачок и запускает трек заново (см. коммент у predictedReplay). */
-  const replayNonce = !preview && tileLocal !== undefined && predictedReplay.current != null
-    ? predictedReplay.current
-    : (gameState.melody?.jp?.replay ?? 0)
-  const onShowAnswer = () => { if (!preview) void showJeopardyAnswer(gameState) }
-  const onReplay = () => { if (!preview) void replayJeopardyTile(gameState) }
-  const onClose = (tileKey: string) => { if (preview) return; setTileLocal(null); void closeTile(tileKey) }
-  return { themes, openTile, opened, saveErr, clickOrigin, tileElRefs, jpTitleText, jpTitleScrambled, openAt, replayNonce, onShowAnswer, onReplay, onClose }
+  const onShowAnswer = () => { if (!preview) void apply(showJeopardyAnswer).catch(quietStale) }
+  const onReplay = () => { if (!preview) void apply(replayJeopardyTile).catch(quietStale) }
+  const onClose = (key: string) => {
+    if (preview) return
+    void apply(gs => closeJeopardyTile(gs, key)).then(() => setSaveErr(null)).catch(err => {
+      if (err instanceof StaleNavError) return
+      setSaveErr('Плитки не сохраняются: ' + (err as Error).message
+        + '. Выполни миграцию 0006_jeopardy_opened.sql.')
+    })
+  }
+  const onBack = () => {
+    if (!preview) void backToTitle(gameState).catch(quietStale)
+  }
+  return { gameState, themes, openTile, opened, saveErr, clickOrigin, tileElRefs, jpTitleText, jpTitleScrambled, openAt, replayNonce, onShowAnswer, onReplay, onClose, onBack }
 }
 
 import { BookMelodyCovers } from '../../ny/book/BookMelody'
 import { BookTeamCard } from '../../ny/book/BookTeamCard'
-function ClassicJeopardyBoard({ pack, round, gameState, preview }: BoardProps) {
-  const { themes, openTile, opened, saveErr, clickOrigin, tileElRefs, jpTitleText, jpTitleScrambled, openAt, replayNonce, onShowAnswer, onReplay, onClose } = useJeopardyBoard({ pack, round, gameState, preview })
+function ClassicJeopardyBoard(props: BoardProps) {
+  const { pack, round, preview } = props
+  const { gameState, themes, openTile, opened, saveErr, clickOrigin, tileElRefs, jpTitleText, jpTitleScrambled, openAt, replayNonce, onShowAnswer, onReplay, onClose, onBack } = useJeopardyBoard(props)
   if (themes.length === 0) return (
     <div className="host-screen grid-bg">
       <div className="mono-tag">СВОЯ ИГРА</div>
       <p>Темы не заполнены — добавь их в редакторе раунда</p>
-      <HostActions>
-        <button onClick={() => void setPhase('round_intro')}>← К титулу</button>
-      </HostActions>
+      {!preview && <HostActions>
+        <button onClick={onBack}>← К титулу</button>
+      </HostActions>}
     </div>
   )
 
@@ -274,16 +231,14 @@ function useTileModal({ round, gameState, tile, tileIndex, replayNonce, origin, 
   const answers = preview ? preview.answers : liveAnswers
   const teams = preview ? preview.teams : liveTeams
   const [audioErr, setAudioErr] = useState<string | null>(null)
-  // Оптимистичный вердикт ✓/✗: без него кнопка «включалась» визуально
-  // только на следующем опросе useAnswers (раз в 2 сек) — с реальной игры
-  // была жалоба «часто приходилось ждать». grade() ничего не обновляет
-  // локально, а тянуть интервал опроса ниже (как у блица, 400мс) означало
-  // бы просто чаще дёргать базу и всё равно ждать; кладём вердикт в
-  // локальную карту СРАЗУ по клику, до ответа сервера, и мержим её поверх
-  // данных с сервера при рендере — сервер всё равно догонит на следующем
-  // опросе и молча подтвердит то же самое значение.
+  // При ошибке откатываем только собственное нажатие. После записи
+  // следующий опрос снова показывает общие оценки, включая правки с пульта.
   const [localGrades, setLocalGrades] = useState<Record<string, boolean>>({})
-  useEffect(() => { setLocalGrades({}) }, [tileIndex])
+  const pending = useRef(new Map<string, symbol>())
+  useEffect(() => {
+    const saving = new Set(pending.current.keys())
+    setLocalGrades(grades => Object.fromEntries(Object.entries(grades).filter(([id]) => saving.has(id))))
+  }, [answers])
 
   const play = () => {
     handleRef.current?.stop()
@@ -312,22 +267,23 @@ function useTileModal({ round, gameState, tile, tileIndex, replayNonce, origin, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview, tileIndex, replayNonce])
 
-  // Ключ ответа содержит номер раунда, но старые игры писали его без раунда —
-  // разбор обеих форм лежит в lib/jeopardyRef.ts, чтобы проектор, телефон и
-  // подсчёт читали ответы одинаково.
-  const rows = answers
-    .filter(a => jeopardyTile(a.question_ref, gameState.round_number) === tileIndex)
-    // created_at пишется один раз при вставке и не двигается при правке
-    // ведущим (updated_at двигается при КАЖДОЙ оценке ✓/✗ — из-за этого
-    // порядок команд прыгал при каждом клике, issue #9). Фолбэк на
-    // updated_at — для старых игр до миграции 0009, где created_at может
-    // отсутствовать в ответе (см. lib/exportAnswers.ts — тот же приём).
-    .sort((x, y) => +new Date(x.created_at ?? x.updated_at) - +new Date(y.created_at ?? y.updated_at))
+  const rows = jeopardyRows(answers, gameState, tileIndex)
 
   const grade = async (id: string, correct: boolean) => {
     if (preview) return
+    const token = Symbol()
+    pending.current.set(id, token)
     setLocalGrades(g => ({ ...g, [id]: correct }))
-    await room.patchAnswer(id, { is_correct: correct })
+    try {
+      await room.patchAnswer(id, { is_correct: correct })
+    } catch (err) {
+      if (pending.current.get(id) === token) {
+        setLocalGrades(g => { const next = { ...g }; delete next[id]; return next })
+      }
+      quietStale(err)
+    } finally {
+      if (pending.current.get(id) === token) pending.current.delete(id)
+    }
   }
   return { modalRef, growVars, remaining, playing, teams, audioErr, localGrades, rows, grade }
 }
@@ -371,9 +327,9 @@ function TileModal(props: TileProps) {
                 {/* оценку можно переставить: раньше кнопки блокировались
                     навсегда, и промах мышью стоил команде баллов */}
                 {showAnswer && <>
-                  <button className={`jp-grade ok${verdict === true ? ' chosen' : ''}`}
+                  <button disabled={!!props.preview} className={`jp-grade ok${verdict === true ? ' chosen' : ''}`}
                     onClick={() => void grade(a.id, true)}>✓</button>
-                  <button className={`jp-grade no${verdict === false ? ' chosen' : ''}`}
+                  <button disabled={!!props.preview} className={`jp-grade no${verdict === false ? ' chosen' : ''}`}
                     onClick={() => void grade(a.id, false)}>✗</button>
                 </>}
               </div>
@@ -382,8 +338,8 @@ function TileModal(props: TileProps) {
         </div>
 
         <div className="jp-modal-foot">
-          {!showAnswer && <button onClick={onShowAnswer}>Показать ответ</button>}
-          <button className="ghost" onClick={onReplay}>↻ Переслушать</button>
+          {!showAnswer && <button disabled={!!props.preview} onClick={onShowAnswer}>Показать ответ</button>}
+          <button disabled={!!props.preview} className="ghost" onClick={onReplay}>↻ Переслушать</button>
           {audioErr && <div className="jp-audio-err">🔇 {audioErr}
             <button className="ghost" style={{ marginLeft: 10 }}
               onClick={() => void probeMedia(mediaUrl(tile.audio)).then(t => alert(t))}>
@@ -396,7 +352,7 @@ function TileModal(props: TileProps) {
               ⚠ не оценено: {rows.filter(a => (localGrades[a.id] ?? a.is_correct) == null).length}
             </div>
           )}
-          <button className="ghost dark" onClick={onClose}>Закрыть плитку</button>
+          <button disabled={!!props.preview} className="ghost dark" onClick={onClose}>Закрыть плитку</button>
         </div>
     </ScrollModal>
   )
@@ -410,9 +366,9 @@ function TileModal(props: TileProps) {
 const JP_SELECT_MS = 1000, JP_BACK_MS = 1700
 
 function ForestJeopardyBoard(props: BoardProps) {
-  const { pack, round, gameState } = props
+  const { pack, round } = props
   const b = useJeopardyBoard(props)
-  const { themes, openTile, opened } = b
+  const { gameState, themes, openTile, opened } = b
   const layout = useMemo(() => jpLayout(themes.map(t => t.tiles.length)), [themes])
   const at = openTile == null ? null : jpLocate(themes, openTile)
   const showAnswer = !!gameState.melody?.jp?.answer
@@ -452,9 +408,9 @@ function ForestJeopardyBoard(props: BoardProps) {
     <div className="host-screen grid-bg">
       <div className="mono-tag">СВОЯ ИГРА</div>
       <p>Темы не заполнены — добавь их в редакторе раунда</p>
-      <HostActions>
-        <button onClick={() => void setPhase('round_intro')}>← К титулу</button>
-      </HostActions>
+      {!props.preview && <HostActions>
+        <button onClick={b.onBack}>← К титулу</button>
+      </HostActions>}
     </div>
   )
 
@@ -474,14 +430,14 @@ function ForestJeopardyBoard(props: BoardProps) {
       sub={remain === 0 ? ' · все плитки сыграны' : ` · осталось плиток: ${remain}`}
       themes={themes.map(t => ({ name: t.name || '', hint: t.hint, values: t.tiles.map(x => Number(x.value) || 0) }))}
       layout={layout} stOf={stOf} sel={sel} n={view === 'question' ? n : null}
-      onTile={openTile == null && view === 'board' ? (ti, i) => b.openAt(flatOf(ti, i), undefined) : undefined}>
+      onTile={!props.preview && openTile == null && view === 'board' ? (ti, i) => b.openAt(flatOf(ti, i), undefined) : undefined}>
       {b.saveErr && <div className="jp2-err">⚠ {b.saveErr}</div>}
       {at && openTile != null && (
-        <ForestTileOpen key={openTile} round={round} gameState={gameState} theme={themes[at.ti]} tile={at.tile} tileIndex={openTile}
+        <ForestTileOpen key={openTile} preview={props.preview} round={round} gameState={gameState} theme={themes[at.ti]} tile={at.tile} tileIndex={openTile}
           showAnswer={showAnswer} replayNonce={b.replayNonce} origin={null} onShowAnswer={b.onShowAnswer} onReplay={b.onReplay}
           onClose={() => b.onClose(at.key)} packTheme={pack.theme} view={view} onTimer={setN} />
       )}
-      {!at && <HostActions>
+      {!props.preview && !at && <HostActions>
         {/* кнопки как у прежней доски; на проекторе Леса скрыты стилем (?nav=1 — вернуть) */}
         <AfterRoundNav pack={pack} gameState={gameState} />
       </HostActions>}
@@ -527,7 +483,7 @@ function ForestTileOpen(props: TileProps & { view: JpView; onTimer: (n: number |
         correct={view === 'reveal' ? tile.correct : ''} rows={list} count={rows.length}
         note={<div className="jp2-hint">{audioErr ? `🔇 ${audioErr}` : JP_NOTE}</div>} />
     </>}
-    <HostActions className="jp2-actions">
+    {!props.preview && <HostActions className="jp2-actions">
       {/* те же действия, что в прежней модалке; на проекторе Леса скрыты стилем (?nav=1 — вернуть) */}
       {showAnswer && rows.map((a, pos) => {
         const v = verdictOf(a), team = teams.find(t => t.id === a.team_id)
@@ -541,14 +497,14 @@ function ForestTileOpen(props: TileProps & { view: JpView; onTimer: (n: number |
       {!showAnswer && <button onClick={onShowAnswer}>Показать ответ</button>}
       <button className="ghost" onClick={onReplay}>↻ Переслушать</button>
       <button className="ghost dark" onClick={onClose}>Закрыть плитку</button>
-    </HostActions>
+    </HostActions>}
   </>
 }
 
 function TheatreJeopardyBoard(props: BoardProps) {
   const b = useJeopardyBoard(props)
-  const { pack, gameState, round, preview } = props
-  const { openTile, themes, jpTitleText, replayNonce, onReplay, onShowAnswer } = b
+  const { pack, round, preview } = props
+  const { gameState, openTile, themes, jpTitleText, replayNonce, onReplay, onShowAnswer } = b
   const at = openTile == null ? null : jpLocate(themes, openTile)
   const nav = !preview && nyNavEnabled()
   if (at && openTile != null) {

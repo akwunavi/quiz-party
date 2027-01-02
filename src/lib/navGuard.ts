@@ -37,15 +37,17 @@ export interface NavFrom {
   reveal?: boolean
   timer_started_at?: string | null
   pause_ms?: number
+  expectedRev?: number
   /** Удаляем данные сыгранной мелодии вместе с переходом, только с того же трека. */
   clearMelody?: Pick<NonNullable<GameState['melody']>, 'key' | 'stage' | 'turn'>
 }
 
-export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'reveal' | 'timer_started_at' | 'melody' | 'pack_id' | 'pause_ms' | 'paused_at'>>,
+export function navMatches(s: Pick<GameState, 'phase' | 'round_number' | 'question_index' | 'game_id'> & Partial<Pick<GameState, 'reveal' | 'timer_started_at' | 'melody' | 'pack_id' | 'pause_ms' | 'paused_at' | 'state_rev'>>,
   from: NavFrom): boolean {
   const m = from.clearMelody
   const race = from.raceSnapshot
   return s.phase === from.phase
+    && (from.expectedRev === undefined || from.expectedRev === s.state_rev)
     && !s.paused_at && (from.pause_ms === undefined || from.pause_ms === s.pause_ms)
     && (!race || (race.stage === s.melody?.race?.stage && race.seed === s.melody?.race?.seed))
     && (from.reveal === undefined || from.reveal === s.reveal)
@@ -68,6 +70,33 @@ export function navFrom(gs: Pick<GameState, 'phase' | 'round_number' | 'question
     from.raceSnapshot = { stage: race?.stage, seed: race?.seed }
   }
   return from
+}
+
+/** Повтор и ручное раскрытие меняют показ даже при том же номере вопроса.
+ * Для явных действий с экрана сверяем и эти поля. */
+export function screenFrom(state: GameState): NavFrom {
+  const from = navFrom(state)
+  from.pack_id = state.pack_id
+  if (state.phase === 'question' || state.phase === 'answer_time' || state.phase === 'show_answers') {
+    from.timer_started_at = state.timer_started_at
+    from.reveal = state.reveal
+  }
+  return from
+}
+
+/** Во время обычного перехода проектор может впервые запустить таймер
+ * раньше ближайшего опроса пульта. Уже видимый отсчёт защищаем от повтора.
+ * Для раскрытия ответа и прерывания остаётся строгая проверка. */
+export function forwardFrom(state: GameState): NavFrom {
+  const from = screenFrom(state)
+  if (state.phase === 'question' && state.timer_started_at === null) delete from.timer_started_at
+  return from
+}
+
+// Для прерывания игры, смены пакета и выхода из механики проверяем и
+// ревизию. Ход внутри раунда меняется без смены номера вопроса.
+export function exactScreen(state: GameState): NavFrom {
+  return { ...screenFrom(state), expectedRev: state.state_rev }
 }
 
 /** Свежее состояние уже совпадает с целью перехода. Время старта таймера

@@ -68,6 +68,10 @@ export function createPollLoop<T>(
     if (stopped) return
     if (inFlight) return
     clearTimeout(timer)
+    // Сеть вернулась, но первый запрос ещё может сорваться. Считаем
+    // ошибки заново именно со свежего опроса, даже если online пришёл
+    // до завершения старого. Иначе следующая попытка ждёт до 10 секунд.
+    if (refreshPending) fails = 0
     refreshPending = false
     inFlight = true
     try {

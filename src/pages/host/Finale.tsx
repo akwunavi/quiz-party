@@ -1,3 +1,4 @@
+import { exactScreen } from '../../lib/navGuard'
 import type { GameState } from '../../types/quiz'
 import { SecretFinale } from './SecretFinale'
 import { HostActions } from '../../components/screens/ProjectorControls'
@@ -25,8 +26,8 @@ import { useAnswers } from '../../hooks/useAnswers'
 import { tableSize } from './tableSize'
 import { FinalCinematic } from '../../components/FinalCinematic'
 import { TeamMark } from '../../components/TeamMark'
-function NewGameButton({ gameId }: { gameId: string }) {
-  return <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame(gameId).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.')) }}>⟲ Новая игра</button>
+function NewGameButton({ gameState }: { gameState: GameState }) {
+  return <button onClick={() => { if (confirm('Начать новую игру?')) void resetGame(gameState.game_id, exactScreen(gameState)).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.')) }}>⟲ Новая игра</button>
 }
 
 export function Finale({ pack, gameState }: {
@@ -128,7 +129,7 @@ export function Finale({ pack, gameState }: {
     : <FinalCinematic onDone={() => setCinematicDone(true)} />
 
   if (planRaw) return <SecretFinale key={epoch} pack={pack} teams={teams} plan={planRaw}
-    gameState={gameState} newGame={<NewGameButton gameId={gameId} />} />
+    gameState={gameState} newGame={<NewGameButton gameState={gameState} />} />
 
   if (pack.theme === 'theatre') {
     const end = bar ? places.length : winnerStep + 1
@@ -136,14 +137,14 @@ export function Finale({ pack, gameState }: {
       <TheatreFinale places={places} pack={pack} rows={rows} scores={roundScores} bar={bar} step={step} revealed={revealedFin} winners={roundWinners}/>
       <HostActions>{step < end
         ? <button onClick={nextLegacy}>Дальше →</button>
-        : <NewGameButton gameId={gameId} />}</HostActions>
+        : <NewGameButton gameState={gameState} />}</HostActions>
     </>
   }
   // ── «Волшебный лес»: те же шаги, места, очки и таймеры, рисунок этапа 5 (forest/stage5/Finale.tsx) ──
   if (forest) {
     const newGame = (
       <HostActions>
-        <NewGameButton gameId={gameId} />
+        <NewGameButton gameState={gameState} />
       </HostActions>
     )
     const colIdx = scored.map(x => x.i)
@@ -252,7 +253,7 @@ export function Finale({ pack, gameState }: {
         <Title ref={finTitleRef} theme={pack.theme} lines={finTitle} />
         {fullTable}
         <HostActions>
-          <NewGameButton gameId={gameId} />
+          <NewGameButton gameState={gameState} />
         </HostActions>
       </div>
     )
@@ -337,7 +338,7 @@ export function Finale({ pack, gameState }: {
       <Title ref={book ? finTitleRef : undefined} theme={pack.theme} lines={finTitle} />
       {fullTable}
       <HostActions>
-        <NewGameButton gameId={gameId} />
+        <NewGameButton gameState={gameState} />
       </HostActions>
     </div>
   )

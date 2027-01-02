@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { GameState, Team, Answer } from '../../types/quiz'
 import type { LoadedPack } from '../roundMeta'
-import { reviewRound, limitOf, parseBid, turnOrder, type Wager } from '../wager'
+import { wagerCountdown, wagerSeconds, reviewRound, limitOf, parseBid, turnOrder, type Wager } from '../wager'
 import { finaleSnapshot } from '../finalePlan'
 import { computeRoundScores, computeTotals } from '../totals'
 
@@ -60,5 +60,26 @@ describe('Последняя тема', () => {
       expect(snap.plan?.closedRounds).toEqual([0])
       expect(snap.plan?.openRounds).toEqual([])
     }
+  })
+})
+
+describe('отсчёт последней темы', () => {
+  it('сохраняет минуту в старых пакетах и ограничивает ручное значение', () => {
+    expect(wagerSeconds(undefined)).toBe(60)
+    for (const n of [null, '90', 4, 60.5, 601]) expect(wagerSeconds({ wagerAnswerSec: n })).toBe(60)
+    for (const n of [5, 25, 30, 600]) expect(wagerSeconds({ wagerAnswerSec: n })).toBe(n)
+  })
+  it('запускается только после чтения, не меняет дополнительную минуту', () => {
+    const read: Wager = { ...w, phase: 'read', rev: 12 }
+    const settings = { wagerAnswerSec: 25 }
+    const first = wagerCountdown(read, settings, 1500)
+    expect(first).toMatchObject({ phase: 'answer', deadline: 26500, answerSec: 25, readRev: 12 })
+    expect(() => wagerCountdown(first, settings, 2000)).toThrow()
+    expect(() => wagerCountdown(first, settings, 26499, 'a')).toThrow()
+    expect(() => wagerCountdown(first, settings, 26500, 'b')).toThrow()
+    const extra = wagerCountdown(first, settings, 26500, 'a')
+    expect(extra).toMatchObject({ extra: 'a', answerSec: 60, deadline: 86500 })
+    expect(extra.readRev).toBeUndefined()
+    expect(read.deadline).toBe(0)
   })
 })

@@ -1,85 +1,37 @@
-import { GamePause } from "./GamePause"
-import {WagerBoard} from './wager/Wager'
-import {reviewRound} from '../lib/wager'
-import {SpyBoard} from './spy/SpyBoard'
+import { GamePause } from './GamePause'
+import { reviewRound } from '../lib/wager'
 import { Finale } from './host/Finale'
 import { ShowAnswers } from './host/ShowAnswers'
-import { BlitzScreen } from './rounds/BlitzScreen'
-import { HostActions } from '../components/screens/ProjectorControls'
 import { AnswerTime, RecapSlides } from './host/RoundClosing'
-import { QuestionAudio } from './host/QuestionAudio'
 export { stopAllAudio as stopAllMedia } from '../lib/audioSource'
+import { needsProjectorGraphics, prepareGraphics } from '../lib/projectorGraphics'
 import { useActivePack } from '../hooks/useActivePack'
 import { useProjectorWakeLock } from '../hooks/useProjectorWakeLock'
 import { useRemoteAudio } from './RemoteAudio'
-import { Lobby } from '../theatre/Lobby'
-import { TheatreGrid, TheatrePuzzleQuestion } from '../theatre/puzzles'
-import { RoundIntro } from '../theatre/Common'
 import { RoomPicker } from './RoomPicker'
-import { LobbyMusic } from '../components/LobbyMusic'
 import { InfoScreen } from './host/InfoScreen'
 import { infoNavigation } from '../lib/infoNavigation'
-import { prefetchArena } from '../lib/bulldog/arena/prefetch'
 import { installAudioKeepAlive } from '../lib/audioKeepAlive'
-import { QuestionAutomation } from '../components/QuestionAutomation'
-import { navFrom, quietStale } from '../lib/navGuard'
-import { getRoomId } from '../lib/room'
-import { mediaUrl, primeMedia, releaseMedia } from '../lib/media'
-import { collectUsedPaths } from '../lib/usedPaths'
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { useGameState } from '../hooks/useGameState'
-import { listPacks, metaLine, displayRoundNumber, type LoadedPack } from '../lib/packLoader'
-import {
-  selectPackAndStart, startGame, gotoRound, slideForRound, gotoQuestion, revealAnswer, resetGame, setPhase,
-  gotoQuestionShown,
-  gotoAnswers, startAnswerTime,
-} from '../lib/gameActions'
 import { ThemeLayer } from '../components/ThemeLayer'
 import { isNyTheme, isPlainQuestion } from '../ny/density'
 import { isForestTheme } from '../forest/config'
-import { ForestLobby } from '../forest/lobby/ForestLobby'
-import { ForestRoundIntro, ForestTransitions } from '../forest/stage5/game5'
-import { introKindOf } from '../forest/stage5/views'
-import { NyLobby } from '../ny/NyLobby'
-import { BookGroupsModal } from '../ny/book/BookGroupsModal'
-import { BookRoundTitle } from '../ny/book/BookRoundTitle'
 import { LinkBadge } from '../components/LinkBadge'
 import { ScreenFx } from '../components/ScreenFx'
-import { AfterRoundNav } from '../components/AfterRoundNav'
-import QrCode from '../components/QrCode'
 import { SnowCurtain } from '../components/NewYearScene'
-import { CrosswordView } from '../components/CrosswordView'
 import { ScoreboardScreen } from './host/ScoreboardScreen'
-import { useTeams, isAlive } from '../hooks/useTeams'
-import { sortTeamsForLobby } from '../lib/teamOrder'
-import { RulesFrame } from '../components/RulesFrame'
-import { Deco, Title } from './host/Title'
-import { useAnswers } from '../hooks/useAnswers'
-import type { Pack, CrosswordGrid } from '../types/quiz'
-import { SprintBoard } from './rounds/SprintRound'
 import { BreakScreen, CountingScreen } from './host/Intermission'
-import { teamColor } from '../lib/teamColors'
-import { RulesAudio } from '../components/RulesAudio'
-import { voiceSrc } from '../lib/voicePreload'
-import { prepareReversed } from '../lib/reverseAudio'
-import { useVoicePreload } from '../hooks/useVoicePreload'
 import { IntroScreen } from '../components/IntroScreen'
-import { MelodyBoard } from './rounds/MelodyRound'
-// «Дуэль мелодий» (10.127): отдельный чанк — механика редкая, остальным проекторам её код не нужен (CLAUDE.md §5, экраны отдельными файлами)
-const MazeBoard = lazy(() => import('./rounds/MazeRound').then(m => ({ default: m.MazeBoard })))
-const DuelBoard = lazy(() => import('./rounds/DuelRound').then(m => ({ default: m.DuelBoard })))
-import { RaceBoard } from './rounds/RaceRound'
-import { RevealBoard } from './rounds/RevealRound'
-import { AnagramBoard } from './rounds/AnagramRound'
-import { ForestCrosswordQuestion, crosswordGridOf } from './rounds/ForestCrossword'
-import { anagramAdvance, anagramBack, anagramFirst, anagramWasRun, anagramAllAnswered } from '../lib/anagram'
-import { useQuestionShown } from '../hooks/useQuestionShown'
-import { Hint, useHint } from '../components/Hint'
-import { JeopardyBoard } from './rounds/JeopardyRound'
-import { Timer } from '../components/Timer'
-import { QuestionScreen } from '../components/screens/QuestionScreen'
-import { serverNow } from '../lib/serverClock'
-import { LobbyTeams } from '../components/screens/LobbyTeams'
+import { useEffect } from 'react'
+import { introDone } from '../lib/hostNavigation'
+import { quietStale } from '../lib/navGuard'
+import type { LoadedPack } from '../lib/roundMeta'
+import { ForestTransitions } from '../forest/stage5/game5'
+import { ProjectorLobby } from './host/ProjectorLobby'
+import { useProjectorLobby } from './host/useProjectorLobby'
+import { useProjectorMedia } from './host/useProjectorMedia'
+import { ProjectorRoundIntro } from './host/ProjectorRoundIntro'
+import { QuestionPhase, UnavailablePhase } from './host/QuestionPhase'
 
 // ═══ Экран хоста (проектор) ═══
 // Правила экрана: без скроллов; все кнопки — справа внизу; имя пакета — мелко
@@ -89,6 +41,10 @@ import { LobbyTeams } from '../components/screens/LobbyTeams'
 export function HostScreen() {
   const { gameState, loading: gsLoading, roomId } = useGameState()
   const pack = useActivePack(gameState, 'host')
+  const warm = needsProjectorGraphics(pack?.theme, pack?.settings?.show_intro, pack?.settings?.show_final_cinematic)
+  useEffect(() => {
+    if (warm) void prepareGraphics()
+  }, [warm, pack?.id])
   const wakeNotice = useProjectorWakeLock(roomId, gameState)
   useRemoteAudio(gameState?.paused_at ? null : gameState)
   // 9.76: колонки/ТВ не засыпают в паузах — иначе съедается начало озвучки
@@ -141,480 +97,37 @@ export function HostScreen() {
   )
 }
 
-/** Декор титула в киберпанке: полоса-«дешифратор» под заголовком.
- *  У НГ и ГП свой декор (ёлки/молнии), у классики его не было вообще —
- *  экран заставки выглядел пустым. Элемент строчный, в потоке колонки:
- *  наехать на правила он не может, ширина ограничена родителем. */
-function CyberDeco({ theme }: { theme: string }) {
-  if (theme !== 'classic') return null
-  return (
-    <div className="cyber-deco" aria-hidden="true">
-      <span className="cd-line" />
-      <span className="cd-chip">◆</span>
-      <span className="cd-line" />
-    </div>
-  )
-}
-
 function HostInner({ gameState, pack }: {
   gameState: ReturnType<typeof useGameState>['gameState']
   pack: LoadedPack | null
 }) {
-  const [packs, setPacks] = useState<Pack[]>([])
-  const [selectedId, setSelectedId] = useState('')
-  useEffect(() => { void listPacks().then(setPacks).catch(() => setPacks([])) }, [])
-
-  const teams = useTeams(gameState?.game_id ?? null)
-
-  // Порядок команд в лобби ДОЛЖЕН быть стабильным между опросами — иначе
-  // список «прыгает» (см. lib/teamOrder.ts). Сортируем здесь, а не в самом
-  // хуке: `useTeams` используется много где ещё, и там нужен именно порядок
-  // ответа сервера (например, поиск по id).
-  const lobbyTeams = useMemo(() => sortTeamsForLobby(teams), [teams])
-
-  const playerUrl = useMemo(() => {
-    const base = `${location.origin}${location.pathname}#/player?room=${getRoomId() ?? ''}`
-    return gameState?.pack_id ? `${base}&pack=${gameState.pack_id}` : base
-  }, [gameState?.pack_id])
-
-  // Разбивка игроков по командам, опубликованная из админки.
-  // ВНИМАНИЕ: и вычисление, и оба хука ниже обязаны стоять ДО любого
-  // раннего return. React сверяет число хуков между рендерами: пока
-  // gameState был null, ветка с ними не выполнялась, и на первом же
-  // успешном рендере количество хуков менялось — падал React #310.
-  const groups: string[][] =
-    ((gameState as unknown as { random_groups?: string[][] } | null)?.random_groups ?? [])
-      .filter(g => Array.isArray(g) && g.length > 0)
-  // Ключ по содержимому составов: перегенерировали — модалка открылась снова.
-  const groupsKey = groups.map(g => g.join(',')).join('|')
-  const [groupsOpen, setGroupsOpen] = useState(true)
-  useEffect(() => { setGroupsOpen(true) }, [groupsKey])
-  const groupsShown = groups.length > 0 && groupsOpen
-
-  // Предзагрузка следующего вопроса. Хук стоит ЗДЕСЬ, до всех ранних
-  // return: вызов внутри условия однажды уже дал падение React #310.
-  usePreloadNext(pack?.rounds?.[gameState?.round_number ?? 0], gameState?.question_index ?? 0)
-  // Все озвучки пака — в память заранее + статус для пульта (10.75). Тоже до ранних return.
-  useVoicePreload(pack ?? null, gameState ?? null)
-  // У соседних забегов могут быть разные арены. Готовим обе, пока идут правила.
-  const roundNumber = gameState?.round_number ?? 0
-  useEffect(() => {
-    if (pack) prefetchArena(import.meta.env.BASE_URL, pack.rounds.slice(roundNumber, roundNumber + 2))
-  }, [pack, roundNumber])
-
-  // blob-URL текущего+следующего раунда из офлайн-кеша (шаг 5 плана,
-  // Part A) — если пакет скачан заранее из админки, mediaUrl() внутри
-  // всей игры отдаёт локальный blob вместо сетевого адреса, без единого
-  // запроса. Саму кнопку запуска скачивания на проекторе не показываем —
-  // это подготовка перед игрой, а не то, что должен видеть зал; кнопка и
-  // прогресс живут только в админке (ServiceDrawer → OfflineDownloadPanel).
-  useRoundMediaPriming(pack, roundNumber)
+  // Состояние выбора пакета, опрос команд и прогрев медиа переживают
+  // смену фаз. Количество хуков не зависит от готовности сессии.
+  const lobby = useProjectorLobby(gameState)
+  useProjectorMedia(pack, gameState)
 
   if (!gameState) return <div className="host-screen grid-bg">Загрузка…</div>
-
-  // ── Лобби / выбор пакета ──
-  const paperMode = pack?.settings?.play_mode === 'paper'
-
-  // Кнопки резервной навигации лобби (на проекторе «Леса» скрыты стилем, видны только при ?nav=1)
-  const lobbyActions = (
-    <HostActions>
-      <button className="ghost dark" onClick={() => {
-        if (confirm('Сбросить игру и выбрать другой пакет?')) void resetGame(gameState.game_id).catch(() => alert('Сброс не подтверждён. Проверьте состояние игры на пульте.'))
-      }}>⟲ Сменить пакет</button>
-      <button onClick={() => void startGame({ intro: !!pack?.settings?.show_intro,
-        slide: slideForRound(pack?.settings?.info_slides, 0) ?? undefined }, navFrom(gameState)).catch(quietStale)}>
-        К первому раунду →</button>
-    </HostActions>
-  )
-  // «Волшебный лес»: лобби — утверждённая композиция «Полуночный праздник» (src/forest/lobby)
-  if (gameState.phase === 'lobby' && gameState.pack_id && pack && (pack.theme==='theatre'||isForestTheme(pack.theme))) {
-    const LobbyView = pack.theme==='theatre' ? Lobby : ForestLobby
-    return (
-      <>
-        <LobbyMusic pack={pack} />
-        <LobbyView teams={lobbyTeams.map(t => ({ id: t.id, name: t.name, color: t.color, alive: isAlive(t) }))}
-          playerUrl={playerUrl} paper={paperMode} groups={groups}
-          groupsOpen={groupsOpen} onGroupsOpen={() => setGroupsOpen(true)} onGroupsClose={() => setGroupsOpen(false)} />
-        {lobbyActions}
-      </>
-    )
-  }
-
   if (gameState.phase === 'lobby' || !gameState.pack_id || !pack) {
-    return (
-      <div className={`host-screen grid-bg lobby-screen${paperMode ? ' paper-lobby' : ''}`}>
-        {/* Киберпанк-обвязка логотипа. У НГ и ГП экран лобби живой сам по
-            себе (снег, свечи), у классики он висел статичной картинкой —
-            а игроки смотрят на него дольше, чем на любой другой экран.
-            Панели стоят СЛЕВА и СПРАВА от логотипа отдельными колонками,
-            поэтому налезть на него не могут: ширину делит флекс-строка. */}
-        {/* Музыка звучит, только когда пакет ВЫБРАН и мы уже ждём команды.
-            Эта ветка включает и экран выбора пакета — там трек заводился
-            до начала игры, пока ведущий ещё листает список. */}
-        {gameState.phase === 'lobby' && !!gameState.pack_id && pack &&
-          <LobbyMusic pack={pack} />}
-        {(pack?.theme ?? 'classic') === 'classic' ? (
-          <div className="cyber-lobby-head">
-            <CyberPanel side="left" />
-            <div className="clh-title">
-              <Title theme="classic" lines={['QUIZ', 'PARTY']} />
-              <CyberDeco theme="classic" />
-            </div>
-            <CyberPanel side="right" />
-          </div>
-        ) : (
-          <>
-            <Title theme={pack?.theme ?? 'classic'} lines={['QUIZ PARTY']} />
-            <Deco theme={pack?.theme ?? 'classic'} />
-          </>
-        )}
-        {!gameState.pack_id ? (
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-            <select value={selectedId} onChange={e => setSelectedId(e.target.value)}
-              style={{ fontSize: '1.2rem' }}>
-              <option value="">— выбрать пакет —</option>
-              {packs.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.status === 'ready' ? 'готов' : p.status === 'played' ? 'сыгран' : p.status})
-                </option>
-              ))}
-            </select>
-            <button disabled={!selectedId} style={{ fontSize: '1.2rem' }}
-              onClick={() => {
-                const p = packs.find(x => x.id === selectedId)
-                if (p && p.status === 'draft' &&
-                    !confirm('Пакет — черновик (валидатор не пройден). Играть как есть?')) return
-                void selectPackAndStart(selectedId).catch(e=>alert(e.message))
-              }}>
-              Начать игру
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Лобби как было: список подключившихся команд по центру.
-                Составы от рандомайзера появляются НАД ним и только если их
-                опубликовали — без них экран выглядит ровно как раньше. */}
-            {/* Составы от рандомайзера — модалкой поверх лобби.
-                В потоке они выдавливали список подключившихся вниз, а при
-                восьми командах экран переставал помещаться. Модалка
-                открывается сама, когда составы опубликовали, закрывается
-                ведущим и возвращается кнопкой. Размер считает сетка внутри:
-                колонок тем больше, чем больше команд. */}
-            {groupsShown && (
-              <GroupsModal groups={groups} book={pack?.theme === 'ny_book'} onClose={() => setGroupsOpen(false)} />
-            )}
-            {groups.length > 0 && !groupsOpen && (
-              <button className="ghost dark lobby-groups-btn"
-                onClick={() => setGroupsOpen(true)}>СОСТАВЫ КОМАНД</button>
-            )}
-            {isNyTheme(pack?.theme) ? (
-              <NyLobby theme={pack.theme} showQr={!paperMode} lit={groupsShown} playerUrl={playerUrl}
-                teams={lobbyTeams.map(t => ({ id: t.id, name: t.name, icon: t.icon, color: t.color, alive: isAlive(t) }))} />
-            ) : (<>
-            <LobbyTeams teams={lobbyTeams} paper={paperMode} />
-            {/* QR — всегда маленький в левом нижнем углу, нигде по центру.
-                Когда открыты составы, экран затемняется, а QR поднимается
-                НАД затемнением и подсвечивается: опоздавшие должны видеть,
-                куда подключаться, даже во время показа команд. */}
-            {!paperMode && (
-              <QrCode
-                className={`lobby-qr-corner${groupsShown ? ' lobby-qr-lit' : ''}`}
-                value={playerUrl}
-                title="QR для подключения" />
-            )}
-            {!paperMode && groupsShown && (
-              <div className="lobby-qr-hint">СКАНИРУЙ, ЧТОБЫ ИГРАТЬ</div>
-            )}
-            </>)}
-            {lobbyActions}
-          </>
-        )}
-      </div>
-    )
+    return <ProjectorLobby pack={pack} gameState={gameState} lobby={lobby} />
   }
 
   // ── Интро (заставка перед первым раундом, если включена в пакете) ──
   if (gameState.phase === 'intro') {
-    return <IntroScreen theatre={pack.theme==='theatre'} onDone={() => {
-      void gotoRound(0, slideForRound(pack?.settings?.info_slides, 0) ?? undefined)
+    return <IntroScreen theatre={pack.theme === 'theatre'} onDone={() => {
+      void introDone(pack, gameState).catch(quietStale)
     }} />
   }
 
-  const sourceRound=pack.rounds[gameState.round_number]
-  const round = sourceRound && reviewRound(gameState,sourceRound)
+  const sourceRound = pack.rounds[gameState.round_number]
+  const round = sourceRound && reviewRound(gameState, sourceRound)
   if (!round) return <div className="host-screen grid-bg">Раунд не найден — проверь пакет</div>
   const q = round.questions[gameState.question_index]
 
-  // ── Титул раунда ──
   if (gameState.phase === 'round_intro') {
-    const grid = (round.settings as { grid?: CrosswordGrid }).grid
-    const introActions = (
-      <HostActions>
-        {round.mechanic === 'anagram' ? <AnagramFirstBtn round={round} gameState={gameState} /> :
-        <button onClick={() => void gotoQuestion(0, navFrom(gameState)).catch(quietStale)}>
-          {round.mechanic === 'jeopardy' ? 'Начать раунд →'
-            : round.mechanic === 'race' ? 'К скачкам →'
-            : round.mechanic === 'melody' ? 'К трекам →'
-            : round.mechanic === 'four_pics' ? 'Поехали →'
-            : round.mechanic === 'sprint' ? 'Поехали →'
-            : 'Первый вопрос →'}</button>}
-      </HostActions>
-    )
-    // «Волшебный лес»: заставка раунда этапа 5 (эмблема механики, правила на листьях) — для всех механик, включая кроссворд
-    if (pack.theme==='theatre') return <>
-      {round.rules_audio && <RulesAudio key={round.rules_audio} path={round.rules_audio} />}
-      <RoundIntro key={round.id} round={round} num={displayRoundNumber(pack, gameState.round_number)}
-        meta={metaLine(round)} grid={round.mechanic==='crossword'&&grid?<TheatreGrid grid={grid}/>:null}/>
-      {introActions}
-    </>
-    if (isForestTheme(pack.theme)) return (
-      <>
-        {round.rules_audio && <RulesAudio key={round.rules_audio} path={round.rules_audio} />}
-        <ForestRoundIntro kind={introKindOf(round.mechanic)} intro={{
-          num: displayRoundNumber(pack, gameState.round_number), titleLines: round.title_lines,
-          meta: metaLine(round), rules: round.rules,
-        }} />
-        {introActions}
-      </>
-    )
-    return (
-      <div className="host-screen grid-bg round-intro">
-        {round.rules_audio && <RulesAudio key={round.rules_audio} path={round.rules_audio} />}
-        {/* Magic: заставка раунда в две фазы — вуаль золотого света
-            рассеивается (фаза 1, показывает заголовок), затем проступают
-            правила (фаза 2, задержка в тернарке ниже). Прямой ребёнок
-            .host-screen — попадает в оба списка :not() (14/15), иначе
-            общий сброс position/z-index в потоке перебьёт position:absolute. */}
-        {pack.theme === 'potter' && <div className="mg-veil" aria-hidden />}
-        {round.mechanic === 'crossword' && grid && pack.theme === 'ny_book' ? (
-          // «Книга»: левая страница — номер раунда, название, характеристики и пустая сетка (целиком в пределах страницы), правая — правила
-          <>
-          {/* номер раунда — только крупная цифра, как на остальных заставках (слово «РАУНД» убрано, 10.70) */}
-          <div className="round-badge"><span className="rb-num">{displayRoundNumber(pack, gameState.round_number)}</span></div>
-          <div className="bk-cw">
-            <div className="bk-cw-left">
-              <BookRoundTitle lines={round.title_lines} size="sm" />
-              <div className="meta-line">{metaLine(round)}</div>
-              <div className="bk-cw-grid">
-                <CrosswordView grid={grid} cellSize={(() => {
-                  const u = Math.min(innerWidth / 1920, innerHeight / 1080)
-                  return Math.max(10, Math.floor(Math.min(640 * u / grid.cols, 350 * u / grid.rows, 64 * u)))
-                })()} />
-              </div>
-            </div>
-            <div className="bk-cw-right">{round.rules.length > 0 && <RulesFrame rules={round.rules} minScale={0.3} delay={i => 0.5 + i * 0.6} />}</div>
-          </div>
-          </>
-        ) : round.mechanic === 'crossword' && grid ? (
-          <div className="cw-layout">
-            {/* только пустая сетка — без слов и определений */}
-            <CrosswordView grid={grid}
-              cellSize={pack.theme === 'ny_book'
-                ? Math.max(24, Math.min(68, Math.floor(Math.min(innerWidth * .3 / grid.cols, innerHeight * .55 / grid.rows))))
-                : Math.max(18, Math.min(44,
-                Math.floor(Math.min(innerWidth * .48 / grid.cols, innerHeight * .8 / grid.rows))))} />
-            <div className="side">
-              <div className="round-badge"><span className="rb-num">{displayRoundNumber(pack, gameState.round_number)}</span></div>
-              <Title theme={pack.theme} lines={round.title_lines} />
-              <div className="meta-line" style={{ alignSelf: 'flex-start' }}>{metaLine(round)}</div>
-              {pack.theme === 'ny_book'
-                ? (round.rules.length > 0 && <RulesFrame rules={round.rules} minScale={0.3} delay={i => 0.5 + i * 0.6} />)
-                : round.rules.map((r, i) => (
-                <div key={i} className="rule-item" style={{ animationDelay: `${0.5 + i * 0.5}s` }}>
-                  <span className="idx">{String(i + 1).padStart(2, '0')}</span>{r}
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (<>
-          {/* номер раунда — крупно в левом верхнем углу, читается с дальних столов */}
-          <div className="round-badge">
-            <span className="rb-num">{displayRoundNumber(pack, gameState.round_number)}</span>
-          </div>
-          {/* Обёртка нужна ДЛЯ РАЗМЕРА ЗАГОЛОВКА: кегль считается от ширины
-              этой колонки (cqw), а не от ширины экрана (vw). Раньше заголовок
-              мельчал одинаково и там, где правила съедали полэкрана, и там,
-              где их нет вовсе — на пустом экране он выглядел крошечным. */}
-          <div className="ri-main">
-            {pack.theme === 'ny_book' ? <BookRoundTitle lines={round.title_lines} /> : <Title theme={pack.theme} lines={round.title_lines} />}
-            <Deco theme={pack.theme} />
-            <CyberDeco theme={pack.theme} />
-            <div className="meta-line">{metaLine(round)}</div>
-          </div>
-          {/* Правила сбоку от заголовка: подпись на рамке не помещалась,
-              а по центру рамка отжимала кнопки. Как в кроссворде — колонкой. */}
-          {round.rules.length > 0 && (
-            <RulesFrame rules={round.rules} minScale={pack.theme === 'ny_book' ? 0.3 : 0.5}
-              /* Cyberpunk (мокап v3, «Правила раунда»): скан-переход сначала отыгрывает заставку раунда, и только
-                 затем — с паузой около секунды — проступают правила. Другие темы не трогаем — их тайминг
-                 согласован раньше и отдельно. */
-              delay={i => (pack.theme === 'classic' ? 1.3 : pack.theme === 'potter' ? 1.7 : 0.5) + i * 0.7} />
-          )}
-        </>)}
-        {introActions}
-      </div>
-    )
+    return <ProjectorRoundIntro pack={pack} round={round} gameState={gameState} />
   }
-
-  // ── «120 секунд»: все вопросы на слайде ──
-  if (gameState.phase === 'question' && round.mechanic === 'sprint') {
-    const sprintActions = (
-      <HostActions>
-        <button className="ghost dark" onClick={() => void gotoAnswers(0, false, navFrom(gameState)).catch(quietStale)}>К ответам →</button>
-      </HostActions>
-    )
-    // «Волшебный лес»: сцена во весь кадр оболочки, без обёртки .host-screen (её 100vh не совпадает с кадром 1920×1080)
-    if ((pack.theme==='theatre'||isForestTheme(pack.theme))) return (
-      <>
-        <SprintBoard pack={pack} round={round} gameState={gameState} timerNode={null} />
-        {sprintActions}
-      </>
-    )
-    return (
-      <div className="host-screen grid-bg">
-        <SprintBoard pack={pack} round={round} gameState={gameState}
-          timerNode={<Timer startedAt={gameState.timer_started_at}
-            seconds={round.timer_seconds} theme={pack.theme} />} />
-        {sprintActions}
-      </div>
-    )
-  }
-
-  // ── Блиц «100 вопросов» ──
-  // Без этой ветки проектор рисует блиц как обычный раунд: состояние
-  // никто не создаёт, и на телефонах висит «Раунд ещё не начался».
-  // Механика может быть написана целиком и всё равно не работать.
-  if (gameState.phase === 'question' && round.mechanic === 'blitz') {
-    return <BlitzScreen pack={pack} round={round} gameState={gameState} />
-  }
-
-  // ── «Скачки бульдогов» ──
-  if (gameState.phase === 'question' && round.mechanic === 'race') {
-    return <RaceBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
-  }
-
-  // ── «Дуэль мелодий» ──
-  if (gameState.phase === 'question' && round.mechanic === 'melody_duel') {
-    return <Suspense fallback={<div className="host-screen grid-bg" />}>
-      <DuelBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
-    </Suspense>
-  }
-
-  // ── «Лабиринт» (10.136): отдельная сцена Театра, для остальных тем классика ──
-  if(gameState.phase==='question'&&round.mechanic==='wager')return <WagerBoard round={round} gs={gameState} teams={teams}/>
-  if (gameState.phase === 'question' && round.mechanic === 'spy') {
-    return <SpyBoard key={gameState.game_id + round.id} round={round} gameState={gameState}/>
-  }
-  if (gameState.phase === 'question' && round.mechanic === 'maze') {
-    return <Suspense fallback={<div className="host-screen grid-bg" />}>
-      <MazeBoard key={`${gameState.game_id}-${gameState.round_number}`} pack={pack} round={round} gameState={gameState} />
-    </Suspense>
-  }
-
-  // ── «Угадай мелодию» ──
-  if (gameState.phase === 'question' && round.mechanic === 'melody') {
-    return <MelodyBoard pack={pack} round={round} gameState={gameState} />
-  }
-
-  // ── «3 попытки»: 2–4 картинки → слово ──
-  // Timer читает startedAt/seconds из gameState.melody.rv (не из
-  // gameState.timer_started_at, который тут не используется вовсе) — сам
-  // компонент не экспортируется из HostScreen.tsx (см. HANDOFF.md: импорт
-  // оттуда тянул бы весь проектор в чужой чанк), поэтому RevealBoard
-  // получает готовую фабрику, а не саму ноду — seconds/chime меняются по
-  // фазам, а не один раз на весь вопрос.
-  if (gameState.phase === 'question' && round.mechanic === 'four_pics') {
-    return <RevealBoard pack={pack} round={round} gameState={gameState}
-      timerNode={(seconds, key, chime) => <Timer key={key}
-        startedAt={gameState.melody?.rv?.startedAt ?? null}
-        seconds={seconds} theme={pack.theme} chime={chime} />} />
-  }
-
-  // ── Своя игра: сетка плиток ──
-  if (gameState.phase === 'question' && round.mechanic === 'jeopardy') {
-    return <JeopardyBoard pack={pack} round={round} gameState={gameState} />
-  }
-
-  // ── «Скрэмбл»: доска плиток ──
-  // Обычный раунд со своей доской (HANDOFF §3ca): показ ответа ВСЕГДА после
-  // каждого вопроса — автораскрытие по концу таймера включён безусловно, «Время
-  // ответов →» здесь нет. Звук/автопролистывание/кнопки — те же, что у
-  // обычного вопроса, приходят слотами (из HostScreen.tsx ничего не
-  // экспортируется — чанки, HANDOFF §1a). key по вопросу — перелёты плиток
-  // не должны переживать смену вопроса.
-  if (gameState.phase === 'question' && round.mechanic === 'anagram' && q) {
-    const isLast = gameState.question_index + 1 >= round.questions.length
-    return (
-      <AnagramBoard key={q.id} pack={pack} round={round} roundIdx={gameState.round_number}
-        q={q} qIndex={gameState.question_index} qCount={round.questions.length}
-        gameState={gameState}
-        // возвращённый показанный вопрос (gotoQuestionShown): таймер не
-        // запущен и не должен — кольцо «30 и стоит» только путало бы
-        timerSlot={gameState.reveal && !gameState.timer_started_at ? null
-          : <Timer key={q.id} startedAt={gameState.timer_started_at}
-            seconds={round.timer_seconds} theme={pack.theme} />}
-        effectsSlot={<>
-          {/* На возвращённом показанном вопросе (reveal без таймера —
-              gotoQuestionShown) QuestionAudio запустил бы таймер/озвучку
-              заново — не монтируем (ревью 9.74). В обычном ходе после показа
-              ответа он остаётся, как у стандартных вопросов: музыка не
-              обрывается на показе (ревью 9.75). */}
-          {!(gameState.reveal && !gameState.timer_started_at) &&
-            <QuestionAudio revealed={gameState.reveal} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />}
-          <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal
-            advance={isLast ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
-        </>}
-        actionsSlot={<AnagramNav pack={pack} round={round} gameState={gameState} />} />
-    )
-  }
-
-  // ── Вопрос ──
-  if (gameState.phase === 'question' && q) {
-    const timeLow = !!gameState.timer_started_at &&
-      (serverNow() - new Date(gameState.timer_started_at).getTime()) / 1000 > round.timer_seconds - 10
-    // Показ ответов после каждого вопроса переопределяет настройку раунда
-    // общей настройкой пакета — та же формула, что и в QuestionScreen, нужна
-    // здесь для кнопки «Показать ответ» / «Время ответов →».
-    const revealMode = (pack.settings?.answers_reveal && round.answers_reveal === 'after_question'
-      ? round.answers_reveal : round.answers_reveal) ?? 'after_round'
-    const effectsSlot = round.mechanic !== 'jeopardy' && <>
-          <QuestionAudio revealed={gameState.reveal} questionIndex={gameState.question_index} key={JSON.stringify([gameState.game_id, gameState.round_number, q.id, paperMode])} startedAt={gameState.timer_started_at} seconds={round.timer_seconds} q={q} round={round} pack={pack} timerRunning={!!gameState.timer_started_at} manual={paperMode} gameId={gameState.game_id} roundNumber={gameState.round_number} />
-          <QuestionAutomation state={gameState} seconds={round.timer_seconds} reveal={revealMode === 'after_question'}
-            advance={gameState.question_index + 1 >= round.questions.length ? 0 : (round.settings as { autoAdvanceSec?: number }).autoAdvanceSec ?? 0} />
-        </>
-    const actionsSlot = (
-          <HostActions>
-            <BackBtn gameState={gameState} />
-            {(revealMode === 'after_question' || round.mechanic === 'jeopardy') && !gameState.reveal &&
-              <button onClick={() => void revealAnswer()}>Показать ответ</button>}
-            {gameState.question_index + 1 < round.questions.length
-              ? <button onClick={() => void gotoQuestion(gameState.question_index + 1, navFrom(gameState)).catch(quietStale)}>Дальше →</button>
-              : revealMode === 'after_round'
-                ? <button onClick={() => void startAnswerTime(navFrom(gameState)).catch(quietStale)}>Время ответов →</button>
-                : <AfterRoundNav pack={pack} gameState={gameState} />}
-          </HostActions>
-    )
-    // «Волшебный лес»: кроссворд — утверждённое «Созвездие светлячков» (те же слоты звука/автопоказа/кнопок; гонг — у одуванчика)
-    if (pack.theme==='theatre' && (q.answer.mode==='order'||q.answer.mode==='match'||round.mechanic==='crossword'&&crosswordGridOf(round))) {
-      return <TheatrePuzzleQuestion key={q.id} pack={pack} round={round} q={q} qIndex={gameState.question_index}
-        qCount={round.questions.length} gameState={gameState} effectsSlot={effectsSlot} actionsSlot={actionsSlot} />
-    }
-
-    if (round.mechanic === 'crossword' && isForestTheme(pack.theme) && crosswordGridOf(round)) {
-      return <ForestCrosswordQuestion key={q.id} pack={pack} round={round} q={q} qIndex={gameState.question_index}
-        qCount={round.questions.length} gameState={gameState} effectsSlot={effectsSlot} actionsSlot={actionsSlot} />
-    }
-    return (
-      <QuestionScreen pack={pack} round={round} roundIdx={gameState.round_number}
-        q={q} qIndex={gameState.question_index} qCount={round.questions.length}
-        timeLow={timeLow} reveal={gameState.reveal} timerRunning={!!gameState.timer_started_at}
-        timerStartedAt={gameState.timer_started_at}
-        timerSlot={round.mechanic !== 'jeopardy' &&
-          <Timer key={q.id} startedAt={gameState.timer_started_at} seconds={round.timer_seconds}
-            theme={pack.theme} />}
-        effectsSlot={effectsSlot}
-        actionsSlot={actionsSlot} />
-    )
+  if (gameState.phase === 'question') {
+    return <QuestionPhase pack={pack} round={round} gameState={gameState} teams={lobby.teams} />
   }
 
   if (gameState.phase === 'info') {
@@ -650,206 +163,5 @@ function HostInner({ gameState, pack }: {
     return <Finale key={gameState.game_id} pack={pack} gameState={gameState} />
   }
 
-  return <div className="host-screen grid-bg">
-    <div className="mono-tag">ФАЗА: {gameState.phase}</div>
-    {gameState.phase === 'question' && !q &&
-      <p style={{ opacity: .7 }}>В этом раунде нет вопросов — добавь их в редакторе</p>}
-    <HostActions>
-      <button onClick={() => void setPhase('round_intro')}>← К титулу раунда</button>
-    </HostActions>
-  </div>
-}
-
-/** «Назад»: предыдущий вопрос или титул раунда; между раундами не ходит (п.12). */
-/** Кнопки ведущего на вопросе «Скрэмбла». Решение «что делает Дальше/Назад»
- *  — общие anagramAdvance/anagramBack (lib/anagram.ts), те же, что на пульте:
- *  «Дальше» без показанного ответа сначала показывает ответ (раньше
- *  проектор уходил дальше без показа), «Назад» — к ПОКАЗАННОМУ вопросу, не
- *  перезапуская его (ревью 9.74). */
-function AnagramNav({ pack, round, gameState }: {
-  pack: LoadedPack
-  round: LoadedPack['rounds'][number]
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const hint = useHint()
-  const shownMap = useQuestionShown(gameState.game_id)
-  const wasRun = anagramWasRun(shownMap, round.questions)
-  const aTeams = useTeams(gameState.game_id)
-  const aAnswers = useAnswers(gameState.game_id, gameState.round_number)
-  const allAnswered = anagramAllAnswered(aTeams, aAnswers, round.questions[gameState.question_index]?.id ?? '', pack.settings?.play_mode === 'paper')
-  const step = anagramAdvance({ reveal: gameState.reveal, timerStartedAt: gameState.timer_started_at,
-    index: gameState.question_index, count: round.questions.length, nowMs: serverNow(), wasRun, allAnswered })
-  const back = () => {
-    const b = anagramBack(gameState.question_index)
-    const from = navFrom(gameState)
-    void (b.kind === 'shown' ? gotoQuestionShown(b.index, from) : setPhase('round_intro', from)).catch(quietStale)
-  }
-  const next = () => {
-    const st = anagramAdvance({ reveal: gameState.reveal, timerStartedAt: gameState.timer_started_at,
-      index: gameState.question_index, count: round.questions.length, nowMs: serverNow(), wasRun, allAnswered })
-    if (st.kind === 'wait') return hint.show(st.text)
-    const from = navFrom(gameState)
-    if (st.kind === 'reveal') return void revealAnswer(from).catch(quietStale)
-    // уже сыгранный вопрос (вернулись «Назад») — показанным, не вживую
-    if (st.kind === 'next') return void (st.shown ? gotoQuestionShown(st.index, from) : gotoQuestion(st.index, from)).catch(quietStale)
-  }
-  return (
-    <HostActions>
-      <Hint text={hint.text} />
-      <button className="ghost" onClick={back}>{gameState.question_index > 0 ? '← Назад' : '← К титулу'}</button>
-      {!gameState.reveal && <button onClick={() => void revealAnswer(navFrom(gameState)).catch(quietStale)}>Показать ответ</button>}
-      {step.kind === 'afterRound'
-        ? <AfterRoundNav pack={pack} gameState={gameState} />
-        : <button onClick={next}>Дальше →</button>}
-    </HostActions>
-  )
-}
-
-/** «Первый вопрос →» с заставки раунда «Скрэмбла»: если первый вопрос уже
- *  запускался (вернулись «← К титулу»), он открывается показанным, а не
- *  перезапускается вживую (ревью 9.75). */
-function AnagramFirstBtn({ round, gameState }: {
-  round: LoadedPack['rounds'][number]
-  gameState: NonNullable<ReturnType<typeof useGameState>['gameState']>
-}) {
-  const shownMap = useQuestionShown(gameState.game_id)
-  const first = anagramFirst(anagramWasRun(shownMap, round.questions))
-  return <button onClick={() => void (first.shown ? gotoQuestionShown(0, navFrom(gameState)) : gotoQuestion(0, navFrom(gameState))).catch(quietStale)}>Первый вопрос →</button>
-}
-
-function BackBtn({ gameState }: { gameState: NonNullable<ReturnType<typeof useGameState>['gameState']> }) {
-  return gameState.question_index > 0
-    ? <button className="ghost" onClick={() => void gotoQuestion(gameState.question_index - 1, navFrom(gameState)).catch(quietStale)}>← Назад</button>
-    : <button className="ghost" onClick={() => void setPhase('round_intro', navFrom(gameState)).catch(quietStale)}>← К титулу</button>
-}
-
-/** Боковая панель лобби в киберпанке.
- *
- *  Три элемента, все — чистый CSS, без картинок и без данных:
- *  бегущий столбец «телеметрии», вертикальная шкала и штрих-код.
- *  Содержимое декоративное и намеренно не несёт смысла: это фон, на который
- *  игроки смотрят долго, а не информация, которую надо читать.
- *  Панели скрываются на узких экранах, чтобы не жать логотип. */
-function CyberPanel({ side }: { side: 'left' | 'right' }) {
-  const rows = side === 'left'
-    ? ['SYS::READY', 'NET 100%', 'NODE 07', 'SYNC OK', 'BUF 4096', 'CH 02']
-    : ['LINK UP', 'PING 12ms', 'QUEUE 0', 'AUTH OK', 'TEMP 41C', 'RUN']
-  return (
-    <div className={`cyber-panel cp-${side}`} aria-hidden="true">
-      <span className="cp-bar" />
-      <div className="cp-rows">
-        {rows.map((r, i) => (
-          <span key={r} className="cp-row" style={{ animationDelay: `${i * 0.4}s` }}>{r}</span>
-        ))}
-      </div>
-      <div className="cp-code">
-        {Array.from({ length: 14 }, (_, i) => (
-          <i key={i} style={{ width: `${2 + ((i * 7) % 5)}px` }} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** Модалка составов команд от рандомайзера.
- *  Закрывается крестиком, кликом по фону и Esc — ведущему может понадобиться
- *  показать что-то под ней, не перезапуская экран. */
-function GroupsModal({ groups, onClose, book }: { groups: string[][]; onClose: () => void; book?: boolean }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-  if (book) return <BookGroupsModal groups={groups} onClose={onClose} />
-  const players = groups.reduce((n, g) => n + g.length, 0)
-  return (
-    <div className="groups-overlay" onClick={onClose}>
-      <div className="groups-modal" data-count={groups.length}
-        onClick={e => e.stopPropagation()}>
-        <div className="gm-head">
-          <span className="mono-tag">СОСТАВЫ КОМАНД · {groups.length} · {players} чел.</span>
-          <button className="gm-close" onClick={onClose} aria-label="Закрыть">✕</button>
-        </div>
-        <div className="lg-list">
-          {groups.map((g, i) => (
-            <div key={i} className="lg-team">
-              <div className="lg-name" style={{ color: teamColor(i) }}>Команда {i + 1}</div>
-              <div className="lg-players">{g.join(' · ')}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** Предзагрузка медиа СЛЕДУЮЩЕГО вопроса.
- *
- *  Раньше картинка начинала грузиться в момент показа: на слабом вайфае зал
- *  видел чёрный кадр посреди игры. Здесь мы, пока идёт текущий вопрос, тихо
- *  тянем медиа следующего — браузер кладёт их в кеш, и показ становится
- *  мгновенным.
- *
- *  Грузим ровно на один вопрос вперёд: тянуть весь пак разом значит забить
- *  канал ровно тогда, когда он нужен для текущего вопроса. Аудио и видео
- *  берём с `preload="auto"`, но не проигрываем. Ошибки игнорируются —
- *  предзагрузка не должна ронять игру. */
-function usePreloadNext(round: LoadedPack['rounds'][number] | undefined, index: number) {
-  useEffect(() => {
-    if (!round) return
-    const questions = round.questions.filter(q => !q.hidden)
-    const next = questions[index + 1]
-    if (!next) return
-    const paths = [
-      ...(next.media.question ?? []),
-      ...(next.media.answer ?? []),
-      ...(next.media.voice ? [next.media.voice] : []),
-    ]
-    // «Наоборот» (10.88): развёрнутую копию звука следующего вопроса готовим заранее — к его показу она уже в памяти
-    const rev = next.media.reverse ? (next.media.question ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m)) : undefined
-    if (rev) void prepareReversed(rev, voiceSrc(rev))
-    const nodes: HTMLElement[] = []
-    for (const p of paths) {
-      // звук качает общий загрузчик озвучек целиком (useVoicePreload, 10.75) — второй
-      // запрос на тот же файл не нужен (нашлось стендом: 11 запросов на 10 файлов)
-      if (/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(p)) continue
-      const url = mediaUrl(p)
-      if (/\.(mp3|wav|m4a|aac|ogg|opus|flac|mp4|webm)$/i.test(p)) {
-        const el = document.createElement(/\.(mp4|webm)$/i.test(p) ? 'video' : 'audio')
-        el.preload = 'auto'; el.src = url
-        nodes.push(el)
-      } else {
-        const img = new Image()
-        img.src = url
-        nodes.push(img)
-      }
-    }
-    return () => { for (const n of nodes) { try { (n as HTMLMediaElement).src = '' } catch { /* ok */ } } }
-  }, [round, index])
-}
-
-/** Прогрев blob-URL офлайн-кеша для ТЕКУЩЕГО и СЛЕДУЮЩЕГО раунда (шаг 5
- *  плана офлайн-устойчивости, Part A).
- *
- *  НЕ держим blob-URL на весь пакет одновременно — сотни МБ в памяти
- *  проектора на весь вечер. Прогреваем на границе раунда, отпускаем при
- *  выходе из него. `collectUsedPaths` уже умеет обходить произвольную
- *  структуру settings/questions — переиспользуем её на «пакете» из одного
- *  раунда, вместо второй копии той же логики.
- *
- *  ЛОВУШКА (см. media.ts): `URL.revokeObjectURL` во время игры трека рвёт
- *  звук. Отпускаем только в cleanup эффекта — то есть строго при смене
- *  раунда, не раньше. Если ничего не скачано (`primeMedia` не находит блоб
- *  в IndexedDB), `mediaUrl` просто продолжает отдавать сетевой адрес — как
- *  было всегда, без этого шага. */
-function useRoundMediaPriming(pack: LoadedPack | null, roundNumber: number) {
-  useEffect(() => {
-    if (!pack) return
-    const rounds = [pack.rounds[roundNumber], pack.rounds[roundNumber + 1]]
-      .filter((r): r is LoadedPack['rounds'][number] => !!r)
-    if (rounds.length === 0) return
-    const paths = [...collectUsedPaths({ id: pack.id, rounds })]
-    void primeMedia(paths)
-    return () => releaseMedia(paths)
-  }, [pack, roundNumber])
+  return <UnavailablePhase gameState={gameState} />
 }

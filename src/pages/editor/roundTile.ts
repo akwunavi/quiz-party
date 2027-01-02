@@ -1,3 +1,4 @@
+import { wagerSeconds } from '../../lib/wager'
 // ═══ Плитка раунда на экране пакета (10.117): что на ней написано и как плитки идут по колонкам ═══
 // Чистая логика без DOM и сети. Данные — только то, что уже загружено вместе с пакетом (`loadPack`):
 // раунд, его вопросы и настройки. Ничего не придумываем: нет данных — нет и подписи.
@@ -60,6 +61,7 @@ export function roundTileInfo(pack: LoadedPack, r: LoadedRound, mechName: string
   if (r.off_scoreboard) chips.push({ text: 'разогрев', tone: 'warm' })
   if (problemsN > 0) chips.push({ text: `⚠ проблем: ${problemsN}`, tone: 'warn' })
   // таймер на вопрос — только у механик, где он есть, и только не по умолчанию
+  if (r.mechanic === 'wager' && wagerSeconds(r.settings) !== 60) chips.push({ text: `ответ ${wagerSeconds(r.settings)} с` })
   const hasTimer = !['wager', 'spy', 'blitz', 'four_pics', 'melody', 'melody_duel', 'maze', 'race', 'crossword', 'anagram'].includes(r.mechanic)
   if (hasTimer && r.timer_seconds && r.timer_seconds !== defaultTimer(r)) chips.push({ text: `таймер ${r.timer_seconds} с` })
   // показ ответов: сравниваем с настройкой пакета (а у «Скрэмбла» «обычно» — сразу после вопроса)

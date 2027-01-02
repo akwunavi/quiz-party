@@ -3,6 +3,7 @@ import { act, type ComponentProps } from 'react'
 import { expect, it, vi } from 'vitest'
 import { mount } from '../../../components/__tests__/mount'
 import { RaceBoard } from '../RaceRound'
+import type { StageInput } from '../../../lib/bulldog/stage'
 import { T } from '../../../lib/bulldog/config'
 
 const io = vi.hoisted(() => ({
@@ -10,7 +11,10 @@ const io = vi.hoisted(() => ({
 }))
 vi.mock('../../../lib/transport', () => ({ room: { listAnswers: io.read, upsertAnswers: io.write } }))
 vi.mock('../../../lib/raceActions', () => ({ finishRace: io.finish }))
-vi.mock('../../../components/BulldogStage', () => ({ BulldogStage: () => null }))
+vi.mock('../../../components/BulldogStage', () => ({
+  BulldogStage: ({ input }: { input: StageInput }) =>
+    <canvas data-arena={input.arena?.arenaId} data-time={input.frozenElapsed} />,
+}))
 vi.mock('../../../components/AfterRoundNav', () => ({ AfterRoundNav: () => null }))
 vi.mock('../../../hooks/useTeams', () => ({ useTeams: () => [] }))
 vi.mock('../../../hooks/useAnswers', () => ({ useAnswers: () => io.answers }))
@@ -39,6 +43,9 @@ async function setup() {
   await view.render(<RaceBoard {...props} />)
   return {
     leave: () => view.render(null),
+    poll: (seed: number) => view.render(<RaceBoard {...props} gameState={{
+      ...props.gameState, state_rev: 5, melody: { race: { ...props.gameState.melody?.race, seed } },
+    }} />),
     load: () => { io.answers = [bet]; return view.render(<RaceBoard {...props} />) },
   }
 }
@@ -102,4 +109,44 @@ it('после паузы продолжает только ранее запл�
   expect(io.play).toHaveBeenLastCalledWith(start + 6000)
   await render(7000, 13, true)
   expect(io.play).toHaveBeenCalledTimes(4)
+})
+
+it('долгое чтение ставок переживает опрос, но после смены сида не пишет старые баллы', async () => {
+  const view = await setup()
+  let complete!: () => void
+  io.read.mockImplementationOnce(() => new Promise(resolve => {
+    complete = () => resolve([{ team_id: 'old', game_id: 'g', round_number: 0,
+      question_ref: 'q-race-0', answer_text: '1' }])
+  }))
+  await view.load()
+  await tick(2000)
+  await view.poll(1)
+  expect(io.read).toHaveBeenCalledOnce()
+  await view.poll(2)
+  await act(async () => { complete() })
+  expect(io.read).toHaveBeenCalledTimes(2)
+  expect(io.write).toHaveBeenCalledOnce()
+  expect(io.write.mock.calls[0][0][0].team_id).toBe('a')
+  expect(io.finish).toHaveBeenCalledOnce()
+  expect(io.finish.mock.calls[0][1]).toBe(2)
+})
+
+it('Театр на проекторе и в просмотре использует одну сцену и уважает явный выбор зимней арены', async () => {
+  const view = mount()
+  const render = async (theme: string, preview: boolean, arenaId?: string) => {
+    const props = {
+      pack: { theme, settings: {} }, round: { settings: { arenaId }, title_lines: ['Гонка'] },
+      gameState: { game_id: 'g', round_number: 0, phase: 'question', paused_at: new Date(16000).toISOString(),
+        melody: { race: { seed: 328, D: 42, stage: 'running', startedAt: new Date(0).toISOString(), noMusic: true } } },
+      preview: preview ? { teams: [], answers: [] } : undefined,
+    } as unknown as ComponentProps<typeof RaceBoard>
+    await view.render(<RaceBoard {...props} />)
+    return view.el.querySelector('canvas')!.dataset
+  }
+  expect((await render('theatre', false)).arena).toBe('theatre')
+  expect(view.el.querySelector('.race-theatre canvas')?.getAttribute('data-time')).toBe('16')
+  expect((await render('theatre', true)).arena).toBe('theatre')
+  expect((await render('theatre', false, 'winter')).arena).toBe('winter')
+  expect((await render('ny_book', false)).arena).toBe('night')
+  expect(view.el.querySelector('.race-theatre')).toBeNull()
 })

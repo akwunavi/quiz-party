@@ -1,0 +1,171 @@
+name: Host navigation rehearsal
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'src/**'
+      - 'scripts/e2e/**'
+      - 'local-server/**'
+      - 'public/sw.js'
+      - '.github/workflows/host-navigation.yml'
+concurrency:
+  group: host-navigation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        # На обычных PR — два пульта, админка и табло. Для всей игры добавьте метку full-rehearsal.
+        suite: ${{ fromJSON((github.head_ref == 'codex/host-navigation-debt' || contains(github.event.pull_request.labels.*.name, 'full-rehearsal')) && '["flow","host","play","pause","special","navigation","journey"]' || '["navigation"]') }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Локальная сборка
+        env:
+          VITE_SUPABASE_URL: https://fixture.invalid
+          VITE_SUPABASE_ANON_KEY: local-fixture-key
+        run: |
+          npx vite build
+          mkdir -p "$RUNNER_TEMP/qp-report"
+      - name: Подготовить изолированный Chromium
+        id: chrome
+        run: |
+          docker build -t quiz-browser-test - <<'DOCKER'
+          FROM node:22-bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-dejavu-core fonts-noto-color-emoji python3-venv ca-certificates \
+              && python3 -m venv /opt/qa && /opt/qa/bin/pip install --no-cache-dir playwright==1.58.0 imageio-ffmpeg==0.6.0
+          ENV PATH="/opt/qa/bin:${PATH}" HOME=/tmp LANG=C.UTF-8
+          USER node
+          WORKDIR /repo
+          DOCKER
+          cat >"$RUNNER_TEMP/qa" <<'SHELL'
+          #!/bin/bash
+          set -euo pipefail
+          docker run --rm --network=none --shm-size=1g --user "$(id -u):$(id -g)" \
+            -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/qp-report:/report" quiz-browser-test "$@"
+          SHELL
+          chmod +x "$RUNNER_TEMP/qa"
+      - name: Эталон экрана для рефакторинга проектора
+        if: ${{ matrix.suite == 'flow' && github.event.pull_request.number == 115 }}
+        uses: actions/checkout@v6
+        with:
+          ref: 508d0b193737b1f513cf691b83f8af5a77adba3b
+          path: .qp-reference
+          persist-credentials: false
+          sparse-checkout: src
+      - name: projector-bundle.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
+        run: |
+          baseline=()
+          if [ -d .qp-reference/src ]; then
+            ln -s "$PWD/node_modules" .qp-reference/node_modules
+            ln -s "$PWD/public" .qp-reference/public
+            (cd .qp-reference && VITE_SUPABASE_URL=https://fixture.invalid VITE_SUPABASE_ANON_KEY=local-fixture-key ../node_modules/.bin/vite build --logLevel error)
+            baseline=(.qp-reference/dist)
+          fi
+          "$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/projector-bundle.py dist /report/projector "${baseline[@]}"
+      - name: host-rehearsal.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-rehearsal.py dist /report/host'
+      - name: host-pack-switch.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-pack-switch.py dist'
+      - name: melody-exit.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/melody-exit.py dist'
+      - name: intermission-stale.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'flow' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/intermission-stale.py dist'
+      - name: host-first.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-first.py dist /report/first'
+      - name: admin-results.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/admin-results.py dist /report/results'
+      - name: review-grades.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/review-grades.py dist /report/grades'
+      - name: info-slides.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/info-slides.py dist /report/slides'
+      - name: finale.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'host' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/finale.py dist /report/finale'
+      - name: player-answers.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'play' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/player-answers.py dist /report/answers'
+      - name: reveal-delivery.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'play' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/reveal-delivery.py dist /report/reveal'
+      - name: player-feedback.py classic
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'play' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/player-feedback.py dist /report/classic classic'
+      - name: player-feedback.py theatre
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'play' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/player-feedback.py dist /report/theatre theatre'
+      - name: theatre-player.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'play' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/theatre-player.py dist /report/players'
+      - name: answer-delivery.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'play' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/answer-delivery.py dist'
+      - name: game-pause.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'pause' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/game-pause.py dist /report/pause --five --reconnect'
+      - name: paper-timer.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'pause' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/paper-timer.py dist'
+      - name: projector-recovery.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'pause' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/projector-recovery.py dist'
+      - name: projector-awake.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'pause' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/projector-awake.py dist'
+      - name: melody-window.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'pause' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/melody-window.py dist'
+      - name: spy.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'special' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/spy.py dist /report/spy'
+      - name: wager.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'special' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/wager.py dist /report/wager'
+      - name: reveal-timer.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'special' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/reveal-timer.py dist'
+      - name: ratings-view.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'special' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/ratings-view.py dist /report/ratings'
+      - name: routes-export.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/routes-export.py dist /report/export'
+      - name: host-two-remotes.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-two-remotes.py dist /report/remotes'
+      - name: admin-review.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/admin-review.py dist /report/admin'
+      - name: scoreboard.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'navigation' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/scoreboard.py dist /report/scores'
+      - name: host-journey.py
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && matrix.suite == 'journey' }}
+        run: '"$RUNNER_TEMP/qa" python3 -Bu scripts/e2e/host-journey.py dist /report/flow'
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: host-navigation-${{ matrix.suite }}
+          path: ${{ runner.temp }}/qp-report
+          retention-days: 7
+          if-no-files-found: ignore

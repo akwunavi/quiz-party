@@ -65,3 +65,48 @@ test('пауза в «Последней теме» сохраняет оста�
   turn.phase = 'answer'
   assert.throws(() => send('answer'))
 })
+
+test('озвучка и первый отсчёт принимают один и тот же тайный ответ без переноса чужих или старых ходов', () => {
+  const game = 'g', team = randomUUID(), ticket = randomUUID(), qid = randomUUID()
+  const removed = Array.from({ length: 9 }, () => randomUUID())
+  const turn = { game, round: 0, rev: 5, phase: 'read', deadline: 0, topics: [...removed, qid], removed }
+  const session = { game_id: game, round_number: 0, phase: 'question', melody: { wagers: { 0: turn } } }
+  const vault = { ticket, qid, cap: 70, bid: 35, reply: null }
+  const state = { session, vault: { 'g:0': { [team]: vault } } }
+  const store = { state: () => state, mutate: (_, __, fn) => fn() }
+  const send = (args = {}) => topicAction(store, {
+    op: 'answer', game, team, ticket, rev: 5, round: 0, qid, sourcePhase: 'read', text: ' Кот ', ...args,
+  }, false)
+  assert.equal(send().reply, 'Кот')
+  assert.throws(() => send({ op: 'bid', value: 60 }))
+  assert.throws(() => send({ text: ' ' }))
+  assert.throws(() => send({ text: 'Я'.repeat(501) }))
+  assert.deepEqual(send({ op: 'status' }), { legacy: [], ready: [team], sent: [team] })
+  Object.assign(turn, { phase: 'answer', rev: 6, deadline: Date.now() + 30000 })
+  assert.throws(() => send())
+  turn.readRev = 5
+  assert.equal(send({ text: 'Кит' }).reply, 'Кит')
+  for (const bad of [
+    { op: 'mine' }, { op: 'status' }, { op: 'bid', value: 45 }, { sourcePhase: 'answer' }, { rev: 4 },
+    { qid: undefined }, { qid: removed[0] }, { team: randomUUID() }, { ticket: randomUUID() },
+    { round: 1 }, { game: 'new' },
+  ]) assert.throws(() => send(bad))
+  turn.extra = team
+  assert.throws(() => send())
+  delete turn.extra
+  turn.rev++
+  assert.throws(() => send())
+  assert.equal(send({ rev: turn.rev, sourcePhase: 'answer', text: 'Лиса' }).reply, 'Лиса')
+  turn.deadline = 0
+  assert.throws(() => send({ rev: turn.rev }))
+  assert.equal(vault.bid, 35)
+  assert.equal(vault.reply, 'Лиса')
+})
+
+test('проверка возможности ответа во время озвучки ничего не пишет и не меняет старый ответ', () => {
+  const store = { state: () => ({ session: {} }) }
+  const check = capability => topicAction(store, { op: 'check', capability }, false)
+  assert.deepEqual(check(), {})
+  assert.deepEqual(check('unknown'), {})
+  assert.deepEqual(check('answersFromRead'), { answersFromRead: true })
+})

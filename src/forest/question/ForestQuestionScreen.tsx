@@ -6,7 +6,8 @@ import { mediaUrl } from '../../lib/media'
 import { displayRoundNumber } from '../../lib/roundMeta'
 import type { LoadedPack, LoadedRound } from '../../lib/packLoader'
 import type { Question } from '../../types/quiz'
-import { AnswerAudio, QuestionVideo } from '../../components/screens/QuestionScreen'
+import { AnswerAudio, QuestionVideo } from '../../components/screens/QuestionPlayback'
+import { isQuestionAudio, isQuestionVideo } from '../../lib/packMediaKind'
 import { ForestQuestion } from './ForestQuestion'
 import { forestQFrom } from './fromQuestion'
 
@@ -21,8 +22,8 @@ export default function ForestQuestionScreen({ pack, round, roundIdx, q, qIndex,
     [q.id, q.question_text, JSON.stringify(q.media), JSON.stringify(q.answer), answerText])
   // видео вопроса и звук ответа — как в классическом экране (раньше Лес их молча пропускал)
   const media = q.media.question ?? []
-  const videos = media.filter(m => /\.(mp4|webm)$/i.test(m))
-  const ansSound = (q.media.answer ?? []).find(m => /\.(mp3|wav|m4a|ogg)$/i.test(m))
+  const videos = media.filter(isQuestionVideo)
+  const ansSound = (q.media.answer ?? []).find(isQuestionAudio)
   const afterQuestion = (round.answers_reveal ?? 'after_round') === 'after_question'
   const vid = (hidden: boolean) => <QuestionVideo revealed={reveal} key={q.id} startedAt={timerStartedAt} seconds={round.timer_seconds} src={mediaUrl(videos[0])} hidden={hidden} waitFor={!!q.media.voice} go={!!timerStartedAt} />
   const name = round.title_lines.join(' ').replace(/\s+/g, ' ').trim()

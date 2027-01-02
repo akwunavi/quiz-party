@@ -20,8 +20,8 @@ export function answersOfTeam(answers: Answer[], teamId: string, roundNumber: nu
 /** Для боевого подсчёта по пакету «из одного раунда»: номер раунда в ключах
  *  маркера/отмены штрафа переписывается на 0 (раунд в пакете стал нулевым). */
 export function remapStakesRef(ref: string, roundNumber: number): string {
-  // и итог «Лабиринта» `q-maze-res-<раунд>` (10.139): totals читает его по номеру раунда в пакете «из одного раунда» (0)
-  const m = /^(q-adjust-stk(?:off)?-|q-maze-res-)(\d+)$/.exec(ref)
+  // Итоги лабиринта и блица тоже содержат индекс раунда.
+  const m = /^(q-adjust-stk(?:off)?-|q-maze-res-|q-blitz-)(\d+)$/.exec(ref)
   return m && Number(m[2]) === roundNumber ? `${m[1]}0` : ref
 }
 
