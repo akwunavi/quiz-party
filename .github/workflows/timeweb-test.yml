@@ -274,7 +274,12 @@ jobs:
           lab_sql -c 'ALTER DATABASE postgres RENAME TO busy29' -c 'ALTER DATABASE quiet29 RENAME TO postgres'
           evening | tail -n 1 | grep -Fx 'READY 0031'
           gate31 check-0031 | grep -Fx VERIFIED
+          # Missing permissions on this disposable VM must not yield a false READY.
+          sudo mv /etc/sudoers.d/quiz-release-0031 /root/previous-lab-rule
+          if gate31 check-0031; then exit 1; fi
           evening | tail -n 1 | grep -Fx 'READY 0031'
+          gate31 check-0031 | grep -Fx VERIFIED
+          sudo cmp /root/previous-lab-rule /etc/sudoers.d/quiz-release-0031
           sudo /usr/bin/python3 -I - <<'PY'
           import gzip, stat, zipfile
           from pathlib import Path

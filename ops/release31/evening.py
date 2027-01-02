@@ -93,18 +93,17 @@ def archive(media, files, summary):
     # No shell pipeline. The DB dump must exit cleanly before the ZIP can be built.
     db = folder / f'db-{day.isoformat()}.sql.gz'
     args = DOCKER + ['pg_dump', '-U', 'postgres', '--lock-wait-timeout=5s', 'postgres']
-    with db.open('xb') as raw:
-        with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL) as proc:
-            try:
-                with gzip.GzipFile(fileobj=raw, mode='wb') as zipped:
-                    shutil.copyfileobj(proc.stdout, zipped, 1024 * 1024)
-                require(proc.wait(timeout=30) == 0, 'Database backup failed')
-            except BaseException:
-                proc.kill()
-                raise
-        raw.flush()
-        os.fsync(raw.fileno())
+    # Bound the entire Docker invocation. A pipe reader waiting for EOF could
+    # otherwise block before a timeout on wait() is ever reached.
+    with tempfile.TemporaryFile(dir=folder) as dump:
+        subprocess.run(args, stdin=subprocess.DEVNULL, stdout=dump, stderr=subprocess.DEVNULL,
+                       check=True, timeout=180)
+        dump.seek(0)
+        with db.open('xb') as raw:
+            with gzip.GzipFile(fileobj=raw, mode='wb') as zipped:
+                shutil.copyfileobj(dump, zipped, 1024 * 1024)
+            raw.flush()
+            os.fsync(raw.fileno())
     media['snapshot'](media['SOURCE'], folder, day, live=True)
     target = folder / 'quiz-media' / f'media-{day.isoformat()}.zip'
     manifest = media['restore_check'](target)
@@ -116,7 +115,11 @@ def run_version(version, op, expected):
     folder = Path('/opt/quiz-release-' + version)
     trusted(folder)
     trusted(folder / 'runner.py', False)
-    result = output([folder / 'runner.py', op], timeout=480)
+    trusted(folder / 'gate', False)
+    require(pwd.getpwnam('quiz-release').pw_shell == str(folder / 'gate'), 'Wrong active handler')
+    # Use the same restricted account, allowlist and sudo rule as the deployment.
+    result = output(['/usr/bin/sudo', '-n', '-u', 'quiz-release', '--', '/usr/bin/env',
+                     'SSH_ORIGINAL_COMMAND=' + op, folder / 'gate', '-c', 'quiz-0024'], timeout=480)
     require(result == expected, 'Unexpected status for ' + op)
     print(op, result, flush=True)
 
@@ -131,6 +134,7 @@ def release(directory):
     if version == '0031':
         # Revalidate the installed files and live schema on retries. No new archive.
         install(directory, version, 'stage')
+        install(directory, version, 'enable')
         run_version(version, 'check-0031', 'VERIFIED')
         return
     summary = report()
