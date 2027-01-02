@@ -12,7 +12,7 @@ vi.mock('../../../lib/tvCatalog', () => ({
   tvCatalog: catalog, validRevision: (n: number) => n > 0, validCode: () => false,
 }))
 vi.mock('../../../lib/tvPublication', () => ({
-  suggestedRevision: () => 1, requiresClassic: () => false,
+  suggestedRevision: (_owner: string, _id: string, last: number) => last + 1, requiresClassic: () => false,
   prepareTvEdition: prepare, downloadEdition: download,
 }))
 vi.mock('../TelevisionArchive', () => ({ TelevisionArchive: () => <div>Архив ТВ</div> }))
@@ -41,5 +41,10 @@ it('без сервиса каталога можно собрать и скач
   expect(el.textContent).not.toContain('Опубликовать на ТВ')
   await click('Скачать .qptv')
   expect(download).toHaveBeenCalledWith('owner', edition)
+  expect(el.querySelector<HTMLInputElement>('input[type=number]')?.value).toBe('2')
+  await act(async () => { el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click() })
+  await click('Подготовить пакет')
+  expect(prepare.mock.calls[1][1]).toBe(2)
+  expect(prepare.mock.calls[1][5]).toBe(true)
   expect(catalog).not.toHaveBeenCalled()
 })

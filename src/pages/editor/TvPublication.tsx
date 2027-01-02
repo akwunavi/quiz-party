@@ -188,7 +188,13 @@ function TvPanel({ pack, ownerId }: Props) {
           </div>
           {edition.warnings.map((w, index) => <div key={index} className="ed-tool-note err">{w}</div>)}
           <button type="button" className="ed-btn" disabled={!!busy}
-            onClick={() => downloadEdition(ownerId, edition)}>Скачать .qptv</button>
+            onClick={() => {
+              downloadEdition(ownerId, edition)
+              if (!catalogEnabled) {
+                setRevision(String(suggestedRevision(ownerId, pack.id, edition.manifest.revision)))
+                setEdition(null)
+              }
+            }}>Скачать .qptv</button>
           {catalogEnabled && current !== null && (number <= current
             ? <div className="ed-tool-note">Для публикации нужен номер больше {current}.</div>
             : <button type="button" className="ed-btn pri" disabled={!!busy} onClick={publish}>Опубликовать на ТВ</button>)}

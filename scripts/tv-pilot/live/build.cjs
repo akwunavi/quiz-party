@@ -56,6 +56,14 @@ async function build(out) {
       }
       if(args.path.startsWith('web/')) return {path:path.join(web, 'src',args.path.slice(4))}
     })
+    // The website's optional intro track is not bundled on TV. Omit its
+    // two media elements here only. The shared countdown still runs offline.
+    b.onLoad({filter:/[/\\]components[/\\]IntroScreen\.tsx$/},a=>{
+      const source=read(a.path)
+      const track=/<audio\b[^>]*\bintro\.mp3[^>]*\/>/g
+      if(source.match(track)?.length!==2)throw Error('Check TV intro assets')
+      return {contents:source.replace(track,''),loader:'tsx'}
+    })
     // The existing no-WebGL fallback keeps animated 3D intros out of the
     // compact build. No change to questions, race engine, scoring or timers.
     b.onLoad({filter:/[/\\]projectorGraphics\.ts$/},a=>{

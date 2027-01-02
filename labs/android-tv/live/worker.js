@@ -5,6 +5,7 @@ import './compat.js'
 import { countsByDog, raceOf, raceRef } from 'web/lib/bulldog/bets.ts'
 import { phoneView } from './phoneView.js'
 import { canSubmit } from './guard.js'
+import { slideForRound } from 'web/lib/slides.ts'
 import { computeRoundScores, computeTotals } from 'web/lib/totals.ts'
 import { defaultState, createApiHandler, pausePatch } from 'tv:server'
 let auth, lease, game, st, dirty, api
@@ -23,7 +24,13 @@ function restore(init) {
   if(!live.data) {
     st.gameId=game
     st.armed=true
-    st.session={...st.session,pack_id:pack.id,game_id:game,phase:'round_intro',state_rev:1}
+    // The Android lobby has already started the game. Match startGame on
+    // the web, including a briefing at a nonzero index. After an intro the
+    // shared HostScreen calls introDone, which selects the same slide.
+    const intro=!!pack.settings?.show_intro
+    const slide=intro ? null : slideForRound(pack.settings?.info_slides,0)
+    st.session={...st.session,pack_id:pack.id,game_id:game,state_rev:1,
+      phase:intro ? 'intro' : slide==null ? 'round_intro' : 'info',question_index:slide??0}
     st.teams=teams.map(t=>({...t,game_id:game}))
     st.devices=Object.fromEntries(st.teams.map(t=>[t.id,t.id]))
     st.rev=1

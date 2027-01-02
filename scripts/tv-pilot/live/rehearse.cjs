@@ -19,7 +19,9 @@ const choice={id:'city',round_id:'quiz',position:0,hidden:false,service:{},media
 const round={id:'quiz',title_lines:['Города'],rules:['Дайте ответ'],position:0,questions:[choice],settings:{},timer_seconds:30,
  mechanic:'standard',pack_id:'pilot',answers_reveal:'after_round'}
 const pack={format:2,id:'pilot',title:'ТВ',revision:1,files:[],seconds:30,questions:['city'],decor:{},
- game:{id:'pilot',status:'ready',name:'ТВ',theme:'classic',settings:{play_mode:'phones'},rounds:[round]}}
+ game:{id:'pilot',status:'ready',name:'ТВ',theme:'classic',settings:{play_mode:'phones',show_intro:true,
+   info_slides:[{id:'later',title:'По запросу',body:'Позже',images:[],show_at:'manual'},
+     {id:'welcome',title:'Перед началом',body:'По одному телефону на команду',images:[],show_at:'lobby'}]},rounds:[round]}}
 async function main(){
  const state=await call(tv,'state')
  const paired=await call(host,'pair',{code:state.link.split('#host=')[1]})
@@ -49,7 +51,11 @@ async function main(){
    const display=await open(tv,1280), remote=await open(host,375)
    const teams=await Promise.all(devices.map((d,i)=>open(d,[320,360,375,390,430][i])))
    await remote.getByRole('button',{name:'Начать игру',exact:true}).first().click()
+   await display.locator('.intro-screen').waitFor()
+   await display.getByText('Перед началом',{exact:true}).first().waitFor({timeout:35000})
+   await remote.locator('.remote-slot').getByText('ДАЛЬШЕ →',{exact:true}).first().click()
    await display.getByText('Города',{exact:true}).first().waitFor()
+   console.log('TV live: intro, automatic lobby slide and host transition to round one')
    // More simultaneous reads than the WebView's per-origin HTTP/1 limit.
    // They must drain while the TV worker continues consuming /engine.
    const burst=await display.evaluate(async()=>Promise.all(Array.from({length:24},async()=>{

@@ -104,6 +104,10 @@ def main():
     elif sys.argv[1] == 'enable':
         enable()
     else:
+        validate(APP)
+        result = subprocess.check_output([APP/'runner.py', 'plan-0030'], stdin=subprocess.DEVNULL)
+        if result != b'REHEARSED\n':
+            sys.exit('Cannot revert gate after 0030')
         command('/usr/sbin/usermod', '-s', OLD/'gate', USER)
         if RULE.exists() or RULE.is_symlink():
             trusted(RULE)
