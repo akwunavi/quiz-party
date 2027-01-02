@@ -104,6 +104,12 @@ if sql -f supabase/migrations/0031_topic_answers.sql >"$lab/skipped-0030" 2>&1; 
 fi
 grep -q '0030 required' "$lab/skipped-0030"
 
+# Только завершённая игра из legacy.sql. Служебная строка не является ответом на вопрос.
+sql -d legacy -f ops/release31/after-game.sql > "$lab/after-game"
+grep -Eq '^[0-9-]+ [0-9:]+\|1\|0\|1\|0\|0\|0\|0\|0\|0\|$' "$lab/after-game"
+echo 'AFTER GAME 0029 READ ONLY VERIFIED'
+sha256sum ops/release31/after-game.sql
+
 # Редактор после 0029, чистая установка, обновление и восстановление.
 sha256sum supabase/migrations/0030_editor_integrity.sql
 for db in postgres legacy restored; do
