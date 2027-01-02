@@ -2,9 +2,9 @@ name: Timeweb isolated database tests
 on:
   workflow_dispatch:
   push:
-    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028, ops/release-pause-0029, ops/release-topic-0031, ops/packages-0029]
+    branches: [ops/timeweb-apply, ops/records-release-0025, ops/rollout-197, ops/release-melody-0028, ops/release-pause-0029, ops/release-topic-0031, ops/release-evening-0031, ops/packages-0029]
   pull_request:
-    paths: ['ops/packages/**', '.github/workflows/1-deploy.yaml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/release29/**', 'ops/release30/**', 'ops/release31/**', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
+    paths: ['ops/packages/**', '.github/workflows/1-deploy.yaml', 'ops/release/**', 'ops/release25/**', 'ops/release27/**', 'ops/release28/**', 'ops/release29/**', 'ops/release30/**', 'ops/release31/**', 'ops/media/snapshot.py', 'ops/audit/**', 'supabase/migrations/**', '.github/workflows/timeweb-*.yml']
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,7 @@ jobs:
             ops/release29
             ops/release30
             ops/release31
+            ops/media
             ops/packages
             ops/audit
             supabase/migrations
@@ -61,6 +62,9 @@ jobs:
           cmp "$RUNNER_TEMP/install-0030.py" ops/release31/install-0030.py
           cmp "$RUNNER_TEMP/install-0031.py" ops/release31/install-0031.py
           sha256sum ops/release31/install-003{0,1}.py
+          python3 -IB ops/release31/build_evening.py > "$RUNNER_TEMP/evening.py"
+          cmp "$RUNNER_TEMP/evening.py" ops/release31/install-evening.py
+          sha256sum "$RUNNER_TEMP/evening.py"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: isolated-editor-0030
@@ -69,6 +73,7 @@ jobs:
             ${{ runner.temp }}/install-0030.py
             ${{ runner.temp }}/reference-0031.txt
             ${{ runner.temp }}/install-0031.py
+            ${{ runner.temp }}/evening.py
           if-no-files-found: error
   installation:
     needs: postgres
@@ -87,6 +92,7 @@ jobs:
             ops/release29
             ops/release30
             ops/release31
+            ops/media
             ops/packages
             ops/audit
             supabase/migrations
@@ -229,6 +235,75 @@ jobs:
           lab_sql -c 'ALTER DATABASE postgres RENAME TO tested30' -c 'ALTER DATABASE saved29 RENAME TO postgres'
           sudo python3 -I "$RUNNER_TEMP/install30.py" disable
           test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0029/gate
+          # Exercise the all-in-one installer with temporary PostgreSQL and Storage only.
+          [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
+          [[ $(docker inspect --format '{{.HostConfig.NetworkMode}}' supabase-db) == none ]]
+          sudo test ! -e /root/supabase
+          # Hosted VMs may give the runner write access to /opt. Reproduce the production ownership.
+          sudo chown root:root /opt
+          sudo chmod 755 /opt
+          python3 -IB ops/release31/build_evening.py > "$RUNNER_TEMP/evening.py"
+          cmp "$RUNNER_TEMP/evening.py" "$RUNNER_TEMP/editor30/evening.py"
+          sha256sum "$RUNNER_TEMP/evening.py"
+          evening() {
+            sudo /usr/bin/python3 -I "$RUNNER_TEMP/evening.py" EDITOR-0030 TOPIC-0031
+          }
+          lab_sql -c 'CREATE DATABASE evening29 TEMPLATE postgres'
+          docker exec -i supabase-db psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          WITH p AS (INSERT INTO public.packs(name) VALUES ('evening-fixture') RETURNING id)
+          INSERT INTO public.pack_plays(pack_id,game_id,played_at)
+          SELECT id,gen_random_uuid(),'2026-03-04 05:06:07+00' FROM p;
+          SQL
+          sample=/root/supabase/docker/volumes/storage
+          sudo install -d -m 700 "$sample"
+          echo test-storage | sudo tee "$sample/sample" >/dev/null
+          # Refuse to migrate even if the directory exists but no Storage container uses it.
+          if evening; then exit 1; fi
+          gate29 plan-0029 | grep -Fx VERIFIED
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0029/gate
+          docker run -d --network=none --name supabase-storage --entrypoint /bin/sleep \
+            --mount "type=bind,source=$sample,target=/var/lib/storage,readonly" postgres:17 300
+          if sudo /usr/bin/python3 -I "$RUNNER_TEMP/evening.py" EDITOR-0030; then exit 1; fi
+          # An open lobby with a selected pack must stop before any release write.
+          lab_sql -c 'CREATE DATABASE quiet29 TEMPLATE postgres'
+          docker exec supabase-db psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            -c "INSERT INTO public.game_sessions(pack_id) SELECT id FROM public.packs WHERE name='evening-fixture';"
+          if evening; then exit 1; fi
+          gate29 plan-0029 | grep -Fx VERIFIED
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0029/gate
+          lab_sql -c 'ALTER DATABASE postgres RENAME TO busy29' -c 'ALTER DATABASE quiet29 RENAME TO postgres'
+          evening | tail -n 1 | grep -Fx 'READY 0031'
+          gate31 check-0031 | grep -Fx VERIFIED
+          # Missing permissions on this disposable VM must not yield a false READY.
+          sudo mv /etc/sudoers.d/quiz-release-0031 /root/previous-lab-rule
+          if gate31 check-0031; then exit 1; fi
+          evening | tail -n 1 | grep -Fx 'READY 0031'
+          gate31 check-0031 | grep -Fx VERIFIED
+          sudo cmp /root/previous-lab-rule /etc/sudoers.d/quiz-release-0031
+          sudo /usr/bin/python3 -I - <<'PY'
+          import gzip, stat, zipfile
+          from pathlib import Path
+          base = Path('/backups')
+          report, = base.glob('evening-*/after-game.txt')
+          pair, = base.glob('evening-*/quiz-media/media-*.zip')
+          assert pair.parent.parent == report.parent
+          assert stat.S_IMODE(report.parent.stat().st_mode) == 0o700
+          assert stat.S_IMODE(report.stat().st_mode) == 0o600
+          assert stat.S_IMODE(pair.stat().st_mode) == 0o600
+          assert '2026-03-04' in report.read_text() and 'evening-fixture' not in report.read_text()
+          with zipfile.ZipFile(pair) as archive:
+              assert archive.read('storage/sample') == b'test-storage\n'
+              db, = [name for name in archive.namelist() if name.endswith('.sql.gz')]
+              assert b'evening-fixture' in gzip.decompress(archive.read(db))
+          print('EVENING REPORT STORAGE DUMP AND REPEAT VERIFIED')
+          PY
+          # Restore the empty 0029 test clone via the previously saved 0030 state.
+          lab_sql -c 'ALTER DATABASE postgres RENAME TO evening31' -c 'ALTER DATABASE tested30 RENAME TO postgres'
+          sudo python3 -I "$RUNNER_TEMP/install31.py" disable
+          lab_sql -c 'ALTER DATABASE postgres RENAME TO evening30' -c 'ALTER DATABASE evening29 RENAME TO postgres'
+          sudo python3 -I "$RUNNER_TEMP/install30.py" disable
+          test "$(getent passwd quiz-release | cut -d: -f7)" = /opt/quiz-release-0029/gate
+          gate29 plan-0029 | grep -Fx VERIFIED
           # The separate signed package experiment starts at 0029.
           # The transactional apply and recovery of 0030 and 0031 run in replay.sh.
           bash ops/packages/ubuntu.sh after
